@@ -227,33 +227,15 @@ struct BluetoothDevicesPage: View {
 
     private var emptyDiscoverySection: some View {
         Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(store.scanning ? "正在寻找附近的蓝牙设备…" : "暂未发现可连接的硬件")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                Text("确认设备已通电并处于广播状态后，点击右上角「扫描」。PhoneAgent 与 PDSH 硬件会自动置顶显示。")
-                    .font(.footnote)
-                    .foregroundStyle(HomeSpec.textSecondary)
-            }
-            .padding(.vertical, 4)
+            Text(store.scanning ? "正在寻找附近的蓝牙设备…" : "暂未发现可连接的硬件")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(HomeSpec.textSecondary)
+                .padding(.vertical, 4)
         }
     }
 
     private var supportAndDiagnosticsSection: some View {
         Group {
-            Section {
-                DisclosureGroup("支持范围与安全说明", isExpanded: $showSupportInfo) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("支持标准蓝牙电量、温湿度、厂商/型号与提醒控制，以及兼容 xiaozhi-link 握手的 PDSH / TonoLink 硬件工具扩展。")
-                            .font(.footnote)
-                            .foregroundStyle(HomeSpec.textSecondary)
-                        Text("每次建立连接后，设备能力授权可在二级详情页按需开关；设备名称与系统标识不代表已验证身份。暂不支持音频、HID 控制或 HomeKit / Matter。")
-                            .font(.footnote)
-                            .foregroundStyle(HomeSpec.textSecondary)
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
             #if PDSH_ENABLE_DEVICE_TASKS
             if let error = taskManager.error {
                 Section { Text(error).foregroundStyle(.red) }

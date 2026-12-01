@@ -99,8 +99,6 @@ struct SSHSettingsPage: View {
                     do { try store.remove(offsets) } catch { self.error = error.localizedDescription }
                 }
                 NavigationLink("添加连接") { SSHConnectionEditor(connection: SavedSSHConnection()) }
-            } footer: {
-                Text("聊天中使用 ssh 别名 命令，或 scp 本地文件 别名:远程路径。密码和私钥保存在钥匙串中。命令执行和文件传输由 iPhone 直接连接服务器。")
             }
             if let error { Text(error).foregroundStyle(.red) }
         }
@@ -132,8 +130,6 @@ private struct SSHConnectionEditor: View {
                     SecureField("OpenSSH 私钥（推荐 Ed25519）", text: $credentials.privateKey)
                     Button("从文件导入私钥") { importingKey = true }
                     SecureField("私钥口令（可选）", text: $credentials.passphrase)
-                    Text("支持完整 OpenSSH 私钥，可直接粘贴；RSA 需服务器允许 ssh-rsa；加密密钥支持 AES-128/256-CTR，bcrypt 轮数须小于 18；不支持 PEM / ECDSA。")
-                        .font(.caption).foregroundStyle(.secondary)
                 } else { SecureField("密码", text: $credentials.password) }
             }.textInputAutocapitalization(.never).autocorrectionDisabled()
             Section("服务器指纹") {
@@ -142,21 +138,22 @@ private struct SSHConnectionEditor: View {
                         .font(.caption.monospaced()).textSelection(.enabled)
                 }
                 Button(busy ? "正在读取…" : "读取并核对指纹") { inspect() }.disabled(busy)
-                Text("请与服务器管理员提供的指纹核对。保存后只接受此密钥，服务器密钥改变时连接会失败。")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             if let error { Text(error).foregroundStyle(.red) }
-            Button("保存") {
-                do {
-                    guard connection.usePrivateKey ? !credentials.privateKey.isEmpty : !credentials.password.isEmpty else { throw SSHFailure("请填写密码或私钥。") }
-                    var saved = credentials
-                    if connection.usePrivateKey { saved.password = "" } else { saved.privateKey = ""; saved.passphrase = "" }
-                    try SSHSettingsStore.shared.save(connection, credentials: saved)
-                    dismiss()
-                } catch { self.error = error.localizedDescription }
-            }.disabled(busy || connection.trustedHostKey.isEmpty)
         }
         .navigationTitle(connection.alias.isEmpty ? "添加 SSH 连接" : connection.alias)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    saveConnection()
+                } label: {
+                    Image(systemName: "checkmark")
+                }
+                .disabled(busy || connection.trustedHostKey.isEmpty)
+                .accessibilityLabel(NativeText("保存", "Save"))
+            }
+        }
         .task {
             do { credentials = try SSHSettingsStore.shared.credentials(for: connection) }
             catch { self.error = error.localizedDescription }
@@ -177,6 +174,16 @@ private struct SSHConnectionEditor: View {
             Button("取消", role: .cancel) { pendingKey = nil }
             Button("确认并信任") { connection.trustedHostKey = pendingKey ?? ""; pendingKey = nil }
         } message: { Text(pendingKey.map(SSHConnection.fingerprint) ?? "") }
+    }
+
+    private func saveConnection() {
+        do {
+            guard connection.usePrivateKey ? !credentials.privateKey.isEmpty : !credentials.password.isEmpty else { throw SSHFailure("请填写密码或私钥。") }
+            var saved = credentials
+            if connection.usePrivateKey { saved.password = "" } else { saved.privateKey = ""; saved.passphrase = "" }
+            try SSHSettingsStore.shared.save(connection, credentials: saved)
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
 
     private func inspect() {

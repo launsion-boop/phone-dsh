@@ -57,16 +57,15 @@ struct VisionSettingsPage: View {
                     }
                 }
                 .accessibilityIdentifier("vision.model")
-                Button("保存") { save() }
-                    .disabled(busy)
-                    .accessibilityIdentifier("vision.save")
                 Button(busy ? "正在检查…" : (isProviderSelection ? "检查服务连接" : "检查服务与模型列表")) { check() }
                     .disabled(busy)
                     .accessibilityIdentifier("vision.check")
             } header: {
                 Text("视觉服务")
             } footer: {
-                Text(sectionFooter)
+                if let candidate = selectedProviderCandidate, !candidate.hasAPIKey {
+                    Text("该模型服务尚未保存密钥，请先在「模型服务」中填写密钥。")
+                }
             }
             if !status.isEmpty {
                 Section("状态") {
@@ -75,14 +74,20 @@ struct VisionSettingsPage: View {
                         .accessibilityIdentifier("vision.status")
                 }
             }
-            Section("使用") {
-                Text("可复用「模型服务」中已开启图片输入的模型，或选择独立视觉模型完成屏幕分析与手机操作；MiniCPM 用于 OCR。")
-                Text("每次观察只发送当前一张截图。动作执行前重新核对屏幕和目标，变化后重新观察。冷启动可能需要等待，最长 600 秒，不自动重复请求或操作。")
-            }
         }
         .homeGroupedList()
         .navigationTitle("视觉模型")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button { save() } label: {
+                    Image(systemName: "checkmark")
+                }
+                .disabled(busy)
+                .accessibilityLabel(NativeText("保存", "Save"))
+                .accessibilityIdentifier("vision.save")
+            }
+        }
         .onAppear { loadState() }
         .onChange(of: selection) { _, newValue in
             if case .custom(let id) = newValue {
@@ -90,16 +95,6 @@ struct VisionSettingsPage: View {
             }
         }
         .onDisappear { task?.cancel() }
-    }
-
-    private var sectionFooter: String {
-        if let candidate = selectedProviderCandidate {
-            if !candidate.hasAPIKey {
-                return "将复用「模型服务」中的接口地址与密钥，但该服务尚未保存密钥，请先在「模型服务」中填写密钥。"
-            }
-            return "将直接复用「模型服务」中该服务的接口地址与密钥，无需单独填写。"
-        }
-        return "用于屏幕截图分析与操作规划；可直接选择下方已开启图片输入的模型服务，或填写独立视觉服务地址。密钥仅保存在 iPhone 钥匙串中。"
     }
 
     private func candidateLabel(_ candidate: ProviderVisionCandidate) -> String {

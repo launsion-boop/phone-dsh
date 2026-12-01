@@ -730,11 +730,19 @@ private struct SessionQueuePage: View {
                     .padding()
                     .navigationTitle("编辑队列消息")
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("取消") { editingItem = nil }.leadingBarText() }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("保存") {
-                                Task { await management.updateQueue(item, action: "edit", replacement: replacement); editingItem = nil }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button { editingItem = nil } label: {
+                                Image(systemName: "xmark")
                             }
+                            .accessibilityLabel("取消")
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button {
+                                Task { await management.updateQueue(item, action: "edit", replacement: replacement); editingItem = nil }
+                            } label: {
+                                Image(systemName: "checkmark")
+                            }
+                            .accessibilityLabel("保存")
                         }
                     }
             }

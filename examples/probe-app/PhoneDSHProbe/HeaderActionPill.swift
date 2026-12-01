@@ -43,8 +43,9 @@ struct HeaderActionPill<MenuContent: View>: View {
                                       style: .continuous)
     }
 
+    @ViewBuilder
     var body: some View {
-        HStack(spacing: 0) {
+        let pillContent = HStack(spacing: 0) {
             if showsConnect {
                 Button {
                     onConnect()
@@ -72,9 +73,18 @@ struct HeaderActionPill<MenuContent: View>: View {
         .foregroundStyle(HomeSpec.primaryButton)
         .frame(width: showsConnect ? HomeSpec.navPillWidth : HomeSpec.navButton,
                height: HomeSpec.navButton)
-        .clipShape(Capsule())
-        .background(HomeSpec.surface, in: Capsule())
-        .homeFloatingShadow()
+
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer {
+                pillContent
+                    .glassEffect(.regular.interactive(), in: Capsule())
+            }
+        } else {
+            pillContent
+                .clipShape(Capsule())
+                .background(HomeSpec.surface, in: Capsule())
+                .homeFloatingShadow()
+        }
     }
 
     @ViewBuilder

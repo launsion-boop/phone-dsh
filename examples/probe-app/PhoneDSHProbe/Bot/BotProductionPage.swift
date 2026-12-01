@@ -641,6 +641,10 @@ struct BotDrawerHost: View {
     var topInset: CGFloat
     var bottomInset: CGFloat = 0
     var isPersistent = false
+    var width: CGFloat = 320
+    var fullScreen = false
+    var trailingSafeInset: CGFloat = 0
+    var recessed = false
 
     @State private var hub = BotProductionHub.shared
     @State private var showingManage = false
@@ -648,8 +652,9 @@ struct BotDrawerHost: View {
 
     var body: some View {
         BotDrawerPanel(isOpen: $isOpen, topInset: topInset, bottomInset: bottomInset,
-                       isPersistent: isPersistent, roster: hub.roster,
-                       error: hub.error, actions: actions)
+                       isPersistent: isPersistent, width: width, fullScreen: fullScreen,
+                       trailingSafeInset: trailingSafeInset, recessed: recessed,
+                       roster: hub.roster, error: hub.error, actions: actions)
             .sheet(isPresented: $showingManage) {
                 if let roster = hub.roster {
                     BotManageList(roster: roster, actions: actions)

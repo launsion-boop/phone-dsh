@@ -28,7 +28,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>dshbot</string>
+	<string>DSH Bot</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -36,7 +36,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>dshbot</string>
+	<string>DSH Bot</string>
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
@@ -111,7 +111,7 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>仅读取你明确授权的健康摘要与指标；不写入健康数据，且读取授权状态不会显示为已允许。</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Phone DSH 仅在你请求时读取你已授权的健康数据，例如步数和运动记录。</string>
+	<string>DSH Bot 仅在你请求时读取你已授权的健康数据，例如步数和运动记录。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>仅在你查询时读取可访问照片的元数据，用于最近照片和日期搜索。</string>
 	<key>NSCameraUsageDescription</key>

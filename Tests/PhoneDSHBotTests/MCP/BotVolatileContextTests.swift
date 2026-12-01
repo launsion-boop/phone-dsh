@@ -201,6 +201,34 @@ final class BotVolatileContextTests: XCTestCase {
             callerId: "main", language: "zh", available: 10), "")
     }
 
+    func testEmptyDescriptionGetsGeneralAssistantFallbackAndTeammatesCarryBoundaryNotice() {
+        XCTAssertFalse(DeviceBotText.boardDescription.contains("找我"))
+        XCTAssertFalse(DeviceBotText.boardDescription.contains("我"))
+
+        let emptyDescZh = BotDomainVolatileContextProvider.personaBlock(
+            "你的名字是大肥鱼。用户问起名字时如实回答。",
+            description: "",
+            language: "zh")
+        XCTAssertTrue(emptyDescZh.contains("你的名字是大肥鱼"), emptyDescZh)
+        XCTAssertTrue(emptyDescZh.contains("你是用户的个人通用助手"), emptyDescZh)
+
+        let customDescZh = BotDomainVolatileContextProvider.personaBlock(
+            "你的名字是代码助手。用户问起名字时如实回答。",
+            description: "专注 Swift 重构",
+            language: "zh")
+        XCTAssertTrue(customDescZh.contains("专注 Swift 重构"), customDescZh)
+        XCTAssertFalse(customDescZh.contains("你是用户的个人通用助手"), customDescZh)
+
+        let block = BotDomainVolatileContextProvider.teammatesBlock(
+            [BotTeammateSummary(id: "bot-board", name: DeviceBotText.boardName,
+                                description: DeviceBotText.boardDescription, isMain: false)],
+            callerId: "main",
+            language: "zh")
+        XCTAssertTrue(block.contains("以下仅是其他队友的身份与职责，并非本助手的名字、身份或专属硬件能力"), block)
+        XCTAssertTrue(block.contains(DeviceBotText.boardName), block)
+        XCTAssertFalse(block.contains("找我"), block)
+    }
+
     func testPersonaClosureReceivesPrincipalBotIdAndMemoryResolvesPerBot() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

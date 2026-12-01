@@ -5,7 +5,6 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { botOwnedSessions } from './bot-sessions.ts'
 import { canonicalStringify } from './canonical-json.ts'
-import { restrictedPresetForSessionId } from '../../lifecycle-gate/src/restricted-session.ts'
 import { BOT_VOLATILE_CONTEXT_TOOL } from './volatile-mcp.ts'
 import { callerCatalogUrl, installCallerCatalog } from './caller-catalog.ts'
 import type { CallerCatalogConfig } from './caller-catalog.ts'
@@ -662,17 +661,13 @@ export default function dshbotIdentityBridge(ctx: Context, config: IdentityBridg
  */
 export function botRuntimeAvailable(ctx: Context, exec: Pick<ToolExecution, 'agent'>): boolean {
   if (ctx.tools.get(BOT_VOLATILE_CONTEXT_TOOL, exec.agent) !== undefined) return true
-  // The maintainer preset deliberately hides the volatile-context marker from
-  // the model surface. Its host-issued session token is the liveness evidence
-  // instead: a claimed maintainer session can still register phone calls, and
-  // an unclaimed one stays fail-closed.
+  // A host-issued session token delivered by `phone/botClaimSession` is live
+  // proof that the App's Bot runtime owns this session, even when
+  // `BotVolatileContext` is hidden by a restricted preset (verifier/maintainer)
+  // or `mcp-phone` missed its one-shot startup sync (BUG-IOS-326). Actual
+  // endpoint reachability is still enforced fail-closed by `/identity/register`
+  // and `/approval`; an unclaimed session without a token still fails closed.
   const sessionId = sessionIdFor(exec.agent)
-  // Every host-minted restricted session (verifier and maintainer) gets the
-  // same liveness evidence: a claimed session token. The verifier's allow-list
-  // deliberately hides BotVolatileContext, so requiring that tool would make
-  // its only bash capability unusable and leave it unable to read the records
-  // the verification contract requires.
-  if (restrictedPresetForSessionId(sessionId) === undefined) return false
   return (botOwnedSessions(ctx).tokenFor(sessionId)?.length ?? 0) > 0
 }
 

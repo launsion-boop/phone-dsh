@@ -59,15 +59,11 @@ struct MCPSettingsPage: View {
         List {
             Section {
                 if !model.hostRunning {
-                    ContentUnavailableView("主机尚未启动",
-                                           systemImage: "network",
-                                           description: Text("先启动本地引擎,才能读取和修改这些服务器。"))
+                    ContentUnavailableView("主机尚未启动", systemImage: "network")
                 } else if model.loading && model.customRows.isEmpty {
                     ProgressView("正在读取 MCP 注册表…")
                 } else if model.customRows.isEmpty {
-                    ContentUnavailableView("尚未添加 MCP 服务器",
-                                           systemImage: "server.rack",
-                                           description: Text("在网页版里加过的服务器,这里也能看到;两边是同一份列表。"))
+                    ContentUnavailableView("尚未添加 MCP 服务器", systemImage: "server.rack")
                 } else {
                     ForEach(model.customRows) { row in
                         VStack(alignment: .leading) {
@@ -89,8 +85,6 @@ struct MCPSettingsPage: View {
                 }
             } header: {
                 Text("Streamable HTTP MCP")
-            } footer: {
-                Text("每个服务器只放行它自己的地址和端口。这里填的授权和密钥只留在本机,模型和搜索用的密钥不会拿来给服务器用。")
             }
 
             if let error = model.errorText {
@@ -123,8 +117,6 @@ struct MCPSettingsPage: View {
                     }
                     .disabled(!model.hostRunning)
                 }
-                Text("发现结果尚未验证。请核对设备地址并输入设备提供的授权凭证。")
-                    .font(.footnote).foregroundStyle(.secondary)
             }
 
             Section("操作") {
@@ -281,8 +273,6 @@ private struct MCPEditorPage: View {
                 }
             } header: {
                 Text("认证头与设备密钥")
-            } footer: {
-                Text("值只存在这台手机的钥匙串里,不会写进配置文件,也不会进日志。留空就是保留已经存过的值。")
             }
 
             if let errorText {
@@ -291,19 +281,8 @@ private struct MCPEditorPage: View {
                 }
             }
 
-            Section {
-                Button {
-                    Task { await save() }
-                } label: {
-                    if saving {
-                        ProgressView()
-                    } else {
-                        Text(existing == nil ? "保存并连接" : "保存修改并重连")
-                    }
-                }
-                .disabled(saving || draft.serverName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          || draft.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if let existing {
+            if let existing {
+                Section {
                     Button(role: .destructive) {
                         Task {
                             saving = true
@@ -322,6 +301,23 @@ private struct MCPEditorPage: View {
         .homeGroupedList()
         .navigationTitle(existing == nil ? "添加 MCP 服务器" : "编辑 MCP 服务器")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    Task { await save() }
+                } label: {
+                    if saving {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "checkmark")
+                    }
+                }
+                .disabled(saving || draft.serverName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                          || draft.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(existing == nil ? "保存并连接" : "保存修改并重连")
+            }
+        }
     }
 
     @MainActor

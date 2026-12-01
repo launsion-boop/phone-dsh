@@ -50,4 +50,41 @@ final class RecoveryResetTests: XCTestCase {
         XCTAssertFalse(LogError.quotaExceeded(resource: .wal, limit: 1, used: 2)
             .isMaterializedDivergence)
     }
+
+    func testRecoverableByAdoptingMaterializedTreeCoversUncommittedTailCorruption() async throws {
+        // BUG-IOS-345: uncommitted tail WAL corruption / watermark mismatch / missing blob
+        // is recoverable by adopting the durable materialized tree; corrupt manifest.json is not.
+        XCTAssertTrue(LogError.corrupt(
+            "the materialized watermark 3330 is below the WAL tail 3391 without a pending VFS_RESYNC")
+            .isRecoverableByAdoptingMaterializedTree)
+        XCTAssertTrue(LogError.corrupt("missing blob abcdef")
+            .isRecoverableByAdoptingMaterializedTree)
+        XCTAssertTrue(LogError.materializationFailed("missing base")
+            .isRecoverableByAdoptingMaterializedTree)
+        XCTAssertFalse(LogError.corrupt("manifest.json is missing")
+            .isRecoverableByAdoptingMaterializedTree)
+        XCTAssertFalse(LogError.quotaExceeded(resource: .wal, limit: 1, used: 2)
+            .isRecoverableByAdoptingMaterializedTree)
+
+        // End-to-end: after adopting the materialized tree, WorkspaceLog.recover() boots cleanly.
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let wal = root.appendingPathComponent("wal")
+        try Data([1, 2, 3]).write(to: wal.appendingPathComponent("00000177.000000.xlwal"))
+        try Data([4, 5, 6]).write(to: wal.appendingPathComponent("00000178.000000.xlwal"))
+        let store = ManifestStore(root: root)
+        try store.write(Manifest(bootID: "967b33f550caeab9d62220e51ea35f83",
+                                 materializedUptoMseq: 3330,
+                                 lastMseq: 3330,
+                                 lastDurableEpoch: 177,
+                                 segments: [ManifestSegment(file: "wal/00000177.000000.xlwal",
+                                                            epoch: 177, firstMseq: 3287, lastMseq: 3330)]))
+        let watermark = try RecoveryReset.adoptMaterializedTree(root: root)
+        XCTAssertEqual(watermark, 3330)
+        let log = try WorkspaceLog(configuration: WorkspaceLogConfiguration(root: root),
+                                   bootID: Data(repeating: 0xAA, count: 16))
+        let report = try await log.recover()
+        XCTAssertEqual(report.materializedUptoMseq, 3330)
+        XCTAssertEqual(report.nextMseq, 3331)
+    }
 }

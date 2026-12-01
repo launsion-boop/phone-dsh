@@ -28,7 +28,15 @@ public enum ModelCapabilityDefaults {
             .flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines))?.host?.lowercased() } ?? ""
         let provider = (providerName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
-        // DeepSeek (official api.deepseek.com / deepseek.com / tencentmaas.com deepseek* / all deepseek-* models)
+        // Explicit text-only DeepSeek models (e.g. deepseek-v4-pro / deepseek-chat / deepseek-reasoner)
+        if bareModel == "deepseek-v4-pro"
+            || bareModel.hasPrefix("deepseek-v4-pro-")
+            || bareModel == "deepseek-chat"
+            || bareModel == "deepseek-reasoner" {
+            return false
+        }
+
+        // DeepSeek multimodal models (e.g. deepseek-flash)
         if bareModel.hasPrefix("deepseek-")
             || rawModel.hasPrefix("deepseek/")
             || bareModel == "deepseek"
@@ -58,10 +66,11 @@ public enum ModelCapabilityDefaults {
             }
         }
 
-        // OpenAI (gpt-4o*, gpt-4.1*, gpt-5*, gpt-4-vision*, gpt-4-turbo*, o1*, o3*, o4*, chatgpt-4o*)
+        // OpenAI (gpt-4o*, gpt-4.1*, gpt-5*, gpt-6*, gpt-4-vision*, gpt-4-turbo*, o1*, o3*, o4*, chatgpt-4o*)
         if bareModel.hasPrefix("gpt-4o")
             || bareModel.hasPrefix("gpt-4.1")
             || bareModel.hasPrefix("gpt-5")
+            || bareModel.hasPrefix("gpt-6")
             || bareModel.hasPrefix("gpt-4-vision")
             || bareModel.hasPrefix("gpt-4-turbo")
             || bareModel.hasPrefix("chatgpt-4o")

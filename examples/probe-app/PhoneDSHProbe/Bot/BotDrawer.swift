@@ -78,12 +78,15 @@ struct BotDrawerPanel: View {
     var topInset: CGFloat
     var bottomInset: CGFloat = 0
     var isPersistent = false
+    var width: CGFloat = 320
+    var fullScreen = false
+    var trailingSafeInset: CGFloat = 0
+    var recessed = false
     var roster: BotRosterModel?
     var error: String?
     var actions = BotDrawerActions()
     var initiallyShowingAdd = false
     var initialAddName = ""
-    private let width: CGFloat = 320
     @Environment(\.botFishPaused) private var parentFishPaused
 
     var body: some View {
@@ -91,18 +94,22 @@ struct BotDrawerPanel: View {
             if let roster {
                 BotDrawer(roster: roster, topInset: topInset, bottomInset: bottomInset,
                           error: error, actions: resolvedActions,
+                          trailingSafeInset: trailingSafeInset,
+                          recessed: recessed,
                           initiallyShowingAdd: initiallyShowingAdd,
                           initialAddName: initialAddName)
             } else {
-                BotDrawerLoading(topInset: topInset, bottomInset: bottomInset, error: error)
+                BotDrawerLoading(topInset: topInset, bottomInset: bottomInset,
+                                 error: error, trailingSafeInset: trailingSafeInset,
+                                 recessed: recessed)
             }
         }
         .frame(width: width)
         .frame(maxHeight: .infinity)
-        .background(HomeSpec.page)
+        .background(recessed ? HomeSpec.recessedPage : HomeSpec.page)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
-                                          bottomTrailingRadius: isPersistent ? 0 : 22,
-                                          topTrailingRadius: isPersistent ? 0 : 22,
+                                          bottomTrailingRadius: (isPersistent || fullScreen) ? 0 : 22,
+                                          topTrailingRadius: (isPersistent || fullScreen) ? 0 : 22,
                                           style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Bot 列表")
@@ -138,13 +145,22 @@ private struct BotDrawerLoading: View {
     var topInset: CGFloat
     var bottomInset: CGFloat
     var error: String?
+    var trailingSafeInset: CGFloat = 0
+    var recessed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Bot")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(HomeSpec.textPrimary)
-                .padding(.horizontal, HomeSpec.chromeInset)
+            HStack {
+                Text("Bot")
+                    .font(.system(size: 21, weight: .bold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                Spacer(minLength: 8)
+            }
+            .padding(.horizontal, HomeSpec.chromeInset)
+            .padding(.top, topInset + 8)
+            .padding(.bottom, 6)
+            .frame(minHeight: 44)
+
             if let error {
                 Text(error)
                     .font(.system(size: 13))
@@ -161,10 +177,10 @@ private struct BotDrawerLoading: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.top, topInset + HomeSpec.navTop + 4)
+        .padding(.trailing, trailingSafeInset)
         .padding(.bottom, bottomInset + 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(HomeSpec.page)
+        .background(recessed ? HomeSpec.recessedPage : HomeSpec.page)
     }
 }
 
@@ -177,6 +193,8 @@ struct BotDrawer: View {
     var bottomInset: CGFloat
     var error: String?
     var actions: BotDrawerActions
+    var trailingSafeInset: CGFloat
+    var recessed: Bool
 
     @State private var showingAdd = false
     @State private var hiddenExpanded = false
@@ -192,12 +210,15 @@ struct BotDrawer: View {
 
     init(roster: BotRosterModel, topInset: CGFloat, bottomInset: CGFloat,
          error: String? = nil, actions: BotDrawerActions = BotDrawerActions(),
+         trailingSafeInset: CGFloat = 0, recessed: Bool = false,
          initiallyShowingAdd: Bool = false, initialAddName: String = "") {
         _roster = State(initialValue: roster)
         self.topInset = topInset
         self.bottomInset = bottomInset
         self.error = error
         self.actions = actions
+        self.trailingSafeInset = trailingSafeInset
+        self.recessed = recessed
         _showingAdd = State(initialValue: initiallyShowingAdd)
         _addInitialName = State(initialValue: initialAddName)
     }
@@ -210,9 +231,10 @@ struct BotDrawer: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            header
+                .padding(.top, topInset)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    header
                     if let message = error ?? roster.loadError ?? roster.actionError ?? actionError {
                         errorRow(message)
                     }
@@ -228,12 +250,13 @@ struct BotDrawer: View {
                         hiddenSection
                     }
                 }
-                .padding(.top, topInset + HomeSpec.navTop)
+                .padding(.top, 4)
                 .padding(.bottom, bottomInset + 24)
             }
             .scrollIndicators(.hidden)
         }
-        .background(HomeSpec.page)
+        .padding(.trailing, trailingSafeInset)
+        .background(recessed ? HomeSpec.recessedPage : HomeSpec.page)
         .task { await roster.refresh() }
         .task(id: roster.anyBotRunning) {
             guard roster.anyBotRunning else { return }
@@ -267,7 +290,7 @@ struct BotDrawer: View {
     private var header: some View {
         HStack(spacing: 0) {
             Text("Bot")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 21, weight: .bold))
                 .foregroundStyle(HomeSpec.textPrimary)
             Spacer(minLength: 8)
             Button {
@@ -277,9 +300,10 @@ struct BotDrawer: View {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(HomeSpec.textPrimary)
-                    .frame(width: 34, height: 34)
-                    .background(HomeSpec.surface, in: Circle())
+                    .frame(width: 36, height: 36)
+                    .background(recessed ? HomeSpec.recessedCard : HomeSpec.surface, in: Circle())
                     .overlay(Circle().strokeBorder(HomeSpec.borderList, lineWidth: 0.5))
+                    .homeFloatingShadow()
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -290,7 +314,9 @@ struct BotDrawer: View {
         }
         .padding(.leading, HomeSpec.chromeInset)
         .padding(.trailing, 8)
-        .frame(height: 44)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .frame(minHeight: 44)
     }
 
     private func errorRow(_ message: String) -> some View {
@@ -363,6 +389,7 @@ struct BotDrawer: View {
     private func botRowWithMenu(_ entry: BotRosterEntry) -> some View {
         BotDrawerRow(entry: entry,
                      selected: roster.selectedBotID == entry.id,
+                     recessed: recessed,
                      now: statusNow,
                      onSelect: { select(entry) })
             .contextMenu {
@@ -376,7 +403,11 @@ struct BotDrawer: View {
     }
 
     private func select(_ entry: BotRosterEntry) {
-        actions.select(entry.id)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            actions.select(entry.id)
+        }
         actions.close()
     }
 
@@ -508,6 +539,7 @@ private struct BotListAvatar: View {
 private struct BotDrawerRow: View {
     let entry: BotRosterEntry
     let selected: Bool
+    var recessed: Bool = false
     /// The drawer's shared clock, used only for the `· N 分钟` suffix.
     let now: Int64
     let onSelect: () -> Void
@@ -572,11 +604,16 @@ private struct BotDrawerRow: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 60)
-            .background(selected ? HomeSpec.userBubble : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(selected ? (recessed ? HomeSpec.recessedCard : HomeSpec.userBubble) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(selected && recessed ? HomeSpec.borderList : Color.clear, lineWidth: 0.5)
+            )
+            .shadow(color: selected && recessed ? .black.opacity(0.05) : .clear, radius: 5, y: 2)
             .contentShape(Rectangle())
         }
-        .buttonStyle(BotDrawerRowStyle(radius: 12))
+        .buttonStyle(BotDrawerRowStyle(radius: 16))
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("bot.drawer.row.\(entry.id)")
@@ -664,8 +701,10 @@ struct BotManageList: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .fontWeight(.semibold)
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
                 }
             }
             .alert("给 Bot 改名", isPresented: renameBinding) {
@@ -887,14 +926,24 @@ struct BotAddDialog: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .accessibilityIdentifier("bot.add.cancel")
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("取消")
+                    .accessibilityIdentifier("bot.add.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "创建中…" : "创建") { submit() }
-                        .fontWeight(.semibold)
-                        .disabled(validationProblem != nil || saving)
-                        .accessibilityIdentifier("bot.add.create")
+                    Button { submit() } label: {
+                        if saving {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                    .disabled(validationProblem != nil || saving)
+                    .accessibilityLabel(saving ? "创建中" : "创建")
+                    .accessibilityIdentifier("bot.add.create")
                 }
             }
         }

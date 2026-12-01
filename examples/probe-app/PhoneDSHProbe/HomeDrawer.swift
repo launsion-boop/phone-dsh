@@ -14,6 +14,8 @@ struct HomeDrawer: View {
     var topInset: CGFloat = 0
     var bottomInset: CGFloat = 0
     var isPersistent = false
+    var trailingSafeInset: CGFloat = 0
+    var recessed = false
 
     @Environment(\.workspaceModels) private var models
     /// The drawer, ChatPage and SessionsPage read the selected backend's pair;
@@ -38,15 +40,13 @@ struct HomeDrawer: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            drawerHeader
+                .padding(.top, topInset)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    entriesCard
-                    // pclink-pacing: 手机 | PC sits below the 新会话 pill (it
-                    // used to be above). The selection is persisted (P18) and
-                    // never changes because the PC is down.
                     PCDrawerSegment()
                         .padding(.horizontal, 16)
-                        .padding(.top, 10)
+                        .padding(.top, 4)
                         .padding(.bottom, 10)
                     if models.showsPCStateCard {
                         // No pairing, or nothing cached and nothing reachable:
@@ -74,25 +74,34 @@ struct HomeDrawer: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.15), value: errorMessage)
-                .padding(.top, topInset + HomeSpec.navTop)
+                .padding(.top, 4)
                 .padding(.bottom, bottomInset + 24)
             }
             .scrollIndicators(.hidden)
             .accessibilityIdentifier("drawer.scroll")
         }
-        .background(HomeSpec.page)
-        .overlay(alignment: .top) {
+        .padding(.trailing, trailingSafeInset)
+        .background(recessed ? HomeSpec.recessedPage : HomeSpec.page)
+        .overlay(alignment: .bottom) {
             if archivedToast {
-                Text("已归档，可在 我的 › 已归档会话 里找回")
-                    .font(.system(size: 13))
-                    .foregroundStyle(HomeSpec.textSecondary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(HomeSpec.surface, in: Capsule())
-                    .homeFloatingShadow()
-                    .padding(.top, topInset + 8)
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Text("已归档，可在 我的 › 已归档会话 里找回")
+                        .font(.system(size: 13))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(HomeSpec.surface, in: Capsule())
+                        .homeFloatingShadow()
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.trailing, trailingSafeInset)
+                .padding(.bottom, max(bottomInset, 24) + 8)
+                .transition(.opacity)
+                .allowsHitTesting(false)
             }
         }
         .task(id: backendTaskID) {
@@ -172,6 +181,38 @@ struct HomeDrawer: View {
         }
     }
 
+    private var drawerHeader: some View {
+        HStack(spacing: 0) {
+            Text(NativeText("会话", "Sessions"))
+                .font(.system(size: 21, weight: .bold))
+                .foregroundStyle(HomeSpec.textPrimary)
+            Spacer(minLength: 8)
+            Button {
+                Task { if await management.createSession() != nil { close() } }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(newSessionDisabled ? HomeSpec.textPlaceholder : HomeSpec.textPrimary)
+                    .frame(width: 36, height: 36)
+                    .background(recessed ? HomeSpec.recessedCard : HomeSpec.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(HomeSpec.borderList, lineWidth: 0.5))
+                    .homeFloatingShadow()
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .hoverEffectDisabled()
+            .disabled(newSessionDisabled)
+            .accessibilityLabel(NativeText("新会话", "New Session"))
+            .accessibilityIdentifier("drawer.new-session")
+        }
+        .padding(.leading, HomeSpec.chromeInset)
+        .padding(.trailing, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .frame(minHeight: 44)
+    }
+
     private var currentBackendID: BackendID { models.currentBackendID ?? .phone }
 
     private var showsPCState: Bool {
@@ -184,69 +225,6 @@ struct HomeDrawer: View {
     }
 
     // MARK: - New session
-
-    /// The drawer's one filled control: a full-width white capsule with the
-    /// "new conversation" glyph centred with its label. When the engine cannot
-    /// take a new session, the whole capsule disables and the reason moves
-    /// below it instead of sitting on the row's trailing edge. The reason row
-    /// is always laid out at one line's height, so its appearance cannot push
-    /// the folder/session list down.
-    private var entriesCard: some View {
-        VStack(spacing: 6) {
-            Button {
-                Task { if await management.createSession() != nil { close() } }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "plus.bubble")
-                        .font(.system(size: 20, weight: .regular))
-                    Text(NativeText("新会话", "New Session"))
-                        .font(.system(size: 17, weight: .medium))
-                }
-                .foregroundStyle(newSessionDisabled ? HomeSpec.textPlaceholder : HomeSpec.textPrimary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(HomeSpec.surface, in: Capsule())
-                .overlay(Capsule().strokeBorder(HomeSpec.borderList, lineWidth: 0.5))
-                .contentShape(Capsule())
-            }
-            .buttonStyle(HomeDrawerPillStyle())
-            .disabled(newSessionDisabled)
-            .accessibilityLabel(NativeText("新会话", "New Session"))
-            .accessibilityIdentifier("drawer.new-session")
-            ZStack {
-                if let reason = newSessionBlocked {
-                    Text(reason)
-                        .font(.system(size: 13))
-                        .foregroundStyle(HomeSpec.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(1)
-                        .transition(.opacity)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: HomeDrawerNewSessionPolicy.reasonLineHeight)
-            .animation(.easeOut(duration: 0.15), value: newSessionBlocked)
-        }
-        .padding(.horizontal, 16)
-    }
-
-    /// Why 新会话 is unavailable, in a few words; nil when it can be pressed.
-    /// A session switch's transient `busy` is not a reason: the capsule stays
-    /// disabled for it, but the list must not move for it.
-    private var newSessionBlocked: String? {
-        if !models.isPhoneSelected {
-            switch models.drawerPhase {
-            case .pair: return "连接电脑后可新建会话"
-            case .connecting: return "正在连接电脑"
-            case .offline: return "电脑离线，无法新建会话"
-            case .ready, .phone: break
-            }
-        }
-        return HomeDrawerNewSessionPolicy.reason(
-            isStarted: chat.isStarted,
-            turnRunning: chat.turnRunning,
-            keepingAlive: chat.keepingAlive, engineStarting: chat.enginePhase == .starting)?.text
-    }
 
     private var newSessionDisabled: Bool {
         if !models.isPhoneSelected {
@@ -420,7 +398,7 @@ struct HomeDrawer: View {
                     // fall through to the "no PC sessions" empty state.
                     EmptyView()
                 case .empty:
-                    Text("还没有 PC 会话。点上面的「新会话」在电脑上新建一个。")
+                    Text("还没有 PC 会话。点右上角「+」在电脑上新建一个。")
                         .font(.system(size: 14))
                         .foregroundStyle(HomeSpec.textPlaceholder)
                         .padding(.horizontal, HomeSpec.contentInset)
@@ -649,7 +627,11 @@ struct HomeDrawer: View {
             // The worker that opens the session starts after the drawer's
             // 0.22s close animation, so its main-thread work cannot swallow the
             // animation; the wide sidebar only needs one runloop.
-            management.stageOptimisticSelect(session, title: target.title)
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                management.stageOptimisticSelect(session, title: target.title)
+            }
             switch HomeDrawerSwitchPolicy.startGate(isPersistent: isPersistent) {
             case .afterDrawerClosed:
                 close { management.startStagedOptimisticSelect() }

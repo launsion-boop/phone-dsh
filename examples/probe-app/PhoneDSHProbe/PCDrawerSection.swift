@@ -176,6 +176,7 @@ struct PCOfflineStatusBar: View {
 /// only the pairing entry (never the phone conversation).
 struct PCWorkspaceChatPlaceholder: View {
     @Environment(\.workspaceModels) private var models
+    @Environment(\.homeInlineTopBar) private var inlineTopBar
     var openDrawer: () -> Void
     var drawerExpanded: Bool = false
     var onOpenSettings: (() -> Void)? = nil
@@ -183,7 +184,7 @@ struct PCWorkspaceChatPlaceholder: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
+            PCInlineHeaderShell(inlineTopBar: inlineTopBar) {
                 Button(action: openDrawer) {
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 19, weight: .medium))
@@ -192,6 +193,7 @@ struct PCWorkspaceChatPlaceholder: View {
                 }
                 .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
                 .accessibilityLabel("会话列表")
+            } title: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("PC 工作区")
                         .font(.system(size: HomeSpec.navTitleSize, weight: .semibold))
@@ -200,11 +202,11 @@ struct PCWorkspaceChatPlaceholder: View {
                         .font(.system(size: HomeSpec.navSubtitleSize))
                         .foregroundStyle(HomeSpec.textSecondary)
                 }
-                Spacer(minLength: 0)
+            } trailing: {
                 if let onOpenSettings {
                     Button(action: onOpenSettings) {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 18, weight: .medium))
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(HomeSpec.primaryButton)
                             .frame(width: 44, height: 44)
                     }
@@ -213,9 +215,6 @@ struct PCWorkspaceChatPlaceholder: View {
                     .accessibilityIdentifier("pc.header.settings")
                 }
             }
-            .padding(.horizontal, HomeSpec.chromeInset)
-            .padding(.top, HomeSpec.navTop)
-            .frame(height: HomeSpec.navTop + HomeSpec.navButton)
 
             Spacer(minLength: 0)
             if !models.isPhoneSelected {
@@ -225,10 +224,38 @@ struct PCWorkspaceChatPlaceholder: View {
             }
             Spacer(minLength: 0)
         }
+        .ignoresSafeArea(.container, edges: inlineTopBar != nil ? .top : [])
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(HomeSpec.page)
         .sheet(isPresented: $showPairing) {
             NavigationStack { PCPairingPage() }
+        }
+    }
+
+    private struct PCInlineHeaderShell<Leading: View, Title: View, Trailing: View>: View {
+        @Environment(\.homeShellTopBarMotion) private var motion
+        let inlineTopBar: HomeInlineTopBar?
+        @ViewBuilder let leading: () -> Leading
+        @ViewBuilder let title: () -> Title
+        @ViewBuilder let trailing: () -> Trailing
+
+        var body: some View {
+            let layout = inlineTopBar.map { $0.resolvedLayout(for: motion, cardWidth: $0.windowWidth) }
+            let leadingPad = inlineTopBar?.leadingInset ?? HomeSpec.chromeInset
+            let trailingPad = layout?.effectiveTrailingPad ?? HomeSpec.chromeInset
+            let topPad = inlineTopBar?.topPadding ?? HomeSpec.navTop
+            let bottomPad: CGFloat = inlineTopBar != nil ? 6 : 0
+            HStack(alignment: .center, spacing: 12) {
+                leading()
+                title()
+                Spacer(minLength: 0)
+                trailing()
+            }
+            .padding(.leading, leadingPad)
+            .padding(.trailing, trailingPad)
+            .padding(.top, topPad)
+            .padding(.bottom, bottomPad)
+            .frame(height: topPad + HomeSpec.navButton + bottomPad)
         }
     }
 }

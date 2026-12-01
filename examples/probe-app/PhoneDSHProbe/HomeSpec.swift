@@ -8,7 +8,186 @@
 import SwiftUI
 import UIKit
 
+/// Dynamic horizontal shell motion used by inline top-bar leaf views on iPhone Duo
+/// to smoothly release trailing occlusion padding and keep centered capsules visible
+/// when the chat card shifts left to reveal the right "我的" panel.
+struct HomeShellTopBarMotion: Equatable {
+    var offsetX: CGFloat = 0
+    var settingsMaxX: CGFloat = 312
+}
+
+private struct HomeShellTopBarMotionKey: EnvironmentKey {
+    static let defaultValue = HomeShellTopBarMotion()
+}
+
+/// Resolved per-frame inline top-bar layout values for a given `HomeShellTopBarMotion`.
+struct HomeInlineTopBarLayout: Equatable {
+    let effectiveTrailingPad: CGFloat
+    let maxCenterWidth: CGFloat
+}
+
+/// Inline top-bar geometry for foldable/unfolded displays (e.g. iPhone Duo) where
+/// system status indicators occupy only a trailing top occlusion region.
+struct HomeInlineTopBar: Equatable {
+    let topPadding: CGFloat
+    let leadingInset: CGFloat
+    let trailingOcclusionWidth: CGFloat
+    let windowWidth: CGFloat
+
+    func resolvedLayout(for motion: HomeShellTopBarMotion, cardWidth: CGFloat) -> HomeInlineTopBarLayout {
+        let effectiveCardWidth = cardWidth > 0 ? cardWidth : windowWidth
+        let effectiveTrailingPad: CGFloat
+        if motion.offsetX < 0 {
+            let overlap = (effectiveCardWidth + motion.offsetX) - (windowWidth - trailingOcclusionWidth)
+            effectiveTrailingPad = min(trailingOcclusionWidth, max(HomeSpec.chromeInset, overlap))
+        } else {
+            effectiveTrailingPad = trailingOcclusionWidth
+        }
+
+        // Keep center capsule width constant based on full-screen resting geometry
+        // so the center pill stays completely stationary inside the chat card.
+        let sideReserved = max(leadingInset + HomeSpec.navButton,
+                               trailingOcclusionWidth + HomeSpec.navPillWidth) + 12
+        let maxCenterWidth = max(120, effectiveCardWidth - sideReserved * 2)
+
+        return HomeInlineTopBarLayout(
+            effectiveTrailingPad: effectiveTrailingPad,
+            maxCenterWidth: maxCenterWidth
+        )
+    }
+}
+
+private struct HomeInlineTopBarKey: EnvironmentKey {
+    static let defaultValue: HomeInlineTopBar? = nil
+}
+
+extension EnvironmentValues {
+    var homeInlineTopBar: HomeInlineTopBar? {
+        get { self[HomeInlineTopBarKey.self] }
+        set { self[HomeInlineTopBarKey.self] = newValue }
+    }
+
+    var homeShellTopBarMotion: HomeShellTopBarMotion {
+        get { self[HomeShellTopBarMotionKey.self] }
+        set { self[HomeShellTopBarMotionKey.self] = newValue }
+    }
+}
+
+/// Reads the real `UIWindow` top-bar layout region / occlusion regions directly
+/// via UIKit so SwiftUI `.ignoresSafeArea()` cannot strip `reservedRegions`.
+struct HomeWindowTopBarProbe: UIViewRepresentable {
+    let onChange: (HomeInlineTopBar?) -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateUIView(_ uiView: ProbeView, context: Context) {
+        uiView.onChange = onChange
+        uiView.evaluate()
+    }
+
+    final class ProbeView: UIView {
+        var onChange: ((HomeInlineTopBar?) -> Void)?
+        private var lastReported: HomeInlineTopBar?
+        private var hasReported = false
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            evaluate()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            evaluate()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            evaluate()
+        }
+
+        func evaluate() {
+            guard let window else { return }
+            let winSize = window.bounds.size
+            let topSafe = window.safeAreaInsets.top
+            let next = HomeSpec.resolveInlineTopBar(window: window)
+            guard !hasReported || lastReported != next else { return }
+            hasReported = true
+            lastReported = next
+            ChatModel.appendDiagnostic(
+                "duo-topbar: win=\(Int(winSize.width))x\(Int(winSize.height)) safeTop=\(topSafe) resolved=\(String(describing: next))"
+            )
+            let callback = onChange
+            DispatchQueue.main.async {
+                callback?(next)
+            }
+        }
+    }
+}
+
 enum HomeSpec {
+
+    /// Resolves inline top-bar geometry directly from `UIWindow` on iOS 27.1+:
+    /// 1. Primary path: `window.directionalEdgeInsets(for: .bar(onEdge: .top, extent: HomeSpec.navButton))`
+    /// 2. Fallback path: `window.__reservedRegions(ofKind: .occlusionRegion())`
+    static func resolveInlineTopBar(window: UIWindow) -> HomeInlineTopBar? {
+        let winSize = window.bounds.size
+        let topSafe = window.safeAreaInsets.top
+        guard topSafe > 20, winSize.width > 0 else { return nil }
+        if #available(iOS 27.1, *) {
+            // Path A: official UIKit top bar layout region
+            let barInsets = window.directionalEdgeInsets(
+                for: .bar(onEdge: NSDirectionalRectEdge.top, extent: HomeSpec.navButton)
+            )
+            if barInsets.top + 12 < topSafe, barInsets.trailing > HomeSpec.chromeInset + 24 {
+                return HomeInlineTopBar(
+                    topPadding: max(HomeSpec.navTop, round(barInsets.top)),
+                    leadingInset: max(HomeSpec.chromeInset, ceil(barInsets.leading)),
+                    trailingOcclusionWidth: max(HomeSpec.chromeInset, ceil(barInsets.trailing)),
+                    windowWidth: winSize.width
+                )
+            }
+
+            // Path B: fallback to window-level occlusion regions
+            let maxTopY = max(topSafe + 12, 96)
+            let topRegions = window
+                .reservedRegions(kind: .occlusion)
+                .filter { region in
+                    region.isActive
+                        && region.frame.minY < maxTopY
+                        && region.frame.width > 0
+                        && region.frame.height > 0
+                }
+            if !topRegions.isEmpty {
+                let trailingThreshold = winSize.width * 0.60
+                if topRegions.allSatisfy({ $0.frame.minX >= trailingThreshold }),
+                   let minTrailingX = topRegions.map(\.frame.minX).min() {
+                    let trailingOcclusionWidth = max(HomeSpec.chromeInset, ceil(winSize.width - minTrailingX))
+                    let targetMidY = topRegions.map(\.frame.midY).reduce(0, +) / CGFloat(topRegions.count)
+                    let topPadding = max(HomeSpec.navTop, round(targetMidY - HomeSpec.navButton / 2))
+                    return HomeInlineTopBar(
+                        topPadding: topPadding,
+                        leadingInset: HomeSpec.chromeInset,
+                        trailingOcclusionWidth: trailingOcclusionWidth,
+                        windowWidth: winSize.width
+                    )
+                }
+            }
+        }
+        return nil
+    }
 
     // MARK: - Grid
 
@@ -24,6 +203,37 @@ enum HomeSpec {
     // MARK: - Colors
 
     static let page = NativeParityTokens.color(light: 0xF7F7F7, dark: 0x101012)
+    /// Three-tier spatial reveal shell colors: airy cool-mist under-layer canvas
+    /// -> pure white floating cards & bottom pill -> elevated chat sheet.
+    static let recessedPage = NativeParityTokens.color(light: 0xF4F6F9, dark: 0x0E1014)
+    static let recessedCard = NativeParityTokens.color(light: 0xFFFFFF, dark: 0x23262D)
+    static let elevatedChat = NativeParityTokens.color(light: 0xFFFFFF, dark: 0x1B1D22)
+    static let elevatedEdge = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 1, alpha: 0.14)
+            : UIColor(red: 20/255, green: 22/255, blue: 26/255, alpha: 0.07)
+    })
+    static let chatPeekDim = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0, alpha: 0.16)
+            : UIColor(red: 15/255, green: 18/255, blue: 24/255, alpha: 0.025)
+    })
+    static let underLayerVeil = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0, alpha: 0.36)
+            : UIColor(red: 15/255, green: 18/255, blue: 24/255, alpha: 0.14)
+    })
+    static let shellPeekWidth: CGFloat = 76
+    static let shellUnderSafeInset: CGFloat = 92
+    static let shellSidebarMaxWidth: CGFloat = 288
+    static let shellSettingsMaxWidth: CGFloat = 312
+    static let shellMinSidebarPeek: CGFloat = 104
+    static let shellMinSettingsPeek: CGFloat = 88
+    static let shellUnderEdgeGap: CGFloat = 12
+    static let shellCornerRadius: CGFloat = 26
+    static let shellFloatingBarWidth: CGFloat = 182
+    static let shellFloatingBarHeight: CGFloat = 44
+    static let shellFloatingBarScrollInset: CGFloat = 88
     static let surface = NativeParityTokens.color(light: 0xFFFFFF, dark: 0x1C1C1E)
     static let userBubble = NativeParityTokens.color(light: 0xE8E8E8, dark: 0x2C2C2E)
     static let primaryButton = NativeParityTokens.color(light: 0x191919, dark: 0xF2F2F2)
@@ -144,25 +354,33 @@ extension View {
     }
 }
 
-/// Floating white circular/capsule button (header drawer `=`, Bot avatar pill,
-/// PC header `=`): keeps `HomeSpec.surface` and `.homeFloatingShadow()` solid
-/// when pressed instead of fading the entire white surface translucent under
-/// `PlainButtonStyle`, and applies a crisp 6% press overlay clipped inside `shape`.
+/// Floating circular/capsule header button (header drawer `=`, Bot avatar pill,
+/// PC header `=`): uses native iOS 26+ Liquid Glass (`.glassEffect(.regular.interactive(), in: shape)`)
+/// on iOS 26+, falling back to solid `HomeSpec.surface` + `.homeFloatingShadow()` on older OS versions.
 struct HomeFloatingSurfaceButtonStyle<S: Shape>: ButtonStyle {
     let shape: S
 
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(HomeSpec.surface, in: shape)
-            .overlay(
-                shape.fill(Color.primary.opacity(configuration.isPressed ? 0.06 : 0))
-            )
-            .clipShape(shape)
-            .homeFloatingShadow()
-            .contentShape(shape)
-            .contentShape(.contextMenuPreview, shape)
-            .hoverEffectDisabled()
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        if #available(iOS 26.0, *) {
+            configuration.label
+                .contentShape(shape)
+                .contentShape(.contextMenuPreview, shape)
+                .glassEffect(.regular.interactive(), in: shape)
+                .hoverEffectDisabled()
+        } else {
+            configuration.label
+                .background(HomeSpec.surface, in: shape)
+                .overlay(
+                    shape.fill(Color.primary.opacity(configuration.isPressed ? 0.06 : 0))
+                )
+                .clipShape(shape)
+                .homeFloatingShadow()
+                .contentShape(shape)
+                .contentShape(.contextMenuPreview, shape)
+                .hoverEffectDisabled()
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
     }
 }
 
@@ -193,10 +411,10 @@ struct HomeChromeEdgeFade: View {
         switch edge {
         case .top:
             [
-                .init(color: HomeSpec.page.opacity(0.92), location: 0.00),
-                .init(color: HomeSpec.page.opacity(0.84), location: 0.38),
-                .init(color: HomeSpec.page.opacity(0.58), location: 0.64),
-                .init(color: HomeSpec.page.opacity(0.20), location: 0.84),
+                .init(color: HomeSpec.page.opacity(0.76), location: 0.00),
+                .init(color: HomeSpec.page.opacity(0.56), location: 0.34),
+                .init(color: HomeSpec.page.opacity(0.28), location: 0.62),
+                .init(color: HomeSpec.page.opacity(0.08), location: 0.84),
                 .init(color: HomeSpec.page.opacity(0.00), location: 1.00),
             ]
         case .bottom:
@@ -263,12 +481,12 @@ enum HomeAppearance {
 
 extension View {
     /// Grouped settings-style list (or Form) on the HomeSpec page: white
-    /// inset rows on #F7F7F7, 16pt body text, 48pt minimum rows, monochrome
-    /// controls. Section headers and footers keep the system 13pt gray.
-    func homeGroupedList() -> some View {
+    /// inset rows on #F7F7F7 (or #E4E7EC / #0A0B0E when recessed in the
+    /// under-layer), 16pt body text, 48pt minimum rows, monochrome controls.
+    func homeGroupedList(recessed: Bool = false) -> some View {
         listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(HomeSpec.page)
+            .background(recessed ? HomeSpec.recessedPage : HomeSpec.page)
             .font(.system(size: HomeSpec.bodySize))
             .foregroundStyle(HomeSpec.textPrimary)
             .environment(\.defaultMinListRowHeight, 48)
@@ -366,8 +584,10 @@ private struct HomeSheetDone: ViewModifier {
     func body(content: Content) -> some View {
         content.toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(NativeText("完成", "Done")) { dismiss() }
-                    .fontWeight(.semibold)
+                Button { dismiss() } label: {
+                    Image(systemName: "checkmark")
+                }
+                .accessibilityLabel(NativeText("完成", "Done"))
             }
         }
     }

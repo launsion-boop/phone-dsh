@@ -67,13 +67,10 @@ final class PhoneModelProviderSettingsCapabilityTests: XCTestCase {
     }
 
     func testDefaultImageInputForCommonModelsAndProviders() {
-        // DeepSeek family & official endpoints -> imageInput = true
+        // DeepSeek multimodal models & official endpoints -> imageInput = true
         for (model, url) in [
-            ("deepseek-chat", "https://api.deepseek.com/anthropic"),
-            ("deepseek-reasoner", "https://api.deepseek.com/v1"),
             ("deepseek-flash", "https://api.deepseek.com/anthropic"),
             ("deepseek/deepseek-flash", "https://tokenhub.tencentmaas.com/v1"),
-            ("deepseek-v4-pro-0813", "https://tokenhub.tencentmaas.com/v1"),
             ("deepseek-vl2", nil),
             ("custom-on-official", "https://api.deepseek.com/anthropic"),
         ] {
@@ -86,6 +83,9 @@ final class PhoneModelProviderSettingsCapabilityTests: XCTestCase {
             ("gpt-4o", nil),
             ("gpt-4.1-mini", nil),
             ("gpt-5", nil),
+            ("gpt-6.2-sol", nil),
+            ("gpt-6.2-astra", nil),
+            ("gpt-6-luna", nil),
             ("gpt-4-vision-preview", nil),
             ("gpt-4-turbo", nil),
             ("o1", nil),
@@ -130,8 +130,12 @@ final class PhoneModelProviderSettingsCapabilityTests: XCTestCase {
             XCTAssertTrue(ModelCapabilityDefaults.defaultImageInput(forModelID: model, baseURL: url), model)
         }
 
-        // Unknown / generic text-only models -> false
+        // Text-only DeepSeek & unknown / generic text-only models -> false
         for (model, url) in [
+            ("deepseek-chat", "https://api.deepseek.com/anthropic"),
+            ("deepseek-reasoner", "https://api.deepseek.com/v1"),
+            ("deepseek-v4-pro", "https://api.deepseek.com/anthropic"),
+            ("deepseek-v4-pro-0813", "https://tokenhub.tencentmaas.com/v1"),
             ("my-custom-text-model", "https://example.com/v1"),
             ("m", nil),
             ("qwen2.5-72b-instruct", nil),

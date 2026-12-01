@@ -82,7 +82,7 @@ public enum DeviceBotText {
     public static let fallbackName = "设备助手"
     public static let boardName = "小智Link"
     public static let boardDescription =
-        "通过小智 Link 帮你操作这台 iPhone：打开 App、点按、输入、看屏幕，也能调板子的灯效。对板子说「你好小智」就会找我。"
+        "负责通过小智 Link 协助操作这台 iPhone 与调节板子灯效；对板子说「你好小智」时会唤醒这个设备助手。"
 
     /// Fixed GATT label order; other profile names are ignored.
     public static let gattLabels: [(profile: String, label: String)] = [

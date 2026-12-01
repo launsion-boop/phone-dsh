@@ -65,7 +65,10 @@ struct FilesPage: View {
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button(NativeText("完成", "Done")) { showingDemo = false }.fontWeight(.semibold)
+                                Button { showingDemo = false } label: {
+                                    Image(systemName: "checkmark")
+                                }
+                                .accessibilityLabel(NativeText("完成", "Done"))
                             }
                         }
                 }

@@ -43,8 +43,10 @@ struct NativeConfigurationPage: View {
         .toolbar {
             if presentedAsSheet {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(NativeText("完成", "Done")) { dismiss() }
-                        .fontWeight(.semibold)
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel(NativeText("完成", "Done"))
                 }
             }
             ToolbarItemGroup(placement: presentedAsSheet ? .topBarLeading : .topBarTrailing) {

@@ -394,7 +394,10 @@ struct PreviewSurface: View {
         .toolbar {
             if isModal {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }.fontWeight(.semibold)
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
                 }
             }
             // Full-screen: 完成 owns the trailing side, the page tools lead.

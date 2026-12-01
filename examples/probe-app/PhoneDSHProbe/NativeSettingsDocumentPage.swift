@@ -27,8 +27,11 @@ struct NativeSettingsDocumentPage: View {
                     .accessibilityLabel(NativeText("导出脱敏配置", "Export redacted configuration"))
                     .disabled(document.isEmpty)
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(NativeText("完成", "Done")) { dismiss() }
+            ToolbarItem(placement: .confirmationAction) {
+                Button { dismiss() } label: {
+                    Image(systemName: "checkmark")
+                }
+                .accessibilityLabel(NativeText("完成", "Done"))
             }
         }
         .task {
