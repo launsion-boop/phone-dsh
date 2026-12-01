@@ -554,16 +554,18 @@ import ProbeKit
         catch { note("keyboard_restore_error", error.localizedDescription) }
 
         // Read-only outputVolume is the only public iOS observation available to confirm the
-        // hardware-style key. Never resend after a missing change: the key may already have landed.
-        try? await Task.sleep(for: .milliseconds(250))
-        let after = AVAudioSession.sharedInstance().outputVolume
-        let changed = direction == .up ? after > before + 0.001 : after < before - 0.001
-        let atLimit = direction == .up ? before >= 0.999 : before <= 0.001
-        let reply = changed ? (direction == .up ? "手机媒体音量已调高。" : "手机媒体音量已调低。")
-            : atLimit ? (direction == .up ? "手机媒体音量已经最大。" : "手机媒体音量已经最小。")
-            : "音量键已发送，但系统音量没有可观察到的变化；我没有重复发送。"
-        note("volume", ["direction": direction == .up ? "up" : "down", "before": before, "after": after,
-                         "changed": changed, "at_limit": atLimit])
+        // hardware-style key. Bounded polling (150 ms up to 1.5 s) absorbs system HUD animation
+        // delay without ever resending the HID key.
+        let observation = await TonoLinkVolumeObserver.confirmChange(
+            direction: direction,
+            before: before,
+            readVolume: { AVAudioSession.sharedInstance().outputVolume }
+        )
+        let reply = observation.reply(for: direction)
+        note("volume", ["direction": direction == .up ? "up" : "down",
+                         "before": observation.before, "after": observation.after,
+                         "changed": observation.changed, "at_limit": observation.atLimit,
+                         "samples": observation.samples])
         note("reply", reply)
         note("reply_ms", Int(Date().timeIntervalSince(start) * 1000))
         light(.taskReport)

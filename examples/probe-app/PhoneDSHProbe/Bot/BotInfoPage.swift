@@ -652,7 +652,9 @@ struct BotInfoPage: View {
                 .listSectionSeparator(.hidden)
 
                 #if !PDSH_PROBE_HOSTLESS_TESTS
-                if let botID = model.boundBotID, DeviceBotRegistry.shared.boardName(forBot: botID) != nil {
+                if let botID = model.boundBotID,
+                   DeviceBotRegistry.shared.boardName(forBot: botID) != nil
+                   || DeviceBotRegistry.shared.device(forBot: botID).map({ TonoLinkPhoneControlSection.applies(to: $0.name) }) == true {
                     TonoLinkPhoneControlSection()
                         .listRowSeparator(.hidden)
                         .listSectionSeparator(.hidden)

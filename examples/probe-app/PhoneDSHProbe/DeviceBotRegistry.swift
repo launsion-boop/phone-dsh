@@ -13,9 +13,8 @@
 //   - Standard GATT device (BUG-IOS-315): connected non-Link/non-board peripheral (auto-trusted
 //     when `BLEDeviceStore.trustConnectedDevices = true` or explicitly granted via
 //     `BluetoothDevicesPage`) creates/reuses `gatt:<uuid>` idempotently through `DeviceBotBinder`.
-// TODO(device-bot-v1 §4, LAN MCP): the trigger is "the user saved the exact-URL grant and the
-//   credential for that endpoint" (MCPSettingsModel's save path), outside this file. Key and
-//   templates are ready: DeviceBotKey.lan, DeviceBotText.lanDescription.
+//   - LAN MCP: triggered via `lanGrantSaved(host:port:name:)` when the user saves an exact-URL
+//     grant and credential.
 import Foundation
 import PhoneDSHBLE
 import PhoneDSHBot
@@ -99,9 +98,30 @@ final class DeviceBotRegistry {
         return DeviceBotKey.tonolink(bleName: name).flatMap { store.bindings[$0] }
     }
 
-    /// The board's BLE name when this Bot is a TonoLink board's.
+    /// Resolves a TonoLink board's BLE name from its bound keys (legacy `tonolink:` key first,
+    /// falling back to the Link-bound device's BLE name when it matches `isTonoLinkBoard`).
+    /// Never infers identity from Bot display name or description (device-bot.md §6).
+    nonisolated static func resolveBoardName(
+        keys: [String],
+        linkedDeviceName: String?,
+        isTonoLinkBoard: (String) -> Bool
+    ) -> String? {
+        if let legacy = keys.lazy.compactMap(DeviceBotKey.tonolinkName(inKey:)).first {
+            return legacy
+        }
+        if let linkedDeviceName, !linkedDeviceName.isEmpty, isTonoLinkBoard(linkedDeviceName) {
+            return linkedDeviceName
+        }
+        return nil
+    }
+
+    /// The board's BLE name when this Bot is a TonoLink board's (legacy voice key or Link-only).
     func boardName(forBot botID: String) -> String? {
-        keys(forBot: botID).lazy.compactMap(DeviceBotKey.tonolinkName(inKey:)).first
+        Self.resolveBoardName(
+            keys: keys(forBot: botID),
+            linkedDeviceName: device(forBot: botID)?.name,
+            isTonoLinkBoard: TonoLinkPhoneControlSection.applies(to:)
+        )
     }
 
     private func trace(_ line: String) { TonoLinkVoiceHost.shared.log("device-bot " + line) }
