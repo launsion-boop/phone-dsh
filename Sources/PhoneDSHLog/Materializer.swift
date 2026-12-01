@@ -152,6 +152,9 @@ public final class Materializer {
     /// Test seam used by the replay fixture runner and the host/drain failure
     /// detail. Production leaves it `nil`.
     internal var decisionObserver: (@Sendable (MaterializeDecision) -> Void)?
+    /// Internal test seam invoked immediately before `Darwin.close(_:)` in
+    /// `appendBytes`. Production leaves this `nil`.
+    internal var onAppendClose: (@Sendable (Int32) -> Void)?
 
     /// Initializes a materializer whose contiguous watermark is also the
     /// highest record it has taken in.
@@ -712,26 +715,21 @@ public final class Materializer {
 
     /// Appends `data` at `offset` and applies the mutation mode. Used by the
     /// exact-base case and by the torn-suffix replay above.
-    private func appendBytes(_ data: Data, at offset: Int, mode: UInt32,
-                             to target: URL) throws {
+    internal func appendBytes(_ data: Data, at offset: Int, mode: UInt32,
+                              to target: URL) throws {
         let descriptor = try LogFile.open(target, flags: O_WRONLY)
-        do {
-            guard lseek(descriptor, off_t(offset), SEEK_SET) == off_t(offset) else {
-                let code = errno
-                Darwin.close(descriptor)
-                throw LogError.posix(operation: "lseek", code: code)
-            }
-            try LogFile.writeAll(fd: descriptor, data: data)
-            guard fchmod(descriptor, mode_t(mode)) == 0 else {
-                let code = errno
-                Darwin.close(descriptor)
-                throw LogError.posix(operation: "fchmod", code: code)
-            }
-        } catch {
+        defer {
+            onAppendClose?(descriptor)
             Darwin.close(descriptor)
-            throw error
         }
-        Darwin.close(descriptor)
+        let sought = lseek(descriptor, off_t(offset), SEEK_SET)
+        guard sought >= 0, sought == off_t(offset) else {
+            throw LogError.posix(operation: "lseek", code: errno)
+        }
+        try LogFile.writeAll(fd: descriptor, data: data)
+        guard fchmod(descriptor, mode_t(mode)) == 0 else {
+            throw LogError.posix(operation: "fchmod", code: errno)
+        }
         dirtyFiles.insert(target.path)
         dirtyDirectories.insert(target.deletingLastPathComponent().path)
     }

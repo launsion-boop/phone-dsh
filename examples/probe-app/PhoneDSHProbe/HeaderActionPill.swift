@@ -18,27 +18,46 @@ struct HeaderActionPill<MenuContent: View>: View {
     var onConnect: () -> Void
     @ViewBuilder var menu: () -> MenuContent
 
+    private var leadingHalfShape: UnevenRoundedRectangle {
+        let radius = HomeSpec.navButton / 2
+        return UnevenRoundedRectangle(topLeadingRadius: radius,
+                                      bottomLeadingRadius: radius,
+                                      bottomTrailingRadius: 0,
+                                      topTrailingRadius: 0,
+                                      style: .continuous)
+    }
+
+    private var trailingHalfShape: UnevenRoundedRectangle {
+        let radius = HomeSpec.navButton / 2
+        let leadingRadius: CGFloat = showsConnect ? 0 : radius
+        return UnevenRoundedRectangle(topLeadingRadius: leadingRadius,
+                                      bottomLeadingRadius: leadingRadius,
+                                      bottomTrailingRadius: radius,
+                                      topTrailingRadius: radius,
+                                      style: .continuous)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             if showsConnect {
                 Button {
                     onConnect()
                 } label: {
-                Image(systemName: "dot.radiowaves.left.and.right")
-                    .font(.system(size: 19, weight: .medium))
-                    .frame(width: 46, height: HomeSpec.navButton)
-                    .overlay(alignment: .topTrailing) {
-                        // A device is online: a 6pt success dot on the icon.
-                        if hasOnlineDevices {
-                            Circle()
-                                .fill(HomeSpec.success)
-                                .frame(width: 6, height: 6)
-                                .offset(x: -10, y: 11)
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 19, weight: .medium))
+                        .frame(width: 46, height: HomeSpec.navButton)
+                        .overlay(alignment: .topTrailing) {
+                            // A device is online: a 6pt success dot on the icon.
+                            if hasOnlineDevices {
+                                Circle()
+                                    .fill(HomeSpec.success)
+                                    .frame(width: 6, height: 6)
+                                    .offset(x: -10, y: 11)
+                            }
                         }
-                    }
-                    .contentShape(Rectangle())
-            }
-                .buttonStyle(.plain)
+                        .contentShape(leadingHalfShape)
+                }
+                .buttonStyle(HeaderPillSegmentButtonStyle(shape: leadingHalfShape))
                 .accessibilityLabel(hasOnlineDevices ? "连接设备，有在线设备" : "连接设备")
                 .modifier(HeaderOptionalAccessibilityIdentifier(identifier: connectIdentifier))
             }
@@ -46,6 +65,7 @@ struct HeaderActionPill<MenuContent: View>: View {
         }
         .foregroundStyle(HomeSpec.primaryButton)
         .frame(width: HomeSpec.navPillWidth, height: HomeSpec.navButton)
+        .clipShape(Capsule())
         .background(HomeSpec.surface, in: Capsule())
         .homeFloatingShadow()
     }
@@ -58,7 +78,6 @@ struct HeaderActionPill<MenuContent: View>: View {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18, weight: .bold))
                     .frame(width: 46, height: HomeSpec.navButton)
-                    .contentShape(Rectangle())
                 if showsMenuActivityDot {
                     Circle()
                         .fill(HomeSpec.textSecondary)
@@ -66,9 +85,30 @@ struct HeaderActionPill<MenuContent: View>: View {
                         .offset(x: -10, y: 11)
                 }
             }
+            .clipShape(trailingHalfShape)
+            .contentShape(trailingHalfShape)
+            .contentShape(.contextMenuPreview, trailingHalfShape)
             .accessibilityLabel("更多")
         }
+        .buttonStyle(.plain)
+        .hoverEffectDisabled()
         .modifier(HeaderOptionalAccessibilityIdentifier(identifier: menuIdentifier))
+    }
+}
+
+private struct HeaderPillSegmentButtonStyle<S: Shape>: ButtonStyle {
+    let shape: S
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .overlay(
+                shape.fill(Color.primary.opacity(configuration.isPressed ? 0.06 : 0))
+            )
+            .clipShape(shape)
+            .contentShape(shape)
+            .contentShape(.contextMenuPreview, shape)
+            .hoverEffectDisabled()
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

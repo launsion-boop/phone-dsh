@@ -484,8 +484,11 @@ struct SessionsPage: View {
                     .font(.system(size: 20))
                     .foregroundStyle(SessionsPage.ink)
                     .frame(width: 32, height: 44)
-                    .contentShape(Rectangle())
+                    .contentShape(Circle())
+                    .contentShape(.contextMenuPreview, Circle())
             }
+            .buttonStyle(.plain)
+            .hoverEffectDisabled()
             .accessibilityLabel("\(displayWorkspaceTitle(workspace)) 的选项")
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
@@ -518,8 +521,11 @@ struct SessionsPage: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .frame(width: 32, height: 30)
-                    .contentShape(Rectangle())
+                    .contentShape(Circle())
+                    .contentShape(.contextMenuPreview, Circle())
             }
+            .buttonStyle(.plain)
+            .hoverEffectDisabled()
             .accessibilityLabel("\(displayWorkspaceTitle(workspace)) 的选项")
         }
         .textCase(nil)

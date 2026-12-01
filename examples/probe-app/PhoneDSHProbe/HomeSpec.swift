@@ -144,6 +144,73 @@ extension View {
     }
 }
 
+/// Floating white circular/capsule button (header drawer `=`, Bot avatar pill,
+/// PC header `=`): keeps `HomeSpec.surface` and `.homeFloatingShadow()` solid
+/// when pressed instead of fading the entire white surface translucent under
+/// `PlainButtonStyle`, and applies a crisp 6% press overlay clipped inside `shape`.
+struct HomeFloatingSurfaceButtonStyle<S: Shape>: ButtonStyle {
+    let shape: S
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(HomeSpec.surface, in: shape)
+            .overlay(
+                shape.fill(Color.primary.opacity(configuration.isPressed ? 0.06 : 0))
+            )
+            .clipShape(shape)
+            .homeFloatingShadow()
+            .contentShape(shape)
+            .contentShape(.contextMenuPreview, shape)
+            .hoverEffectDisabled()
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Soft vertical translucent gradient veil placed behind floating chat chrome
+/// (status bar + floating header pills at the top; floating composer capsule at
+/// the bottom). Keeps scrolled transcript text softly legible through the
+/// chrome without hard edges or visual clash against status bar / controls, and
+/// adapts automatically to light and dark mode via `HomeSpec.page`.
+struct HomeChromeEdgeFade: View {
+    enum Edge {
+        case top
+        case bottom
+    }
+
+    let edge: Edge
+
+    var body: some View {
+        LinearGradient(
+            stops: stops,
+            startPoint: edge == .top ? .top : .bottom,
+            endPoint: edge == .top ? .bottom : .top
+        )
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var stops: [Gradient.Stop] {
+        switch edge {
+        case .top:
+            [
+                .init(color: HomeSpec.page.opacity(0.92), location: 0.00),
+                .init(color: HomeSpec.page.opacity(0.84), location: 0.38),
+                .init(color: HomeSpec.page.opacity(0.58), location: 0.64),
+                .init(color: HomeSpec.page.opacity(0.20), location: 0.84),
+                .init(color: HomeSpec.page.opacity(0.00), location: 1.00),
+            ]
+        case .bottom:
+            [
+                .init(color: HomeSpec.page.opacity(0.94), location: 0.00),
+                .init(color: HomeSpec.page.opacity(0.86), location: 0.25),
+                .init(color: HomeSpec.page.opacity(0.62), location: 0.56),
+                .init(color: HomeSpec.page.opacity(0.24), location: 0.80),
+                .init(color: HomeSpec.page.opacity(0.00), location: 1.00),
+            ]
+        }
+    }
+}
+
 /// UIKit chrome every pushed page and sheet shares, set once at launch so
 /// secondary pages follow HomeSpec without each one restyling itself: the
 /// #F7F7F7 page behind lists (rows stay white), a flat navigation bar with no

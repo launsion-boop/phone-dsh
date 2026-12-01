@@ -185,14 +185,76 @@ final class PreviewModel {
         loadNextTextPage(url: fileURL)
     }
 
-    private static func looksLikeText(_ url: URL) -> Bool {
+    nonisolated static func looksLikeText(_ url: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: 4096) ?? Data(), !data.isEmpty else { return false }
-        if data.contains(0) { return false }
-        guard String(data: data, encoding: .utf8) != nil else { return false }
-        let controls = data.filter { $0 < 0x09 || ($0 > 0x0D && $0 < 0x20) }
-        return controls.count * 100 <= data.count
+        let sampleBytes = 4096
+        guard let raw = try? handle.read(upToCount: sampleBytes + 1) ?? Data(), !raw.isEmpty else { return false }
+        let hasMore = raw.count > sampleBytes
+        let chunk = hasMore ? raw.prefix(sampleBytes) : raw
+        let sample = hasMore ? trimmingTrailingIncompleteUTF8(chunk) : chunk
+        if sample.contains(0) { return false }
+        guard String(data: sample, encoding: .utf8) != nil else { return false }
+        let controls = sample.filter { $0 < 0x09 || ($0 > 0x0D && $0 < 0x20) }
+        return controls.count * 100 <= sample.count
+    }
+
+    /// Drops a single incomplete multi-byte UTF-8 sequence (1–3 bytes) at the end
+    /// of a non-EOF chunk so multi-byte scalars are never split across boundaries.
+    /// Runs in O(1) time (inspects at most 4 trailing bytes) and leaves invalid
+    /// bytes untouched so lossy UTF-8 decoding can proceed without stalling.
+    nonisolated static func trimmingTrailingIncompleteUTF8(_ data: Data) -> Data {
+        guard !data.isEmpty else { return data }
+
+        let end = data.endIndex
+        let lastByte = data[data.index(before: end)]
+        if lastByte < 0x80 { return data }
+
+        var cursor = data.index(before: end)
+        var trailingCount = 1
+        while (data[cursor] & 0xC0) == 0x80 {
+            if trailingCount == 4 || cursor == data.startIndex {
+                return data
+            }
+            cursor = data.index(before: cursor)
+            trailingCount += 1
+        }
+
+        let lead = data[cursor]
+        let expectedLength: Int
+        switch lead {
+        case 0xC2...0xDF: expectedLength = 2
+        case 0xE0...0xEF: expectedLength = 3
+        case 0xF0...0xF4: expectedLength = 4
+        default: return data
+        }
+
+        guard trailingCount < expectedLength else { return data }
+
+        if trailingCount >= 2 {
+            let second = data[data.index(after: cursor)]
+            switch lead {
+            case 0xE0 where second < 0xA0: return data
+            case 0xED where second > 0x9F: return data
+            case 0xF0 where second < 0x90: return data
+            case 0xF4 where second > 0x8F: return data
+            default: break
+            }
+        }
+
+        guard cursor > data.startIndex else { return data }
+        return data[data.startIndex..<cursor]
+    }
+
+    nonisolated static func readTextPage(url: URL, offset: Int, pageBytes: Int) throws -> (text: String, next: Int, eof: Bool) {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: UInt64(offset))
+        let raw = try handle.read(upToCount: pageBytes + 1) ?? Data()
+        let hasMore = raw.count > pageBytes
+        let chunk = hasMore ? raw.prefix(pageBytes) : raw
+        let pageData = hasMore ? trimmingTrailingIncompleteUTF8(chunk) : chunk
+        return (String(decoding: pageData, as: UTF8.self), offset + pageData.count, !hasMore)
     }
 
     private func loadNextTextPage(url: URL) {
@@ -202,16 +264,7 @@ final class PreviewModel {
         loadTask = Task {
             do {
                 let result = try await Task.detached(priority: .userInitiated) { () -> (text: String, next: Int, eof: Bool) in
-                    let handle = try FileHandle(forReadingFrom: url)
-                    defer { try? handle.close() }
-                    try handle.seek(toOffset: UInt64(offset))
-                    var data = try handle.read(upToCount: pageBytes) ?? Data()
-                    // Never split a multi-byte UTF-8 scalar across pages.
-                    while !data.isEmpty, String(data: data, encoding: .utf8) == nil {
-                        data.removeLast()
-                    }
-                    return (String(decoding: data, as: UTF8.self), offset + data.count,
-                            data.count < pageBytes)
+                    try Self.readTextPage(url: url, offset: offset, pageBytes: pageBytes)
                 }.value
                 guard !Task.isCancelled else { return }
                 self.text += result.text
@@ -229,15 +282,27 @@ final class PreviewModel {
 }
 
 struct PreviewSurface: View {
+    private enum PDFLoadState {
+        case loading
+        case loaded(PDFDocument)
+        case failed
+    }
+
+    private struct MediaLoadKey: Equatable {
+        let fileURL: URL?
+        let reloadID: UUID
+    }
+
     let target: PreviewTarget
     var presentation = PreviewPresentation()
     var isModal = true
     @Environment(\.dismiss) private var dismiss
     @State private var model: PreviewModel
     @State private var webReloadID = UUID()
+    @State private var mediaReloadID = UUID()
     @State private var showShare = false
     @State private var player: AVPlayer?
-    @State private var pdfDocument: PDFDocument?
+    @State private var pdfState: PDFLoadState = .loading
     @State private var networkGranted = false
 
     init(target: PreviewTarget, presentation: PreviewPresentation = .init(), isModal: Bool = true) {
@@ -295,18 +360,23 @@ struct PreviewSurface: View {
         .background(NativePagePalette.page)
         .navigationTitle(URL(fileURLWithPath: model.path).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: model.fileURL) {
+        .task(id: MediaLoadKey(fileURL: model.fileURL, reloadID: mediaReloadID)) {
             // Keep the player and PDF document across view updates (opening
             // Share must not restart audio or reset the PDF scroll position).
             player?.pause()
             player = nil
-            pdfDocument = nil
+            pdfState = .loading
             guard let url = model.fileURL else { return }
             switch model.kind {
             case .video, .audio:
                 player = AVPlayer(url: url)
             case .pdf:
-                pdfDocument = PDFDocument(url: url)
+                if let document = PDFDocument(url: url),
+                   document.pageCount > 0 || document.isLocked {
+                    pdfState = .loaded(document)
+                } else {
+                    pdfState = .failed
+                }
             default:
                 break
             }
@@ -494,15 +564,33 @@ struct PreviewSurface: View {
 
     @ViewBuilder
     private var pdfBody: some View {
-        if let pdfDocument {
-            PDFKitView(document: pdfDocument)
-        } else if model.fileURL != nil {
-            ProgressView("正在打开 PDF…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ContentUnavailableView("无法打开 PDF", systemImage: "doc.richtext",
-                                   description: Text("文件可能已加密或仍在写入。"))
+        switch pdfState {
+        case .loaded(let document):
+            PDFKitView(document: document)
+        case .loading:
+            if model.fileURL != nil {
+                ProgressView("正在打开 PDF…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                pdfFailedView
+            }
+        case .failed:
+            pdfFailedView
         }
+    }
+
+    private var pdfFailedView: some View {
+        VStack(spacing: 16) {
+            ContentUnavailableView("无法打开 PDF", systemImage: "doc.richtext",
+                                   description: Text("文件可能已损坏、已加密或仍在写入。"))
+            Button("重试") {
+                pdfState = .loading
+                model.retry()
+                mediaReloadID = UUID()
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder

@@ -35,9 +35,16 @@ struct BotChatPage: View {
     let transcriptProbe: BotTranscriptRenderProbe?
     private let initialAttachments: [BotDraftAttachment]
     private let initialAttachmentNotice: String?
+    /// Optional runtime status banner rendered directly below the floating
+    /// header so navigation chrome stays pinned to the top safe area.
+    private let topBanner: AnyView?
+    /// Suppresses the bottom bubble's duplicate `feedDegradedNotice` while a
+    /// top runtime banner is already explaining the connection state.
+    private let suppressFeedDegradedNotice: Bool
 
     @State private var sourceRow: BotUIRow?
     @State private var documentRow: BotUIRow?
+    @State private var showingProviderSettings = false
     /// The attachment card's native preview. A path the host cannot resolve
     /// never reaches this state: `canOpenPath` hides the button instead.
     @State private var previewTarget: PreviewTarget?
@@ -103,7 +110,9 @@ struct BotChatPage: View {
          handleExternalDeepLink: @escaping (URL) -> Bool = { _ in false },
          openDocument: ((BotUIRow) -> Void)? = nil,
          initialAttachments: [BotDraftAttachment] = [],
-         initialAttachmentNotice: String? = nil) {
+         initialAttachmentNotice: String? = nil,
+         topBanner: AnyView? = nil,
+         suppressFeedDegradedNotice: Bool = false) {
         self.model = model
         self.cardActions = cardActions
         self.onOpenInfo = onOpenInfo
@@ -118,6 +127,8 @@ struct BotChatPage: View {
         self.transcriptProbe = transcriptProbe
         self.initialAttachments = initialAttachments
         self.initialAttachmentNotice = initialAttachmentNotice
+        self.topBanner = topBanner
+        self.suppressFeedDegradedNotice = suppressFeedDegradedNotice
         self.peerAppearance = peerAppearance
         self.peerIsMainBot = peerIsMainBot
         self.peerReaction = peerReaction
@@ -126,39 +137,100 @@ struct BotChatPage: View {
     }
 
     var body: some View {
+        transcript
+            .safeAreaInset(edge: .top, spacing: 0) {
+                topChrome
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottomChrome
+            }
+            .background(HomeSpec.page.ignoresSafeArea())
+            .onPreferenceChange(BotComposerDockHeightKey.self) { height in
+                composerDockHeight = height
+            }
+            .sheet(item: $sourceRow) { row in
+                BotSourceSheet(row: row)
+            }
+            .sheet(item: $documentRow) { row in
+                BotDocumentPreview(row: row)
+            }
+            .sheet(item: $previewTarget) { target in
+                BotFilePreviewSheet(target: target)
+            }
+            .sheet(isPresented: $showingProviderSettings, onDismiss: {
+                model.refreshModelProviderPrompt()
+            }) {
+                NavigationStack {
+                    ModelProviderSettingsPage().homeSheetDone()
+                }
+                .homeSheetChrome()
+            }
+            .alert("无法定位消息", isPresented: Binding(
+                get: { model.deepLinkError != nil },
+                set: { if !$0 { model.deepLinkError = nil } }
+            )) {
+                Button("好", role: .cancel) { model.deepLinkError = nil }
+            } message: {
+                Text(model.deepLinkError ?? "")
+            }
+            .onOpenURL { url in
+                if !model.openDeepLink(url), handleExternalDeepLink(url) {
+                    model.deepLinkError = nil
+                }
+            }
+            .onAppear { model.noteInteraction() }
+    }
+
+    /// Floating header and optional top banners over the full-height transcript.
+    /// A soft vertical gradient veil behind the floating capsules keeps the
+    /// status bar and pills legible while scrolled messages fade smoothly into
+    /// view without a hard clip edge.
+    private var topChrome: some View {
         VStack(spacing: 0) {
             header
-            transcript.modifier(XiaozhiChatProgressSlot(botID: model.context.botID)).modifier(BotSignInBannerSlot()).safeAreaInset(edge: .top, spacing: 0) { CloudCreditsBanner() } // tono-account.md §11
-            activityBubbleBand
-            composerDock
-        }
-        .background(HomeSpec.page.ignoresSafeArea())
-        .onPreferenceChange(BotComposerDockHeightKey.self) { height in
-            composerDockHeight = height
-        }
-        .sheet(item: $sourceRow) { row in
-            BotSourceSheet(row: row)
-        }
-        .sheet(item: $documentRow) { row in
-            BotDocumentPreview(row: row)
-        }
-        .sheet(item: $previewTarget) { target in
-            BotFilePreviewSheet(target: target)
-        }
-        .alert("无法定位消息", isPresented: Binding(
-            get: { model.deepLinkError != nil },
-            set: { if !$0 { model.deepLinkError = nil } }
-        )) {
-            Button("好", role: .cancel) { model.deepLinkError = nil }
-        } message: {
-            Text(model.deepLinkError ?? "")
-        }
-        .onOpenURL { url in
-            if !model.openDeepLink(url), handleExternalDeepLink(url) {
-                model.deepLinkError = nil
+            if let topBanner {
+                topBanner
             }
+            CloudCreditsBanner() // tono-account.md §11
         }
-        .onAppear { model.noteInteraction() }
+        .background {
+            HomeChromeEdgeFade(edge: .top)
+                .padding(.bottom, -24)
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    /// Floating composer dock, activity bubble band, and conditional bottom
+    /// banners over the full-height transcript. The composer carries a soft
+    /// bottom-up gradient veil so scrolled messages gently fade behind the
+    /// capsule while keeping the activity bubble and banners crisp above it.
+    private var bottomChrome: some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(height: 0)
+                .allowsHitTesting(false)
+                .modifier(XiaozhiChatProgressSlot(botID: model.context.botID))
+                .modifier(BotSignInBannerSlot())
+                .zIndex(1)
+            if let prompt = model.modelProviderPrompt {
+                BotModelProviderPromptBanner(
+                    prompt: prompt,
+                    onConfigure: { showingProviderSettings = true },
+                    onDismiss: { model.dismissModelProviderPrompt() }
+                )
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .zIndex(1)
+            }
+            activityBubbleBand
+                .zIndex(1)
+            composerDock
+                .background {
+                    HomeChromeEdgeFade(edge: .bottom)
+                        .padding(.top, -22)
+                }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2),
+                   value: model.modelProviderPrompt)
     }
 
     /// Grok-style Bot header: one centered avatar+name capsule, and the DSH
@@ -176,19 +248,18 @@ struct BotChatPage: View {
                     }
                     .foregroundStyle(HomeSpec.primaryButton)
                     .frame(width: HomeSpec.navButton, height: HomeSpec.navButton)
-                    .background(HomeSpec.surface, in: Circle())
-                    .homeFloatingShadow()
-                    .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
                 .accessibilityLabel("打开 Bot 列表")
                 .accessibilityIdentifier("bot.drawer.open")
                 Color.clear
                     .frame(width: HomeSpec.navPillWidth - HomeSpec.navButton, height: 1)
+                    .allowsHitTesting(false)
                     .accessibilityHidden(true)
             } else {
                 Color.clear
                     .frame(width: HomeSpec.navPillWidth, height: 1)
+                    .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
             Button {
@@ -212,11 +283,8 @@ struct BotChatPage: View {
                 .padding(.leading, 6)
                 .padding(.trailing, 14)
                 .frame(height: HomeSpec.navButton)
-                .background(HomeSpec.surface, in: Capsule())
-                .homeFloatingShadow()
-                .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Capsule()))
             .accessibilityLabel("Bot 信息")
             .accessibilityIdentifier("bot.info.open")
             .frame(maxWidth: .infinity)
@@ -235,7 +303,6 @@ struct BotChatPage: View {
         .padding(.horizontal, HomeSpec.chromeInset)
         .padding(.top, HomeSpec.navTop)
         .frame(height: HomeSpec.navTop + HomeSpec.navButton)
-        .background(HomeSpec.page)
         .accessibilityElement(children: .contain)
     }
 
@@ -246,7 +313,8 @@ struct BotChatPage: View {
                                   lineActivity: model.lineActivity,
                                   pendingApprovals: model.pendingApprovalCount,
                                   fishState: model.fishState,
-                                  problem: model.runtimeNotice)
+                                  problem: model.bubbleRuntimeNotice(
+                                      suppressFeedDegraded: suppressFeedDegradedNotice))
     }
 
     /// The only activity surface: the bottom-leading bubble carries the
@@ -899,8 +967,12 @@ private struct BotComposerDock: View {
                         .foregroundStyle(HomeSpec.textPrimary)
                         .frame(width: 36, height: 36)
                         .background(HomeSpec.userBubble, in: Circle())
+                        .clipShape(Circle())
                         .contentShape(Circle())
+                        .contentShape(.contextMenuPreview, Circle())
                 }
+                .buttonStyle(.plain)
+                .hoverEffectDisabled()
                 .accessibilityLabel("添加附件")
                 .accessibilityIdentifier("bot.composer.attach")
 
@@ -925,7 +997,6 @@ private struct BotComposerDock: View {
         .padding(.horizontal, HomeSpec.chromeInset)
         .padding(.top, 8)
         .padding(.bottom, 8)
-        .background(HomeSpec.page)
         .background(GeometryReader { proxy in
             Color.clear.preference(key: BotComposerDockHeightKey.self,
                                    value: proxy.size.height)
@@ -1158,6 +1229,10 @@ private struct BotComposerDock: View {
             showingSignIn = true
             return
         }
+        // Keep the user's draft and attachments intact when no model provider
+        // is configured yet (or its API key is missing/unreadable) so they can
+        // send right after configuring one.
+        guard model.ensureModelProviderReadyForSend() else { return }
         draft = ""
         pendingAttachments = []
         attachmentNotice = nil
@@ -1168,6 +1243,68 @@ private struct BotComposerDock: View {
         model.send(text: text, files: files)
         onSend()
         focus.wrappedValue = true
+    }
+}
+
+/// HomeSpec prompt banner shown directly above the composer when the user tries
+/// to send a Bot message without a configured/usable model provider, matching
+/// DSH's 「还差一步：配好模型服务」 setup entry.
+private struct BotModelProviderPromptBanner: View {
+    let prompt: BotModelProviderPrompt
+    let onConfigure: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "cpu")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(prompt.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                Text(prompt.detail)
+                    .font(.caption)
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Button(action: onConfigure) {
+                Text(prompt.actionTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(HomeSpec.textPrimary, in: Capsule())
+                    .foregroundStyle(HomeSpec.page)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .hoverEffectDisabled()
+            .accessibilityIdentifier("bot.provider.configure")
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .hoverEffectDisabled()
+            .accessibilityLabel("关闭提示")
+            .accessibilityIdentifier("bot.provider.dismiss")
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 10)
+        .background(HomeSpec.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(HomeSpec.borderList, lineWidth: 0.5)
+        )
+        .padding(.horizontal, HomeSpec.contentInset)
+        .padding(.top, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bot.provider.prompt")
     }
 }
 

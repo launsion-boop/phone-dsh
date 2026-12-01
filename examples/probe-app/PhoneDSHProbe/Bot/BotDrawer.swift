@@ -715,8 +715,11 @@ struct BotManageList: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(HomeSpec.textSecondary)
                     .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .contentShape(Circle())
+                    .contentShape(.contextMenuPreview, Circle())
             }
+            .buttonStyle(.plain)
+            .hoverEffectDisabled()
             .accessibilityLabel("\(entry.name) 的操作")
             .accessibilityIdentifier("bot.manage.menu.\(entry.id)")
         }

@@ -120,6 +120,7 @@ struct VfsLogicalIndex {
         ]
         for (root, vfsRoot) in roots {
             guard LogFile.exists(root) else { continue }
+            let canonicalRoot = LogFile.canonicalPath(root)
             guard let enumerator = FileManager.default.enumerator(
                 at: root,
                 includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
@@ -128,7 +129,10 @@ struct VfsLogicalIndex {
                 let values = try entry.resourceValues(
                     forKeys: [.isRegularFileKey, .fileSizeKey])
                 guard values.isRegularFile == true else { continue }
-                guard let relative = Self.relativePath(of: entry, under: root) else {
+                guard let relative = Self.relativePath(
+                    ofCanonicalPath: LogFile.canonicalPath(entry),
+                    underCanonicalRoot: canonicalRoot
+                ) else {
                     continue
                 }
                 sizes[vfsRoot + "/" + relative] = values.fileSize ?? 0
@@ -152,10 +156,16 @@ struct VfsLogicalIndex {
         }
     }
 
-    private static func relativePath(of url: URL, under root: URL) -> String? {
-        let rootPath = root.standardizedFileURL.path
-        let path = url.standardizedFileURL.path
-        guard path.hasPrefix(rootPath + "/") else { return nil }
-        return String(path.dropFirst(rootPath.count + 1))
+    static func relativePath(of url: URL, under root: URL) -> String? {
+        relativePath(ofCanonicalPath: LogFile.canonicalPath(url),
+                     underCanonicalRoot: LogFile.canonicalPath(root))
+    }
+
+    private static func relativePath(ofCanonicalPath path: String,
+                                     underCanonicalRoot rootPath: String) -> String? {
+        let normalizedRoot = rootPath.hasSuffix("/") ? String(rootPath.dropLast()) : rootPath
+        let prefix = normalizedRoot + "/"
+        guard path.hasPrefix(prefix) else { return nil }
+        return String(path.dropFirst(prefix.count))
     }
 }

@@ -269,17 +269,17 @@ struct HomeDrawer: View {
         chat.isSwitchingSession ? nil : management.error ?? chat.userFacingError
     }
 
-    /// Strip above a cached PC list. Plain text: the recovery action lives in
-    /// the segment's empty state, and a new Button here would be a new
-    /// page-contract action.
+    /// Strip above a cached PC list. Offers the manual「重试」action once
+    /// presence is `.offline` so cached lists remain retryable when
+    /// `PCDrawerStateView` is hidden.
     private func pcCachedListNote(_ note: String) -> some View {
-        Text(note)
-            .font(.system(size: 12))
-            .foregroundStyle(HomeSpec.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10))
+        PCOfflineStatusBar(
+            text: note,
+            showsRetry: PCLinkDrawerPolicy.showsCachedListRetry(
+                phase: models.drawerPhase,
+                pcRowCount: models.pcRowCount),
+            retryIdentifier: "pc-cached-list-retry",
+            onRetry: { Task { await models.pcLink.retry() } })
             .padding(.horizontal, HomeSpec.contentInset)
             .padding(.bottom, 8)
             .accessibilityIdentifier("pc-cached-list-note")

@@ -505,16 +505,11 @@ struct WorkspaceFoldersPage: View {
                         .font(.system(size: 13))
                         .foregroundStyle(ChatPage.inkSecondary)
                         .multilineTextAlignment(.center)
-                    Button {
+                    Button("添加工作文件夹") {
                         showingNewWorkspace = true
-                    } label: {
-                        Text("添加工作文件夹")
-                            .font(.system(size: HomeSpec.bodySize, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(ChatPage.accent, in: RoundedRectangle(cornerRadius: 12))
                     }
+                    .buttonStyle(HomePrimaryButtonStyle())
+                    .contentShape(Capsule())
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                 }

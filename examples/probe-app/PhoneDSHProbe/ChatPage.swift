@@ -131,7 +131,12 @@ struct ChatPage: View {
     /// Turns the person opened by hand: a later auto-fold must never close
     /// one of them again, in either folding-timing mode.
     @State private var manuallyExpandedTurns: Set<Int> = []
-    @State private var tailUsage: NativeTurnUsage?
+    private struct PresentedTurnUsage: Identifiable {
+        let id = UUID()
+        let usage: NativeTurnUsage
+    }
+
+    @State private var tailUsage: PresentedTurnUsage?
     @State private var copiedTurn: Int?
     @State private var queue = ComposerQueueStore()
     @State private var queueExpanded = false
@@ -314,11 +319,8 @@ struct ChatPage: View {
                 }
                 .foregroundStyle(HomeSpec.primaryButton)
                 .frame(width: HomeSpec.navButton, height: HomeSpec.navButton)
-                .background(HomeSpec.surface, in: Circle())
-                .homeFloatingShadow()
-                .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
             .accessibilityLabel("打开会话列表")
             .accessibilityIdentifier("chat.header.drawer")
 
@@ -421,9 +423,9 @@ struct ChatPage: View {
         return lastResult
     }
 
-    // D2: PC-only status strips. They are plain text on purpose: the offline
-    // recovery action lives in the drawer's empty state, and a new Button here
-    // would be a new page-contract action.
+    // D2: PC-only status strips. While `.offline`, exposes the manual「重试」
+    // action via `PCOfflineStatusBar` so cached PC conversations remain
+    // retryable directly as well as from the drawer.
     @ViewBuilder
     private var pcStatusStrips: some View {
         if model.backendID != .phone {
@@ -436,13 +438,12 @@ struct ChatPage: View {
                 // `connecting` is a bounded resume the phone started on
                 // foreground return; only a failed dial is an offline PC
                 // (§10, PC-20261110-pclink-foreground-resume-presence).
-                Text(pcStatusStripText)
-                    .font(.system(size: 12))
-                    .foregroundStyle(HomeSpec.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10))
+                PCOfflineStatusBar(
+                    text: pcStatusStripText,
+                    showsRetry: PCLinkDrawerPolicy.showsStatusStripRetry(
+                        presence: workspaceModels.pcLink.presence),
+                    retryIdentifier: "chat.pc-offline-retry",
+                    onRetry: { Task { await workspaceModels.pcLink.retry() } })
                     .padding(.horizontal, HomeSpec.chromeInset)
                     .padding(.bottom, 6)
             }
@@ -514,14 +515,21 @@ struct ChatPage: View {
     }
 
     private var pageStack: some View {
-        VStack(spacing: 0) {
-            chatHeader
-            pcStatusStrips
-            failureBanners
-            resourceBanner
-            cardsRegion
-            transcript
-        }
+        transcript
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    chatHeader
+                    pcStatusStrips
+                    failureBanners
+                    resourceBanner
+                    cardsRegion
+                }
+                .background {
+                    HomeChromeEdgeFade(edge: .top)
+                        .padding(.bottom, -24)
+                        .ignoresSafeArea(edges: .top)
+                }
+            }
     }
 
     private var pageChrome: some View {
@@ -748,6 +756,10 @@ struct ChatPage: View {
                 NavigationStack { SessionActivityPage(sessionID: sessionID) }
                     .homeSheetChrome()
             }
+        }
+        .sheet(item: $tailUsage) { presented in
+            NativeTurnUsageDetails(usage: presented.usage)
+                .homeSheetChrome()
         }
     }
 
@@ -1106,13 +1118,7 @@ struct ChatPage: View {
                     guard let messageID = facts.closingMessageID else { return }
                     Task { _ = await model.rateMessage(messageID, positive: feedback == .like) }
                 },
-                onUsage: { tailUsage = facts.usage })
-                .sheet(isPresented: Binding(
-                    get: { tailUsage != nil },
-                    set: { if !$0 { tailUsage = nil } }
-                )) {
-                    if let usage = tailUsage { NativeTurnUsageDetails(usage: usage) }
-                }
+                onUsage: { tailUsage = facts.usage.map { PresentedTurnUsage(usage: $0) } })
         }
     }
 
@@ -1357,15 +1363,19 @@ struct ChatPage: View {
     }
 
     private func errorBanner(_ message: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .center, spacing: 8) {
             Text(message)
                 .font(.system(size: 13))
                 .foregroundStyle(ChatPage.warning)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
             if model.failedPrompt != nil {
                 Button("重试") { Task { _ = await model.retryFailedPrompt() } }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(ChatPage.accent)
+                    .fixedSize()
+                    .frame(minHeight: 36)
             }
             // A host that failed loud stays down until the user acknowledges it
             // (D14). Without this button that acknowledgement was unreachable,
@@ -1374,13 +1384,31 @@ struct ChatPage: View {
                 Button("重新启动引擎") { Task { await model.restartEngine() } }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(ChatPage.accent)
+                    .fixedSize()
+                    .frame(minHeight: 36)
             }
-            Button { model.clearError() } label: { Image(systemName: "xmark").font(.caption.weight(.bold)) }
-                .accessibilityLabel("关闭提示")
-                .foregroundStyle(ChatPage.inkSecondary)
+            Button { model.clearError() } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("关闭提示")
+            .foregroundStyle(ChatPage.inkSecondary)
         }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 6)
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .padding(.vertical, 2)
+        .background(ChatPage.warning.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(ChatPage.warning.opacity(0.22), lineWidth: 0.5)
+        )
+        .padding(.horizontal, HomeSpec.chromeInset)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
     }
 
     private func toolFailureBanner(_ item: ChatItem) -> some View {
@@ -1876,7 +1904,10 @@ struct ChatPage: View {
                         .background(Self.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(Color(uiColor: .separator)))
+                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
+                .buttonStyle(.plain)
+                .hoverEffectDisabled()
                 .padding(.bottom, 12)
             }
         }
@@ -2883,7 +2914,10 @@ struct ChatPage: View {
         // The composer (or its stats line) sits right on the bottom menu's top
         // edge; the menu's own 14pt top inset gives the icons their air.
         .padding(.bottom, 0)
-        .background(HomeSpec.page)
+        .background {
+            HomeChromeEdgeFade(edge: .bottom)
+                .padding(.top, -16)
+        }
         // The command catalog is pulled the first time the trigger opens, the
         // same lazy load the DSH command directory does per session.
         .onChange(of: slashToken) { _, token in
@@ -3130,9 +3164,11 @@ struct ChatPage: View {
                 .foregroundStyle(tint)
                 .frame(width: HomeSpec.composerIcon, height: HomeSpec.composerIcon)
                 .frame(minWidth: 40, minHeight: 44)
-                .contentShape(Rectangle())
+                .contentShape(Capsule())
+                .contentShape(.contextMenuPreview, Capsule())
         }
         .buttonStyle(.plain)
+        .hoverEffectDisabled()
         .disabled(!composerEnabled)
         .accessibilityLabel("添加指令、引用或附件")
     }
@@ -3227,8 +3263,11 @@ struct ChatPage: View {
             }
             .foregroundStyle(HomeSpec.iconMuted)
             .frame(height: HomeSpec.sendButton)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
+            .contentShape(.contextMenuPreview, Capsule())
         }
+        .buttonStyle(.plain)
+        .hoverEffectDisabled()
         // Opening the menu after a failed read starts the automatic read again.
         .simultaneousGesture(TapGesture().onEnded {
             if model.accessModeError != nil && !model.accessModeLoading {
@@ -3313,6 +3352,8 @@ struct ChatPage: View {
             // 宁可少一个「Max」,也不能把模型名截成 deepseek-…。
             modelNameBlock
         }
+        .buttonStyle(.plain)
+        .hoverEffectDisabled()
         .disabled(!model.canSend || model.turnRunning || model.pendingQuestion != nil || model.pendingPermission != nil)
         .accessibilityLabel("选择模型")
     }
@@ -3339,7 +3380,8 @@ struct ChatPage: View {
         }
         .foregroundStyle(modelControlTint)
         .frame(height: HomeSpec.sendButton)
-        .contentShape(Rectangle())
+        .contentShape(Capsule())
+        .contentShape(.contextMenuPreview, Capsule())
         .layoutPriority(1)
     }
 
@@ -3418,9 +3460,13 @@ struct ChatPage: View {
                         Image(systemName: "photo")
                         Text(attachment.name).lineLimit(1)
                         Button { pendingAttachments.remove(at: index) } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Circle())
                         }
-                        .frame(minWidth: 44, minHeight: 44)
+                        .buttonStyle(.plain)
+                        .hoverEffectDisabled()
                         .accessibilityLabel("移除图片 \(attachment.name)")
                     }
                     .font(.caption)
@@ -5924,6 +5970,8 @@ private struct PCWorkspaceMenu: View {
                 } label: {
                     workspaceNameBlock(title, showsChevron: true)
                 }
+                .buttonStyle(.plain)
+                .hoverEffectDisabled()
                 .disabled(!model.canSend || model.turnRunning)
                 .accessibilityLabel("选择工作区")
             } else {
@@ -5952,6 +6000,7 @@ private struct PCWorkspaceMenu: View {
         .foregroundStyle(model.canSend ? HomeSpec.textPrimary : HomeSpec.textPlaceholder)
         .frame(height: HomeSpec.sendButton)
         .frame(maxWidth: 150)
-        .contentShape(Rectangle())
+        .contentShape(Capsule())
+        .contentShape(.contextMenuPreview, Capsule())
     }
 }

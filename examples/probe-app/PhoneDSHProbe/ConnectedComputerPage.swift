@@ -132,11 +132,8 @@ struct ConnectedComputerPage: View {
                     .foregroundStyle(HomeSpec.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("连接电脑") { showPairing = true }
-                    .font(.system(size: HomeSpec.bodySize, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(HomeSpec.primaryButton, in: Capsule())
-                    .foregroundStyle(HomeSpec.primaryButtonInk)
+                    .buttonStyle(HomePrimaryButtonStyle())
+                    .contentShape(Capsule())
             }
             .padding(.vertical, 8)
         }
