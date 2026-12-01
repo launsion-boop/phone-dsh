@@ -4,12 +4,20 @@
 // consent to type it when the mirrored screen shows the passcode page.
 import PhoneDSHBLE
 import SwiftUI
+import UIKit
 
 struct TonoLinkPhoneControlSection: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var problems: [String]?
+    @State private var checkInFlight = false
+    @State private var pendingRecheck = false
+    @State private var immediateRefreshTask: Task<Void, Never>?
     @ObservedObject private var store = TonoLinkUnlockStore.shared
     @State private var draft = ""
     @State private var message = ""
+
+    /// Silent polling cadence while this section is visible on screen.
+    private static let pollInterval: Duration = .seconds(2)
 
     /// A TonoLink board advertises itself as PhoneAgent-xxxx.
     static func applies(to deviceName: String?) -> Bool { deviceName?.hasPrefix("PhoneAgent") == true }
@@ -18,10 +26,13 @@ struct TonoLinkPhoneControlSection: View {
         Section {
             if let problems {
                 if problems.isEmpty {
-                    Label("手机控制：就绪", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("手机控制：就绪", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .accessibilityIdentifier("tonolink.phoneControl.ready")
                 }
                 ForEach(problems, id: \.self) { problem in
-                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
                 }
             } else {
                 Label("检查中…", systemImage: "hourglass")
@@ -51,29 +62,67 @@ struct TonoLinkPhoneControlSection: View {
                  ? "手机任务开始时，如果镜像画面上是锁屏密码页，会通过板子的键盘输入密码。密码只存在这台手机的钥匙串里，不会显示；一天失败 \(TonoLinkUnlockStore.maxFailuresPerDay) 次后暂停。"
                  : "没有保存密码时，运行手机任务前请先解锁手机。")
         }
-        .task { await check() }
+        .task {
+            // Poll silently while visible so turning on Screen Mirroring or
+            // plugging USB updates the status without leaving the page.
+            while !Task.isCancelled {
+                await check()
+                try? await Task.sleep(for: Self.pollInterval)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+            triggerImmediateRefresh(followUp: true)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                triggerImmediateRefresh(followUp: true)
+            }
+        }
+        .onDisappear {
+            immediateRefreshTask?.cancel()
+            immediateRefreshTask = nil
+            pendingRecheck = false
+        }
+    }
+
+    private func triggerImmediateRefresh(followUp: Bool) {
+        immediateRefreshTask?.cancel()
+        immediateRefreshTask = Task { @MainActor in
+            await check()
+            // After toggling Screen Mirroring from Control Center, the board's
+            // `/v1/phone/status` (`mirror_active`) and APV1 frame decode can
+            // settle a few hundred milliseconds after iOS notifies capture.
+            guard followUp, !Task.isCancelled, problems?.isEmpty != true else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            await check()
+        }
     }
 
     /// What stops the agent from controlling the phone right now, in the owner's words.
+    /// Never resets `problems` back to `nil` so silent refreshes never flicker「检查中…」.
     private func check() async {
-        var found: [String] = []
-        let hands = IPhoneAgentHost.shared.hands
-        if let status = try? await hands.phoneStatus() {
-            let hid = status["hid"] as? [String: Any]
-            // The keyboard and pointer are hidden between tasks on purpose (the phone gets its own
-            // keyboard back) and attached again when a task starts: `input_mode` false is the idle
-            // state, not a fault. Only a visible HID service that iOS has not subscribed to is one.
-            if hid?["input_mode"] as? Bool == true,
-               hid?["keyboard"] as? Bool != true || hid?["absolute"] as? Bool != true {
-                found.append("板子的键盘鼠标还没接上：在 设置 → 蓝牙 里连接 PhoneAgent")
-            }
-            if (status["airplay"] as? [String: Any])?["mirror_active"] as? Bool != true,
-               hands.layout.mirrorRouteLearned != true {
-                found.append("还没有投屏过：在控制中心 → 屏幕镜像里选一次 TonoLink USB，之后会自动投屏")
-            }
-        } else {
-            found.append("连不上板子的 USB：确认板子插在手机上，并在 设置 → 触控 ID 与密码 → 锁定时允许访问 里打开「配件」")
+        if checkInFlight {
+            pendingRecheck = true
+            return
         }
-        problems = found
+        checkInFlight = true
+        defer { checkInFlight = false }
+
+        repeat {
+            pendingRecheck = false
+            let host = IPhoneAgentHost.shared
+            let status = try? await host.hands.phoneStatus()
+            guard !Task.isCancelled else { return }
+            let snapshot = TonoLinkPhoneControlSnapshot(
+                phoneStatus: status,
+                mirrorRouteLearned: host.hands.layout.mirrorRouteLearned == true,
+                screenStats: host.screen.currentStats
+            )
+            let found = snapshot.problems
+            if problems != found {
+                problems = found
+            }
+        } while pendingRecheck && !Task.isCancelled
     }
 }

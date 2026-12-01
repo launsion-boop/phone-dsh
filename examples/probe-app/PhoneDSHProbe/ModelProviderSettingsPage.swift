@@ -145,6 +145,9 @@ struct ModelProviderSettingsPage: View {
                         .truncationMode(.middle)
                     HStack(spacing: 6) {
                         Text(profile.model)
+                        if profile.modelDefinitions.first(where: { $0.id == profile.model })?.imageInput == true {
+                            Text("· \(NativeText("图片", "Vision"))")
+                        }
                         if let effort = profile.reasoningEffort, !effort.isEmpty {
                             Text("· \(ProviderWording.effortTitle(effort))")
                         }
@@ -315,6 +318,7 @@ struct ModelProviderEditorPage: View {
     @State private var testing = false
     @State private var testResult: String?
     @State private var modelDrafts: [ProviderModelDefinition]
+    @State private var userEditedImageInput: Set<Int>
     @State private var fetchingModels = false
     @State private var catalogStatus: String?
 
@@ -324,13 +328,49 @@ struct ModelProviderEditorPage: View {
     private let settings = PhoneModelProviderSettings.shared
 
     init(profile: ProviderProfile, isNew: Bool, onSaved: @escaping (ProviderProfile) -> Void) {
+        let initialModels = profile.modelDefinitions
         _draft = State(initialValue: profile)
-        _modelDrafts = State(initialValue: profile.modelDefinitions)
+        _modelDrafts = State(initialValue: initialModels)
+        _userEditedImageInput = State(initialValue: isNew ? [] : Set(initialModels.indices))
         // An existing profile starts as "unreadable" until the Keychain read
         // succeeds, so an early save cannot replace a key we have not seen.
         _keyStatus = State(initialValue: isNew ? .missing : .unreadable)
         self.isNew = isNew
         self.onSaved = onSaved
+    }
+
+    private var selectedModelIndex: Int? {
+        modelDrafts.firstIndex(where: { $0.id == draft.model }) ?? modelDrafts.indices.first
+    }
+
+    private func imageInputBinding(for index: Int) -> Binding<Bool> {
+        Binding(
+            get: { modelDrafts[index].imageInput },
+            set: { newValue in
+                userEditedImageInput.insert(index)
+                modelDrafts[index].imageInput = newValue
+            }
+        )
+    }
+
+    private func modelIDBinding(for index: Int) -> Binding<String> {
+        Binding(
+            get: { modelDrafts[index].id },
+            set: { newID in
+                let oldID = modelDrafts[index].id
+                modelDrafts[index].id = newID
+                if draft.model == oldID {
+                    draft.model = newID
+                }
+                if !userEditedImageInput.contains(index) {
+                    modelDrafts[index].imageInput = ModelCapabilityDefaults.defaultImageInput(
+                        forModelID: newID,
+                        baseURL: draft.baseURL,
+                        providerName: draft.displayName
+                    )
+                }
+            }
+        )
     }
 
     private var hasStoredKey: Bool { keyStatus == .present }
@@ -422,6 +462,10 @@ struct ModelProviderEditorPage: View {
                             Text(model.name ?? model.id).tag(model.id)
                         }
                     }
+                    if let index = selectedModelIndex {
+                        Toggle(NativeText("图片输入", "Image input"), isOn: imageInputBinding(for: index))
+                            .accessibilityIdentifier("provider.default-image-input")
+                    }
                 }
             } header: {
                 Text(NativeText("选择模型", "Model"))
@@ -495,7 +539,7 @@ struct ModelProviderEditorPage: View {
             ForEach(modelDrafts.indices, id: \.self) { index in
                 Section {
                     HomeFieldRow(title: NativeText("模型 ID", "Model ID")) {
-                        TextField("", text: $modelDrafts[index].id, prompt: Text("deepseek-chat"))
+                        TextField("", text: modelIDBinding(for: index), prompt: Text("deepseek-chat"))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
@@ -515,15 +559,27 @@ struct ModelProviderEditorPage: View {
                             .textInputAutocapitalization(.never)
                     }
                     Toggle(NativeText("文本输入", "Text input"), isOn: $modelDrafts[index].textInput)
-                    Toggle(NativeText("图片输入", "Image input"), isOn: $modelDrafts[index].imageInput)
+                    Toggle(NativeText("图片输入", "Image input"), isOn: imageInputBinding(for: index))
                     Button(NativeText("删除这个模型", "Delete This Model"), role: .destructive) {
+                        let removedID = modelDrafts[index].id
                         modelDrafts.remove(at: index)
+                        userEditedImageInput = Set(userEditedImageInput.compactMap { existing -> Int? in
+                            if existing == index { return nil }
+                            return existing > index ? existing - 1 : existing
+                        })
+                        if draft.model == removedID, let first = modelDrafts.first {
+                            draft.model = first.id
+                        }
                     }
                 }
             }
             Section {
                 Button {
-                    modelDrafts.append(ProviderModelDefinition(id: ""))
+                    modelDrafts.append(ProviderModelDefinition.withDefaultCapabilities(
+                        id: "",
+                        baseURL: draft.baseURL,
+                        providerName: draft.displayName
+                    ))
                 } label: {
                     SettingsRowLabel(title: NativeText("添加模型", "Add Model"), icon: "plus")
                 }
@@ -613,8 +669,18 @@ struct ModelProviderEditorPage: View {
             let ids = envelope.data.map(\.id).filter { !$0.isEmpty && seen.insert($0).inserted }.sorted()
             guard !ids.isEmpty, ids.count <= 2000 else { catalogStatus = "服务未返回可用的模型列表。"; return }
             guard base == draft.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/")) else { return }
-            // Retain metadata already configured for a returned model.
-            modelDrafts = ids.map { id in modelDrafts.first(where: { $0.id == id }) ?? ProviderModelDefinition(id: id) }
+            // Retain metadata already configured for a returned model, and apply
+            // default vision capabilities for newly discovered models.
+            let priorByID = Dictionary(modelDrafts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let nextDrafts = ids.map { id in
+                priorByID[id] ?? ProviderModelDefinition.withDefaultCapabilities(
+                    id: id,
+                    baseURL: draft.baseURL,
+                    providerName: draft.displayName
+                )
+            }
+            modelDrafts = nextDrafts
+            userEditedImageInput = Set(nextDrafts.indices.filter { priorByID[nextDrafts[$0].id] != nil })
             if !ids.contains(draft.model) { draft.model = ids[0] }
             catalogStatus = "已获取 \(ids.count) 个模型，选择后点保存。"
         } catch {

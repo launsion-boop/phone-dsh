@@ -15,6 +15,91 @@ import Foundation
 import PhoneDSHAgentCore
 import PhoneDSHGateway
 
+/// Default input-modality capabilities inferred from a model ID and provider hints.
+public enum ModelCapabilityDefaults {
+    public static func defaultImageInput(
+        forModelID modelID: String,
+        baseURL: String? = nil,
+        providerName: String? = nil
+    ) -> Bool {
+        let rawModel = modelID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let bareModel = rawModel.split(separator: "/").last.map(String.init) ?? rawModel
+        let host = baseURL
+            .flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines))?.host?.lowercased() } ?? ""
+        let provider = (providerName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        // DeepSeek (official api.deepseek.com / deepseek.com / tencentmaas.com deepseek* / all deepseek-* models)
+        if bareModel.hasPrefix("deepseek-")
+            || rawModel.hasPrefix("deepseek/")
+            || bareModel == "deepseek"
+            || host == "api.deepseek.com"
+            || host.hasSuffix(".deepseek.com")
+            || host == "deepseek.com"
+            || (bareModel.contains("deepseek") && (host.contains("tencentmaas.com") || provider.contains("deepseek"))) {
+            return true
+        }
+
+        // Google Gemini (gemini-1.5*, gemini-2*, gemini-3*, or generativelanguage.googleapis.com gemini*)
+        if bareModel.hasPrefix("gemini-1.5")
+            || bareModel.hasPrefix("gemini-2")
+            || bareModel.hasPrefix("gemini-3")
+            || ((host == "generativelanguage.googleapis.com" || host.hasSuffix(".googleapis.com"))
+                && bareModel.hasPrefix("gemini")) {
+            return true
+        }
+
+        // Qwen / 通义千问 (qwen*-vl*, qwen*-omni*, qwen3*, qvq*)
+        if bareModel.hasPrefix("qwen") || bareModel.hasPrefix("qvq") {
+            if bareModel.contains("omni")
+                || bareModel.contains("-vl")
+                || bareModel.hasPrefix("qwen3")
+                || bareModel.hasPrefix("qvq") {
+                return true
+            }
+        }
+
+        // OpenAI (gpt-4o*, gpt-4.1*, gpt-5*, gpt-4-vision*, gpt-4-turbo*, o1*, o3*, o4*, chatgpt-4o*)
+        if bareModel.hasPrefix("gpt-4o")
+            || bareModel.hasPrefix("gpt-4.1")
+            || bareModel.hasPrefix("gpt-5")
+            || bareModel.hasPrefix("gpt-4-vision")
+            || bareModel.hasPrefix("gpt-4-turbo")
+            || bareModel.hasPrefix("chatgpt-4o")
+            || bareModel == "o1" || bareModel.hasPrefix("o1-")
+            || bareModel == "o3" || bareModel.hasPrefix("o3-")
+            || bareModel == "o4" || bareModel.hasPrefix("o4-") {
+            return true
+        }
+
+        // Anthropic Claude (claude-3*, claude-4*, claude-sonnet*, claude-opus*, claude-haiku*, or api.anthropic.com)
+        if bareModel.hasPrefix("claude-3")
+            || bareModel.hasPrefix("claude-4")
+            || bareModel.hasPrefix("claude-sonnet")
+            || bareModel.hasPrefix("claude-opus")
+            || bareModel.hasPrefix("claude-haiku")
+            || host == "api.anthropic.com" {
+            return true
+        }
+
+        // Other common multimodal / vision / GUI models
+        let visionPrefixes = [
+            "ui-venus", "ui-tars", "gui-owl", "autoglm-phone", "minicpm",
+            "glm-4v", "glm-4.5v", "glm-4.6v",
+            "doubao-seed", "seed-1", "kimi-k2.5",
+            "step-1v", "step-1o", "internvl", "llama-4", "pixtral",
+            "grok-2-vision", "grok-3", "grok-4",
+        ]
+        if visionPrefixes.contains(where: { bareModel.hasPrefix($0) })
+            || (bareModel.hasPrefix("doubao") && bareModel.contains("vision"))
+            || (bareModel.hasPrefix("moonshot-v1") && bareModel.contains("vision"))
+            || (bareModel.hasPrefix("llama-3.2") && bareModel.contains("vision")) {
+            return true
+        }
+
+        return false
+    }
+}
+
 /// One model service the phone can send model traffic to.
 ///
 /// The id is the stable identity in the stored document; `credentialRef` is the
@@ -39,6 +124,30 @@ public struct ProviderModelDefinition: Codable, Equatable, Sendable {
         self.imageInput = imageInput
         self.reasoningEffort = reasoningEffort
     }
+
+    public static func withDefaultCapabilities(
+        id: String,
+        name: String? = nil,
+        contextWindow: Int? = nil,
+        maxTokens: Int? = nil,
+        baseURL: String? = nil,
+        providerName: String? = nil,
+        reasoningEffort: String? = nil
+    ) -> ProviderModelDefinition {
+        ProviderModelDefinition(
+            id: id,
+            name: name,
+            contextWindow: contextWindow,
+            maxTokens: maxTokens,
+            textInput: true,
+            imageInput: ModelCapabilityDefaults.defaultImageInput(
+                forModelID: id,
+                baseURL: baseURL,
+                providerName: providerName
+            ),
+            reasoningEffort: reasoningEffort
+        )
+    }
 }
 
 public struct ProviderProfile: Codable, Identifiable, Equatable, Sendable {
@@ -51,7 +160,17 @@ public struct ProviderProfile: Codable, Identifiable, Equatable, Sendable {
     public var models: [ProviderModelDefinition]?
 
     public var modelDefinitions: [ProviderModelDefinition] {
-        models ?? [ProviderModelDefinition(id: model, reasoningEffort: reasoningEffort)]
+        if let models, !models.isEmpty {
+            return models
+        }
+        return [
+            ProviderModelDefinition.withDefaultCapabilities(
+                id: model,
+                baseURL: baseURL,
+                providerName: displayName,
+                reasoningEffort: reasoningEffort
+            )
+        ]
     }
 
     public init(id: String,
@@ -1279,11 +1398,36 @@ public final class PhoneModelProviderSettings {
             throw ModelProviderSettingsError.invalidID("credential reference for \(id) is empty")
         }
         let reasoning = raw.reasoningEffort?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var normalizedModels: [ProviderModelDefinition]?
+        if let rawModels = raw.models {
+            var cleaned: [ProviderModelDefinition] = []
+            var seenIDs = Set<String>()
+            for item in rawModels {
+                let modelID = item.id.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !modelID.isEmpty, seenIDs.insert(modelID).inserted else { continue }
+                let trimmedName = item.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedEffort = item.reasoningEffort?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let textInput = (item.textInput || item.imageInput) ? item.textInput : true
+                cleaned.append(ProviderModelDefinition(
+                    id: modelID,
+                    name: (trimmedName?.isEmpty == true) ? nil : trimmedName,
+                    contextWindow: (item.contextWindow ?? 0) > 0 ? item.contextWindow : nil,
+                    maxTokens: (item.maxTokens ?? 0) > 0 ? item.maxTokens : nil,
+                    textInput: textInput,
+                    imageInput: item.imageInput,
+                    reasoningEffort: (trimmedEffort?.isEmpty == true) ? nil : trimmedEffort
+                ))
+            }
+            if !cleaned.isEmpty {
+                normalizedModels = cleaned
+            }
+        }
         return ProviderProfile(id: id,
                                displayName: displayName,
                                baseURL: baseURL,
                                model: model,
                                reasoningEffort: (reasoning?.isEmpty == true) ? nil : reasoning,
-                               credentialRef: credentialRef)
+                               credentialRef: credentialRef,
+                               models: normalizedModels)
     }
 }

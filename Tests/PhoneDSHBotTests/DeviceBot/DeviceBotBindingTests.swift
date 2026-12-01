@@ -214,11 +214,14 @@ final class DeviceBotFlowTests: XCTestCase {
     func testAliasMovesLegacyBindingToLinkKeyKeepingTheOldEntry() async {
         let store = DeviceBotMapStore(defaults: defaults())
         store.write(bindings: ["tonolink:phoneagent-ab12": "bot1"], intents: [:])
-        let host = FakeHost(bots: [("bot1", "手机助手")])
+        let host = FakeHost(bots: [("bot1", "小智Link")])
         let binder = DeviceBotBinder(store: store, host: host)
         let outcome = await binder.ensure(request("link-id", alias: "tonolink:phoneagent-ab12"))
         XCTAssertEqual(outcome, .bound(bot: "bot1"))
         XCTAssertEqual(store.bindings, ["tonolink:phoneagent-ab12": "bot1", "link-id": "bot1"])
+        XCTAssertEqual(DeviceBotText.boardName, "小智Link")
+        XCTAssertEqual(DeviceBotText.name(DeviceBotText.boardName, rosterNames: []), "小智Link")
+        XCTAssertEqual(DeviceBotText.name(DeviceBotText.boardName, rosterNames: ["小智Link"]), "小智Link 2")
     }
 
     func testUnknownEntriesSurviveReadWriteCycles() async {
@@ -237,6 +240,91 @@ final class DeviceBotFlowTests: XCTestCase {
         XCTAssertEqual(rawBindings["k1"] as? String, "bot-1")
         let rawIntents = d.dictionary(forKey: DeviceBotMapStore.intentsKey) ?? [:]
         XCTAssertEqual(rawIntents["future:int"] as? Int, 5)
+    }
+
+    func testStandardGattHeadphoneNamesPreservedAndIdempotentAcrossPolls() async throws {
+        // BUG-IOS-315: common Bluetooth headphone names must not be misclassified as technical IDs.
+        for name in ["AirPods Pro", "WH-1000XM5", "Xiaomi Buds"] {
+            XCTAssertFalse(DeviceBotText.isTechnicalID(name), name)
+            XCTAssertEqual(DeviceBotText.sanitizedName(name), name, name)
+        }
+
+        let uuid = "12345678-1234-1234-1234-1234567890ab"
+        let key = try XCTUnwrap(DeviceBotKey.gatt(peripheralUUID: uuid))
+        XCTAssertEqual(key, "gatt:\(uuid)")
+
+        let store = DeviceBotMapStore(defaults: defaults())
+        let host = FakeHost()
+        let binder = DeviceBotBinder(store: store, host: host, makeCreationID: { "c-gatt-1" })
+        let req = DeviceBotRequest(
+            key: key,
+            rawName: "AirPods Pro",
+            description: DeviceBotText.gattDescription(profiles: [])
+        )
+        let first = await binder.ensure(req)
+        XCTAssertEqual(first, .created(bot: "bot-1"))
+        let last = await host.lastCreate()
+        XCTAssertEqual(last?.name, "AirPods Pro")
+        XCTAssertEqual(last?.description, "管理一台标准蓝牙设备。")
+
+        // Subsequent 3-second poll calls must be idempotent and never create a duplicate Bot.
+        let second = await binder.ensure(req)
+        XCTAssertEqual(second, .existing(bot: "bot-1"))
+        let count = await host.createCount()
+        XCTAssertEqual(count, 1)
+    }
+
+    func testConnectionGatePreventsZombieResurrectionUntilDisconnectAndReconnect() async {
+        let store = DeviceBotMapStore(defaults: defaults())
+        let host = FakeHost()
+        var counter = 0
+        let binder = DeviceBotBinder(store: store, host: host, makeCreationID: {
+            counter += 1
+            return "c-\(counter)"
+        })
+        var gate = DeviceBotConnectionGate()
+        let key = "tonolink:phoneagent-7356"
+        let req = DeviceBotRequest(key: key, rawName: DeviceBotText.boardName,
+                                   description: DeviceBotText.boardDescription)
+
+        // (a) Disconnected device (not in activeKeys) produces no active work.
+        gate.pruneDisconnected(keeping: [])
+        XCTAssertTrue(gate.handledKeys.isEmpty)
+
+        // (b) First live connection creates the Bot once and marks the key handled.
+        gate.pruneDisconnected(keeping: [key])
+        XCTAssertTrue(gate.shouldHandle(key))
+        let created = await binder.ensure(req)
+        XCTAssertEqual(created, .created(bot: "bot-1"))
+        gate.recordHandled(key: key, outcome: created)
+        XCTAssertFalse(gate.shouldHandle(key))
+
+        // User manually deletes the Bot while device stays connected (or cached).
+        await host.removeBot("bot-1")
+
+        // Repeated 3-second watcher polls while still connected MUST NOT resurrect the deleted Bot.
+        for _ in 0..<5 {
+            gate.pruneDisconnected(keeping: [key])
+            if gate.shouldHandle(key) {
+                let outcome = await binder.ensure(req)
+                gate.recordHandled(key: key, outcome: outcome)
+            }
+        }
+        let afterDeleteCount = await host.createCount()
+        XCTAssertEqual(afterDeleteCount, 1, "deleted Bot must not resurrect on 3s polls")
+
+        // (c) Device genuinely disconnects (absent from activeKeys), then reconnects later.
+        gate.pruneDisconnected(keeping: [])
+        XCTAssertTrue(gate.shouldHandle(key), "disconnect clears the per-connection gate")
+
+        gate.pruneDisconnected(keeping: [key])
+        XCTAssertTrue(gate.shouldHandle(key))
+        let recreated = await binder.ensure(req)
+        XCTAssertEqual(recreated, .created(bot: "bot-2"))
+        gate.recordHandled(key: key, outcome: recreated)
+        XCTAssertFalse(gate.shouldHandle(key))
+        let finalCount = await host.createCount()
+        XCTAssertEqual(finalCount, 2, "a genuine reconnect after disconnect creates the Bot once again")
     }
 }
 

@@ -12,10 +12,16 @@ struct HeaderActionPill<MenuContent: View>: View {
     /// False on a PC workspace: the paired computer owns the sessions, and
     /// phone device connections stay a phone-only affordance (D2).
     var showsConnect: Bool = true
+    var connectSymbol: String = "dot.radiowaves.left.and.right"
+    var connectAccessibilityLabel: String? = nil
+    var showsConnectStatusDot: Bool = true
     var connectIdentifier: String?
+    var trailingSymbol: String = "ellipsis"
+    var trailingAccessibilityLabel: String? = nil
     var menuIdentifier: String?
     var showsMenuActivityDot: Bool
     var onConnect: () -> Void
+    var onTrailingAction: (() -> Void)? = nil
     @ViewBuilder var menu: () -> MenuContent
 
     private var leadingHalfShape: UnevenRoundedRectangle {
@@ -43,12 +49,12 @@ struct HeaderActionPill<MenuContent: View>: View {
                 Button {
                     onConnect()
                 } label: {
-                    Image(systemName: "dot.radiowaves.left.and.right")
+                    Image(systemName: connectSymbol)
                         .font(.system(size: 19, weight: .medium))
                         .frame(width: 46, height: HomeSpec.navButton)
                         .overlay(alignment: .topTrailing) {
                             // A device is online: a 6pt success dot on the icon.
-                            if hasOnlineDevices {
+                            if showsConnectStatusDot && hasOnlineDevices {
                                 Circle()
                                     .fill(HomeSpec.success)
                                     .frame(width: 6, height: 6)
@@ -58,41 +64,56 @@ struct HeaderActionPill<MenuContent: View>: View {
                         .contentShape(leadingHalfShape)
                 }
                 .buttonStyle(HeaderPillSegmentButtonStyle(shape: leadingHalfShape))
-                .accessibilityLabel(hasOnlineDevices ? "连接设备，有在线设备" : "连接设备")
+                .accessibilityLabel(connectAccessibilityLabel ?? (hasOnlineDevices ? "连接设备，有在线设备" : "连接设备"))
                 .modifier(HeaderOptionalAccessibilityIdentifier(identifier: connectIdentifier))
             }
-            menuButton
+            trailingControl
         }
         .foregroundStyle(HomeSpec.primaryButton)
-        .frame(width: HomeSpec.navPillWidth, height: HomeSpec.navButton)
+        .frame(width: showsConnect ? HomeSpec.navPillWidth : HomeSpec.navButton,
+               height: HomeSpec.navButton)
         .clipShape(Capsule())
         .background(HomeSpec.surface, in: Capsule())
         .homeFloatingShadow()
     }
 
-    private var menuButton: some View {
-        Menu {
-            menu()
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 18, weight: .bold))
-                    .frame(width: 46, height: HomeSpec.navButton)
-                if showsMenuActivityDot {
-                    Circle()
-                        .fill(HomeSpec.textSecondary)
-                        .frame(width: 6, height: 6)
-                        .offset(x: -10, y: 11)
-                }
+    @ViewBuilder
+    private var trailingControl: some View {
+        if let onTrailingAction {
+            Button(action: onTrailingAction) {
+                trailingIcon
             }
-            .clipShape(trailingHalfShape)
-            .contentShape(trailingHalfShape)
-            .contentShape(.contextMenuPreview, trailingHalfShape)
-            .accessibilityLabel("更多")
+            .buttonStyle(HeaderPillSegmentButtonStyle(shape: trailingHalfShape))
+            .accessibilityLabel(trailingAccessibilityLabel ?? NativeText("设置", "Settings"))
+            .modifier(HeaderOptionalAccessibilityIdentifier(identifier: menuIdentifier))
+        } else {
+            Menu {
+                menu()
+            } label: {
+                trailingIcon
+                    .clipShape(trailingHalfShape)
+                    .contentShape(trailingHalfShape)
+                    .contentShape(.contextMenuPreview, trailingHalfShape)
+                    .accessibilityLabel(trailingAccessibilityLabel ?? NativeText("更多", "More"))
+            }
+            .buttonStyle(.plain)
+            .hoverEffectDisabled()
+            .modifier(HeaderOptionalAccessibilityIdentifier(identifier: menuIdentifier))
         }
-        .buttonStyle(.plain)
-        .hoverEffectDisabled()
-        .modifier(HeaderOptionalAccessibilityIdentifier(identifier: menuIdentifier))
+    }
+
+    private var trailingIcon: some View {
+        ZStack(alignment: .topTrailing) {
+            Image(systemName: trailingSymbol)
+                .font(.system(size: 18, weight: trailingSymbol == "ellipsis" ? .bold : .medium))
+                .frame(width: showsConnect ? 46 : HomeSpec.navButton, height: HomeSpec.navButton)
+            if showsMenuActivityDot {
+                Circle()
+                    .fill(HomeSpec.textSecondary)
+                    .frame(width: 6, height: 6)
+                    .offset(x: -10, y: 11)
+            }
+        }
     }
 }
 

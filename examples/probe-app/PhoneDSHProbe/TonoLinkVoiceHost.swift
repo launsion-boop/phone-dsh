@@ -71,6 +71,7 @@ import ProbeKit
         var disconnectedSince: Date?
         while !Task.isCancelled {
             if !link.isConnected {
+                DeviceBotRegistry.shared.boardDisconnected()
                 let since = disconnectedSince ?? Date()
                 disconnectedSince = since
                 let foreground = UIApplication.shared.applicationState == .active

@@ -66,18 +66,16 @@ public actor DeviceMCPServer: NativeMCPServing {
         tool("ble_read", "Read fresh standard GATT data from an explicitly authorized connected device. No cached measurements. Profiles: battery, temperature, humidity, manufacturer, model.", ["device_id": property("string"), "profile": .object(["type": .string("string"), "enum": .array(["battery", "temperature", "humidity", "manufacturer", "model"].map(JSONValue.string))])], ["device_id", "profile"]),
         tool("ble_alert", "Submit SIG Immediate Alert level 0=off, 1=mild, 2=high to an explicitly authorized device. No execution acknowledgement. Never retry an unknown outcome automatically. Requires journal idempotency key.", ["device_id": property("string"), "level": .object(["type": .string("integer"), "minimum": .number(0), "maximum": .number(2)])], ["device_id", "level"]),
     ]
-    /// W5 runtime tiering: the whole BLE family is a device group. Boards are
-    /// connected and granted in Settings, so before one exists the model has
-    /// nothing it could call; once a board is remembered/connected or has a
-    /// saved per-connection grant, the very next `tools/list` exposes the
-    /// family. The predicate is pure so it can be tested without CoreBluetooth.
+    /// BLE native-MCP tools stay permanently exposed in `tools/list`
+    /// (BUG-IOS-309): the Worker's `mcp-phone` client only syncs `tools/list`
+    /// on startup without dynamic `list_changed` push, so hiding `ble_*` when
+    /// no board is connected yet makes BLE/Link tools permanently invisible if
+    /// the user connects a board after engine startup. Real access control is
+    /// enforced per-connection by `BLEDeviceStore`, and calls with no connected
+    /// device return clear guidance.
     static func bleToolsVisible(devices: [BLEDeviceStore.Device]) -> Bool {
-        devices.contains { device in
-            device.state == "已连接"
-                || device.allowRead || device.allowAlert
-                || !device.grantedTools.isEmpty
-                || !device.linkIdentity.isEmpty
-        }
+        _ = devices
+        return true
     }
 
     static func descriptors(visible: Bool) -> [JSONValue] {

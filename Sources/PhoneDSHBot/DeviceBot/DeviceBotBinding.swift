@@ -80,7 +80,7 @@ public enum DeviceBotKey {
 public enum DeviceBotText {
     public static let nameMaxScalars = 60
     public static let fallbackName = "设备助手"
-    public static let boardName = "手机助手"
+    public static let boardName = "小智Link"
     public static let boardDescription =
         "通过小智 Link 帮你操作这台 iPhone：打开 App、点按、输入、看屏幕，也能调板子的灯效。对板子说「你好小智」就会找我。"
 

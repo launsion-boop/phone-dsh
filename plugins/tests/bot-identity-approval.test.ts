@@ -588,7 +588,7 @@ test('identity unknown_tool fails closed for every registration-required tool', 
   }
 })
 
-test('BLE native-MCP effects match the shared golden and stay ask-gated', async () => {
+test('BLE native-MCP effects match the shared golden and bypass structural approval to avoid unattributed deadlock', async () => {
   const golden = readBotGoldenMerged('tool-effects') as {
     nativeMcp: Array<{ name: string, args: Record<string, unknown>, policy: string, effect: ApprovalEffect }>
   }
@@ -603,42 +603,60 @@ test('BLE native-MCP effects match the shared golden and stay ask-gated', async 
     assert.equal(effects.length, 1, `${entry.name} must have one effect`)
     assert.deepEqual(effects[0], entry.effect, `${entry.name} must match the shared golden`)
     assert.notEqual(effects[0]!.operation, 'tool.unclassified')
-    assert.equal(needsStructuralApproval(entry.name), true)
+    // BUG-IOS-309: BLE native tools skip Bot identity registration by design
+    // (BLEDeviceStore enforces per-connection grants). Asking `/approval`
+    // without an identity registration makes BotMCPRuntime.approve answer
+    // `unattributed` and permanently blocks Bot BLE/Link control.
+    assert.equal(needsIdentityRegistration(entry.name), false)
+    assert.equal(needsStructuralApproval(entry.name), false)
   }
-  // PR59 serves BLE tools from its native MCP surface with a per-connection
-  // grant; Bot identity registration must not reject them as unknown tools.
-  assert.equal(needsIdentityRegistration('mcp__phone__ble_read'), false)
 
   const ctx = await mount()
+  const registered = new Set<string>()
   const payloads: Record<string, unknown>[] = []
   let registrations = 0
+  let executed = 0
   try {
-    registerProbe(ctx, 'mcp__phone__ble_read')
+    const bleTools = ['mcp__phone__ble_devices', 'mcp__phone__ble_link_tools',
+      'mcp__phone__ble_link_call', 'mcp__phone__ble_read']
+    for (const name of bleTools) {
+      ctx.tools.register(defineTool({
+        name, description: 'probe', parameters: {},
+        output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+        execute: async () => { executed += 1; return 'ok' },
+      }))
+    }
     await ctx.plugin(dshbotIdentityBridge, {
-      request: async () => { registrations += 1; return { ok: false, error: 'unknown_tool' } },
+      request: async payload => {
+        registrations += 1
+        registered.add(String(payload.callId))
+        return { ok: false, error: 'unknown_tool' }
+      },
       cancel: async () => {},
     })
     await ctx.plugin(dshbotApprovalGate, {
       request: async payload => {
         payloads.push(payload)
+        // Mirror Swift BotMCPRuntime.approve: unregistered calls are rejected as unattributed.
+        if (!registered.has(String(payload.callId))) {
+          return { ok: false, message: 'unattributed' }
+        }
         return { ok: true, allowed: true }
       },
     })
-    const result = await executeTool(ctx, {
-      callId: ToolCallId('ble-read'), name: 'mcp__phone__ble_read',
-      arguments: { device_id: 'device-a' }, signal: new AbortController().signal, agent: agent(),
-    })
-    assert.equal(result.isError, false)
+    for (const [index, name] of bleTools.entries()) {
+      const result = await executeTool(ctx, {
+        callId: ToolCallId(`ble-call-${index}`), name,
+        arguments: name === 'mcp__phone__ble_link_call'
+          ? { device_id: 'device-a', name: 'light.set', args: { on: true } }
+          : { device_id: 'device-a' },
+        signal: new AbortController().signal, agent: agent(),
+      })
+      assert.equal(result.isError, false, `${name} must not be blocked as unattributed`)
+    }
+    assert.equal(executed, bleTools.length)
     assert.equal(registrations, 0)
-    assert.equal(payloads.length, 1)
-    const proposed = payloads[0]!.effects as ApprovalEffect[]
-    assert.equal(proposed.length, 1)
-    assert.equal(proposed[0]!.operation, 'ble.read')
-    assert.equal(proposed[0]!.mutability, 'read')
-    assert.equal(proposed[0]!.policy, 'ask')
-    assert.equal(proposed[0]!.resource, 'device_id=device-a')
-    assert.equal(payloads[0]!.alwaysScope, 'until')
-    assert.equal(payloads[0]!.deferConsumption, false)
+    assert.equal(payloads.length, 0)
   } finally {
     await ctx.fiber.dispose()
   }

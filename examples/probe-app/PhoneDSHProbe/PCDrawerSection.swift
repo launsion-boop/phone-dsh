@@ -178,6 +178,7 @@ struct PCWorkspaceChatPlaceholder: View {
     @Environment(\.workspaceModels) private var models
     var openDrawer: () -> Void
     var drawerExpanded: Bool = false
+    var onOpenSettings: (() -> Void)? = nil
     @State private var showPairing = false
 
     var body: some View {
@@ -200,6 +201,17 @@ struct PCWorkspaceChatPlaceholder: View {
                         .foregroundStyle(HomeSpec.textSecondary)
                 }
                 Spacer(minLength: 0)
+                if let onOpenSettings {
+                    Button(action: onOpenSettings) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(HomeSpec.primaryButton)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
+                    .accessibilityLabel(NativeText("设置", "Settings"))
+                    .accessibilityIdentifier("pc.header.settings")
+                }
             }
             .padding(.horizontal, HomeSpec.chromeInset)
             .padding(.top, HomeSpec.navTop)

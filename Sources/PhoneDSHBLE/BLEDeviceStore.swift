@@ -15,8 +15,113 @@ import PhoneDSHAgentCore
     @ObservationIgnored private var autoConnectIDs = Set<UUID>()
     /// Known boards that bypass the 100-entry discovery cap.
     @ObservationIgnored private var priorityIDs = Set<UUID>()
+    /// Service UUIDs queried when surfacing boards that iOS already holds
+    /// connected (e.g. HID accessory or TonoLink ctrl peripheral) and therefore
+    /// no longer advertise during a regular scan.
+    public nonisolated static let knownPeripheralServiceUUIDStrings: [String] = [
+        PDSHLink.service,
+        TonoLinkCtrlService.service,
+    ]
+    private nonisolated static var knownPeripheralServiceUUIDs: [CBUUID] {
+        knownPeripheralServiceUUIDStrings.map { CBUUID(string: $0) }
+    }
+    /// Recognizes our own Link/PDSH/TonoLink peripherals by advertised name
+    /// (case-insensitive prefix: `PDSH`, `PhoneAgent`, `TonoLink`). Used both to
+    /// exempt boards from the 100-device scan cap and to surface them in the
+    /// primary BLE list instead of collapsing them under "other devices".
+    public nonisolated static func isPriorityBoardName(_ name: String) -> Bool {
+        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower.hasPrefix("pdsh")
+            || lower.hasPrefix("phoneagent")
+            || lower.hasPrefix("tonolink")
+    }
+    /// Default primary-list visibility for the Bluetooth devices page: active
+    /// connections, devices with known GATT/Link capabilities, and our own
+    /// `PDSH*` / `PhoneAgent*` / `TonoLink*` boards are shown directly.
+    public nonisolated static func isDefaultVisible(_ device: Device) -> Bool {
+        device.state != "未连接"
+            || !device.profiles.isEmpty
+            || !device.linkTools.isEmpty
+            || isPriorityBoardName(device.name)
+    }
+    /// Matches a BLE device against a whitespace-tokenized case-insensitive
+    /// search query across device name, peripheral UUID, Link ID, and status.
+    public nonisolated static func matchesSearch(_ device: Device, query: String) -> Bool {
+        let tokens = query
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+            .map { $0.lowercased() }
+        guard !tokens.isEmpty else { return true }
+        let haystacks = [
+            device.name.lowercased(),
+            device.id.uuidString.lowercased(),
+            device.linkIdentity.lowercased(),
+            device.linkDeviceID.lowercased(),
+            device.state.lowercased(),
+            device.linkState.lowercased(),
+        ]
+        return tokens.allSatisfy { token in
+            haystacks.contains { $0.contains(token) }
+        }
+    }
+    public struct DisplayPartition: Sendable {
+        /// Connected, connecting, closing, or quarantined devices shown at the top.
+        public let myDevices: [Device]
+        /// Unconnected priority boards (`PhoneAgent-*`/`TonoLink`/`PDSH*`) and
+        /// capability-bearing devices (or all matched unconnected devices while searching).
+        public let discovered: [Device]
+        /// Collapsed nearby unconnected devices with no known capability (empty while searching).
+        public let other: [Device]
+        public let isSearching: Bool
+        public var visible: [Device] { myDevices + discovered }
+        public var isEmpty: Bool { myDevices.isEmpty && discovered.isEmpty && other.isEmpty }
+    }
+    /// Partitions and prioritizes discovered BLE devices for the two-level
+    /// Bluetooth page. When `query` is non-empty, matches across all sections
+    /// (including collapsed nearby devices) are surfaced directly without hiding.
+    public nonisolated static func partitionForDisplay(_ devices: [Device], query: String) -> DisplayPartition {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            let myDevices = devices
+                .filter { $0.state != "未连接" }
+                .sorted(by: compareDisplayOrder)
+            let discovered = devices
+                .filter { $0.state == "未连接" && isDefaultVisible($0) }
+                .sorted(by: compareDisplayOrder)
+            let other = devices
+                .filter { $0.state == "未连接" && !isDefaultVisible($0) }
+                .sorted { rssiSortValue($0.rssi) > rssiSortValue($1.rssi) }
+            return DisplayPartition(myDevices: myDevices, discovered: discovered, other: other, isSearching: false)
+        }
+        let matched = devices.filter { matchesSearch($0, query: trimmed) }
+        let myDevices = matched
+            .filter { $0.state != "未连接" }
+            .sorted(by: compareDisplayOrder)
+        let discovered = matched
+            .filter { $0.state == "未连接" }
+            .sorted(by: compareDisplayOrder)
+        return DisplayPartition(myDevices: myDevices, discovered: discovered, other: [], isSearching: true)
+    }
+    private nonisolated static func compareDisplayOrder(_ lhs: Device, _ rhs: Device) -> Bool {
+        let leftRank = displayRank(lhs)
+        let rightRank = displayRank(rhs)
+        if leftRank != rightRank { return leftRank < rightRank }
+        let leftRSSI = rssiSortValue(lhs.rssi)
+        let rightRSSI = rssiSortValue(rhs.rssi)
+        if leftRSSI != rightRSSI { return leftRSSI > rightRSSI }
+        return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+    }
+    private nonisolated static func displayRank(_ device: Device) -> Int {
+        if device.state != "未连接" { return 0 }
+        if isPriorityBoardName(device.name) { return 1 }
+        if !device.profiles.isEmpty || !device.linkTools.isEmpty { return 2 }
+        return 3
+    }
+    private nonisolated static func rssiSortValue(_ rssi: Int) -> Int {
+        (rssi == 0 || rssi == 127) ? Int.min : rssi
+    }
     static func isReservedTaskTool(_ name: String) -> Bool { name.hasPrefix("pdsh.task.") || name.hasPrefix("pdsh.identity.") }
-    public struct Device: Identifiable {
+    public struct Device: Identifiable, Sendable {
         public let id: UUID
         public var name: String
         public var rssi: Int
@@ -422,7 +527,9 @@ import PhoneDSHAgentCore
     /// `present` is false for a remembered board that is only *known* (retrievePeripherals), not
     /// seen: connecting to an absent board would time out and leave it quarantined (ble-link.md).
     private func recordDiscovery(_ id: UUID, physical: AnyObject, name: String, rssi: Int, present: Bool = true) {
-        guard peripherals[id] != nil || devices.contains(where: { $0.id == id }) || devices.count < 100 || priorityIDs.contains(id) else { return }
+        let isPriority = priorityIDs.contains(id) || Self.isPriorityBoardName(name)
+        guard peripherals[id] != nil || devices.contains(where: { $0.id == id }) || devices.count < 100 || isPriority else { return }
+        if isPriority { priorityIDs.insert(id) }
         defer {
             if present, autoConnectIDs.contains(id), owner(id).phase == .idle {
                 autoConnectIDs.remove(id)
@@ -439,7 +546,7 @@ import PhoneDSHAgentCore
             update(id) { $0.rssi = rssi; $0.name = name }
         } else {
             withMutation(keyPath: \.devices) {
-                guard !_devices.contains(where: { $0.id == id }), _devices.count < 100 || priorityIDs.contains(id) else { return }
+                guard !_devices.contains(where: { $0.id == id }), _devices.count < 100 || isPriority else { return }
                 _devices.append(Device(id: id, name: name, rssi: rssi))
             }
         }
@@ -457,7 +564,7 @@ import PhoneDSHAgentCore
         if testAdapter != nil { return }
         #endif
         guard let central else { return }
-        let connected = central.retrieveConnectedPeripherals(withServices: [CBUUID(string: PDSHLink.service)])
+        let connected = central.retrieveConnectedPeripherals(withServices: Self.knownPeripheralServiceUUIDs)
         let remembered = trustConnectedDevices ? central.retrievePeripherals(withIdentifiers: trustMemory.rememberedBoards()) : []
         let present = Set(connected.map(\.identifier))
         var seen = Set<UUID>()
@@ -905,7 +1012,7 @@ import PhoneDSHAgentCore
         if testAdapter != nil { return false }
         #endif
         guard let central else { return false }
-        return central.retrieveConnectedPeripherals(withServices: [CBUUID(string: PDSHLink.service)])
+        return central.retrieveConnectedPeripherals(withServices: Self.knownPeripheralServiceUUIDs)
             .contains { $0.identifier == id }
     }
 
@@ -1660,6 +1767,10 @@ import PhoneDSHAgentCore
     func testRediscover(_ id: UUID) {
         guard testAdapter != nil, poweredOn, let device = devices.first(where: { $0.id == id }) else { return }
         recordDiscovery(id, physical: NSObject(), name: device.name, rssi: device.rssi)
+    }
+    func testDiscoverAdvertisement(_ id: UUID, name: String, rssi: Int = -55) {
+        guard testAdapter != nil, poweredOn else { return }
+        recordDiscovery(id, physical: NSObject(), name: name, rssi: rssi)
     }
     func testPhase(_ id: UUID) -> String { owner(id).phase.rawValue }
     func testDeclarations(_ id: UUID) -> (read: Bool, alert: Bool) { let value = owner(id); return (value.read, value.alert) }

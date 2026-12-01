@@ -16,6 +16,7 @@ struct BotChatPage: View {
     var onOpenInfoSection: (BotInfoSection) -> Void
     var hasOnlineDevices: Bool
     var onConnectDevice: () -> Void
+    var onOpenSettings: (() -> Void)?
     var externalDocumentAction: ((BotUIRow) -> Void)?
     let isMainBot: Bool
     let onSelectBot: (String) -> Void
@@ -107,6 +108,7 @@ struct BotChatPage: View {
          openDrawer: (() -> Void)? = nil,
          hasOnlineDevices: Bool = false,
          onConnectDevice: @escaping () -> Void = {},
+         onOpenSettings: (() -> Void)? = nil,
          handleExternalDeepLink: @escaping (URL) -> Bool = { _ in false },
          openDocument: ((BotUIRow) -> Void)? = nil,
          initialAttachments: [BotDraftAttachment] = [],
@@ -119,6 +121,7 @@ struct BotChatPage: View {
         self.onOpenInfoSection = onOpenInfoSection
         self.hasOnlineDevices = hasOnlineDevices
         self.onConnectDevice = onConnectDevice
+        self.onOpenSettings = onOpenSettings
         self.externalDocumentAction = openDocument
         self.isMainBot = isMainBot
         self.onSelectBot = onSelectBot
@@ -227,6 +230,7 @@ struct BotChatPage: View {
                 .background {
                     HomeChromeEdgeFade(edge: .bottom)
                         .padding(.top, -22)
+                        .ignoresSafeArea(edges: .bottom)
                 }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2),
@@ -290,12 +294,23 @@ struct BotChatPage: View {
             .frame(maxWidth: .infinity)
 
             HeaderActionPill(hasOnlineDevices: hasOnlineDevices,
-                             connectIdentifier: "bot.connect-device",
+                             connectSymbol: "dot.radiowaves.left.and.right",
+                             connectAccessibilityLabel: NativeText("发现", "Discover"),
+                             showsConnectStatusDot: false,
+                             connectIdentifier: "bot.discover",
+                             trailingSymbol: onOpenSettings == nil ? "ellipsis" : "gearshape",
+                             trailingAccessibilityLabel: onOpenSettings == nil ? nil : NativeText("设置", "Settings"),
                              menuIdentifier: "bot.header.menu",
                              showsMenuActivityDot: false,
                              onConnect: {
                                  model.noteInteraction()
                                  onConnectDevice()
+                             },
+                             onTrailingAction: onOpenSettings.map { action in
+                                 {
+                                     model.noteInteraction()
+                                     action()
+                                 }
                              }) {
                 headerMenuItems
             }

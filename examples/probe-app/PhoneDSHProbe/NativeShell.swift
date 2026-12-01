@@ -93,15 +93,16 @@ struct NativeShell: View {
 
     @State private var drawerOpen = NativeDebugDefaults.drawerOpen(
         environment: ProcessInfo.processInfo.environment)
-    /// Bottom menu selection. Every launch opens on Bot; the Bot page restores
-    /// the last selected Bot while it connects (`BotRosterModel` via
-    /// `BotSelectionStore`/UserDefaults, falling back to the main Bot), so this
-    /// does not depend on a prior Bot deep link. DSH stays mounted on its tab.
+    /// Primary workspace mode: Bot or DSH (`tasks`). Every launch opens on Bot;
+    /// the Bot page restores the last selected Bot while it connects. Switching
+    /// between Bot and DSH lives in "我的" (`SettingsPage`), while "发现"
+    /// (`ConnectorsPage`) opens from the Bot header's top-right Discover button.
     @State private var selectedTab: HomeTab = .bot
-    @State private var keyboardVisible = false
-    /// Tabs whose root page is covered by a pushed page. The bar belongs to
-    /// the first-level pages only, so it leaves while the selected tab has
-    /// something pushed and returns when the root shows again.
+    @State private var showMeFromBot = false
+    @State private var showMeFromPhoneDSH = false
+    @State private var showMeFromPCDSH = false
+    @State private var showMeFromPCPlaceholder = false
+    /// Tabs whose root page is covered by a pushed page.
     @State private var pushedTabs: Set<HomeTab> = []
     @State private var sidebarCollapsed = false
     @State private var dragOffset: CGFloat = 0
@@ -170,12 +171,6 @@ struct NativeShell: View {
             .onChange(of: selectedTab) { _, _ in
                 closeDrawer()
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                keyboardVisible = true
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                keyboardVisible = false
-            }
             // A local notification tap can launch the App on any tab. Route the
             // one pending link after the Bot stack and composition exist.
             .task { await routePendingNotification() }
@@ -219,31 +214,18 @@ struct NativeShell: View {
     @MainActor
     private func routePendingNotification() async {
         guard let url = notificationRouter.takePendingDeepLink() else { return }
+        dismissAllMe()
         selectedTab = .bot
         await BotProductionHub.shared.connect(chat: ChatModel.shared)
         _ = BotProductionHub.shared.handleDeepLink(url)
     }
 
-    /// The four bottom-menu pages above the bottom menu. All pages stay alive
-    /// (only the selected one is visible and hit-testable) so switching never
-    /// drops a draft, a scroll position or a running turn.
-    ///
-    /// The bar is stacked *below* the pages, not attached as a safe-area
-    /// inset: this layer ignores the safe area (the drawer must cover the
-    /// whole screen), so an inset would sit on the physical bottom edge and
-    /// overlap the pages' own bottom chrome. Stacked, the pages end at the
-    /// bar's top edge (so the composer and its stats line rest on it) and the
-    /// bar draws the home-indicator area itself from the measured inset. It
-    /// leaves while the keyboard is up so the composer rides the keyboard,
-    /// and while a second-level page is pushed on the selected tab.
+    /// The primary conversation pages (Bot and DSH) fill the screen down to the
+    /// bottom safe area with no bottom tab bar. Both stay mounted so switching
+    /// never drops a draft, a scroll position or a running turn.
     private func tabPages(usesSidebar: Bool, sidebarVisible: Bool, bottomInset: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            tabPageStack(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible)
-                .frame(maxHeight: .infinity)
-            if !keyboardVisible && !pushedTabs.contains(selectedTab) {
-                HomeTabBar(selection: $selectedTab, bottomInset: bottomInset)
-            }
-        }
+        tabPageStack(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func tabPageStack(usesSidebar: Bool, sidebarVisible: Bool) -> some View {
@@ -256,7 +238,7 @@ struct NativeShell: View {
                         } else {
                             openDrawer()
                         }
-                    })
+                    }, onOpenSettings: { openMe() })
                     // One pause entry for every host-driven condition: the Bot
                     // tab is off-screen or the app is not active. The Bot page
                     // and the 大肥鱼 avatar read the same value.
@@ -264,6 +246,7 @@ struct NativeShell: View {
                     .environment(\.botFishPaused, !botPageActive)
                     .toolbar(.hidden, for: .navigationBar)
                     .modifier(tabRoot(.bot))
+                    .navigationDestination(isPresented: $showMeFromBot) { meDestination }
                 }
             }
             tabPage(.tasks) {
@@ -280,10 +263,11 @@ struct NativeShell: View {
                             } else {
                                 openDrawer()
                             }
-                        }, drawerExpanded: sidebarVisible).safeAreaInset(edge: .top, spacing: 0) { CloudCreditsBanner() } // tono-account.md §11
+                        }, drawerExpanded: sidebarVisible, onOpenSettings: { openMe() }).safeAreaInset(edge: .top, spacing: 0) { CloudCreditsBanner() } // tono-account.md §11
                         .environment(\.chatPageVisible,
                                      selectedTab == .tasks && models.isPhoneSelected && appModel.isSceneActive)
                         .modifier(tabRoot(.tasks))
+                        .navigationDestination(isPresented: $showMeFromPhoneDSH) { meDestination }
                     }
                     .opacity(models.isPhoneSelected ? 1 : 0)
                     .allowsHitTesting(models.isPhoneSelected)
@@ -299,10 +283,11 @@ struct NativeShell: View {
                                          } else {
                                              openDrawer()
                                          }
-                                     }, drawerExpanded: sidebarVisible)
+                                     }, drawerExpanded: sidebarVisible, onOpenSettings: { openMe() })
                             .environment(\.chatPageVisible,
                                          selectedTab == .tasks && !models.isPhoneSelected && appModel.isSceneActive)
                             .modifier(tabRoot(.tasks))
+                            .navigationDestination(isPresented: $showMeFromPCDSH) { meDestination }
                         }
                         .opacity(models.isPhoneSelected ? 0 : 1)
                         .allowsHitTesting(!models.isPhoneSelected)
@@ -319,19 +304,11 @@ struct NativeShell: View {
                                 } else {
                                     openDrawer()
                                 }
-                            }, drawerExpanded: sidebarVisible)
+                            }, drawerExpanded: sidebarVisible, onOpenSettings: { openMe() })
                             .toolbar(.hidden, for: .navigationBar)
+                            .navigationDestination(isPresented: $showMeFromPCPlaceholder) { meDestination }
                         }
                     }
-                }
-            }
-            tabPage(.discover) {
-                NavigationStack { ConnectorsPage().modifier(tabRoot(.discover)) }
-            }
-            tabPage(.me) {
-                NavigationStack {
-                    SettingsPage(isTab: true, onOpenSession: { selectedTab = .tasks })
-                        .modifier(tabRoot(.me))
                 }
             }
         }
@@ -349,9 +326,8 @@ struct NativeShell: View {
             .accessibilityHidden(!selected)
     }
 
-    /// The one drawer mechanism serves both tabs: 任务 shows the session list,
-    /// Bot shows the Bot roster. Width, corners, drag, scrim and the wide
-    /// persistent form are the same panel chrome.
+    /// The one drawer mechanism serves both workspaces: DSH shows the session
+    /// list, Bot shows the Bot roster. Both share the fixed bottom "我的" bar.
     @ViewBuilder
     private func drawerPanel(panelOpen: Binding<Bool>, topInset: CGFloat,
                              bottomInset: CGFloat, usesSidebar: Bool,
@@ -414,6 +390,42 @@ struct NativeShell: View {
         withAnimation(.easeInOut(duration: 0.22)) { drawerOpen = false }
     }
 
+    private var meDestination: some View {
+        SettingsPage(
+            mode: .tab,
+            onOpenSession: {
+                dismissAllMe()
+                selectedTab = .tasks
+            },
+            activeWorkspaceMode: selectedTab == .tasks ? .dsh : .bot,
+            onSwitchWorkspaceMode: { target in
+                dismissAllMe()
+                selectedTab = (target == .dsh) ? .tasks : .bot
+            }
+        )
+        .toolbar(.visible, for: .navigationBar)
+    }
+
+    private func openMe() {
+        closeDrawer()
+        if selectedTab == .bot {
+            showMeFromBot = true
+        } else if models.isPhoneSelected {
+            showMeFromPhoneDSH = true
+        } else if models.pcChat != nil {
+            showMeFromPCDSH = true
+        } else {
+            showMeFromPCPlaceholder = true
+        }
+    }
+
+    private func dismissAllMe() {
+        showMeFromBot = false
+        showMeFromPhoneDSH = false
+        showMeFromPCDSH = false
+        showMeFromPCPlaceholder = false
+    }
+
     private var closeDrag: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { value in
@@ -444,7 +456,7 @@ struct SessionsDrawerPanel: View {
 
     var body: some View {
         HomeDrawer(isOpen: $isOpen, topInset: topInset, bottomInset: bottomInset,
-                       isPersistent: isPersistent)
+                   isPersistent: isPersistent)
             .frame(width: width)
             .frame(maxHeight: .infinity)
             .background(HomeSpec.page)

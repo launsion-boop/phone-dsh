@@ -42,10 +42,10 @@ final class BLEDeviceMCPTests: XCTestCase {
         let expected = try JSONValue.parse(JSONSerialization.data(withJSONObject: XCTUnwrap(row["response"])))
         XCTAssertEqual(actual, expected)
     }
-    func testToolListTiersAndroidAndBLEDeviceGroupsByConfiguredState() async throws {
-        // W5 (spec/bot/v1/README.md §2): device groups appear only while the
-        // class is connected/configured; a connected class switches on the very
-        // next tools/list. The Android group is configured here, BLE is not.
+    func testToolListAlwaysExposesBLEGroupEvenBeforeBoardConnects() async throws {
+        // BUG-IOS-309: mcp-phone syncs tools/list once at Worker startup without
+        // dynamic list_changed push, so all 6 ble_* tools must stay exposed even
+        // when no board is connected yet; real authorization stays in BLEDeviceStore.
         let suite = "BLEDeviceMCPTests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -56,37 +56,41 @@ final class BLEDeviceMCPTests: XCTestCase {
             .appendingPathComponent("ble-tools-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: receipts) }
 
-        let disconnected = DeviceMCPServer(receiptDirectory: receipts, adb: adb,
-                                           bleToolVisibility: { false })
-        let androidOnly = String(decoding: await disconnected.handle(try request("tools/list")).body,
-                                 as: UTF8.self)
-        for name in ["android_status", "android_tap"] {
-            XCTAssertTrue(androidOnly.contains("\"name\":\"\(name)\""), name)
-        }
-        for name in ["ble_devices", "ble_read", "ble_alert", "ble_link_call",
-                     "ble_link_tools", "ble_link_result"] {
-            XCTAssertFalse(androidOnly.contains("\"name\":\"\(name)\""),
-                           "\(name) must stay hidden until BLE is connected/configured")
-        }
-
-        let connected = DeviceMCPServer(receiptDirectory: receipts, adb: adb,
-                                        bleToolVisibility: { true })
-        let withBLE = String(decoding: await connected.handle(try request("tools/list")).body,
-                             as: UTF8.self)
+        let emptyStore = await MainActor.run { BLEDeviceStore(testDevices: []) }
+        let server = DeviceMCPServer(receiptDirectory: receipts, adb: adb, store: emptyStore)
+        let listed = String(decoding: await server.handle(try request("tools/list")).body,
+                            as: UTF8.self)
         for name in ["android_status", "android_tap", "ble_devices", "ble_read",
                      "ble_alert", "ble_link_call", "ble_link_tools", "ble_link_result"] {
-            XCTAssertTrue(withBLE.contains("\"name\":\"\(name)\""), name)
+            XCTAssertTrue(listed.contains("\"name\":\"\(name)\""),
+                          "\(name) must be exposed even before a BLE board connects")
         }
 
-        // The connection/configuration predicate is the single source of the
-        // BLE group's visibility, not a per-request toggle.
+        // Calling BLE tools before any board is connected returns clear guidance/error.
+        let devicesReply = String(decoding: await server.handle(try call("ble_devices", .object([:]))).body,
+                                  as: UTF8.self)
+        XCTAssertTrue(devicesReply.contains("No devices. Open Settings → Bluetooth devices"),
+                      devicesReply)
+        let linkCallReply = String(decoding: await server.handle(try call(
+            "ble_link_call",
+            .object([
+                "device_id": .string(UUID().uuidString),
+                "name": .string("light.set"),
+                "args": .object(["on": .bool(true)]),
+            ]),
+            key: "disconnected-link-call"
+        )).body, as: UTF8.self)
+        XCTAssertTrue(linkCallReply.contains("\"isError\":true"), linkCallReply)
+        XCTAssertTrue(linkCallReply.contains("Connect") || linkCallReply.contains("Link") || linkCallReply.contains("Bluetooth"),
+                      linkCallReply)
+
         let predicate = await MainActor.run {
             var device = BLEDeviceStore.Device(id: UUID(), name: "board", rssi: 0)
             device.state = "已连接"
             return (DeviceMCPServer.bleToolsVisible(devices: []),
                     DeviceMCPServer.bleToolsVisible(devices: [device]))
         }
-        XCTAssertFalse(predicate.0)
+        XCTAssertTrue(predicate.0)
         XCTAssertTrue(predicate.1)
     }
     func testInitializationDescribesBothDeviceFamilies() async throws {

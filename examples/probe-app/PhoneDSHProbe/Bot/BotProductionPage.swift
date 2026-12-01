@@ -401,15 +401,17 @@ extension BotFeedHealth {
 
 struct BotProductionPage: View {
     var openDrawer: () -> Void
+    var onOpenSettings: () -> Void
     @State private var chat = ChatModel.shared
     @State private var hub = BotProductionHub.shared
     @Environment(\.botPageActive) private var botPageActive
 
-    init(openDrawer: @escaping () -> Void = {}) {
+    init(openDrawer: @escaping () -> Void = {}, onOpenSettings: @escaping () -> Void = {}) {
         self.openDrawer = openDrawer
+        self.onOpenSettings = onOpenSettings
     }
     @State private var infoRequest: BotInfoPresentationRequest?
-    @State private var showDeviceConnections = false
+    @State private var showDiscover = false
     @State private var deviceCoordinator = DeviceSessionCoordinator.shared
 
     var body: some View {
@@ -431,7 +433,8 @@ struct BotProductionPage: View {
                             peerReaction: { hub.roster?.entry(for: $0)?.reaction },
                             openDrawer: openDrawer,
                             hasOnlineDevices: deviceCoordinator.hasOnlineDevices,
-                            onConnectDevice: { showDeviceConnections = true },
+                            onConnectDevice: { showDiscover = true },
+                            onOpenSettings: onOpenSettings,
                             handleExternalDeepLink: { hub.handleDeepLink($0) },
                             topBanner: bannerSpec.map { AnyView(banner($0)) },
                             suppressFeedDegradedNotice: bannerSpec != nil)
@@ -454,8 +457,8 @@ struct BotProductionPage: View {
                     model.setPageActive(true)
                     await model.liveLoop()
                 }
-                .sheet(isPresented: $showDeviceConnections) {
-                    NavigationStack { NativeDeviceConnectionPage() }.homeSheetChrome()
+                .sheet(isPresented: $showDiscover) {
+                    NavigationStack { ConnectorsPage().homeSheetDone() }.homeSheetChrome()
                 }
             } else if let error = hub.error {
                 unavailable(error)

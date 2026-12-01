@@ -129,28 +129,32 @@ final class BluetoothDevicesPageUITests: XCTestCase {
         return waitForValue(toggle, expected, file: file, line: line)
     }
 
+    /// Opens the Level 2 detail page for the simulated connected device.
+    private func openDeviceDetail(file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.buttons[deviceElement("row")]
+        if reveal(row, towardTopFirst: true, file: file, line: line) {
+            row.tap()
+        }
+    }
+
     /// The unavailable branch must expose the retained device and no operation
-    /// carrying that device's identifier. Scan to the section that follows the
-    /// device so a lazily built row cannot be missed.
+    /// carrying that device's identifier.
     private func assertNoDeviceOperations(file: StaticString = #filePath, line: UInt = #line) {
         let unavailableID = deviceElement("unavailable")
         let operations = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@ AND identifier != %@",
-            "ble-device-", peer, unavailableID))
-        let nextSection = app.buttons["legacy-task-inspection-start"]
-        for step in 0...8 {
+            format: "identifier BEGINSWITH %@ AND identifier ENDSWITH %@ AND identifier != %@ AND identifier != %@",
+            "ble-device-", peer, unavailableID, deviceElement("row")))
+        for step in 0...4 {
             XCTAssertEqual(operations.count, 0,
                            "Unavailable device exposed operations: \(operations.allElementsBoundByIndex.map(\.identifier))",
                            file: file, line: line)
-            if nextSection.exists && nextSection.isHittable { return }
-            if step < 8 { scrollStep(towardTop: false) }
+            if step < 4 { scrollStep(towardTop: false) }
         }
-        XCTFail("Did not reach the section after the device: \(app.debugDescription)",
-                file: file, line: line)
     }
 
     func testClosingPageKeepsDeviceVisibleUntilDisconnectCallbackReturns() throws {
         launch("closing")
+        openDeviceDetail()
 
         // Connected read/alert controls exist and start disallowed. The two
         // grants are the real toggles; enabling them must enable the controls.
@@ -171,7 +175,7 @@ final class BluetoothDevicesPageUITests: XCTestCase {
         // The real disconnect button starts the closing state; the simulated
         // system callback is withheld until this test releases it.
         let disconnect = app.buttons[deviceElement("disconnect")]
-        XCTAssertTrue(reveal(disconnect, towardTopFirst: true), app.debugDescription)
+        XCTAssertTrue(reveal(disconnect), app.debugDescription)
         disconnect.tap()
 
         let unavailable = app.staticTexts[deviceElement("unavailable")]
@@ -203,10 +207,6 @@ final class BluetoothDevicesPageUITests: XCTestCase {
         XCTAssertTrue(reveal(reauthorize, towardTopFirst: true), app.debugDescription)
         XCTAssertEqual(reauthorize.label,
                        "你连接的设备默认允许 Agent 使用全部能力；关闭某个开关即撤销并记住，断开连接后不再自动重连。")
-        let reauthorizationGuide = app.staticTexts.matching(NSPredicate(
-            format: "label CONTAINS %@", "每次连接需单独授权")).firstMatch
-        XCTAssertTrue(reveal(reauthorizationGuide, towardTopFirst: true),
-                      "The page must explain that every connection needs a new grant")
 
         let afterRead = app.buttons[deviceElement("read-battery")]
         XCTAssertTrue(reveal(afterRead), app.debugDescription)
@@ -227,6 +227,7 @@ final class BluetoothDevicesPageUITests: XCTestCase {
 
     func testQuarantinedPageKeepsDeviceVisibleAndOffersNoDeviceOperations() throws {
         launch("quarantined")
+        openDeviceDetail()
 
         let read = app.buttons[deviceElement("read-battery")]
         XCTAssertTrue(reveal(read), app.debugDescription)

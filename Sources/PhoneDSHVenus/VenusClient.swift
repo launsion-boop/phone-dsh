@@ -2,6 +2,7 @@
 import Foundation
 import ImageIO
 import CoreGraphics
+import PhoneDSH
 
 public enum VisionModels {
     public static let supported = ["qwen3.5-9b", "gui-owl-1.5-8b", "ui-venus-2-9b", "ui-tars-1.5-7b", "autoglm-phone-9b", "minicpm-ocr"]
@@ -20,14 +21,34 @@ public struct VenusAnswer: Sendable {
 }
 public final class VenusClient: @unchecked Sendable {
     public let settings: VenusSettings
+    public let providerSettings: PhoneModelProviderSettings
     private let session: URLSession
-    public init(settings: VenusSettings = .shared, session: URLSession? = nil) {
+    public init(settings: VenusSettings = .shared,
+                providerSettings: PhoneModelProviderSettings = .shared,
+                session: URLSession? = nil) {
         self.settings = settings
+        self.providerSettings = providerSettings
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil; config.urlCredentialStorage = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 600; config.timeoutIntervalForResource = 600
         self.session = session ?? URLSession(configuration: config, delegate: VenusNoRedirect(), delegateQueue: nil)
+    }
+
+    public func resolvedTarget(overrideModel: String? = nil) throws -> ResolvedVisionTarget {
+        let base = try settings.resolvedVisionTarget(providerSettings: providerSettings)
+        let explicit = overrideModel?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let explicit, !explicit.isEmpty {
+            return ResolvedVisionTarget(
+                sourceMode: base.sourceMode,
+                baseURL: base.baseURL,
+                model: explicit,
+                apiKey: base.apiKey,
+                providerID: base.providerID,
+                providerDisplayName: base.providerDisplayName
+            )
+        }
+        return base
     }
     private func request(_ path: String, configuration: VenusConfiguration, body: [String: Any]? = nil) throws -> URLRequest {
         var request = URLRequest(url: try configuration.endpoint(path))
@@ -97,22 +118,292 @@ public final class VenusClient: @unchecked Sendable {
         let usage = response["usage"] as? [String: Any]
         return VenusAnswer(model: config.model, text: text, inputTokens: usage?["prompt_tokens"] as? Int, outputTokens: usage?["completion_tokens"] as? Int, coordinateWidth:try Self.dimensions(prepared).width,coordinateHeight:try Self.dimensions(prepared).height)
     }
-    /// One OpenAI chat completion on the configured service with an explicit model (the iPhone
-    /// agent's multi-turn UI-Venus loop and the voice intent step). Returns the raw message text.
-    public func chat(model: String, messages: [[String: Any]], maxTokens: Int, timeout: TimeInterval = 120) async throws -> String {
-        var config = settings.load()
-        config.model = model
-        var chatRequest = try request("chat/completions", configuration: config,
-                                      body: ["model": model, "messages": messages, "max_tokens": maxTokens, "temperature": 0, "stream": false,
-                                             // One action per reply: stop as soon as it is written (a reply that
-                                             // keeps going only repeats itself and costs seconds per step).
-                                             "stop": ["</action>"]])
-        chatRequest.timeoutInterval = timeout
-        let requestKey = String((chatRequest.value(forHTTPHeaderField: "Authorization") ?? "").dropFirst(7))
-        let response = try await json(chatRequest)
-        guard let choices = response["choices"] as? [[String: Any]], let message = choices.first?["message"] as? [String: Any],
-              let text = message["content"] as? String else { throw VenusFailure("venus_incomplete", "模型没有返回内容") }
-        return requestKey.isEmpty ? text : text.replacingOccurrences(of: requestKey, with: "[redacted]")
+    private enum ChatProtocol {
+        case openAI
+        case anthropic
+    }
+
+    private struct ChatAttempt {
+        let proto: ChatProtocol
+        let url: URL
+    }
+
+    static func chatAttempts(for baseURL: URL) throws -> [(proto: String, url: URL)] {
+        try resolvedChatAttempts(for: baseURL).map { ($0.proto == .anthropic ? "anthropic" : "openai", $0.url) }
+    }
+
+    private static func resolvedChatAttempts(for baseURL: URL) throws -> [ChatAttempt] {
+        var base = baseURL.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+
+        func makeURL(_ string: String) throws -> URL {
+            guard let url = URL(string: string) else {
+                throw VenusFailure("venus_configuration", "视觉服务接口地址无效")
+            }
+            return url
+        }
+
+        let trimmedPath = baseURL.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+        let anthropicRoot = base.hasSuffix("/v1") ? base : base + "/v1"
+        let anthropicURL = try makeURL(anthropicRoot + "/messages")
+
+        if trimmedPath.contains("anthropic") {
+            return [
+                ChatAttempt(proto: .anthropic, url: anthropicURL),
+                ChatAttempt(proto: .openAI, url: try makeURL(base + "/chat/completions")),
+            ]
+        }
+
+        if trimmedPath.isEmpty {
+            // Root host URLs like https://tokenhub.tencentmaas.com serve OpenAI under /v1/chat/completions;
+            // try /v1/chat/completions first to avoid a wasted HTTP 404 on every step (BUG-IOS-313).
+            return [
+                ChatAttempt(proto: .openAI, url: try makeURL(base + "/v1/chat/completions")),
+                ChatAttempt(proto: .openAI, url: try makeURL(base + "/chat/completions")),
+                ChatAttempt(proto: .anthropic, url: anthropicURL),
+            ]
+        }
+
+        if trimmedPath == "v1" || trimmedPath.hasSuffix("/v1") {
+            return [
+                ChatAttempt(proto: .openAI, url: try makeURL(base + "/chat/completions")),
+                ChatAttempt(proto: .anthropic, url: anthropicURL),
+            ]
+        }
+
+        return [
+            ChatAttempt(proto: .openAI, url: try makeURL(base + "/chat/completions")),
+            ChatAttempt(proto: .openAI, url: try makeURL(base + "/v1/chat/completions")),
+            ChatAttempt(proto: .anthropic, url: anthropicURL),
+        ]
+    }
+
+    static func anthropicRequestBody(
+        model: String,
+        messages: [[String: Any]],
+        maxTokens: Int,
+        stopSequences: [String],
+        disableThinking: Bool = true
+    ) -> [String: Any] {
+        var systemParts: [String] = []
+        var convertedMessages: [[String: Any]] = []
+
+        for message in messages {
+            let role = (message["role"] as? String ?? "").lowercased()
+            if role == "system" {
+                if let text = message["content"] as? String {
+                    systemParts.append(text)
+                } else if let blocks = message["content"] as? [[String: Any]] {
+                    let joined = blocks.compactMap { ($0["type"] as? String) == "text" ? ($0["text"] as? String) : nil }.joined(separator: "\n")
+                    if !joined.isEmpty { systemParts.append(joined) }
+                }
+                continue
+            }
+            let outRole = role == "assistant" ? "assistant" : "user"
+            if let text = message["content"] as? String {
+                convertedMessages.append(["role": outRole, "content": text])
+            } else if let blocks = message["content"] as? [[String: Any]] {
+                var outBlocks: [[String: Any]] = []
+                for block in blocks {
+                    let type = block["type"] as? String ?? ""
+                    if type == "text", let text = block["text"] as? String {
+                        outBlocks.append(["type": "text", "text": text])
+                    } else if type == "image_url",
+                              let imageObj = block["image_url"] as? [String: Any],
+                              let rawURL = imageObj["url"] as? String,
+                              rawURL.hasPrefix("data:"),
+                              let comma = rawURL.firstIndex(of: ",") {
+                        let header = String(rawURL[rawURL.index(rawURL.startIndex, offsetBy: 5)..<comma])
+                        let payload = String(rawURL[rawURL.index(after: comma)...])
+                        let parts = header.split(separator: ";").map(String.init)
+                        let mediaType = parts.first.flatMap { $0.isEmpty ? nil : $0 } ?? "image/jpeg"
+                        if parts.contains("base64") {
+                            outBlocks.append([
+                                "type": "image",
+                                "source": [
+                                    "type": "base64",
+                                    "media_type": mediaType,
+                                    "data": payload,
+                                ],
+                            ])
+                        }
+                    }
+                }
+                convertedMessages.append(["role": outRole, "content": outBlocks])
+            }
+        }
+
+        var body: [String: Any] = [
+            "model": model,
+            "max_tokens": maxTokens,
+            "temperature": 0,
+            "messages": convertedMessages,
+        ]
+        if disableThinking {
+            // Short screen-control turns (64–160 max_tokens) otherwise burn their
+            // whole budget inside a thinking block and return empty text (BUG-IOS-313).
+            body["thinking"] = ["type": "disabled"]
+        }
+        let systemText = systemParts.joined(separator: "\n\n")
+        if !systemText.isEmpty { body["system"] = systemText }
+        if !stopSequences.isEmpty { body["stop_sequences"] = stopSequences }
+        return body
+    }
+
+    static func extractAnthropicText(from response: [String: Any]) -> String? {
+        guard let blocks = response["content"] as? [[String: Any]] else { return nil }
+        let texts = blocks.compactMap { block -> String? in
+            guard (block["type"] as? String) == "text",
+                  let text = block["text"] as? String,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
+            return text
+        }
+        guard !texts.isEmpty else { return nil }
+        return texts.joined()
+    }
+
+    private func chatRequest(
+        target: ResolvedVisionTarget,
+        attempt: ChatAttempt,
+        messages: [[String: Any]],
+        maxTokens: Int,
+        timeout: TimeInterval,
+        disableThinking: Bool
+    ) throws -> URLRequest {
+        var req = URLRequest(url: attempt.url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = timeout
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let stop = ["</action>"]
+        let bodyObject: [String: Any]
+        switch attempt.proto {
+        case .openAI:
+            req.setValue("Bearer " + target.apiKey, forHTTPHeaderField: "Authorization")
+            bodyObject = [
+                "model": target.model,
+                "messages": messages,
+                "max_tokens": maxTokens,
+                "temperature": 0,
+                "stream": false,
+                // One action per reply: stop as soon as it is written (a reply that
+                // keeps going only repeats itself and costs seconds per step).
+                "stop": stop,
+            ]
+        case .anthropic:
+            req.setValue(target.apiKey, forHTTPHeaderField: "x-api-key")
+            req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            req.setValue("Bearer " + target.apiKey, forHTTPHeaderField: "Authorization")
+            bodyObject = Self.anthropicRequestBody(
+                model: target.model,
+                messages: messages,
+                maxTokens: maxTokens,
+                stopSequences: stop,
+                disableThinking: disableThinking
+            )
+        }
+        let bodyData = try JSONSerialization.data(withJSONObject: bodyObject)
+        guard bodyData.count <= 16 * 1024 * 1024 else {
+            throw VenusFailure("venus_body_limit", "截图请求超过服务的 16 MiB 上限")
+        }
+        req.httpBody = bodyData
+        return req
+    }
+
+    /// One vision chat completion on the active vision target (model provider reuse or custom
+    /// UI-Venus service). Automatically supports OpenAI `/chat/completions` and Anthropic Messages
+    /// `/v1/messages` with HTTP 404 protocol fallback. Returns the raw message text.
+    public func chat(model: String? = nil, messages: [[String: Any]], maxTokens: Int, timeout: TimeInterval = 120) async throws -> String {
+        let target = try resolvedTarget(overrideModel: model)
+        let attempts = try Self.resolvedChatAttempts(for: target.baseURL)
+
+        var lastError: Error?
+        var skipOpenAI = false
+        for (index, attempt) in attempts.enumerated() {
+            if skipOpenAI && attempt.proto == .openAI { continue }
+            let hasFallback = attempts[(index + 1)...].contains { !skipOpenAI || $0.proto != .openAI }
+            do {
+                let response: [String: Any]
+                if attempt.proto == .anthropic {
+                    let req = try chatRequest(
+                        target: target,
+                        attempt: attempt,
+                        messages: messages,
+                        maxTokens: maxTokens,
+                        timeout: timeout,
+                        disableThinking: true
+                    )
+                    do {
+                        response = try await json(req)
+                    } catch let failure as VenusFailure where failure.code == "venus_http_400" {
+                        // Some Anthropic-compatible upstreams reject the `thinking` parameter;
+                        // retry once without it before surfacing HTTP 400.
+                        let retryReq = try chatRequest(
+                            target: target,
+                            attempt: attempt,
+                            messages: messages,
+                            maxTokens: maxTokens,
+                            timeout: timeout,
+                            disableThinking: false
+                        )
+                        response = try await json(retryReq)
+                    }
+                } else {
+                    let req = try chatRequest(
+                        target: target,
+                        attempt: attempt,
+                        messages: messages,
+                        maxTokens: maxTokens,
+                        timeout: timeout,
+                        disableThinking: false
+                    )
+                    response = try await json(req)
+                }
+
+                let rawText: String
+                switch attempt.proto {
+                case .openAI:
+                    guard let choices = response["choices"] as? [[String: Any]],
+                          let message = choices.first?["message"] as? [String: Any] else {
+                        throw VenusFailure("venus_incomplete", "模型没有返回内容")
+                    }
+                    let extracted: String?
+                    if let text = message["content"] as? String {
+                        extracted = text
+                    } else if let blocks = message["content"] as? [[String: Any]] {
+                        extracted = blocks.compactMap { ($0["type"] as? String) == "text" ? ($0["text"] as? String) : nil }.joined()
+                    } else {
+                        extracted = nil
+                    }
+                    if let text = extracted, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        rawText = text
+                    } else {
+                        let reasoning = (message["reasoning_content"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !reasoning.isEmpty,
+                           attempts[(index + 1)...].contains(where: { $0.proto == .anthropic }) {
+                            // OpenAI route exhausted max_tokens inside reasoning_content; jump
+                            // straight to Anthropic with `thinking: disabled` so short control steps
+                            // receive an action without trying redundant OpenAI URLs.
+                            skipOpenAI = true
+                            lastError = VenusFailure("venus_incomplete", "模型仅返回思考内容，未输出有效文本")
+                            continue
+                        }
+                        throw VenusFailure("venus_incomplete", "模型没有返回内容")
+                    }
+                case .anthropic:
+                    guard let text = Self.extractAnthropicText(from: response) else {
+                        throw VenusFailure("venus_incomplete", "模型没有返回内容")
+                    }
+                    rawText = text
+                }
+                return target.apiKey.isEmpty ? rawText : rawText.replacingOccurrences(of: target.apiKey, with: "[redacted]")
+            } catch let failure as VenusFailure where failure.code == "venus_http_404" && hasFallback {
+                lastError = failure
+                continue
+            }
+        }
+        throw lastError ?? VenusFailure("venus_http_404", "视觉模型请求失败（HTTP 404）；未自动重试")
     }
     /// Preserve aspect ratio, so normalized points still map to the original
     /// ADB screenshot. Bound image embeddings for every selectable backend.

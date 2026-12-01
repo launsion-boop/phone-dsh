@@ -46,6 +46,40 @@ public struct GattBotTrigger: Equatable, Sendable {
         if after.allowAlert, after.profiles.contains(.alert) { granted.append(StandardBLEProfile.alert.rawValue) }
         return GattBotTrigger(peripheralUUID: after.id.uuidString, name: after.name, profiles: granted)
     }
+
+    /// Steady-state trigger for a connected standard Bluetooth GATT device (BUG-IOS-315).
+    ///
+    /// When `trustConnectedDevices` is enabled, standard peripherals (such as headphones,
+    /// bands or sensors) either receive read/alert grants automatically on connect or expose
+    /// no standard SIG profiles at all, so a manual off→on toggle edge never occurs.
+    /// This returns a trigger once the peripheral is connected and confirmed not to be a
+    /// Link device or TonoLink board, while keeping explicit-grant-only behavior when
+    /// `trustConnectedDevices` is `false`.
+    public static func connectedTrigger(
+        for device: BLEDeviceStore.Device,
+        trustConnectedDevices: Bool,
+        isBoard: Bool
+    ) -> GattBotTrigger? {
+        guard device.state == "已连接" else { return nil }
+        guard !isBoard, !BLEDeviceStore.isPriorityBoardName(device.name) else { return nil }
+        let isLinkDevice = !device.linkIdentity.isEmpty
+            || !device.linkDeviceID.isEmpty
+            || !device.linkTools.isEmpty
+            || (device.linkState != "未发现 Link" && device.linkState != "本次未发现 Link")
+        guard !isLinkDevice else { return nil }
+        let confirmedNonLink = device.linkState == "本次未发现 Link"
+        let hasGrant = device.allowRead || device.allowAlert
+        guard confirmedNonLink || hasGrant else { return nil }
+        guard hasGrant || trustConnectedDevices else { return nil }
+        var granted: [String] = []
+        if device.allowRead {
+            granted += device.profiles.filter { $0 != .alert }.map(\.rawValue)
+        }
+        if device.allowAlert, device.profiles.contains(.alert) {
+            granted.append(StandardBLEProfile.alert.rawValue)
+        }
+        return GattBotTrigger(peripheralUUID: device.id.uuidString, name: device.name, profiles: granted)
+    }
 }
 
 extension BLEDeviceStore {

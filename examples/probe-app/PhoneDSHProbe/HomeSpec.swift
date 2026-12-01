@@ -366,7 +366,7 @@ private struct HomeSheetDone: ViewModifier {
     func body(content: Content) -> some View {
         content.toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("完成") { dismiss() }
+                Button(NativeText("完成", "Done")) { dismiss() }
                     .fontWeight(.semibold)
             }
         }

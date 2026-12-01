@@ -153,7 +153,7 @@ private struct BotDrawerLoading: View {
             } else {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("正在连接 Bot…")
+                    Text(NativeText("正在连接 Bot…", "Connecting to Bot…"))
                         .font(.system(size: 13))
                         .foregroundStyle(HomeSpec.textSecondary)
                 }
@@ -179,6 +179,7 @@ struct BotDrawer: View {
     var actions: BotDrawerActions
 
     @State private var showingAdd = false
+    @State private var hiddenExpanded = false
     @State private var renameEntry: BotRosterEntry?
     @State private var renameText = ""
     @State private var deleteEntry: BotRosterEntry?
@@ -204,6 +205,7 @@ struct BotDrawer: View {
     @State private var addInitialName = ""
 
     private var visibleEntries: [BotRosterEntry] { roster.visibleEntries }
+    private var hiddenEntries: [BotRosterEntry] { roster.entries.filter(\.isHidden) }
     private var lastBot: Bool { roster.bots.count <= 1 }
 
     var body: some View {
@@ -211,19 +213,19 @@ struct BotDrawer: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
-                    addButton
-                        .padding(.horizontal, HomeSpec.chromeInset)
-                        .padding(.top, 8)
                     if let message = error ?? roster.loadError ?? roster.actionError ?? actionError {
                         errorRow(message)
                     }
                     botRows
                     if visibleEntries.isEmpty {
-                        Text("还没有 Bot。点上面的「添加 Bot」创建一个。")
+                        Text(NativeText("还没有 Bot。点右上角的「+」创建一个。", "No Bots yet. Tap “+” above to create one."))
                             .font(.system(size: 13))
                             .foregroundStyle(HomeSpec.textPlaceholder)
                             .padding(.horizontal, HomeSpec.chromeInset)
                             .padding(.top, 16)
+                    }
+                    if !hiddenEntries.isEmpty {
+                        hiddenSection
                     }
                 }
                 .padding(.top, topInset + HomeSpec.navTop)
@@ -269,46 +271,26 @@ struct BotDrawer: View {
                 .foregroundStyle(HomeSpec.textPrimary)
             Spacer(minLength: 8)
             Button {
-                actions.manage()
+                addInitialName = ""
+                showingAdd = true
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(HomeSpec.textSecondary)
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .frame(width: 34, height: 34)
+                    .background(HomeSpec.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(HomeSpec.borderList, lineWidth: 0.5))
                     .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("管理 Bot")
-            .accessibilityIdentifier("bot.drawer.manage")
+            .hoverEffectDisabled()
+            .accessibilityLabel(NativeText("添加 Bot", "Add Bot"))
+            .accessibilityIdentifier("bot.drawer.add")
         }
         .padding(.leading, HomeSpec.chromeInset)
         .padding(.trailing, 8)
-        .frame(height: 40)
-    }
-
-    /// The drawer's single filled control, same capsule as the session
-    /// drawer's 新会话 button.
-    private var addButton: some View {
-        Button {
-            addInitialName = ""
-            showingAdd = true
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .regular))
-                Text("添加 Bot")
-                    .font(.system(size: 17, weight: .medium))
-            }
-            .foregroundStyle(HomeSpec.textPrimary)
-            .frame(maxWidth: .infinity)
-            .frame(height: 52)
-            .background(HomeSpec.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(HomeSpec.borderList, lineWidth: 0.5))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(BotDrawerPillStyle())
-        .accessibilityLabel("添加 Bot")
-        .accessibilityIdentifier("bot.drawer.add")
+        .frame(height: 44)
     }
 
     private func errorRow(_ message: String) -> some View {
@@ -334,22 +316,63 @@ struct BotDrawer: View {
     private var botRows: some View {
         LazyVStack(spacing: 2) {
             ForEach(visibleEntries) { entry in
-                BotDrawerRow(entry: entry,
-                             selected: roster.selectedBotID == entry.id,
-                             now: statusNow,
-                             onSelect: { select(entry) })
-                    .contextMenu {
-                        BotRowMenuContent(entry: entry, isLastBot: lastBot,
-                                          onRename: { beginRename(entry) },
-                                          onAppearance: { actions.appearance(entry.id) },
-                                          onSetMain: { Task { await actions.setMain(entry.id) } },
-                                          onSetHidden: { Task { await actions.setHidden(entry.id, !entry.isHidden) } },
-                                          onDelete: { deleteEntry = entry })
-                    }
+                botRowWithMenu(entry)
             }
         }
         .padding(.horizontal, 8)
-        .padding(.top, 10)
+        .padding(.top, 8)
+    }
+
+    private var hiddenSection: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    hiddenExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPlaceholder)
+                        .rotationEffect(.degrees(hiddenExpanded ? 90 : 0))
+                    Text(String(format: NativeText("已隐藏（%d）", "Hidden (%d)"), hiddenEntries.count))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                    Spacer(minLength: 4)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("bot.drawer.hidden.toggle")
+
+            if hiddenExpanded {
+                LazyVStack(spacing: 2) {
+                    ForEach(hiddenEntries) { entry in
+                        botRowWithMenu(entry)
+                            .opacity(0.72)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 12)
+    }
+
+    private func botRowWithMenu(_ entry: BotRosterEntry) -> some View {
+        BotDrawerRow(entry: entry,
+                     selected: roster.selectedBotID == entry.id,
+                     now: statusNow,
+                     onSelect: { select(entry) })
+            .contextMenu {
+                BotRowMenuContent(entry: entry, isLastBot: lastBot,
+                                  onRename: { beginRename(entry) },
+                                  onAppearance: { actions.appearance(entry.id) },
+                                  onSetMain: { Task { await actions.setMain(entry.id) } },
+                                  onSetHidden: { Task { await actions.setHidden(entry.id, !entry.isHidden) } },
+                                  onDelete: { deleteEntry = entry })
+            }
     }
 
     private func select(_ entry: BotRosterEntry) {
@@ -579,19 +602,19 @@ struct BotRowMenuContent: View {
     let onDelete: () -> Void
 
     var body: some View {
-        Button("改名", systemImage: "pencil", action: onRename)
-        Button("外观", systemImage: "paintpalette", action: onAppearance)
+        Button(NativeText("重命名", "Rename"), systemImage: "pencil", action: onRename)
+        Button(NativeText("修改外观", "Edit appearance"), systemImage: "paintpalette", action: onAppearance)
         if !entry.isMainBot {
-            Button("设为主 Bot", systemImage: "crown", action: onSetMain)
+            Button(NativeText("设为主 Bot", "Set as main Bot"), systemImage: "crown", action: onSetMain)
         }
-        Button(entry.isHidden ? "取消隐藏" : "隐藏",
+        Button(entry.isHidden ? NativeText("取消隐藏", "Unhide") : NativeText("隐藏", "Hide"),
                systemImage: entry.isHidden ? "eye" : "eye.slash",
                action: onSetHidden)
         Divider()
         if isLastBot {
-            Text("这是最后一个 Bot，不能删除。")
+            Text(NativeText("这是最后一个 Bot，不能删除。", "This is the last Bot and cannot be deleted."))
         } else {
-            Button("删除 Bot", systemImage: "trash", role: .destructive, action: onDelete)
+            Button(NativeText("删除 Bot", "Delete Bot"), systemImage: "trash", role: .destructive, action: onDelete)
         }
     }
 }

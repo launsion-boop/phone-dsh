@@ -45,6 +45,10 @@ enum SettingsPageMode {
     case sheet, tab, more
 }
 
+enum PrimaryWorkspaceMode: Equatable {
+    case bot, dsh
+}
+
 /// Settings home: one grouped list in the phone's own settings shape. Every
 /// row opens its page (or a menu for a one-of choice); nothing is edited
 /// inline except those menus. Groups run from what you change most (models,
@@ -52,6 +56,9 @@ enum SettingsPageMode {
 struct SettingsPage: View {
     var mode: SettingsPageMode
     var onOpenSession: () -> Void
+    var activeWorkspaceMode: PrimaryWorkspaceMode
+    var onSwitchWorkspaceMode: ((PrimaryWorkspaceMode) -> Void)?
+    var showsDoneButton: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var preferences = NativeChatPreferences.shared
     @State private var configuration = NativeConfigurationModel.shared
@@ -66,14 +73,27 @@ struct SettingsPage: View {
     @State private var account: TonoAccountState = .signedOut(notice: nil)
 
     init(initialTab: NativeSettingsTab = .general, isTab: Bool = false,
-         onOpenSession: @escaping () -> Void = {}) {
-        self.init(mode: isTab ? .tab : .sheet, initialTab: initialTab, onOpenSession: onOpenSession)
+         onOpenSession: @escaping () -> Void = {},
+         activeWorkspaceMode: PrimaryWorkspaceMode = .bot,
+         onSwitchWorkspaceMode: ((PrimaryWorkspaceMode) -> Void)? = nil,
+         showsDoneButton: Bool = false) {
+        self.init(mode: isTab ? .tab : .sheet, initialTab: initialTab,
+                  onOpenSession: onOpenSession,
+                  activeWorkspaceMode: activeWorkspaceMode,
+                  onSwitchWorkspaceMode: onSwitchWorkspaceMode,
+                  showsDoneButton: showsDoneButton)
     }
 
     init(mode: SettingsPageMode, initialTab: NativeSettingsTab = .general,
-         onOpenSession: @escaping () -> Void = {}) {
+         onOpenSession: @escaping () -> Void = {},
+         activeWorkspaceMode: PrimaryWorkspaceMode = .bot,
+         onSwitchWorkspaceMode: ((PrimaryWorkspaceMode) -> Void)? = nil,
+         showsDoneButton: Bool = false) {
         self.mode = mode
         self.onOpenSession = onOpenSession
+        self.activeWorkspaceMode = activeWorkspaceMode
+        self.onSwitchWorkspaceMode = onSwitchWorkspaceMode
+        self.showsDoneButton = showsDoneButton
         _deepLink = State(initialValue: initialTab == .general ? nil : initialTab)
     }
 
@@ -103,8 +123,9 @@ struct SettingsPage: View {
         .tint(HomeSpec.textPrimary)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .toolbar {
-            if mode == .sheet {
+            if mode == .sheet || showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(NativeText("完成", "Done")) { dismiss() }
                         .fontWeight(.semibold)
@@ -335,6 +356,25 @@ struct SettingsPage: View {
                 restartEngineButton
             } footer: {
                 restartEngineFooter
+            }
+        }
+        if let onSwitchWorkspaceMode {
+            let target: PrimaryWorkspaceMode = activeWorkspaceMode == .bot ? .dsh : .bot
+            Section {
+                Button {
+                    onSwitchWorkspaceMode(target)
+                } label: {
+                    SettingsRowLabel(
+                        title: target == .dsh
+                            ? NativeText("切换到 DSH", "Switch to DSH")
+                            : NativeText("切回 Bot", "Switch to Bot"),
+                        icon: target == .dsh ? "terminal" : "bubble.left.and.bubble.right",
+                        value: activeWorkspaceMode == .dsh
+                            ? NativeText("当前：DSH", "Current: DSH")
+                            : NativeText("当前：Bot", "Current: Bot")
+                    )
+                }
+                .accessibilityIdentifier("settings.row.switchWorkspace")
             }
         }
         Section {

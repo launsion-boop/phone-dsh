@@ -31,6 +31,7 @@ struct ChatPage: View {
 
     var openDrawer: (() -> Void)? = nil
     var drawerExpanded: Bool = false
+    var onOpenSettings: (() -> Void)? = nil
     /// Optional deep entry used by the preview router/debug route.
     var initialPreviewTarget: PreviewTarget? = nil
     #if DEBUG
@@ -343,9 +344,12 @@ struct ChatPage: View {
             HeaderActionPill(hasOnlineDevices: deviceCoordinator.hasOnlineDevices,
                              showsConnect: model.capabilities.phoneOnlyEndpoints,
                              connectIdentifier: "chat.connect-device",
-                             menuIdentifier: nil,
+                             trailingSymbol: "gearshape",
+                             trailingAccessibilityLabel: NativeText("设置", "Settings"),
+                             menuIdentifier: "chat.header.settings",
                              showsMenuActivityDot: headerActivityRunning,
-                             onConnect: { showDeviceConnections = true }) {
+                             onConnect: { showDeviceConnections = true },
+                             onTrailingAction: onOpenSettings ?? { showSettings = true }) {
                 chatHeaderMenuItems
             }
         }
@@ -2903,20 +2907,29 @@ struct ChatPage: View {
     }
 
     private var composer: some View {
-        VStack(spacing: NativeParityTokens.flowGap) {
+        let hasStats = NativeComposerStats.hasVisibleContent(
+            stats: model.sessionStats,
+            usage: model.tokenUsage,
+            pressure: model.contextPressure,
+            mode: preferences.performanceUsage
+        )
+        return VStack(spacing: NativeParityTokens.flowGap) {
             composerDocks
-            AnyView(composerCard)
-            NativeComposerStats(stats: model.sessionStats, usage: model.tokenUsage,
-                                pressure: model.contextPressure, breakdown: model.contextBreakdown)
+            VStack(spacing: 4) {
+                AnyView(composerCard)
+                if hasStats {
+                    NativeComposerStats(stats: model.sessionStats, usage: model.tokenUsage,
+                                        pressure: model.contextPressure, breakdown: model.contextBreakdown)
+                }
+            }
         }
         .padding(.horizontal, HomeSpec.chromeInset)
         .padding(.top, 8)
-        // The composer (or its stats line) sits right on the bottom menu's top
-        // edge; the menu's own 14pt top inset gives the icons their air.
-        .padding(.bottom, 0)
+        .padding(.bottom, hasStats ? 0 : 4)
         .background {
             HomeChromeEdgeFade(edge: .bottom)
                 .padding(.top, -16)
+                .ignoresSafeArea(edges: .bottom)
         }
         // The command catalog is pulled the first time the trigger opens, the
         // same lazy load the DSH command directory does per session.

@@ -98,10 +98,6 @@ enum DiscoverConnector: String, CaseIterable, Identifiable, Hashable {
 }
 
 struct ConnectorsPage: View {
-    @State private var selected: DiscoverConnector?
-    /// The sheet's action: pushed once the sheet has gone, so the dismissal
-    /// and the push never animate over each other.
-    @State private var pendingPush: DiscoverConnector?
     @State private var pushed: DiscoverConnector?
     @State private var connectorService = MCPConnectorService.shared
     @State private var mailModel = MailConnectorModel.shared
@@ -127,21 +123,6 @@ struct ConnectorsPage: View {
         .homeGroupedList()
         .navigationTitle(NativeText("发现", "Discover"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $selected, onDismiss: {
-            if let next = pendingPush {
-                pendingPush = nil
-                pushed = next
-            }
-        }) { connector in
-            ConnectorDetailSheet(connector: connector) {
-                pendingPush = connector
-                selected = nil
-            }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
-            .presentationBackground(HomeSpec.page)
-            .presentationCornerRadius(32)
-        }
         .navigationDestination(item: $pushed) { connector in
             destination(connector)
         }
@@ -184,7 +165,7 @@ struct ConnectorsPage: View {
     }
 
     private func row(_ connector: DiscoverConnector) -> some View {
-        Button { selected = connector } label: {
+        Button { pushed = connector } label: {
             HStack(spacing: 14) {
                 ConnectorTile(connector: connector, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
