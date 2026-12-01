@@ -16,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,6 +73,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -92,6 +97,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
@@ -102,6 +108,7 @@ import com.phonedsh.bot.profile.BotFishHairstyle
 import com.phonedsh.ui.bot.page.BotFishSlot
 import com.phonedsh.ui.bot.page.appearance.BotAppearancePicker
 import com.phonedsh.ui.bot.page.appearance.BotAppearanceTags
+import com.phonedsh.ui.bot.state.BotActivityStatus
 import com.phonedsh.ui.bot.state.BotAppearanceIntent
 import com.phonedsh.ui.bot.state.BotDrawerIntent
 import com.phonedsh.ui.bot.state.BotDrawerState
@@ -129,6 +136,9 @@ import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.generated.TokenContextMenuWhen
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -718,15 +728,13 @@ private fun BotDrawerRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(BotDrawerMetrics.ROW_SPACING),
         ) {
-            // The fish is decorative here: the row description already names the
-            // Bot, its status and its unread count (`BotDrawer.swift:424-426`).
-            fish(
-                entry.fishState,
-                entry.appearance,
-                entry.isMainBot,
-                BotDrawerMetrics.ROW_FISH,
-                false,
-                Modifier,
+            // The fish and its corner status badge are decorative: the row description
+            // already names the Bot, its status and its unread count (`BotDrawer.swift:462-483`).
+            BotListAvatar(
+                entry = entry,
+                size = BotDrawerMetrics.ROW_FISH,
+                animate = false,
+                fish = fish,
             )
             Column(
                 Modifier.weight(1f),
@@ -879,13 +887,11 @@ private fun BotManageRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BotDrawerMetrics.ROW_SPACING),
     ) {
-        fish(
-            entry.fishState,
-            entry.appearance,
-            entry.isMainBot,
-            BotDrawerMetrics.MANAGE_FISH,
-            true,
-            Modifier,
+        BotListAvatar(
+            entry = entry,
+            size = BotDrawerMetrics.MANAGE_FISH,
+            animate = true,
+            fish = fish,
         )
         Column(Modifier.weight(1f)) {
             Row(
@@ -1423,4 +1429,202 @@ private suspend fun PointerInputScope.botDrawerDrag(
 }
 
 private const val BOT_ROW_SURFACE: String = "botRow"
+
+/**
+ * Corner status badge projected from the Bot's existing roster snapshot
+ * (`BotDrawer.swift:405-457`).
+ */
+internal enum class BotListBadge(
+    val sfSymbol: String,
+    val label: String,
+) {
+    THINKING("ellipsis", "思考中"),
+    WORKING("wrench.fill", "执行工具中"),
+    STREAMING("waveform", "回复中"),
+    WAITING("exclamationmark", "等待确认"),
+    SLEEPING("moon.zzz.fill", "休息中"),
+    DONE("checkmark", "已完成"),
+    UNREAD("circle.fill", "有未读消息"),
+    ;
+
+    companion object {
+        fun from(entry: BotRosterEntry): BotListBadge? = when {
+            entry.pendingApprovalCount > 0 || entry.fishState == BotFishLifecycle.ALERTING -> WAITING
+            entry.isRunning -> when (entry.activity?.status) {
+                BotActivityStatus.TOOL_RUNNING -> WORKING
+                BotActivityStatus.STREAMING -> STREAMING
+                BotActivityStatus.THINKING -> THINKING
+                null -> when (entry.fishState) {
+                    BotFishLifecycle.WORKING -> WORKING
+                    BotFishLifecycle.SPEAKING, BotFishLifecycle.STREAMING -> STREAMING
+                    else -> THINKING
+                }
+            }
+            entry.fishState == BotFishLifecycle.DONE -> DONE
+            entry.unreadCount > 0 -> UNREAD
+            entry.fishState == BotFishLifecycle.SLEEPING -> SLEEPING
+            else -> null
+        }
+    }
+}
+
+internal fun botDrawerBadgeTag(botID: String): String = "bot.drawer.badge.$botID"
+
+/**
+ * Shared by the drawer and management list (`BotDrawer.swift:462-483`): overlays the
+ * 15dp circular status badge with a 1.5dp page-colored ring at the bottom-end corner.
+ */
+@Composable
+private fun BotListAvatar(
+    entry: BotRosterEntry,
+    size: Dp,
+    animate: Boolean,
+    fish: BotFishSlot,
+) {
+    val tokens = LocalUiTokens.current
+    val badge = remember(entry) { BotListBadge.from(entry) }
+    val badgeFill = if (badge == BotListBadge.WAITING) {
+        tokens.colors.warning
+    } else {
+        botAvatarAccentColor(entry.appearance, tokens.dark)
+    }
+    val badgeInk = if (tokens.dark) Color.Black else Color.White
+
+    Box(modifier = Modifier.size(size)) {
+        fish(
+            entry.fishState,
+            entry.appearance,
+            entry.isMainBot,
+            size,
+            animate,
+            Modifier,
+        )
+        if (badge != null) {
+            val iconVector = remember(badge, badgeInk) { botListBadgeVector(badge, badgeInk) }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 2.dp, y = 2.dp)
+                    .size(15.dp)
+                    .clip(CircleShape)
+                    .background(badgeFill, CircleShape)
+                    .border(1.5.dp, tokens.colors.page, CircleShape)
+                    .testTag(botDrawerBadgeTag(entry.id)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    imageVector = iconVector,
+                    contentDescription = null,
+                    modifier = Modifier.size(8.dp),
+                )
+            }
+        }
+    }
+}
+
+private data class BotBadgeVectorPath(val data: String, val filled: Boolean = false, val width: Float = 2.4f)
+
+internal fun botListBadgeVector(badge: BotListBadge, tint: Color): ImageVector {
+    val parts = when (badge) {
+        BotListBadge.THINKING -> listOf(
+            BotBadgeVectorPath("M5 9.8A2.2 2.2 0 1 0 5 14.2A2.2 2.2 0 1 0 5 9.8Z", filled = true),
+            BotBadgeVectorPath("M12 9.8A2.2 2.2 0 1 0 12 14.2A2.2 2.2 0 1 0 12 9.8Z", filled = true),
+            BotBadgeVectorPath("M19 9.8A2.2 2.2 0 1 0 19 14.2A2.2 2.2 0 1 0 19 9.8Z", filled = true),
+        )
+        BotListBadge.WORKING -> listOf(
+            BotBadgeVectorPath(
+                "M14.7 6.3C12.5 5.6 10.1 6.7 9.3 8.9C8.9 9.9 9.0 11.0 9.4 11.9L4.4 16.9C3.7 17.6 3.7 18.8 4.4 19.5C5.1 20.2 6.3 20.2 7.0 19.5L12.0 14.5C12.9 14.9 14.0 15.0 15.0 14.6C17.2 13.8 18.3 11.4 17.6 9.2L14.9 11.9L12.1 9.1L14.7 6.3Z",
+                filled = true,
+            ),
+        )
+        BotListBadge.STREAMING -> listOf(
+            BotBadgeVectorPath("M4 10V14", width = 2.4f),
+            BotBadgeVectorPath("M8 7V17", width = 2.4f),
+            BotBadgeVectorPath("M12 4V20", width = 2.4f),
+            BotBadgeVectorPath("M16 7V17", width = 2.4f),
+            BotBadgeVectorPath("M20 10V14", width = 2.4f),
+        )
+        BotListBadge.WAITING -> listOf(
+            BotBadgeVectorPath("M12 4.5V14.5", width = 2.8f),
+            BotBadgeVectorPath("M12 17.6A1.6 1.6 0 1 0 12 20.8A1.6 1.6 0 1 0 12 17.6Z", filled = true),
+        )
+        BotListBadge.SLEEPING -> listOf(
+            BotBadgeVectorPath(
+                "M14.5 16.5C10.6 16.5 7.5 13.4 7.5 9.5C7.5 7.5 8.3 5.7 9.6 4.4C6.1 5.0 3.5 8.0 3.5 11.7C3.5 15.8 6.8 19.1 10.9 19.1C14.1 19.1 16.9 17.0 17.9 14.1C16.9 15.6 15.8 16.5 14.5 16.5Z",
+                filled = true,
+            ),
+            BotBadgeVectorPath("M14.5 5H19.5L14.5 10H19.5", width = 2.0f),
+        )
+        BotListBadge.DONE -> listOf(
+            BotBadgeVectorPath("M5 12.5L9.8 17.3L19 7.5", width = 2.8f),
+        )
+        BotListBadge.UNREAD -> listOf(
+            BotBadgeVectorPath("M12 7A5 5 0 1 0 12 17A5 5 0 1 0 12 7Z", filled = true),
+        )
+    }
+    val builder = ImageVector.Builder(
+        name = "BotListBadge.${badge.name}",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    )
+    parts.forEach { part ->
+        builder.addPath(
+            pathData = PathParser().parsePathString(part.data).toNodes(),
+            fill = if (part.filled) SolidColor(tint) else null,
+            stroke = if (part.filled) null else SolidColor(tint),
+            strokeLineWidth = part.width,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+    }
+    return builder.build()
+}
+
+/**
+ * Mirrors `BotCardTheme.accent` (`BotCardKit.swift:31-68`): adjusts the Bot's coat
+ * colour until it reaches >= 4.5:1 contrast against the page surface so white (light mode)
+ * or black (dark mode) badge glyphs remain legible for every coat colour.
+ */
+internal fun botAvatarAccentColor(appearance: BotFishAppearance, dark: Boolean): Color {
+    val raw = appearance.color.hex.removePrefix("#")
+    val rgb = raw.toLongOrNull(16) ?: 0x1680F3L
+    val r = ((rgb shr 16) and 0xFF).toFloat() / 255f
+    val g = ((rgb shr 8) and 0xFF).toFloat() / 255f
+    val b = (rgb and 0xFF).toFloat() / 255f
+    val bgLum = if (dark) relativeLuminance(0x1C / 255f, 0x1C / 255f, 0x1E / 255f) else 1f
+    if (contrastRatio(relativeLuminance(r, g, b), bgLum) >= 4.5f) {
+        return Color(r, g, b, 1f)
+    }
+    val target = if (dark) 1f else 0f
+    var lo = 0f
+    var hi = 1f
+    repeat(12) {
+        val mid = (lo + hi) * 0.5f
+        val mr = r + (target - r) * mid
+        val mg = g + (target - g) * mid
+        val mb = b + (target - b) * mid
+        if (contrastRatio(relativeLuminance(mr, mg, mb), bgLum) >= 4.5f) {
+            hi = mid
+        } else {
+            lo = mid
+        }
+    }
+    return Color(
+        red = (r + (target - r) * hi).coerceIn(0f, 1f),
+        green = (g + (target - g) * hi).coerceIn(0f, 1f),
+        blue = (b + (target - b) * hi).coerceIn(0f, 1f),
+        alpha = 1f,
+    )
+}
+
+private fun relativeLuminance(r: Float, g: Float, b: Float): Float {
+    fun linear(c: Float): Float =
+        if (c <= 0.03928f) c / 12.92f else ((c + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
+    return 0.2126f * linear(r) + 0.7152f * linear(g) + 0.0722f * linear(b)
+}
+
+private fun contrastRatio(l1: Float, l2: Float): Float =
+    (max(l1, l2) + 0.05f) / (min(l1, l2) + 0.05f)
 

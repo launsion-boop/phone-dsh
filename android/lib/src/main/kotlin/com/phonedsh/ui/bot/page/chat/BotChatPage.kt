@@ -59,6 +59,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phonedsh.bot.attachments.BotAttachment
@@ -535,7 +538,12 @@ private fun BotHeader(
                         tokens.colors.primaryButton,
                         null,
                     )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        shape = RoundedCornerShape(22.dp),
+                        containerColor = tokens.colors.surface,
+                    ) {
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -551,13 +559,14 @@ private fun BotHeader(
                         )
                         HorizontalDivider()
                         listOf(
-                            BotChatCopy.MENU_INFO,
-                            BotChatCopy.MENU_MEMORY,
-                            BotChatCopy.MENU_ROUTINES,
-                            BotChatCopy.MENU_APPROVALS,
-                        ).forEach { label ->
+                            BotChatCopy.MENU_INFO to PdshIcon.PERSON_CIRCLE,
+                            BotChatCopy.MENU_MEMORY to PdshIcon.BRAIN,
+                            BotChatCopy.MENU_ROUTINES to PdshIcon.REPEAT,
+                            BotChatCopy.MENU_APPROVALS to PdshIcon.CHECKMARK_SHIELD,
+                        ).forEach { (label, icon) ->
                             DropdownMenuItem(
                                 text = { Text(label) },
+                                leadingIcon = { PdshIconView(icon, 18.dp, tokens.colors.textPrimary, null) },
                                 onClick = {
                                     menuOpen = false
                                     onInteraction()
@@ -954,29 +963,23 @@ private fun BotComposer(
                 }
             }
         }
-        Row(
+        val composerShape = RoundedCornerShape(BotChatMetrics.COMPOSER_RADIUS_PT.dp)
+        BotComposerLayout(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = BotChatMetrics.COMPOSER_MIN_HEIGHT_PT.dp)
                 .shadow(
-                    elevation = tokens.shadow.floatingRadius,
-                    shape = RoundedCornerShape(BotChatMetrics.COMPOSER_RADIUS_PT.dp),
-                    ambientColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
-                    spotColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
+                    elevation = tokens.shadow.composerRadius,
+                    shape = composerShape,
+                    ambientColor = Color.Black.copy(alpha = tokens.shadow.composerOpacity),
+                    spotColor = Color.Black.copy(alpha = tokens.shadow.composerOpacity),
                 )
-                .clip(RoundedCornerShape(BotChatMetrics.COMPOSER_RADIUS_PT.dp))
+                .clip(composerShape)
                 .background(tokens.colors.surface)
                 .border(
                     BotChatMetrics.HAIRLINE_PT.dp,
                     tokens.colors.borderList,
-                    RoundedCornerShape(BotChatMetrics.COMPOSER_RADIUS_PT.dp),
-                )
-                .padding(
-                    horizontal = BotChatMetrics.COMPOSER_INSET_PT.dp,
-                    vertical = BotChatMetrics.COMPOSER_INSET_PT.dp,
+                    composerShape,
                 ),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.COMPOSER_INPUT_GAP_PT.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -1011,16 +1014,16 @@ private fun BotComposer(
                     onInteraction()
                 },
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = BotChatMetrics.COMPOSER_INPUT_PAD_V_PT.dp)
+                    .padding(vertical = 12.dp)
                     .testTag(BotChatTags.COMPOSER_INPUT),
                 textStyle = LocalUiType.current.body.copy(
                     fontSize = HomeMetrics.BODY_SIZE_PT.sp,
                     color = tokens.colors.textPrimary,
                 ),
+                cursorBrush = SolidColor(tokens.colors.textPrimary),
                 maxLines = BotChatMetrics.COMPOSER_MAX_LINES,
                 decorationBox = { inner ->
-                    Box {
+                    Box(contentAlignment = Alignment.CenterStart) {
                         if (state.draft.isEmpty()) {
                             BasicText(
                                 text = BotChatCopy.INPUT_PLACEHOLDER.replace(
@@ -1088,6 +1091,56 @@ private fun BotComposer(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Mirrors iOS `BotComposerLayout` (`BotChatPage.swift:1219-1258`): a 52dp
+ * single-line capsule where `+`, the text field, and `↑` share one horizontal
+ * centerline; once the text wraps past 52dp the circular buttons stick 8dp
+ * from the bottom edge.
+ */
+@Composable
+private fun BotComposerLayout(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = content,
+        modifier = modifier,
+    ) { measurables, constraints ->
+        require(measurables.size == 3) { "BotComposerLayout expects attach, input, and action" }
+        val insetPx = BotChatMetrics.COMPOSER_INSET_PT.dp.roundToPx()
+        val controlPx = BotChatMetrics.COMPOSER_CONTROL_PT.dp.roundToPx()
+        val gapPx = BotChatMetrics.COMPOSER_INPUT_GAP_PT.dp.roundToPx()
+        val minHeightPx = BotChatMetrics.COMPOSER_MIN_HEIGHT_PT.dp.roundToPx()
+
+        val width = constraints.maxWidth
+        val inputWidth = (width - insetPx * 2 - controlPx * 2 - gapPx * 2).coerceAtLeast(0)
+        val controlConstraints = Constraints.fixed(controlPx, controlPx)
+        val attachPlaceable = measurables[0].measure(controlConstraints)
+        val sendPlaceable = measurables[2].measure(controlConstraints)
+        val inputPlaceable = measurables[1].measure(
+            Constraints(
+                minWidth = inputWidth,
+                maxWidth = inputWidth,
+                minHeight = 0,
+                maxHeight = constraints.maxHeight,
+            ),
+        )
+        val height = maxOf(minHeightPx, inputPlaceable.height)
+        val singleLine = inputPlaceable.height <= minHeightPx
+        val controlY = if (singleLine) {
+            (height - controlPx) / 2
+        } else {
+            height - controlPx - insetPx
+        }
+        val inputY = ((height - inputPlaceable.height) / 2).coerceAtLeast(0)
+        layout(width, height) {
+            attachPlaceable.placeRelative(insetPx, controlY)
+            inputPlaceable.placeRelative(insetPx + controlPx + gapPx, inputY)
+            sendPlaceable.placeRelative(width - insetPx - controlPx, controlY)
         }
     }
 }

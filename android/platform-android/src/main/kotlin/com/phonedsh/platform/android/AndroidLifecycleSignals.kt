@@ -33,7 +33,6 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -320,28 +319,35 @@ class AndroidLifecycleSignals(
             return
         }
 
+        val tracker = DefaultNetworkTracker<Network>(
+            activeNetwork = { activeNetworkOf(connectivity) },
+            pathOfNetwork = { network -> pathOf(network?.let { capabilitiesOf(connectivity, it) }) },
+            onPath = { path -> collector.record(KIND_NETWORK, path) },
+        )
+
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                collector.record(KIND_NETWORK, pathOf(connectivity.getNetworkCapabilities(network)))
+                tracker.onAvailable(network)
             }
 
             override fun onLost(network: Network) {
-                collector.record(KIND_NETWORK, NetworkPath(available = false, expensive = false))
+                tracker.onLost(network)
             }
 
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities,
             ) {
-                collector.record(KIND_NETWORK, pathOf(networkCapabilities))
+                tracker.onCapabilitiesChanged(pathOf(networkCapabilities))
             }
         }
 
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
+        // Track only the system default network (API 24+, compatible with
+        // minSdk 26). Monitoring every INTERNET-capable network caused an
+        // idle cellular/Wi-Fi teardown after handover to report available=false
+        // even though the new default network remained online.
         try {
-            connectivity.registerNetworkCallback(request, callback)
+            connectivity.registerDefaultNetworkCallback(callback)
             releases += { connectivity.unregisterNetworkCallback(callback) }
         } catch (failure: SecurityException) {
             log("network: permission-missing")
@@ -351,13 +357,24 @@ class AndroidLifecycleSignals(
             return
         }
 
-        val current = try {
-            connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-        } catch (failure: SecurityException) {
-            log("network: permission-missing")
-            null
-        }
-        collector.record(KIND_NETWORK, pathOf(current))
+        tracker.onInitial()
+    }
+
+    private fun activeNetworkOf(connectivity: ConnectivityManager): Network? = try {
+        connectivity.activeNetwork
+    } catch (failure: SecurityException) {
+        log("network: permission-missing")
+        null
+    }
+
+    private fun capabilitiesOf(
+        connectivity: ConnectivityManager,
+        network: Network,
+    ): NetworkCapabilities? = try {
+        connectivity.getNetworkCapabilities(network)
+    } catch (failure: SecurityException) {
+        log("network: permission-missing")
+        null
     }
 
     private fun pathOf(capabilities: NetworkCapabilities?): NetworkPath {
@@ -398,5 +415,37 @@ class AndroidLifecycleSignals(
                 started = true
             }
         }
+    }
+}
+
+/**
+ * Pure default-network callback resolver separated from Android framework
+ * classes so handover edge cases can be verified on the host JVM.
+ */
+internal class DefaultNetworkTracker<N>(
+    private val activeNetwork: () -> N?,
+    private val pathOfNetwork: (N?) -> NetworkPath,
+    private val onPath: (NetworkPath) -> Unit,
+) {
+    fun onInitial() {
+        onPath(pathOfNetwork(activeNetwork()))
+    }
+
+    fun onAvailable(network: N) {
+        onPath(pathOfNetwork(network))
+    }
+
+    fun onCapabilitiesChanged(path: NetworkPath) {
+        onPath(path)
+    }
+
+    fun onLost(network: N) {
+        val current = activeNetwork()
+        val path = if (current == null || current == network) {
+            NetworkPath(available = false, expensive = false)
+        } else {
+            pathOfNetwork(current)
+        }
+        onPath(path)
     }
 }

@@ -594,9 +594,18 @@ class DefaultPhoneDshHost(
      * §2 has no `Draining -> Running` row, so the facade must not hand that
      * signal to the machine; it re-feeds the same signal after
      * `Draining -> Parked` has been recorded, which is the one legal path back.
+     * Guarded by [signalLock] together with [controller] state and [drainArmed].
      */
-    @Volatile
     private var resumeAfterDrain: Boolean = false
+
+    /**
+     * `true` while a [DrainLane] completion is expected for the current
+     * `Draining` entry. Guarded by [signalLock] so a foreground return that
+     * arrives after [DrainLane] clears `isDraining` and before [onDrained]
+     * enters [signalLock] still records [resumeAfterDrain] without arming a
+     * second drain.
+     */
+    private var drainArmed: Boolean = false
 
     private val mutableState = MutableStateFlow(controller.state)
 
@@ -924,47 +933,60 @@ class DefaultPhoneDshHost(
     internal fun handle(signal: ControllerSignal) {
         if (signal is ControllerSignal.ScenePhaseChanged) {
             if (signal.phase == ScenePhase.BACKGROUND) {
-                if (controller.state == HostState.RUNNING && holdBackgroundEdge()) return
+                val isRunning = synchronized(signalLock) { controller.state == HostState.RUNNING }
+                if (isRunning && holdBackgroundEdge()) return
             } else if (signal.phase == ScenePhase.ACTIVE) {
-                if (
-                    controller.state == HostState.RUNNING &&
-                    hold.releaseForForeground("the app came back to the foreground")
-                ) {
-                    logger.info(
-                        "window: scenePhase(active) in Running released the held background edge; " +
-                            "no D14 edge is taken (none exists out of Running, and none is needed)",
-                    )
-                    return
-                }
-                if (controller.state == HostState.DRAINING) {
-                    resumeAfterDrain = true
-                    logger.info("scenePhase(active) in Draining: the drain finishes first, then the resume")
-                    if (!drain.foregroundReturn()) {
-                        // The drain finished between the state check and this call, or
-                        // no drain was ever armed (a boot mapping cannot produce this,
-                        // but a composition that armed nothing would). Either way the
-                        // exit must be taken here instead of waiting for one.
-                        when (controller.state) {
-                            HostState.DRAINING -> {
-                                logger.warn("no drain was in flight in Draining; arming it now to take the exit")
-                                drain.arm(controller.drainDeadlineAtMillis)
-                                if (drain.isDraining) drain.foregroundReturn()
+                var armMissingDrain = false
+                var missingDrainDeadline: Long? = null
+                var startRecoveringWorker = false
+                var handled = false
+                var logForegroundInDraining = false
+                synchronized(signalLock) {
+                    when (controller.state) {
+                        HostState.RUNNING -> {
+                            if (hold.releaseForForeground("the app came back to the foreground")) {
+                                logger.info(
+                                    "window: scenePhase(active) in Running released the held background edge; " +
+                                        "no D14 edge is taken (none exists out of Running, and none is needed)",
+                                )
+                                handled = true
                             }
-
-                            HostState.PARKED -> {
-                                // The completion ran before `resumeAfterDrain` was set,
-                                // so its own resume did not see it: take the row here.
-                                logger.info("the drain completed just now; the resume runs here (Parked -> Recovering)")
-                                resumeAfterDrain = false
-                                dispatch(signal)
-                            }
-
-                            else -> Unit
                         }
+
+                        HostState.DRAINING -> {
+                            resumeAfterDrain = true
+                            logForegroundInDraining = true
+                            if (!drainArmed) {
+                                // No drain was ever armed for this Draining entry
+                                // (a boot mapping cannot produce this, but a
+                                // composition that armed nothing would). Arm one
+                                // now so the exit is taken instead of waiting.
+                                drainArmed = true
+                                armMissingDrain = true
+                                missingDrainDeadline = controller.drainDeadlineAtMillis
+                            }
+                            handled = true
+                        }
+
+                        HostState.RECOVERING -> {
+                            startRecoveringWorker = true
+                        }
+
+                        else -> Unit
                     }
-                    return
                 }
-                if (controller.state == HostState.RECOVERING) {
+                if (logForegroundInDraining) {
+                    logger.info("scenePhase(active) in Draining: the drain finishes first, then the resume")
+                    if (armMissingDrain) {
+                        logger.warn("no drain was in flight in Draining; arming it now to take the exit")
+                        drain.arm(missingDrainDeadline)
+                        if (drain.isDraining) drain.foregroundReturn()
+                    } else {
+                        drain.foregroundReturn()
+                    }
+                }
+                if (handled) return
+                if (startRecoveringWorker) {
                     // `Parked -> Recovering` starts the worker; an already-Recovering
                     // host has no such row, so a return here must not stall in a
                     // state whose only exit is the lease check.
@@ -1076,8 +1098,40 @@ class DefaultPhoneDshHost(
         val atMillis = clock.monotonicMillis()
         val outcome = synchronized(signalLock) {
             if (erasurePark && controller.state == HostState.PARKED) return
-            controller.handle(signal, atMillis).also { mutableState.value = controller.state }
+            controller.handle(signal, atMillis).also { result ->
+                mutableState.value = controller.state
+                updateDrainTrackingLocked(result)
+            }
         }
+        finishDispatch(outcome, signal)
+    }
+
+    private fun dispatchIfState(expectedState: HostState, signal: ControllerSignal) {
+        val atMillis = clock.monotonicMillis()
+        val outcome = synchronized(signalLock) {
+            if (controller.state != expectedState) return
+            if (erasurePark && controller.state == HostState.PARKED) return
+            controller.handle(signal, atMillis).also { result ->
+                mutableState.value = controller.state
+                updateDrainTrackingLocked(result)
+            }
+        }
+        finishDispatch(outcome, signal)
+    }
+
+    private fun updateDrainTrackingLocked(outcome: SignalOutcome) {
+        if (outcome !is SignalOutcome.Transitioned) return
+        val record = outcome.record
+        if (record.to == HostState.DRAINING) {
+            resumeAfterDrain = false
+            drainArmed = ControllerEffect.ARM_DRAIN_DEADLINE in record.effects
+        } else if (record.from == HostState.DRAINING) {
+            drainArmed = false
+            resumeAfterDrain = false
+        }
+    }
+
+    private fun finishDispatch(outcome: SignalOutcome, signal: ControllerSignal) {
         report(outcome)
         effects.onOutcome(outcome, controller)
         applyHostEffects(outcome, signal)
@@ -1136,7 +1190,6 @@ class DefaultPhoneDshHost(
         when (outcome) {
             is SignalOutcome.Transitioned -> {
                 val record = outcome.record
-                if (record.to == HostState.DRAINING) resumeAfterDrain = false
                 if (ControllerEffect.FORCE_DRAIN_DEADLINE in record.effects) {
                     abortInFlightWork("forced by the drain deadline")
                 }
@@ -1501,18 +1554,37 @@ class DefaultPhoneDshHost(
             "drain of this Draining entry is complete (${outcome.reason.wireName}, " +
                 "durable_upto=${outcome.durableUpto ?: -1}, worker_stopped=${outcome.workerStopped})",
         )
-        dispatch(ControllerSignal.DrainCompleted)
-        if (!resumeAfterDrain) return
-        resumeAfterDrain = false
-        if (controller.state != HostState.PARKED) {
+        val atMillis = clock.monotonicMillis()
+        val signal = ControllerSignal.DrainCompleted
+        var shouldResume = false
+        var resumeBlockedInState: HostState? = null
+        val signalOutcome = synchronized(signalLock) {
+            if (erasurePark && controller.state == HostState.PARKED) return
+            drainArmed = false
+            controller.handle(signal, atMillis).also {
+                mutableState.value = controller.state
+                if (resumeAfterDrain) {
+                    resumeAfterDrain = false
+                    if (controller.state == HostState.PARKED) {
+                        shouldResume = true
+                    } else {
+                        resumeBlockedInState = controller.state
+                    }
+                }
+            }
+        }
+        finishDispatch(signalOutcome, signal)
+        val blockedState = resumeBlockedInState
+        if (blockedState != null) {
             logger.warn(
                 "a foreground return was queued while Draining, but the drain ended in " +
-                    "${controller.state.wireName}; the resume is not taken from there",
+                    "${blockedState.wireName}; the resume is not taken from there",
             )
             return
         }
+        if (!shouldResume) return
         logger.info("the drain finished: re-feeding scenePhase(active) as Parked -> Recovering")
-        dispatch(ControllerSignal.ScenePhaseChanged(ScenePhase.ACTIVE))
+        dispatchIfState(HostState.PARKED, ControllerSignal.ScenePhaseChanged(ScenePhase.ACTIVE))
     }
 
     private fun report(outcome: SignalOutcome) {
@@ -1546,7 +1618,7 @@ class DefaultPhoneDshHost(
      * host then stays in `Recovering` and says so.
      */
     private fun maybeVerifyLease() {
-        if (controller.state != HostState.RECOVERING) return
+        if (synchronized(signalLock) { controller.state != HostState.RECOVERING }) return
         val engineState = engine.state.value
         if (engineState !is EngineHostState.Running) return
         val verified = try {
@@ -1556,7 +1628,7 @@ class DefaultPhoneDshHost(
             false
         }
         logger.info("lease probe: verified=$verified (engine Running on port ${engineState.port})")
-        handle(ControllerSignal.LeaseCheckResult(verified))
+        dispatchIfState(HostState.RECOVERING, ControllerSignal.LeaseCheckResult(verified))
     }
 
     /**

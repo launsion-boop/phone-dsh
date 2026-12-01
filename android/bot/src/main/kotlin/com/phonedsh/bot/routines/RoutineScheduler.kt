@@ -281,14 +281,21 @@ class RoutineScheduler(
 
     private fun resumeWaiting(routine: Routine, approvalId: String) {
         val state = routine.runState ?: return
+        val resumedAt = clock()
         val claim = machine.resumeWaitingApproval(
-            botId, routine.id, approvalId, now = clock(),
+            botId, routine.id, approvalId, now = resumedAt,
             leaseOwner = leaseOwner, leaseTtlMs = runLeaseTtlMs,
         ) ?: return
         if (!claim.claimed) return
-        val resumedState = claim.routine.runState ?: return
+        if (claim.routine.runState == null) return
         if (routine.id !in active) {
-            launch(claim, state.startedAt, resumeApprovalId = approvalId, resumeSessionId = state.waitingSessionId)
+            launch(
+                claim = claim,
+                startedAt = state.startedAt,
+                resumedAt = resumedAt,
+                resumeApprovalId = approvalId,
+                resumeSessionId = state.waitingSessionId,
+            )
         }
     }
 
@@ -414,6 +421,7 @@ class RoutineScheduler(
     private fun launch(
         claim: RoutineClaim,
         startedAt: Long,
+        resumedAt: Long = startedAt,
         resumeApprovalId: String? = null,
         resumeSessionId: String? = null,
     ) {
@@ -456,7 +464,7 @@ class RoutineScheduler(
             claim = claim,
             state = state,
             startedAt = startedAt,
-            deadlineAt = startedAt + effectiveRunTimeoutMs,
+            deadlineAt = resumedAt + effectiveRunTimeoutMs,
             handle = handle,
         )
         active[routine.id] = run

@@ -182,7 +182,10 @@ internal fun ImageBody(file: Path?) {
  * @param file the resolved file, or `null` while the route has not resolved it yet.
  */
 @Composable
-internal fun PdfBody(file: Path?) {
+internal fun PdfBody(
+    file: Path?,
+    render: (File, Int, Int) -> PdfPages = ::renderPdf,
+) {
     val tokens = LocalUiTokens.current
     if (file == null) {
         PreviewCenteredLine(UiStrings.PREVIEW_PDF_RENDERING, UiPageTags.PREVIEW_PDF)
@@ -199,7 +202,7 @@ internal fun PdfBody(file: Path?) {
     var pages by remember(file) { mutableStateOf<PdfPages?>(null) }
     var pageIndex by remember(file) { mutableIntStateOf(0) }
     LaunchedEffect(file, targetWidth) {
-        pages = withContext(Dispatchers.IO) { renderPdf(file.toFile(), targetWidth, background) }
+        pages = withContext(Dispatchers.IO) { render(file.toFile(), targetWidth, background) }
     }
     val rendered = pages
     LaunchedEffect(rendered?.pages?.size) {
@@ -246,7 +249,11 @@ internal fun PdfBody(file: Path?) {
 }
 
 /** One rendered document: its first pages, the total count, and the background. */
-private data class PdfPages(val pages: List<ImageBitmap>, val total: Int)
+internal data class PdfPages(val pages: List<ImageBitmap>, val total: Int) {
+    companion object {
+        val EMPTY: PdfPages = PdfPages(pages = emptyList(), total = 0)
+    }
+}
 
 @Composable
 internal fun PdfPager(
@@ -363,39 +370,59 @@ internal fun PdfPager(
 }
 
 /**
- * Rasterizes up to [maxPages] pages at [targetWidthPx], or an empty list on failure.
+ * Rasterizes up to [MAX_PDF_PAGES] pages at [targetWidthPx], or [PdfPages.EMPTY] on failure.
  *
  * `PdfRenderer` is used and closed inside this one call: the platform requires the
  * descriptor to stay open while the renderer lives, and the renderer to be touched
  * from the thread that opened it — both are what the `use` blocks guarantee.
  */
-private fun renderPdf(file: File, targetWidthPx: Int, background: Int): PdfPages? = try {
-    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-        PdfRenderer(descriptor).use { renderer ->
-            val total = renderer.pageCount
-            val count = min(total, MAX_PDF_PAGES)
-            val pages = (0 until count).mapNotNull { index ->
-                renderer.openPage(index).use { page ->
-                    if (page.width <= 0 || page.height <= 0) return@use null
-                    val scale = targetWidthPx.toFloat() / page.width
-                    val width = max(MIN_PDF_WIDTH_PX, (page.width * scale).toInt())
-                    val height = max(MIN_PDF_WIDTH_PX, (page.height * scale).toInt())
-                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                    // The page's own paper is the app's surface fill (a token), so a
-                    // dark page cannot end up with a white gutter.
-                    bitmap.eraseColor(background)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    bitmap.asImageBitmap()
+internal fun renderPdf(file: File, targetWidthPx: Int, background: Int): PdfPages =
+    runPdfRender {
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            PdfRenderer(descriptor).use { renderer ->
+                val total = renderer.pageCount
+                val count = min(total, MAX_PDF_PAGES)
+                val pages = (0 until count).mapNotNull { index ->
+                    renderer.openPage(index).use { page ->
+                        if (page.width <= 0 || page.height <= 0) return@use null
+                        val scale = targetWidthPx.toFloat() / page.width
+                        val width = max(MIN_PDF_WIDTH_PX, (page.width * scale).toInt())
+                        val height = max(MIN_PDF_WIDTH_PX, (page.height * scale).toInt())
+                        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        // The page's own paper is the app's surface fill (a token), so a
+                        // dark page cannot end up with a white gutter.
+                        bitmap.eraseColor(background)
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bitmap.asImageBitmap()
+                    }
                 }
+                PdfPages(pages = pages, total = total)
             }
-            PdfPages(pages = pages, total = total)
         }
     }
+
+/**
+ * Guards PDF opening and rasterization against malformed, encrypted, or oversized documents.
+ *
+ * Returns [PdfPages.EMPTY] (never `null`) so [PdfBody] transitions out of its loading state
+ * into the failure card instead of hanging on the rendering indicator.
+ */
+internal fun runPdfRender(block: () -> PdfPages): PdfPages = try {
+    block()
 } catch (_: IOException) {
-    null
+    PdfPages.EMPTY
+} catch (_: SecurityException) {
+    // `PdfRenderer` throws SecurityException for password-protected or encrypted documents.
+    PdfPages.EMPTY
 } catch (_: IllegalStateException) {
-    // `PdfRenderer` throws this for a malformed or password-protected document.
-    null
+    // `PdfRenderer` throws IllegalStateException for a malformed document or closed state.
+    PdfPages.EMPTY
+} catch (_: IllegalArgumentException) {
+    // Guards against invalid bitmap dimensions on degenerate page boxes.
+    PdfPages.EMPTY
+} catch (_: OutOfMemoryError) {
+    // Oversized high-resolution pages can exhaust heap during rasterization.
+    PdfPages.EMPTY
 }
 
 /**

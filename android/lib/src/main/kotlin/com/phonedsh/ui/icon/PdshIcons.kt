@@ -89,9 +89,48 @@ public enum class PdshIcon(
     SPARKLE("circle", sourceOwner = "Assets.xcassets/DSHSparkle.imageset/DSHSparkle.svg"),
     /** Permission artwork only; HomeSpec currently has `showsVoiceInput = false`. */
     MICROPHONE_PERMISSION("mic", permissionOnly = true),
+    PERSON_CIRCLE("person.crop.circle"),
+    DESKTOP_COMPUTER("desktopcomputer"),
+    APPEARANCE_HALF_CIRCLE("circle.lefthalf.filled"),
+    SERVER_RACK("server.rack"),
+    CALENDAR("calendar"),
+    CHECKLIST("checklist"),
+    HEART("heart.text.square"),
+    PHOTO_LIBRARY("photo.on.rectangle"),
+    CAMERA("camera"),
+    AUDIO_WAVEFORM("waveform"),
+    LOCATION("location"),
+    MOTION("figure.walk"),
+    BELL("bell"),
+    BIOMETRICS("faceid"),
+    MOON("moon"),
+    BOLT_CIRCLE("bolt.horizontal.circle"),
+    GRID_2X2("square.grid.2x2"),
+    CLIPBOARD("doc.on.clipboard"),
+    HOME("homekit"),
+    MUSIC_NOTE("music.note"),
+    PHOTO("photo"),
+    AT("at"),
+    SLASH_SQUARE("slash.square"),
+    SPEAKER("speaker.wave.2"),
+    SHARE("square.and.arrow.up"),
+    BOX("shippingbox"),
+    CALENDAR_CLOCK("calendar.badge.clock"),
+    BRAIN("brain"),
+    REPEAT("repeat"),
+    CHECKMARK_SHIELD("checkmark.shield"),
+    SLIDERS("slider.horizontal.3"),
+    KEY("key"),
+    TRAY("tray.full"),
+    BOOK("book.closed"),
+    DOC_PLUS("doc.badge.plus"),
+    ARROW_DOWN("arrow.down"),
+    MINUS("minus"),
+    CIRCLE_OUTLINE("circle"),
+    CIRCLE_HALF("circle.inset.filled"),
 }
 
-private data class IconPath(val data: String, val filled: Boolean = false, val width: Float = 1.8f)
+private data class IconPath(val data: String, val filled: Boolean = false, val width: Float = 1.6f)
 
 /** One source of truth for rendered vectors, SF Symbol provenance and caller tint. */
 public object PdshIcons {
@@ -137,7 +176,11 @@ public object PdshIcons {
         ),
         PdshIcon.FOLDER to listOf(IconPath("M3 6.2c0-.9.7-1.6 1.6-1.6h5l2 2.3h7.8c.9 0 1.6.7 1.6 1.6v9.3c0 .9-.7 1.6-1.6 1.6H4.6c-.9 0-1.6-.7-1.6-1.6V6.2Z")),
         PdshIcon.SESSIONS to listOf(IconPath("M5 7h14M5 12h14M5 17h9", width = 1.5f)),
-        PdshIcon.ARCHIVE to listOf(IconPath("M3 4.5h18v4H3z"), IconPath("M4 8.5h16v10.8H4z"), IconPath("M9 12.5h6")),
+        PdshIcon.ARCHIVE to listOf(
+            IconPath("M3.5 5.2c0-.7.5-1.2 1.2-1.2h14.6c.7 0 1.2.5 1.2 1.2v2.3c0 .7-.5 1.2-1.2 1.2H4.7c-.7 0-1.2-.5-1.2-1.2V5.2Z"),
+            IconPath("M5 8.7h14v9.6c0 .9-.7 1.7-1.7 1.7H6.7c-.9 0-1.7-.7-1.7-1.7V8.7Z"),
+            IconPath("M9.5 12.8h5"),
+        ),
         PdshIcon.FOLDER_PLUS to listOf(IconPath("M2.8 6.1c0-.9.7-1.6 1.6-1.6h5l2 2.3h7.9c.9 0 1.6.7 1.6 1.6v3.3H7c-.8 0-1.5.5-1.8 1.3l-2.4 6.4V6.1Z"), IconPath("M16.5 13v7M13 16.5h7")),
         PdshIcon.CHEVRON_DOWN to listOf(IconPath("M6 9 10.939335 13.939335C11.52513 14.52513 12.47487 14.52513 13.060665 13.939335L18 9", width = 1.5f)),
         PdshIcon.CHEVRON_UP to listOf(IconPath("M5 15l7-7 7 7")),
@@ -207,12 +250,27 @@ public object PdshIcons {
         PdshIcon.PLUS to listOf(IconPath("M12 5v14M5 12h14")),
         PdshIcon.MORE to listOf(IconPath("M5 12a1 1 0 1 0 0-.01M12 12a1 1 0 1 0 0-.01M19 12a1 1 0 1 0 0-.01", filled = true)),
         PdshIcon.REFRESH to listOf(IconPath("M20 11a8 8 0 0 0-14-5L4 8"), IconPath("M4 4v4h4"), IconPath("M4 13a8 8 0 0 0 14 5l2-2"), IconPath("M20 20v-4h-4")),
-        PdshIcon.CPU to listOf(IconPath("M7 7h10v10H7z"), IconPath("M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3")),
-        PdshIcon.PEOPLE to listOf(IconPath("M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11ZM16.5 10a2.6 2.6 0 1 0 0-5.2"), IconPath("M2.8 19c.3-3.2 2.4-5.1 6.2-5.1s5.9 1.9 6.2 5.1M15 14.2c3.2-.1 5.2 1.5 5.8 4.2")),
+        PdshIcon.CPU to listOf(
+            IconPath("M6.8 8.2c0-.8.6-1.4 1.4-1.4h7.6c.8 0 1.4.6 1.4 1.4v7.6c0 .8-.6 1.4-1.4 1.4H8.2c-.8 0-1.4-.6-1.4-1.4V8.2Z"),
+            IconPath("M10 10h4v4h-4z"),
+            IconPath("M9.5 3.5v3.3M14.5 3.5v3.3M9.5 17.2v3.3M14.5 17.2v3.3M3.5 9.5h3.3M3.5 14.5h3.3M17.2 9.5h3.3M17.2 14.5h3.3"),
+        ),
+        PdshIcon.PEOPLE to listOf(
+            IconPath("M9 11.2a3.1 3.1 0 1 0 0 -6.2a3.1 3.1 0 0 0 0 6.2ZM16.4 10.6a2.5 2.5 0 1 0 0 -5"),
+            IconPath("M3.2 19.2c.5-3 2.5-4.8 5.8-4.8s5.3 1.8 5.8 4.8M15.4 14.6c2.7.2 4.6 1.7 5.2 4.4"),
+        ),
         PdshIcon.PUZZLE to listOf(IconPath("M9 3.5h2a2.5 2.5 0 1 1 5 0h2.5v5a2.5 2.5 0 1 1 0 5v7H13v-2a2.5 2.5 0 1 0-5 0v2H4v-6.5h2a2.5 2.5 0 1 0 0-5H4v-5h5v-2Z")),
-        PdshIcon.LOCK_SHIELD to listOf(IconPath("M12 2.8 20 6v5.5c0 4.8-3.2 8.1-8 10-4.8-1.9-8-5.2-8-10V6l8-3.2Z"), IconPath("M8.5 10V8.5a3.5 3.5 0 0 1 7 0V10M8 10h8v5H8z")),
+        PdshIcon.LOCK_SHIELD to listOf(
+            IconPath("M12 3L4.5 6.2v5.3c0 4.6 3.1 7.9 7.5 9.5 4.4-1.6 7.5-4.9 7.5-9.5V6.2L12 3Z"),
+            IconPath("M9.4 11.2V9.6a2.6 2.6 0 0 1 5.2 0v1.6"),
+            IconPath("M8.6 11.2h6.8c.5 0 .9.4.9.9v3.3c0 .5-.4.9-.9.9H8.6c-.5 0-.9-.4-.9-.9v-3.3c0-.5.4-.9.9-.9Z"),
+        ),
         PdshIcon.HAND to listOf(IconPath("M7.5 11V6.2a1.5 1.5 0 0 1 3 0V10 5.2a1.5 1.5 0 0 1 3 0V10 6.3a1.5 1.5 0 0 1 3 0v5.1l.6-1a1.5 1.5 0 0 1 2.6 1.5l-3.1 5.3a4 4 0 0 1-3.4 1.9h-2.1a5 5 0 0 1-3.8-1.8L5 14.5a1.8 1.8 0 0 1 2.5-2.6l2 1.8")),
-        PdshIcon.NETWORK to listOf(IconPath("M12 12 5 6M12 12l7-6M12 12l-1 8M5 6l2-2M5 6l-2 2M19 6l2-2M19 6l2 2"), IconPath("M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM7 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM21 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM13 20a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z")),
+        PdshIcon.NETWORK to listOf(
+            IconPath("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0 -17Z", width = 1.6f),
+            IconPath("M4.1 9h15.8M4.1 15h15.8", width = 1.6f),
+            IconPath("M12 3.5c2.6 2.3 4 5.3 4 8.5s-1.4 6.2-4 8.5M12 3.5c-2.6 2.3-4 5.3-4 8.5s1.4 6.2 4 8.5", width = 1.6f),
+        ),
         PdshIcon.GLOBE to listOf(IconPath("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3.5 12h17M12 3c2.2 2.4 3.2 5.4 3.2 9S14.2 18.6 12 21M12 3c-2.2 2.4-3.2 5.4-3.2 9S9.8 18.6 12 21")),
         PdshIcon.TEXT_SIZE to listOf(IconPath("M3.5 7V4.5h12V7M9.5 4.5V19M5.5 19h8M16 11h5M18.5 11v8M16.5 19h4")),
         PdshIcon.LIST to listOf(IconPath("M8 5h12M8 9h12M8 13h12M8 17h12M3.5 5h.1M3.5 9h.1M3.5 13h.1M3.5 17h.1")),
@@ -220,7 +278,10 @@ public object PdshIcons {
         PdshIcon.BOLT to listOf(IconPath("M21.2 13.5 11 5.7v5.5l-8.2-.7L13 18.3v-5.5l8.2.7Z", filled = true)),
         PdshIcon.WAVEFORM to listOf(IconPath("M2.5 12H7l2-6 4 12 2-6h6.5")),
         PdshIcon.INFO to listOf(IconPath("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"), IconPath("M12 11v5M12 7.5h.01")),
-        PdshIcon.DOCUMENT to listOf(IconPath("M6 3.5h8l4 4V20H6zM14 3.5V8h4M9 12h6M9 15h6M9 18h4")),
+        PdshIcon.DOCUMENT to listOf(
+            IconPath("M6 4.8c0-.9.7-1.6 1.6-1.6h6.6L18.5 7.5v11.7c0 .9-.7 1.6-1.6 1.6H7.6c-.9 0-1.6-.7-1.6-1.6V4.8Z"),
+            IconPath("M14 3.4V7.5h4.2M9 11.5h6M9 14.8h6M9 18h3.8"),
+        ),
         PdshIcon.NUMBER to listOf(IconPath("M8 4 6 20M18 4l-2 16M4 9h16M3 15h16")),
         PdshIcon.CHAT_MORE to listOf(
             IconPath("M7 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0M21 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0", filled = true),
@@ -230,7 +291,11 @@ public object PdshIcons {
             IconPath("M3 8h18M3 16h12", width = 2.4f),
         ),
         PdshIcon.DEVICE to listOf(IconPath("M7 2.8h10c1 0 1.8.8 1.8 1.8v14.8c0 1-.8 1.8-1.8 1.8H7c-1 0-1.8-.8-1.8-1.8V4.6c0-1 .8-1.8 1.8-1.8ZM10 5.5h4M10.5 18h3")),
-        PdshIcon.DEVICE_RADIO to listOf(IconPath("M12 13v.1M8.5 9.5a5 5 0 0 0 0 7M15.5 9.5a5 5 0 0 1 0 7M5.5 6.5a9.2 9.2 0 0 0 0 13M18.5 6.5a9.2 9.2 0 0 1 0 13")),
+        PdshIcon.DEVICE_RADIO to listOf(
+            IconPath("M13.75 12a1.75 1.75 0 1 1 -3.5 0a1.75 1.75 0 0 1 3.5 0Z", filled = true),
+            IconPath("M8.3 8.3a5.2 5.2 0 0 0 0 7.4M15.7 8.3a5.2 5.2 0 0 1 0 7.4", width = 2.0f),
+            IconPath("M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13", width = 2.0f),
+        ),
         PdshIcon.CHAT_BUBBLE to listOf(IconPath("M4 5.5c0-1.1.9-2 2-2h12c1.1 0 2 .9 2 2v9c0 1.1-.9 2-2 2h-8l-5 4v-4.2c-.6-.4-1-1-1-1.8v-9Z")),
         PdshIcon.MAIL to listOf(
             IconPath("M3.2 5.25H20.8L12 11.3Z", filled = true),
@@ -240,11 +305,166 @@ public object PdshIcons {
         PdshIcon.GITHUB_MARK to listOf(
             IconPath("M 10.149 16.992 c -3.0945 -0.375 -5.274 -2.601 -5.274 -5.484 0 -1.1715 0.4215 -2.4375 1.125 -3.282 -0.3045 -0.7725 -0.258 -2.4135 0.0945 -3.093 0.9375 -0.117 2.202 0.375 2.952 1.0545 0.891 -0.2805 1.8285 -0.4215 2.9775 -0.4215 1.1475 0 2.085 0.141 2.9295 0.3975 0.726 -0.6555 2.016 -1.1475 2.9535 -1.0305 0.327 0.633 0.375 2.2725 0.069 3.0705 0.75 0.8895 1.149 2.085 1.149 3.3045 0 2.883 -2.1795 5.0625 -5.3205 5.46 0.7965 0.516 1.335 1.641 1.335 2.931 v 2.4375 c 0 0.702 0.5865 1.101 1.29 0.8205 C 20.6715 21.5385 24 17.295 24 12.045 24 5.415 18.609 0 11.976 0 5.3445 0 0 5.415 0 12.0465 a 11.82 11.82 0 0 0 7.758 11.133 c 0.633 0.234 1.242 -0.1875 1.242 -0.8205 v -1.875 c -0.3285 0.141 -0.75 0.234 -1.125 0.234 -1.5465 0 -2.46 -0.843 -3.117 -2.4135 -0.258 -0.633 -0.54 -1.008 -1.0785 -1.0785 -0.2805 -0.0225 -0.375 -0.1395 -0.375 -0.2805 0 -0.282 0.4695 -0.492 0.9375 -0.492 0.6795 0 1.266 0.4215 1.875 1.29 0.4695 0.678 0.96 0.9825 1.5465 0.9825 s 0.9615 -0.21 1.5 -0.75 c 0.399 -0.3975 0.705 -0.75 0.9855 -0.984", filled = true),
         ),
-        PdshIcon.SEND to listOf(IconPath("M12 19V5M6.5 10.5 12 5l5.5 5.5")),
+        PdshIcon.SEND to listOf(IconPath("M12 19V5M7 10.2 12 5l5 5.2", width = 2.5f)),
         PdshIcon.WARNING to listOf(IconPath("M10.3 4.2 2.8 17.5c-.6 1 .1 2.2 1.3 2.2h15.8c1.2 0 1.9-1.2 1.3-2.2L13.7 4.2a2 2 0 0 0-3.4 0Z"), IconPath("M12 9v4M12 16.5h.01")),
         PdshIcon.TRASH to listOf(IconPath("M4 6.5h16M9 6.5V4h6v2.5M6.5 6.5l1 14h9l1-14M10 10v7M14 10v7")),
-        PdshIcon.PENCIL to listOf(IconPath("M4 16.5V20h3.5L19 8.5 15.5 5 4 16.5ZM13.8 6.7l3.5 3.5")),
+        PdshIcon.PENCIL to listOf(
+            IconPath("M4.5 16.4V19.5h3.1l10.6-10.6-3.1-3.1L4.5 16.4Z"),
+            IconPath("M13.5 7.4l3.1 3.1"),
+        ),
         PdshIcon.MICROPHONE_PERMISSION to listOf(IconPath("M12 3.2a3 3 0 0 0-3 3v6.2a3 3 0 0 0 6 0V6.2a3 3 0 0 0-3-3ZM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v4M8.5 21h7")),
+        PdshIcon.PERSON_CIRCLE to listOf(
+            IconPath("M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0 -18Z", width = 1.6f),
+            IconPath("M12 6.7a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 0 0 0 -5.6Z", width = 1.6f),
+            IconPath("M6.4 18.4c1.3-2.2 3.2-3.4 5.6-3.4s4.3 1.2 5.6 3.4", width = 1.6f),
+        ),
+        PdshIcon.DESKTOP_COMPUTER to listOf(
+            IconPath("M3.5 5.2c0-.9.7-1.7 1.7-1.7h13.6c.9 0 1.7.7 1.7 1.7v9.3c0 .9-.7 1.7-1.7 1.7H5.2c-.9 0-1.7-.7-1.7-1.7V5.2Z", width = 1.6f),
+            IconPath("M12 16.2v3.8M8 20h8", width = 1.6f),
+        ),
+        PdshIcon.APPEARANCE_HALF_CIRCLE to listOf(
+            IconPath("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0 -17Z", width = 1.6f),
+            IconPath("M12 3.5a8.5 8.5 0 0 0 0 17V3.5Z", filled = true),
+        ),
+        PdshIcon.SERVER_RACK to listOf(
+            IconPath("M4 4.2c0-.7.5-1.2 1.2-1.2h13.6c.7 0 1.2.5 1.2 1.2v3c0 .7-.5 1.2-1.2 1.2H5.2c-.7 0-1.2-.5-1.2-1.2v-3Z", width = 1.5f),
+            IconPath("M4 10.5c0-.7.5-1.2 1.2-1.2h13.6c.7 0 1.2.5 1.2 1.2v3c0 .7-.5 1.2-1.2 1.2H5.2c-.7 0-1.2-.5-1.2-1.2v-3Z", width = 1.5f),
+            IconPath("M4 16.8c0-.7.5-1.2 1.2-1.2h13.6c.7 0 1.2.5 1.2 1.2v3c0 .7-.5 1.2-1.2 1.2H5.2c-.7 0-1.2-.5-1.2-1.2v-3Z", width = 1.5f),
+            IconPath("M8 5.7a0.8 0.8 0 1 1 -1.6 0a0.8 0.8 0 0 1 1.6 0ZM8 12a0.8 0.8 0 1 1 -1.6 0a0.8 0.8 0 0 1 1.6 0ZM8 18.3a0.8 0.8 0 1 1 -1.6 0a0.8 0.8 0 0 1 1.6 0Z", filled = true),
+        ),
+        PdshIcon.CALENDAR to listOf(
+            IconPath("M4 6.5c0-1 .8-1.8 1.8-1.8h12.4c1 0 1.8.8 1.8 1.8v12c0 1-.8 1.8-1.8 1.8H5.8c-1 0-1.8-.8-1.8-1.8v-12Z", width = 1.6f),
+            IconPath("M8 3v3M16 3v3M4 9.5h16", width = 1.6f),
+        ),
+        PdshIcon.CHECKLIST to listOf(
+            IconPath("M4 7.5l1.6 1.6 3-3M4 15.5l1.6 1.6 3-3", width = 1.6f),
+            IconPath("M11.5 8h8.5M11.5 16h8.5", width = 1.6f),
+        ),
+        PdshIcon.HEART to listOf(
+            IconPath("M12 19.6s-6.8-4.4-8.2-8.1c-1.1-2.9.6-6 3.5-6.5 1.8-.3 3.5.5 4.7 2 1.2-1.5 2.9-2.3 4.7-2 2.9.5 4.6 3.6 3.5 6.5-1.4 3.7-8.2 8.1-8.2 8.1Z", width = 1.6f),
+        ),
+        PdshIcon.PHOTO_LIBRARY to listOf(
+            IconPath("M3.5 6.2c0-1 .8-1.7 1.7-1.7h13.6c1 0 1.7.8 1.7 1.7v11.6c0 1-.8 1.7-1.7 1.7H5.2c-1 0-1.7-.8-1.7-1.7V6.2Z", width = 1.6f),
+            IconPath("M4 16.5l4.8-4.8 3.6 3.6 2.6-2.6 5 4.8", width = 1.6f),
+            IconPath("M9.2 9.2a1.3 1.3 0 1 1 -2.6 0a1.3 1.3 0 0 1 2.6 0Z", filled = true),
+        ),
+        PdshIcon.CAMERA to listOf(
+            IconPath("M3.5 8.5c0-1 .8-1.8 1.8-1.8h2.2l1.3-2h6.4l1.3 2h2.2c1 0 1.8.8 1.8 1.8v9.2c0 1-.8 1.8-1.8 1.8H5.3c-1 0-1.8-.8-1.8-1.8V8.5Z", width = 1.6f),
+            IconPath("M12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0 -7Z", width = 1.6f),
+        ),
+        PdshIcon.AUDIO_WAVEFORM to listOf(
+            IconPath("M4 10v4M8 7v10M12 4.5v15M16 7v10M20 10v4", width = 1.7f),
+        ),
+        PdshIcon.LOCATION to listOf(
+            IconPath("M20 4L4.2 10.6l6.7 2.5 2.5 6.7L20 4Z", width = 1.6f),
+        ),
+        PdshIcon.MOTION to listOf(
+            IconPath("M13.5 4.8a1.6 1.6 0 1 1 -3.2 0a1.6 1.6 0 0 1 3.2 0Z", filled = true),
+            IconPath("M12 8.2l-1.2 5.2M9.2 11.2l2.8-2.6 3.2 2.2 1.8-.8M10.8 13.4l-2.8 6.4M10.8 13.4l3.4 2.4 1.6 4", width = 1.6f),
+        ),
+        PdshIcon.BELL to listOf(
+            IconPath("M6 15.5V10a6 6 0 0 1 12 0v5.5l1.6 2H4.4l1.6-2Z", width = 1.6f),
+            IconPath("M9.8 19.5a2.4 2.4 0 0 0 4.4 0", width = 1.6f),
+        ),
+        PdshIcon.BIOMETRICS to listOf(
+            IconPath("M4 8V5.5C4 4.7 4.7 4 5.5 4H8M16 4h2.5c.8 0 1.5.7 1.5 1.5V8M20 16v2.5c0 .8-.7 1.5-1.5 1.5H16M8 20H5.5c-.8 0-1.5-.7-1.5-1.5V16", width = 1.6f),
+            IconPath("M9 9.5v1.6M15 9.5v1.6M12 9.5v3.2h-1M9.2 15.2c.8.9 1.7 1.3 2.8 1.3s2-.4 2.8-1.3", width = 1.6f),
+        ),
+        PdshIcon.MOON to listOf(
+            IconPath("M19.2 14.8A7.6 7.6 0 0 1 9.2 4.8a8 8 0 1 0 10 10Z", width = 1.6f),
+        ),
+        PdshIcon.BOLT_CIRCLE to listOf(
+            IconPath("M12 3.2a8.8 8.8 0 1 0 0 17.6a8.8 8.8 0 0 0 0 -17.6Z", width = 1.6f),
+            IconPath("M16.5 12.6L11.2 9.4v2.3l-3.7-.3L12.8 14.6v-2.3l3.7.3Z", filled = true),
+        ),
+        PdshIcon.GRID_2X2 to listOf(
+            IconPath("M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z", width = 1.6f),
+        ),
+        PdshIcon.CLIPBOARD to listOf(
+            IconPath("M9 3.8h6v2.8H9z", width = 1.6f),
+            IconPath("M9 5.2H6.5c-.9 0-1.7.7-1.7 1.7v11.8c0 .9.7 1.7 1.7 1.7h11c.9 0 1.7-.7 1.7-1.7V6.9c0-.9-.7-1.7-1.7-1.7H15", width = 1.6f),
+        ),
+        PdshIcon.HOME to listOf(
+            IconPath("M3.5 11.2L12 4l8.5 7.2M5.5 9.8V19c0 .8.6 1.5 1.5 1.5h10c.8 0 1.5-.6 1.5-1.5V9.8", width = 1.6f),
+        ),
+        PdshIcon.MUSIC_NOTE to listOf(
+            IconPath("M10.5 17.5V5.5l8-1.5v11", width = 1.6f),
+            IconPath("M10.5 17.5a2.3 2.3 0 1 1 -4.6 0a2.3 2.3 0 0 1 4.6 0ZM18.5 15a2.3 2.3 0 1 1 -4.6 0a2.3 2.3 0 0 1 4.6 0Z", width = 1.6f),
+        ),
+        PdshIcon.PHOTO to listOf(
+            IconPath("M3.8 5.8c0-1 .8-1.8 1.8-1.8h12.8c1 0 1.8.8 1.8 1.8v12.4c0 1-.8 1.8-1.8 1.8H5.6c-1 0-1.8-.8-1.8-1.8V5.8Z", width = 1.6f),
+            IconPath("M4.5 17l4.5-4.5 3.2 3.2 2.5-2.5 4.8 4.2", width = 1.6f),
+            IconPath("M9.5 9.2a1.4 1.4 0 1 1 -2.8 0a1.4 1.4 0 0 1 2.8 0Z", filled = true),
+        ),
+        PdshIcon.AT to listOf(
+            IconPath("M15.8 12a3.8 3.8 0 1 1 -7.6 0a3.8 3.8 0 0 1 7.6 0Z", width = 1.6f),
+            IconPath("M15.8 8.2v5a2.4 2.4 0 0 0 4.7 0V12a8.5 8.5 0 1 0 -3.2 6.7", width = 1.6f),
+        ),
+        PdshIcon.SLASH_SQUARE to listOf(
+            IconPath("M4.5 6.3c0-1 .8-1.8 1.8-1.8h11.4c1 0 1.8.8 1.8 1.8v11.4c0 1-.8 1.8-1.8 1.8H6.3c-1 0-1.8-.8-1.8-1.8V6.3Z", width = 1.6f),
+            IconPath("M14.8 7.6l-5.6 8.8", width = 1.7f),
+        ),
+        PdshIcon.SPEAKER to listOf(
+            IconPath("M4 9.5h3.5l4.5-3.8v12.6l-4.5-3.8H4z", width = 1.6f),
+            IconPath("M15.2 9.2a4.2 4.2 0 0 1 0 5.6M17.8 6.8a7.4 7.4 0 0 1 0 10.4", width = 1.6f),
+        ),
+        PdshIcon.SHARE to listOf(
+            IconPath("M12 14.5V3.5M8.2 7.3L12 3.5l3.8 3.8", width = 1.6f),
+            IconPath("M5.5 10.5v8.2c0 1 .8 1.8 1.8 1.8h9.4c1 0 1.8-.8 1.8-1.8v-8.2", width = 1.6f),
+        ),
+        PdshIcon.BOX to listOf(
+            IconPath("M12 3.2L4.2 7.4v9.2L12 20.8l7.8-4.2V7.4L12 3.2Z", width = 1.6f),
+            IconPath("M4.2 7.4L12 11.6l7.8-4.2M12 11.6v9.2", width = 1.6f),
+        ),
+        PdshIcon.CALENDAR_CLOCK to listOf(
+            IconPath("M4 6.5c0-1 .8-1.8 1.8-1.8h11.4c1 0 1.8.8 1.8 1.8V11M8 3v3M15 3v3M4 9.5h15M11.5 19.5H5.8c-1 0-1.8-.8-1.8-1.8V6.5", width = 1.6f),
+            IconPath("M16.8 13a4 4 0 1 0 0 8a4 4 0 0 0 0 -8ZM16.8 15v2l1.4 1", width = 1.6f),
+        ),
+        PdshIcon.BRAIN to listOf(
+            IconPath("M12 5.5c-1.1-1.3-3.2-1.4-4.5-.2-.7.6-1 1.5-.9 2.4-1.5.4-2.5 1.8-2.3 3.4.2 1.2.9 2.1 1.9 2.6-.5 1.4.2 3 1.6 3.7 1.3.6 2.8.2 3.7-.8L12 5.5Z", width = 1.6f),
+            IconPath("M12 5.5c1.1-1.3 3.2-1.4 4.5-.2.7.6 1 1.5.9 2.4 1.5.4 2.5 1.8 2.3 3.4-.2 1.2-.9 2.1-1.9 2.6.5 1.4-.2 3-1.6 3.7-1.3.6-2.8.2-3.7-.8L12 5.5Z", width = 1.6f),
+        ),
+        PdshIcon.REPEAT to listOf(
+            IconPath("M17 4.5l3 3-3 3M4 11.5V9.5c0-1.1.9-2 2-2h14", width = 1.6f),
+            IconPath("M7 19.5l-3-3 3-3M20 12.5v2c0 1.1-.9 2-2 2H4", width = 1.6f),
+        ),
+        PdshIcon.CHECKMARK_SHIELD to listOf(
+            IconPath("M12 3L4.5 6.2v5.3c0 4.6 3.1 7.9 7.5 9.5 4.4-1.6 7.5-4.9 7.5-9.5V6.2L12 3Z", width = 1.6f),
+            IconPath("M8.8 12.2l2.2 2.2 4.4-4.6", width = 1.6f),
+        ),
+        PdshIcon.SLIDERS to listOf(
+            IconPath("M4 6.5h4M12 6.5h8M4 12h10M18 12h2M4 17.5h6M14 17.5h6", width = 1.6f),
+            IconPath("M10 4.5a2 2 0 1 0 0 4a2 2 0 0 0 0 -4ZM16 10a2 2 0 1 0 0 4a2 2 0 0 0 0 -4ZM12 15.5a2 2 0 1 0 0 4a2 2 0 0 0 0 -4Z", width = 1.6f),
+        ),
+        PdshIcon.KEY to listOf(
+            IconPath("M8.5 15.5a4.5 4.5 0 1 1 3.2 -7.7a4.5 4.5 0 0 1 -3.2 7.7Z", width = 1.6f),
+            IconPath("M12.2 11.8L20 4M17 7l2 2M14.8 9.2l1.8 1.8", width = 1.6f),
+        ),
+        PdshIcon.TRAY to listOf(
+            IconPath("M4 13l1.6-7.2c.2-.9 1-1.5 1.9-1.5h9c.9 0 1.7.6 1.9 1.5L20 13v5.2c0 1-.8 1.8-1.8 1.8H5.8c-1 0-1.8-.8-1.8-1.8V13Z", width = 1.6f),
+            IconPath("M4 13h4.5l1.5 2.2h4l1.5-2.2H20M8 8h8M7.5 10.5h9", width = 1.6f),
+        ),
+        PdshIcon.BOOK to listOf(
+            IconPath("M6.5 3.5h11c.8 0 1.5.7 1.5 1.5v14.5c0 .8-.7 1.5-1.5 1.5h-11c-1.4 0-2.5-1.1-2.5-2.5V6c0-1.4 1.1-2.5 2.5-2.5Z", width = 1.6f),
+            IconPath("M8.5 3.5v17.5M4 17.5c0-1.1.9-2 2-2h13", width = 1.6f),
+        ),
+        PdshIcon.DOC_PLUS to listOf(
+            IconPath("M6 3.5h7.5l4 4V12M13.5 3.5v4h4M12 20H6V3.5", width = 1.6f),
+            IconPath("M17 14v6M14 17h6", width = 1.6f),
+        ),
+        PdshIcon.ARROW_DOWN to listOf(
+            IconPath("M12 5v14M6.8 13.8L12 19l5.2-5.2", width = 2.0f),
+        ),
+        PdshIcon.MINUS to listOf(
+            IconPath("M5 12h14", width = 1.8f),
+        ),
+        PdshIcon.CIRCLE_OUTLINE to listOf(
+            IconPath("M12 4.2a7.8 7.8 0 1 0 0 15.6a7.8 7.8 0 0 0 0 -15.6Z", width = 1.6f),
+        ),
+        PdshIcon.CIRCLE_HALF to listOf(
+            IconPath("M12 4.2a7.8 7.8 0 1 0 0 15.6a7.8 7.8 0 0 0 0 -15.6Z", width = 1.6f),
+            IconPath("M12 8.2a3.8 3.8 0 1 0 0 7.6a3.8 3.8 0 0 0 0 -7.6Z", filled = true),
+        ),
     )
 }
 

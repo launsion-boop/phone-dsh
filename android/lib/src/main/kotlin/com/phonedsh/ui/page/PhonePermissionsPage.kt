@@ -90,6 +90,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -108,6 +109,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.materialDialogColors
@@ -1010,15 +1012,40 @@ private fun CapabilityRow(
             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             val glyph = when (row.capability) {
-                PhoneCapability.CONTACTS -> com.phonedsh.ui.icon.PdshIcon.PEOPLE
-                PhoneCapability.CALENDAR, PhoneCapability.REMINDERS -> com.phonedsh.ui.icon.PdshIcon.CLOCK
-                PhoneCapability.MICROPHONE, PhoneCapability.SPEECH -> com.phonedsh.ui.icon.PdshIcon.MICROPHONE_PERMISSION
-                PhoneCapability.BLUETOOTH, PhoneCapability.LOCAL_NETWORK -> com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO
+                PhoneCapability.CONTACTS -> com.phonedsh.ui.icon.PdshIcon.PERSON_CIRCLE
+                PhoneCapability.CALENDAR -> com.phonedsh.ui.icon.PdshIcon.CALENDAR
+                PhoneCapability.REMINDERS -> com.phonedsh.ui.icon.PdshIcon.CHECKLIST
+                PhoneCapability.HEALTH -> com.phonedsh.ui.icon.PdshIcon.HEART
+                PhoneCapability.PHOTOS -> com.phonedsh.ui.icon.PdshIcon.PHOTO_LIBRARY
+                PhoneCapability.CAMERA -> com.phonedsh.ui.icon.PdshIcon.CAMERA
+                PhoneCapability.MICROPHONE -> com.phonedsh.ui.icon.PdshIcon.MICROPHONE_PERMISSION
+                PhoneCapability.SPEECH -> com.phonedsh.ui.icon.PdshIcon.AUDIO_WAVEFORM
+                PhoneCapability.LOCATION -> com.phonedsh.ui.icon.PdshIcon.LOCATION
+                PhoneCapability.MOTION -> com.phonedsh.ui.icon.PdshIcon.MOTION
+                PhoneCapability.BLUETOOTH -> com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO
+                PhoneCapability.LOCAL_NETWORK -> com.phonedsh.ui.icon.PdshIcon.NETWORK
+                PhoneCapability.NOTIFICATIONS -> com.phonedsh.ui.icon.PdshIcon.BELL
+                PhoneCapability.BIOMETRICS -> com.phonedsh.ui.icon.PdshIcon.BIOMETRICS
+                PhoneCapability.FOCUS -> com.phonedsh.ui.icon.PdshIcon.MOON
+                PhoneCapability.LIVE_ACTIVITY -> com.phonedsh.ui.icon.PdshIcon.BOLT_CIRCLE
+                PhoneCapability.SHORTCUTS -> com.phonedsh.ui.icon.PdshIcon.GRID_2X2
                 PhoneCapability.FILES_FOLDER -> com.phonedsh.ui.icon.PdshIcon.FOLDER
-                PhoneCapability.CLIPBOARD -> com.phonedsh.ui.icon.PdshIcon.COPY
-                else -> com.phonedsh.ui.icon.PdshIcon.DEVICE
+                PhoneCapability.CLIPBOARD -> com.phonedsh.ui.icon.PdshIcon.CLIPBOARD
+                PhoneCapability.DEVICE -> com.phonedsh.ui.icon.PdshIcon.DEVICE
+                PhoneCapability.HOMEKIT -> com.phonedsh.ui.icon.PdshIcon.HOME
+                PhoneCapability.MUSIC -> com.phonedsh.ui.icon.PdshIcon.MUSIC_NOTE
             }
-            com.phonedsh.ui.icon.PdshIconView(glyph, com.phonedsh.ui.HomeMetrics.composerIcon, tokens.colors.textPrimary, null)
+            Box(
+                modifier = Modifier.size(com.phonedsh.ui.HomeMetrics.composerIcon),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.phonedsh.ui.icon.PdshIconView(
+                    icon = glyph,
+                    size = 19.dp,
+                    tint = tokens.colors.textPrimary,
+                    contentDescription = null,
+                )
+            }
             // The tap target is the whole text block, never the switch: a tap asks
             // for the capability, the switch is the app's own on/off.
             Column(

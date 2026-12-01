@@ -57,7 +57,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +70,9 @@ import com.phonedsh.ui.UiTags
 import com.phonedsh.ui.disclosure.PdshDisclosure
 import com.phonedsh.ui.state.EngineLifecycleFacts
 import com.phonedsh.ui.state.EngineLifecycleStatus
+import com.phonedsh.ui.surface.BACK_GLYPH
 import com.phonedsh.ui.surface.SettingsCardGap
+import com.phonedsh.ui.surface.SettingsChevron
 import com.phonedsh.ui.surface.SettingsChevronSlot
 import com.phonedsh.ui.surface.SettingsFootnoteRow
 import com.phonedsh.ui.surface.SettingsGroupCard
@@ -80,6 +84,7 @@ import com.phonedsh.ui.surface.SettingsListTopInset
 import com.phonedsh.ui.surface.SettingsMenuChevron
 import com.phonedsh.ui.surface.SettingsMenuChevronSlot
 import com.phonedsh.ui.surface.SettingsMenuTrailingInset
+import com.phonedsh.ui.surface.SettingsNavAction
 import com.phonedsh.ui.surface.SettingsNavBar
 import com.phonedsh.ui.surface.SettingsRootFirstSectionHeight
 import com.phonedsh.ui.surface.SettingsRootRowHeight
@@ -1246,15 +1251,11 @@ public fun SettingsPage(
             backTag = UiPageTags.SETTINGS_MORE_BACK,
             leading = if (page == SettingsIndexPage.ROOT) null else {
                 {
-                    com.phonedsh.ui.icon.PdshIconView(
-                        icon = com.phonedsh.ui.icon.PdshIcon.CHEVRON_LEFT,
-                        size = com.phonedsh.ui.HomeMetrics.composerIcon,
-                        tint = tokens.colors.textPrimary,
-                        contentDescription = UiStrings.settingsNativeText(state.preferences.language?.id, UiStrings.BACK, "Back"),
-                        modifier = Modifier
-                            .clickable(role = Role.Button) { page = SettingsIndexPage.ROOT }
-                            .testTag("pdsh.settings.index.back")
-                            .padding(tokens.spacing.iconText),
+                    SettingsNavAction(
+                        text = BACK_GLYPH,
+                        onClick = { page = SettingsIndexPage.ROOT },
+                        tag = "pdsh.settings.index.back",
+                        description = UiStrings.settingsNativeText(state.preferences.language?.id, UiStrings.BACK, "Back"),
                     )
                 }
             },
@@ -1392,6 +1393,18 @@ private fun SettingsIndexList(
         null -> native(UiStrings.SETTINGS_PERMISSION_UNSET, "Not set")
     }
     val engineLabel = state.engineLifecycle?.statusLabel ?: state.engineLifecycle?.status?.settingsLabel() ?: UiStrings.UNKNOWN
+    val engineStarted = state.engineLifecycle?.status == EngineLifecycleStatus.RUNNING
+    val profileDotTone = when {
+        !engineStarted -> ProfileDotTone.MUTED
+        state.providerSetupRequired == true -> ProfileDotTone.WARNING
+        else -> ProfileDotTone.SUCCESS
+    }
+    val profileStatusLine = when {
+        !engineStarted -> engineLabel
+        state.providerSetupRequired == true -> native("待配置模型服务", "Model setup required")
+        else -> engineLabel
+    }
+    val profileModelLine = state.modelProviderName ?: native("还没有配置模型服务", "No model service configured")
     // One list for the three placements, filtered by [mode] below: the 我的 tab's
     // groups come first (`profileSection` + `tabSections`, `SettingsPage.swift:256-325`),
     // then the six titled groups the sheet and the pushed 设置 page share.
@@ -1399,13 +1412,15 @@ private fun SettingsIndexList(
         // Who is running: the app, the engine state and the model in use; tapping
         // opens 运行状态 (`profileSection`, `:258-289`).
         SettingsIndexSection("me.profile", "", listOf(
-            SettingsIndexEntry("me.profile", "Phone DSH", com.phonedsh.ui.icon.PdshIcon.INFO,
-                subtitle = when (state.providerSetupRequired) {
-                    true -> native("待配置模型服务", "Model setup required") + "\n" +
-                        (state.modelProviderName ?: native("还没有配置模型服务", "No model service configured"))
-                    else -> listOfNotNull(engineLabel, state.modelProviderName).joinToString(" · ")
-                },
-                callback = { onNavigate(SettingsDestination.RUNTIME_DETAILS) }),
+            SettingsIndexEntry(
+                id = "me.profile",
+                title = "Phone DSH",
+                icon = com.phonedsh.ui.icon.PdshIcon.INFO,
+                subtitle = profileStatusLine,
+                secondarySubtitle = profileModelLine,
+                statusDotTone = profileDotTone,
+                callback = { onNavigate(SettingsDestination.RUNTIME_DETAILS) },
+            ),
         ), modes = TAB_ONLY),
         // A failed engine surfaces its restart on the tab too (`:295-301`).
         SettingsIndexSection("me.restart", "", if (state.engineLifecycle?.needsReset == true) listOf(
@@ -1415,7 +1430,7 @@ private fun SettingsIndexList(
         ) else emptyList(), footer = native(UiStrings.SETTINGS_ENGINE_RESET_FOOTER, UiStrings.SETTINGS_ENGINE_RESET_FOOTER_EN), modes = TAB_ONLY),
         // The account first: 未登录 · 点此登录 or the phone tail (`accountLink`).
         SettingsIndexSection("me.account", "", listOf(
-            SettingsIndexEntry("me.tonoAccount", native("Tono 账号", "Tono account"), com.phonedsh.ui.icon.PdshIcon.PEOPLE,
+            SettingsIndexEntry("me.tonoAccount", native("Tono 账号", "Tono account"), com.phonedsh.ui.icon.PdshIcon.PERSON_CIRCLE,
                 value = state.tonoAccount?.takeIf { it.available }?.let { account ->
                     if (!account.signedIn) native("未登录 · 点此登录", "Signed out · Sign in")
                     else account.phoneHint?.let { native("尾号 $it", "…$it") } ?: native("已登录", "Signed in")
@@ -1425,10 +1440,10 @@ private fun SettingsIndexList(
         // Models, schedules and devices (`:302-314`).
         SettingsIndexSection("me.common", "", listOf(
             SettingsIndexEntry("me.modelProvider", native("模型服务", UiStrings.MODEL_PROVIDER_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.CPU, providerValue, callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) }),
-            SettingsIndexEntry("me.schedules", native("定时任务", "Scheduled tasks"), com.phonedsh.ui.icon.PdshIcon.LIST,
+            SettingsIndexEntry("me.schedules", native("定时任务", "Scheduled tasks"), com.phonedsh.ui.icon.PdshIcon.CLOCK,
                 value = state.scheduleCount?.takeIf { it > 0 }?.toString(),
                 callback = { onNavigate(SettingsDestination.SCHEDULES) }),
-            SettingsIndexEntry("me.devices", native("设备连接", "Devices"), com.phonedsh.ui.icon.PdshIcon.NETWORK,
+            SettingsIndexEntry("me.devices", native("设备连接", "Devices"), com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO,
                 value = native("蓝牙", "Bluetooth"), callback = { onNavigate(SettingsDestination.BLUETOOTH) }),
         ), modes = TAB_ONLY),
         // Phone permissions and the archive (`:315-318`).
@@ -1444,7 +1459,7 @@ private fun SettingsIndexList(
             SettingsIndexEntry(
                 SettingsScreenState.CONNECTED_COMPUTER_ROW_ID,
                 UiStrings.PC_SETTINGS_ROW,
-                com.phonedsh.ui.icon.PdshIcon.NETWORK,
+                com.phonedsh.ui.icon.PdshIcon.DESKTOP_COMPUTER,
                 value = connectedComputerValue ?: UiStrings.UNKNOWN,
                 enabled = onOpenConnectedComputer != null,
                 callback = onOpenConnectedComputer,
@@ -1454,7 +1469,7 @@ private fun SettingsIndexList(
         ), modes = TAB_ONLY),
         SettingsIndexSection("modelsAgents", native(UiStrings.SETTINGS_SECTION_MODELS_AGENTS, UiStrings.SETTINGS_SECTION_MODELS_AGENTS_EN), listOf(
             SettingsIndexEntry("modelProvider", native("模型服务", UiStrings.MODEL_PROVIDER_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.CPU, providerValue, callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) }, modes = SHEET_ONLY),
-            SettingsIndexEntry("tonoAccount", native("Tono 账号", "Tono account"), com.phonedsh.ui.icon.PdshIcon.PEOPLE, callback = { onNavigate(SettingsDestination.TONO_ACCOUNT) }, modes = SHEET_ONLY),
+            SettingsIndexEntry("tonoAccount", native("Tono 账号", "Tono account"), com.phonedsh.ui.icon.PdshIcon.PERSON_CIRCLE, callback = { onNavigate(SettingsDestination.TONO_ACCOUNT) }, modes = SHEET_ONLY),
             SettingsIndexEntry("agentPresets", native("Agent 预设", "Agent presets"), com.phonedsh.ui.icon.PdshIcon.PEOPLE,
                 value = if (onOpenAgentPresets == null) UiStrings.UNAVAILABLE else null,
                 enabled = onOpenAgentPresets != null, callback = onOpenAgentPresets),
@@ -1468,14 +1483,14 @@ private fun SettingsIndexList(
             SettingsIndexEntry("phonePermissions", native("手机权限", UiStrings.PHONE_PERMISSIONS_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.HAND, permissionSummary,
                 enabled = onOpenPhonePermissions != null, callback = onOpenPhonePermissions, modes = SHEET_ONLY),
             SettingsIndexEntry("network", native("网络访问", UiStrings.SETTINGS_ROW_NETWORK_EN), com.phonedsh.ui.icon.PdshIcon.NETWORK, callback = { onNavigate(SettingsDestination.EGRESS) }),
-            SettingsIndexEntry("mcp", native("MCP 与局域网设备", "MCP and LAN devices"), com.phonedsh.ui.icon.PdshIcon.DATABASE, callback = { onNavigate(SettingsDestination.MCP) }),
+            SettingsIndexEntry("mcp", native("MCP 与局域网设备", "MCP and LAN devices"), com.phonedsh.ui.icon.PdshIcon.SERVER_RACK, callback = { onNavigate(SettingsDestination.MCP) }),
             SettingsIndexEntry("ssh", native("SSH 主机", "SSH hosts"), com.phonedsh.ui.icon.PdshIcon.TERMINAL, callback = { onNavigate(SettingsDestination.SSH) }),
             SettingsIndexEntry("githubAgent", native("GitHub Agent", "GitHub agent"), com.phonedsh.ui.icon.PdshIcon.CODE, callback = { onNavigate(SettingsDestination.GITHUB_AGENT) }),
-            SettingsIndexEntry("bluetooth", native("蓝牙设备", "Bluetooth devices"), com.phonedsh.ui.icon.PdshIcon.NETWORK, callback = { onNavigate(SettingsDestination.BLUETOOTH) }),
+            SettingsIndexEntry("bluetooth", native("蓝牙设备", "Bluetooth devices"), com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO, callback = { onNavigate(SettingsDestination.BLUETOOTH) }),
             SettingsIndexEntry("androidAdb", native("Android ADB", "Android ADB"), com.phonedsh.ui.icon.PdshIcon.DEVICE, callback = { onNavigate(SettingsDestination.ANDROID_ADB) }),
         )),
         SettingsIndexSection("conversation", native(UiStrings.SETTINGS_SECTION_CONVERSATION, UiStrings.SETTINGS_SECTION_CONVERSATION_EN), listOf(
-            SettingsIndexEntry.menu("appearance", native("外观", UiStrings.SETTINGS_ROW_APPEARANCE_EN), com.phonedsh.ui.icon.PdshIcon.GEAR, appearance,
+            SettingsIndexEntry.menu("appearance", native("外观", UiStrings.SETTINGS_ROW_APPEARANCE_EN), com.phonedsh.ui.icon.PdshIcon.APPEARANCE_HALF_CIRCLE, appearance,
                 listOf(SettingsMenuOption("system", native("跟随系统", "System")), SettingsMenuOption("light", native("浅色", "Light")), SettingsMenuOption("dark", native("深色", "Dark"))),
                 SettingsScreenState.APPEARANCE_ROW_ID, state.preferences.appearance?.id, onSelectPreference),
             SettingsIndexEntry.menu("language", native(UiStrings.SETTINGS_ROW_LANGUAGE, UiStrings.SETTINGS_ROW_LANGUAGE_EN), com.phonedsh.ui.icon.PdshIcon.GLOBE, language,
@@ -1592,7 +1607,7 @@ private fun androidSettingsSection(
                 icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
                 callback = { onNavigate(SettingsDestination.DEV_TOOLS) },
             ))
-            notifications?.let { row -> add(platformFactEntry("platform.notifications", row, com.phonedsh.ui.icon.PdshIcon.HAND)) }
+            notifications?.let { row -> add(platformFactEntry("platform.notifications", row, com.phonedsh.ui.icon.PdshIcon.BELL)) }
             battery?.let { row -> add(platformFactEntry("platform.battery", row, com.phonedsh.ui.icon.PdshIcon.BOLT)) }
             predictiveBack?.let { row -> add(platformFactEntry("platform.predictiveBack", row, com.phonedsh.ui.icon.PdshIcon.CHEVRON_LEFT)) }
         },
@@ -1635,6 +1650,8 @@ private fun List<SettingsIndexSection>.visibleIn(mode: SettingsPageMode): List<S
     filter { mode in it.modes }
         .map { section -> section.copy(entries = section.entries.filter { it.modes == null || mode in it.modes }) }
         .filter { it.entries.isNotEmpty() }
+private enum class ProfileDotTone { MUTED, WARNING, SUCCESS }
+
 private data class SettingsIndexEntry(
     val id: String,
     val title: String,
@@ -1647,6 +1664,8 @@ private data class SettingsIndexEntry(
     val onSelectPreference: ((SettingsPreferenceChoice) -> Unit)? = null,
     val selectedOptionId: String? = null,
     val subtitle: String? = null,
+    val secondarySubtitle: String? = null,
+    val statusDotTone: ProfileDotTone? = null,
     val toggleChecked: Boolean? = null,
     val onToggle: ((Boolean) -> Unit)? = null,
     /**
@@ -1699,29 +1718,102 @@ private fun SettingsIndexRow(entry: SettingsIndexEntry, dividerBelow: Boolean) {
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
                 if (entry.id == "me.profile") {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(com.phonedsh.lib.R.drawable.about_logo_background),
-                        contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.padding(start = tokens.geometry.pageOuterMarginH).size(56.dp).clip(CircleShape),
-                    )
-                } else com.phonedsh.ui.icon.PdshIconView(
-                    icon = entry.icon,
-                    size = com.phonedsh.ui.HomeMetrics.composerIcon,
-                    tint = tokens.colors.textPrimary,
-                    contentDescription = null,
-                    modifier = Modifier.padding(start = tokens.geometry.pageOuterMarginH),
-                )
-                Column(modifier = Modifier.weight(1f).padding(start = tokens.spacing.iconText)) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = tokens.geometry.pageOuterMarginH)
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(tokens.colors.userBubble),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(com.phonedsh.lib.R.drawable.about_logo_background),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = tokens.geometry.pageOuterMarginH)
+                            .size(com.phonedsh.ui.HomeMetrics.composerIcon),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        com.phonedsh.ui.icon.PdshIconView(
+                            icon = entry.icon,
+                            size = 19.dp,
+                            tint = tokens.colors.textPrimary,
+                            contentDescription = null,
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(
+                            start = if (entry.id == "me.profile") 14.dp else tokens.spacing.iconText,
+                            top = if (entry.id == "me.profile") 8.dp else 0.dp,
+                            bottom = if (entry.id == "me.profile") 8.dp else 0.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (entry.id == "me.profile") 4.dp else 0.dp),
+                ) {
                     androidx.compose.foundation.text.BasicText(
                         text = entry.title,
-                        style = settingsLabelStyle().copy(color = if (entry.enabled) tokens.colors.textPrimary else tokens.colors.textTertiary),
+                        style = if (entry.id == "me.profile") {
+                            settingsLabelStyle().copy(
+                                fontSize = com.phonedsh.ui.HomeMetrics.NAV_TITLE_SIZE_PT.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.colors.textPrimary,
+                            )
+                        } else {
+                            settingsLabelStyle().copy(color = if (entry.enabled) tokens.colors.textPrimary else tokens.colors.textTertiary)
+                        },
                     )
                     entry.subtitle?.let { subtitle ->
+                        if (entry.statusDotTone != null) {
+                            val dotColor = when (entry.statusDotTone) {
+                                ProfileDotTone.MUTED -> tokens.colors.iconMuted
+                                ProfileDotTone.WARNING -> tokens.colors.warning
+                                ProfileDotTone.SUCCESS -> tokens.colors.homeSuccess
+                            }
+                            androidx.compose.foundation.layout.Row(
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
+                                )
+                                androidx.compose.foundation.text.BasicText(
+                                    text = subtitle,
+                                    style = settingsLabelStyle().copy(
+                                        fontSize = 14.sp,
+                                        color = tokens.colors.textSecondary,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            androidx.compose.foundation.text.BasicText(
+                                text = subtitle,
+                                style = settingsLabelStyle().copy(color = tokens.colors.textSecondary),
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                    entry.secondarySubtitle?.let { modelLine ->
                         androidx.compose.foundation.text.BasicText(
-                            text = subtitle,
-                            style = settingsLabelStyle().copy(color = tokens.colors.textSecondary),
-                            maxLines = 2,
+                            text = modelLine,
+                            style = settingsLabelStyle().copy(
+                                fontSize = 13.sp,
+                                color = tokens.colors.textPlaceholder,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1739,25 +1831,33 @@ private fun SettingsIndexRow(entry: SettingsIndexEntry, dividerBelow: Boolean) {
                     }
                 }
                 if (entry.onToggle != null) {
-                    SettingsSwitch(checked = entry.toggleChecked == true, enabled = entry.enabled)
+                    SettingsSwitch(
+                        checked = entry.toggleChecked == true,
+                        enabled = entry.enabled,
+                        modifier = Modifier.padding(end = tokens.geometry.pageOuterMarginH),
+                    )
                 } else if (entry.options.isNotEmpty()) {
-                    com.phonedsh.ui.icon.PdshIconView(
-                        icon = com.phonedsh.ui.icon.PdshIcon.CHEVRON_DOWN,
-                        size = com.phonedsh.ui.HomeMetrics.composerIcon,
-                        tint = tokens.colors.textSecondary,
-                        contentDescription = null,
-                        modifier = Modifier.padding(horizontal = tokens.spacing.iconText),
-                    )
+                    Box(
+                        modifier = Modifier.padding(
+                            start = tokens.spacing.iconText,
+                            end = tokens.geometry.pageOuterMarginH,
+                        ),
+                        contentAlignment = androidx.compose.ui.Alignment.CenterEnd,
+                    ) {
+                        SettingsMenuChevron(ink = tokens.colors.textPlaceholder)
+                    }
                 } else if (click != null) {
-                    com.phonedsh.ui.icon.PdshIconView(
-                        icon = com.phonedsh.ui.icon.PdshIcon.CHEVRON_RIGHT,
-                        size = com.phonedsh.ui.HomeMetrics.composerIcon,
-                        tint = tokens.colors.textSecondary,
-                        contentDescription = null,
-                        modifier = Modifier.padding(horizontal = tokens.spacing.iconText),
-                    )
+                    Box(
+                        modifier = Modifier.padding(
+                            start = tokens.spacing.iconText,
+                            end = tokens.geometry.pageOuterMarginH,
+                        ),
+                        contentAlignment = androidx.compose.ui.Alignment.CenterEnd,
+                    ) {
+                        SettingsChevron(tint = tokens.colors.textPlaceholder)
+                    }
                 } else {
-                    Spacer(modifier = Modifier.width(tokens.spacing.cardInset))
+                    Spacer(modifier = Modifier.width(tokens.geometry.pageOuterMarginH))
                 }
             }
             if (dividerBelow) {

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phonedsh.lib.R
 import com.phonedsh.ui.HomeMetrics
+import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
@@ -66,6 +67,14 @@ public enum class HomeTab(public val title: String) {
     DISCOVER("发现"),
     ME("我的"),
     ;
+
+    /** Locale-aware tab label, aligned with `ConnectorsPage` and `SettingsPage`. */
+    public fun localizedTitle(languageId: String? = null): String = when (this) {
+        BOT -> "Bot"
+        TASKS -> "DSH"
+        DISCOVER -> UiStrings.settingsNativeText(languageId, "发现", "Discover")
+        ME -> UiStrings.settingsNativeText(languageId, "我的", "Me")
+    }
 
     /** The tab's root page. */
     public val root: PdshRoute
@@ -130,6 +139,8 @@ public fun HomeTabBar(
      * unchanged (`HomeTab.visibleTabs(false)`).
      */
     showBot: Boolean = false,
+    /** Stored language preference (`"zh"`, `"en"`, `"system"` or `null` for system locale). */
+    languageId: String? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -146,22 +157,23 @@ public fun HomeTabBar(
         HomeTab.visibleTabs(showBot).forEach { tab ->
             val selected = tab == selection
             val ink = if (selected) tokens.colors.textPrimary else tokens.colors.textPlaceholder
+            val label = tab.localizedTitle(languageId)
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .clickable(role = Role.Tab) { if (!selected) onSelect(tab) }
                     .semantics(mergeDescendants = true) {
-                        contentDescription = tab.title
+                        contentDescription = label
                         this.selected = selected
                     }
                     .testTag(HomeTabBarTags.TAB_PREFIX + tab.name.lowercase())
-                    .padding(top = 4.dp),
+                    .padding(top = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                // iOS gives the DSH tab a 25 pt DeepSeek logo inside the 28 pt
-                // icon box (`HomeTabBar.swift:109-120`); the other tabs keep
-                // their existing 23 pt share of the box.
+                // iOS gives the DSH tab a 25 pt DeepSeek logo and the Bot tab a
+                // 27 pt fish glyph inside the 28 pt icon box (`HomeTabBar.swift:109-120`);
+                // the other tabs keep their 23 pt share of the box.
                 Box(Modifier.size(HomeMetrics.tabIcon), contentAlignment = Alignment.Center) {
                     val glyphSize = HomeMetrics.tabIcon * TAB_GLYPH_SHARE
                     when (tab) {
@@ -187,15 +199,17 @@ public fun HomeTabBar(
                             BotFishGlyph(
                                 filled = selected,
                                 ink = ink,
-                                modifier = Modifier.size(glyphSize),
+                                modifier = Modifier.size(HomeMetrics.tabIcon * BOT_FISH_GLYPH_SHARE),
                             )
                         }
                     }
                 }
-                BasicText(
-                    text = tab.title,
-                    style = type.caption.copy(color = ink, fontSize = HomeMetrics.TAB_LABEL_SIZE_PT.sp, fontWeight = FontWeight.Medium),
-                )
+                Box(modifier = Modifier.height(14.dp), contentAlignment = Alignment.Center) {
+                    BasicText(
+                        text = label,
+                        style = type.caption.copy(color = ink, fontSize = HomeMetrics.TAB_LABEL_SIZE_PT.sp, fontWeight = FontWeight.Medium),
+                    )
+                }
             }
         }
     }
@@ -209,6 +223,9 @@ private const val TAB_GLYPH_BOX: Float = 23f
 
 /** The DSH logo's 25 pt artwork in the 28 pt icon box (`HomeTabBar.swift:109-118`). */
 private const val DEEPSEEK_GLYPH_SHARE: Float = 25f / 28f
+
+/** The Bot fish glyph's 27 pt artwork in the 28 pt icon box (`HomeTabBar.swift:116-117`). */
+private const val BOT_FISH_GLYPH_SHARE: Float = 27f / 28f
 
 /**
  * The DSH tab's DeepSeek mark: the iOS template asset

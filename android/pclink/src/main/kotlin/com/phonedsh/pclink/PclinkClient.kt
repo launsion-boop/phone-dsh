@@ -210,6 +210,7 @@ class PclinkClient(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val sendMutex = Mutex()
+    private val rekeyStartLock = Any()
 
     private val mutableStatus = MutableStateFlow(PclinkClientStatus())
     val status: StateFlow<PclinkClientStatus> = mutableStatus.asStateFlow()
@@ -496,16 +497,15 @@ class PclinkClient(
      * for `rpc.*`; one mutex keeps seq allocation and the single writer ordered.
      */
     suspend fun sendInner(inner: PclinkJson) {
-        val active = session?.takeIf { it.phase == PclinkSessionPhase.ESTABLISHED }
-            ?: throw PclinkError.SessionExpired("no established session")
-        sendMutex.withLock {
+        val sentSession = sendMutex.withLock {
             val current = session?.takeIf { it.phase == PclinkSessionPhase.ESTABLISHED }
                 ?: throw PclinkError.SessionExpired("no established session")
             val frame = current.seal(inner)
             val activeLink = link ?: throw PclinkError.PeerOffline()
             activeLink.send(frame)
+            current
         }
-        if (active.needsRekey) startRekeyIfNeeded()
+        if (sentSession.needsRekey) startRekeyIfNeeded()
     }
 
     // ---- Unpair ---------------------------------------------------------
@@ -514,11 +514,14 @@ class PclinkClient(
         val active = activeSession()
         if (active != null) {
             try {
-                val close = active.closeFrame("unpaired")
                 sendMutex.withLock {
-                    val activeLink = link
-                    active.markClosed()
-                    activeLink?.send(close)
+                    val current = activeSession()
+                    if (current != null) {
+                        val close = current.closeFrame("unpaired")
+                        val activeLink = link
+                        current.markClosed()
+                        activeLink?.send(close)
+                    }
                 }
             } catch (_: Exception) {
                 active.markClosed()
@@ -852,7 +855,7 @@ class PclinkClient(
                     return
                 }
                 val hello = rekey.session.acceptFirstInner(decoded.inner)
-                completeRekey(rekey.session, hello)
+                completeRekey(rekey, hello)
             }
         } catch (error: PclinkError) {
             rekey.fail(error)
@@ -988,8 +991,10 @@ class PclinkClient(
         readerJob = null
         handshake?.session?.markClosed()
         handshake = null
-        rekeyHandshake?.session?.markClosed()
-        rekeyHandshake = null
+        synchronized(rekeyStartLock) {
+            rekeyHandshake?.session?.markClosed()
+            rekeyHandshake = null
+        }
         session?.markClosed()
         session = null
         error?.let { mutableStatus.value = mutableStatus.value.copy(lastError = it) }
@@ -1001,29 +1006,37 @@ class PclinkClient(
     // ---- Rekey -----------------------------------------------------------
 
     private fun startRekeyIfNeeded() {
-        val old = session ?: return
-        if (!old.needsRekey || rekeyHandshake != null || handshake != null) return
-        val activeIdentity = identity ?: return
-        val currentRecord = record ?: return
-        val currentLink = link ?: return
-        val replacement = PclinkE2eSession(activeIdentity, currentRecord, configuration.sessionThresholds)
-        val rekey = PclinkHandshake(replacement, makePhoneHello()) { frame -> currentLink.send(frame) }
-        rekeyHandshake = rekey
+        val old: PclinkE2eSession
+        val currentLink: PclinkRelayLink
+        val replacement: PclinkE2eSession
+        val rekey: PclinkHandshake
+        synchronized(rekeyStartLock) {
+            val active = session ?: return
+            if (!active.needsRekey || rekeyHandshake != null || handshake != null) return
+            val activeIdentity = identity ?: return
+            val currentRecord = record ?: return
+            val activeLink = link ?: return
+            old = active
+            currentLink = activeLink
+            replacement = PclinkE2eSession(activeIdentity, currentRecord, configuration.sessionThresholds)
+            rekey = PclinkHandshake(replacement, makePhoneHello()) { frame -> activeLink.send(frame) }
+            rekeyHandshake = rekey
+        }
         scope.launch {
             val outcome = rekey.run(configuration.handshakeStepTimeout)
             if (outcome is PclinkHandshakeOutcome.Established) {
-                try {
-                    currentLink.send(old.closeFrame("rekey"))
-                } catch (_: Exception) {
-                    // Best effort: the old session is destroyed either way.
-                }
-                old.markClosed()
-                session = replacement
-                rekeyHandshake = null
-                install(replacement, outcome.hello)
+                finishRekey(
+                    expectedOld = old,
+                    rekey = rekey,
+                    replacement = replacement,
+                    hello = outcome.hello,
+                    targetLink = currentLink,
+                )
             } else {
                 replacement.markClosed()
-                rekeyHandshake = null
+                synchronized(rekeyStartLock) {
+                    if (rekeyHandshake === rekey) rekeyHandshake = null
+                }
                 val error = when (outcome) {
                     is PclinkHandshakeOutcome.Failed -> outcome.error
                     is PclinkHandshakeOutcome.Rejected ->
@@ -1037,20 +1050,60 @@ class PclinkClient(
         }
     }
 
-    private fun completeRekey(replacement: PclinkE2eSession, hello: PclinkPeerHello) {
-        val old = session
-        if (old != null) {
-            try {
-                val currentLink = link
-                currentLink?.let { scope.launch { runCatching { it.send(old.closeFrame("rekey")) } } }
-            } catch (_: Exception) {
-                // Best effort.
+    private suspend fun completeRekey(rekey: PclinkHandshake, hello: PclinkPeerHello) {
+        finishRekey(
+            expectedOld = null,
+            rekey = rekey,
+            replacement = rekey.session,
+            hello = hello,
+            targetLink = link,
+        )
+    }
+
+    private suspend fun finishRekey(
+        expectedOld: PclinkE2eSession?,
+        rekey: PclinkHandshake,
+        replacement: PclinkE2eSession,
+        hello: PclinkPeerHello,
+        targetLink: PclinkRelayLink?,
+    ) {
+        val installed = sendMutex.withLock {
+            val current = session
+            if (current === replacement) return@withLock false
+            if (expectedOld != null && current !== expectedOld) {
+                replacement.markClosed()
+                synchronized(rekeyStartLock) {
+                    if (rekeyHandshake === rekey) rekeyHandshake = null
+                }
+                return@withLock false
             }
-            old.markClosed()
+            val activeLink = targetLink ?: link
+            val close = if (current != null && current.phase != PclinkSessionPhase.CLOSED) {
+                try {
+                    current.closeFrame("rekey")
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+            current?.markClosed()
+            session = replacement
+            synchronized(rekeyStartLock) {
+                if (rekeyHandshake === rekey) rekeyHandshake = null
+            }
+            if (close != null && activeLink != null) {
+                try {
+                    activeLink.send(close)
+                } catch (_: Exception) {
+                    // Best effort: the old session is destroyed either way.
+                }
+            }
+            activeLink != null && link === activeLink
         }
-        session = replacement
-        rekeyHandshake = null
-        install(replacement, hello)
+        if (installed && session === replacement) {
+            install(replacement, hello)
+        }
     }
 
     // ---- Pairing internals ----------------------------------------------

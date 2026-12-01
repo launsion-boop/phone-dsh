@@ -59,7 +59,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.surface.SettingsSubPageFrame
 import com.phonedsh.ui.surface.settingsFootnoteStyle
 import com.phonedsh.ui.surface.settingsLabelStyle
@@ -303,16 +306,20 @@ private fun SettingsDocumentShareAction(
 ) {
     val tokens = LocalUiTokens.current
     val enabled = canShare && onShare != null
-    BasicText(
-        text = SHARE_GLYPH,
-        style = settingsLabelStyle().copy(
-            color = if (enabled) tokens.colors.accent else tokens.colors.tertiary,
-        ),
+    Box(
         modifier = modifier
             .clickable(enabled = enabled, role = Role.Button) { onShare?.invoke() }
             .semantics { contentDescription = UiStrings.SETTINGS_DOCUMENT_SHARE }
             .padding(tokens.spacing.iconText),
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        PdshIconView(
+            icon = PdshIcon.SHARE,
+            size = 18.dp,
+            tint = if (enabled) tokens.colors.accent else tokens.colors.tertiary,
+            contentDescription = null,
+        )
+    }
 }
 
 /**

@@ -1743,6 +1743,7 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      * App keeps working and the log names the reason.
      */
     private val _botPlatformConfig = MutableStateFlow<BotPlatformConfig?>(null)
+    private val _botPlatformStatus = MutableStateFlow(BotPlatformStatus.LOADING)
 
     /**
      * The Bot tab's one composition seam, published as state: the runtime is
@@ -1750,6 +1751,9 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      * property would leave the first composition with `null` forever.
      */
     internal val botPlatformConfig: StateFlow<BotPlatformConfig?> = _botPlatformConfig.asStateFlow()
+
+    /** Distinguishes cold-start async initialization from permanent Bot unavailability. */
+    internal val botPlatformStatus: StateFlow<BotPlatformStatus> = _botPlatformStatus.asStateFlow()
 
     private val appBotRuntimeDelegate = lazy<AppBotRuntime?> {
         runCatching {
@@ -1769,13 +1773,17 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                 },
             )
         }.onSuccess { runtime ->
-            runtime?.let {
-                _botPlatformConfig.value = it.platformConfig
-                it.platformState?.let { state ->
+            if (runtime != null) {
+                _botPlatformConfig.value = runtime.platformConfig
+                _botPlatformStatus.value = BotPlatformStatus.READY
+                runtime.platformState?.let { state ->
                     viewModelScope.launch { state.collect { config -> _botPlatformConfig.value = config } }
                 }
+            } else {
+                _botPlatformStatus.value = BotPlatformStatus.UNAVAILABLE
             }
         }.onFailure { error ->
+            _botPlatformStatus.value = BotPlatformStatus.UNAVAILABLE
             Log.w(TAG_TURN, "Bot platform unavailable: ${error.javaClass.simpleName}: ${error.message}")
         }.getOrNull()
     }
@@ -3353,8 +3361,14 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      * the old name back over a rename.
      */
     internal suspend fun reloadChatMetadata() {
+        val beforeChatId = mutableChat.value.chatId
         runCatching {
             reloadChatMetadataInto(chatStore, mutableSessions, mutableChat)
+        }.onSuccess {
+            if (mutableChat.value.chatId != beforeChatId) {
+                chatSnapshotJob?.cancel()
+                refreshChatSession()
+            }
         }.onFailure {
             mutableSessions.update { snapshot -> snapshot.copy(failure = "会话列表刷新失败，请重试。") }
         }
@@ -3803,11 +3817,22 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      * that Worker session id, so selecting it still opens a chat rather than
      * nothing.
      */
-    internal fun openChatSession(chatId: String) {
-        if (mutableChat.value.running) return
-        if (mutableChat.value.chatId == chatId) return
+    internal fun openChatSession(
+        chatId: String,
+        onOpened: (() -> Unit)? = null,
+        onRejected: ((String) -> Unit)? = null,
+    ): String? {
+        sessionSwitchBlockedReason(chatId, mutableChat.value.chatId, mutableChat.value.running)?.let { reason ->
+            onRejected?.invoke(reason)
+            return reason
+        }
+        if (mutableChat.value.chatId == chatId) {
+            onOpened?.invoke()
+            return null
+        }
         val originalChatId = mutableChat.value.chatId
         turnScope.launch {
+            var failureReason: String? = null
             val selected = withContext(Dispatchers.IO) {
                 runCatching {
                     val stored = chatStore.load(chatId)
@@ -3850,9 +3875,25 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                     )
                     check(receipt.outcome is ChatWriteOutcome.Persisted) { "session selection was not confirmed" }
                     record
+                }.onFailure { error ->
+                    LogcatHostLog.warn(
+                        "chat: openChatSession failed session=$chatId (${error.message ?: error.javaClass.simpleName})",
+                    )
+                    failureReason = SWITCH_SESSION_FAILED_MESSAGE
                 }.getOrNull()
-            } ?: return@launch
-            if (mutableChat.value.running || mutableChat.value.chatId != originalChatId) return@launch
+            }
+            if (selected == null) {
+                onRejected?.invoke(failureReason ?: SWITCH_SESSION_FAILED_MESSAGE)
+                return@launch
+            }
+            if (mutableChat.value.running) {
+                onRejected?.invoke(SWITCH_BLOCKED_BY_RUNNING_TURN_MESSAGE)
+                return@launch
+            }
+            if (mutableChat.value.chatId != originalChatId) {
+                onRejected?.invoke(SWITCH_SESSION_FAILED_MESSAGE)
+                return@launch
+            }
             val record = selected
             chatWorkerClaims = chatWorkerClaims + record.workerSessionIds
             mutableChat.value = record.toUiState()
@@ -3860,11 +3901,13 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             // Sends queued for this conversation while another one was open.
             chatSendQueue.requestDelivery()
             mutableSessions.update { it.copy(currentSessionID = chatId) }
+            onOpened?.invoke()
             LogcatHostLog.info(
                 "chat: opened session=$chatId rows=${record.nodes.size} " +
                     "worker=${record.workerSessionId ?: "-"}",
             )
         }
+        return null
     }
 
     /**
@@ -5489,7 +5532,35 @@ internal suspend fun reloadChatMetadataInto(
     chat: MutableStateFlow<ChatUiState>,
 ) {
     val records = withContext(Dispatchers.IO) { store.loadAll() }
+    val beforeChatId = chat.value.chatId
     applyChatRecordsTo(records, sessions, chat, syncCurrentTitle = true)
+    val afterChatId = chat.value.chatId
+    if (afterChatId != beforeChatId && afterChatId.isNotEmpty()) {
+        withContext(Dispatchers.IO) {
+            store.selectCurrentSession(
+                id = afterChatId,
+                requestId = com.phonedsh.ui.state.StateRequestId("archive-fallback:${UUID.randomUUID()}"),
+                expectedCurrentId = null,
+            )
+        }
+    }
+}
+
+internal const val SWITCH_BLOCKED_BY_RUNNING_TURN_MESSAGE: String =
+    "当前回合运行中，请先停止后再切换会话"
+
+internal const val SWITCH_SESSION_FAILED_MESSAGE: String =
+    "切换会话失败，请重试"
+
+/** Returns a user-visible refusal reason when switching to [targetChatId] is blocked, or `null` if allowed. */
+internal fun sessionSwitchBlockedReason(
+    targetChatId: String,
+    activeChatId: String,
+    activeChatRunning: Boolean,
+): String? = if (activeChatRunning && targetChatId != activeChatId) {
+    SWITCH_BLOCKED_BY_RUNNING_TURN_MESSAGE
+} else {
+    null
 }
 
 /**
@@ -5510,15 +5581,28 @@ internal fun applyChatRecordsTo(
     val ids = records.map { it.id }.toSet()
     val claims = records.flatMap { it.workerSessionIds }.toSet()
     val active = records.filterNot { it.archived }
+    val live = chat.value
+    val archivedCurrent = live.chatId.isNotEmpty() && !live.running &&
+        records.any { it.id == live.chatId && it.archived }
+    val replacement = if (archivedCurrent) active.firstOrNull() else null
+    if (archivedCurrent) {
+        chat.update { current ->
+            if (current.chatId != live.chatId || current.running) current
+            else replacement?.closeStaleTurns()?.toUiState() ?: ChatUiState()
+        }
+    }
     sessions.update { snapshot -> snapshot.copy(
         waiting = false,
         sessions = mergeSessions(snapshot.sessions.filterNot { it.id in ids || it.id in claims }, active.map { it.listing() }),
         archivedSessions = records.filter { it.archived }.map { it.listing() },
         pinnedSessionIDs = active.filter { it.pinned }.map { it.id }.toSet(),
-        currentSessionID = snapshot.currentSessionID?.takeUnless { id -> records.any { it.id == id && it.archived } },
+        currentSessionID = if (archivedCurrent) {
+            replacement?.id
+        } else {
+            snapshot.currentSessionID?.takeUnless { id -> records.any { it.id == id && it.archived } }
+        },
     ) }
-    if (!syncCurrentTitle) return
-    val live = chat.value
+    if (!syncCurrentTitle || archivedCurrent) return
     val stored = records.firstOrNull { it.id == live.chatId } ?: return
     if (stored.title != live.title) {
         chat.update { current -> if (current.chatId == live.chatId) current.copy(title = stored.title) else current }

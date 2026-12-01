@@ -6,6 +6,7 @@ package com.phonedsh.log
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -99,5 +100,50 @@ class StaleSegmentTest {
         assertTrue(Files.exists(paths.segment(headerOnly)))
         // A header-only segment is not content and is not listed in a rewrite.
         assertTrue(readManifest(paths).segments.none { it.name == headerOnly })
+    }
+
+    @Test
+    fun staleFileRemovedByLaterAncestorRemoveRecoversAndVerifies() = runBlocking {
+        val root = temporary.newFolder("stale-ancestor-remove").toPath()
+        val paths = WalPaths(root)
+        val first = newLog(root, RecordingDurability(root))
+        assertTrue(first.recover() is RecoveryOutcome.Recovered)
+
+        // Epoch 1 writes a nested file and a sibling under another directory.
+        assertEquals(1L, first.appendMutation(writeMutation("/dsh/workspace/dir/sub/a.txt", "nested")).mseq)
+        assertEquals(2L, first.appendMutation(writeMutation("/dsh/workspace/dir2/keep.txt", "keep")).mseq)
+        first.closeEpoch()
+
+        // Epoch 2 removes the ancestor directory /dsh/workspace/dir.
+        assertEquals(3L, first.appendMutation(removeMutation("/dsh/workspace/dir")).mseq)
+        first.closeEpoch()
+        assertFalse(Files.exists(paths.materialized("/dsh/workspace/dir/sub/a.txt")))
+        assertEquals("keep", materializedText(paths, "/dsh/workspace/dir2/keep.txt"))
+
+        // Simulate a lagging manifest that omits epoch 1's segment so recovery
+        // classifies epoch 1 as stale while retaining epoch 2's ancestor remove.
+        val staleName = WalSegmentName(1, 0)
+        val epoch2Name = WalSegmentName(2, 0)
+        val manifest = readManifest(paths)
+        Files.write(
+            paths.manifestFile,
+            manifest.copy(segments = manifest.segments.filterNot { it.name == staleName }).encode(),
+        )
+
+        val reopened = newLog(root, RecordingDurability(root), bootId = BootId.random())
+        val outcome = reopened.recover()
+        assertTrue("expected healthy recovery, got $outcome", outcome is RecoveryOutcome.Recovered)
+        outcome as RecoveryOutcome.Recovered
+
+        assertEquals(listOf(staleName), outcome.stale.map { it.name })
+        val stale = outcome.stale.single()
+        assertTrue(
+            "stale child removed by ancestor remove must verify: " +
+                "unprovable=${stale.unprovable} divergences=${stale.divergences}",
+            stale.verified,
+        )
+        assertFalse(Files.exists(paths.materialized("/dsh/workspace/dir/sub/a.txt")))
+        assertEquals("keep", materializedText(paths, "/dsh/workspace/dir2/keep.txt"))
+        assertEquals(listOf(staleName, epoch2Name), readManifest(paths).segments.map { it.name })
     }
 }

@@ -52,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.surface.BACK_GLYPH
+import com.phonedsh.ui.surface.SettingsNavAction
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
@@ -183,13 +185,10 @@ internal fun PageFrame(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onBack != null) {
-                    BasicText(
-                        text = PAGE_BACK_GLYPH,
-                        style = LocalUiType.current.pageTitle.copy(color = tokens.colors.textPrimary),
-                        modifier = Modifier
-                            .clickable(role = Role.Button, onClick = onBack)
-                            .semantics { contentDescription = UiStrings.BACK }
-                            .padding(tokens.spacing.iconText),
+                    SettingsNavAction(
+                        text = BACK_GLYPH,
+                        onClick = onBack,
+                        description = UiStrings.BACK,
                     )
                 }
                 Spacer(Modifier.weight(1f))

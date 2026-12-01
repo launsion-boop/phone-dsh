@@ -86,6 +86,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -400,14 +402,11 @@ public fun SettingsNavBar(
             when {
                 leading != null -> leading()
                 onBack != null -> {
-                    val tag = if (backTag != null) Modifier.testTag(backTag) else Modifier
-                    BasicText(
+                    SettingsNavAction(
                         text = BACK_GLYPH,
-                        style = settingsLabelStyle().copy(color = tokens.colors.textPrimary),
-                        modifier = tag
-                            .clickable(role = Role.Button, onClick = onBack)
-                            .semantics { contentDescription = UiStrings.BACK }
-                            .padding(vertical = tokens.spacing.iconText, horizontal = tokens.spacing.iconText),
+                        onClick = onBack,
+                        tag = backTag,
+                        description = UiStrings.BACK,
                     )
                 }
             }
@@ -449,18 +448,26 @@ public fun SettingsNavAction(
     enabled: Boolean = true,
 ) {
     val tokens = LocalUiTokens.current
+    val isBackChevron = text == BACK_GLYPH
+    val shape = androidx.compose.foundation.shape.CircleShape
     Box(
         modifier = modifier
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clip(shape)
             .background(tokens.colors.surface)
+            .border(tokens.stroke.hairline, tokens.colors.borderList, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description }
+            .semantics {
+                contentDescription = description
+                if (isBackChevron) {
+                    this.text = AnnotatedString(BACK_GLYPH)
+                }
+            }
             .heightIn(min = 40.dp).widthIn(min = 40.dp)
             .padding(horizontal = tokens.spacing.iconText),
         contentAlignment = Alignment.Center,
     ) {
-        if (text == BACK_GLYPH) {
+        if (isBackChevron) {
             PdshIconView(PdshIcon.CHEVRON_LEFT, 18.dp, tokens.colors.textPrimary, null)
         } else {
             BasicText(text = text, style = LocalUiType.current.pageTitle.copy(
@@ -1269,6 +1276,35 @@ public fun SettingsRowValue(
 }
 
 /**
+ * Standard list disclosure chevron (`chevron.right`), aligned with iOS grouped
+ * lists (6.33 x 11.33 dp, rounded 1.67 dp stroke, muted placeholder ink).
+ */
+@Composable
+public fun SettingsChevron(
+    modifier: Modifier = Modifier,
+    tint: Color = LocalUiTokens.current.colors.textPlaceholder,
+) {
+    Canvas(
+        modifier = modifier.size(width = ChevronWidth, height = ChevronHeight),
+    ) {
+        drawLine(
+            color = tint,
+            start = Offset(0f, 0f),
+            end = Offset(size.width, size.height / 2f),
+            strokeWidth = ChevronStroke.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width, size.height / 2f),
+            end = Offset(0f, size.height),
+            strokeWidth = ChevronStroke.toPx(),
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+/**
  * The baseline's trailing 20.67 pt slot: the chevron when the row opens
  * something, empty otherwise. Reserving it on every row is what puts all values'
  * right edge on one line, matching the measured value/chevron edges.
@@ -1281,27 +1317,10 @@ public fun SettingsChevronSlot(withChevron: Boolean) {
         contentAlignment = Alignment.CenterEnd,
     ) {
         if (withChevron) {
-            val ink = chevronInk
-            Canvas(
-                modifier = Modifier
-                    .padding(end = tokens.spacing.copyGap)
-                    .size(width = ChevronWidth, height = ChevronHeight),
-            ) {
-                drawLine(
-                    color = ink,
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, size.height / 2f),
-                    strokeWidth = ChevronStroke.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = ink,
-                    start = Offset(size.width, size.height / 2f),
-                    end = Offset(0f, size.height),
-                    strokeWidth = ChevronStroke.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
+            SettingsChevron(
+                modifier = Modifier.padding(end = tokens.spacing.copyGap),
+                tint = chevronInk,
+            )
         }
     }
 }

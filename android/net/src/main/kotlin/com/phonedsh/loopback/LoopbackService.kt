@@ -456,6 +456,12 @@ internal class LoopbackService(
             return
         }
         call.response.headers.append(HttpHeaders.CacheControl, NO_STORE)
+        if (launchPage || isScript(file)) {
+            // Default-deny external egress at the CSP layer too (BUG-AND-503):
+            // constrain document and dedicated-worker fetches/WebSockets to
+            // this start's loopback authority only.
+            call.response.headers.append(CSP, launchContentSecurityPolicy(authority()))
+        }
         if (launchPage && configuration.crossOriginIsolation) {
             call.response.headers.append(COOP, "same-origin")
             call.response.headers.append(COEP, "require-corp")
@@ -475,6 +481,9 @@ internal class LoopbackService(
 
     private fun isHtml(file: java.nio.file.Path): Boolean =
         assets.contentType(file).startsWith(HTML_CONTENT_TYPE_PREFIX)
+
+    private fun isScript(file: java.nio.file.Path): Boolean =
+        assets.contentType(file).startsWith(JS_CONTENT_TYPE_PREFIX)
 
     // ------------------------------------------------------------- channel
 
@@ -612,12 +621,33 @@ internal class LoopbackService(
     companion object {
         internal val peerChannel = io.ktor.util.AttributeKey<io.netty.channel.Channel>("http-peer")
         private const val NO_STORE = "no-store"
+        private const val CSP = "Content-Security-Policy"
         private const val COOP = "Cross-Origin-Opener-Policy"
         private const val COEP = "Cross-Origin-Embedder-Policy"
         private const val BEARER_PREFIX = "Bearer "
         private const val WWW_AUTHENTICATE = """Bearer realm="pdsh-loopback""""
         private const val FORBIDDEN_AUTHORITY_BODY = """{"error":"authority_mismatch"}"""
         private const val HTML_CONTENT_TYPE_PREFIX = "text/html"
+        private const val JS_CONTENT_TYPE_PREFIX = "text/javascript"
+
+        /**
+         * Default-deny Content-Security-Policy for the launch page and worker
+         * scripts (BUG-AND-503): allows only this start's loopback origin (plus
+         * its `ws://` channel, `blob:` workers, and WebAssembly/inline boot
+         * scripts) and blocks all external network hosts.
+         */
+        internal fun launchContentSecurityPolicy(authority: String): String =
+            "default-src 'self'; " +
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; " +
+                "style-src 'self' 'unsafe-inline'; " +
+                "img-src 'self' data: blob:; " +
+                "font-src 'self' data:; " +
+                "worker-src 'self' blob:; " +
+                "connect-src 'self' http://$authority ws://$authority blob: data:; " +
+                "object-src 'none'; " +
+                "frame-src 'none'; " +
+                "base-uri 'self'; " +
+                "form-action 'self'"
         private const val CHANNEL_BUSY_REASON = "the loopback channel is already open"
         private const val BINARY_ONLY_REASON = "the ordered channel is binary only"
         private const val HANDLER_FAILED_REASON = "the channel handler failed"

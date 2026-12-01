@@ -113,6 +113,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
+import com.phonedsh.ui.surface.HomePrimaryAction
 import com.phonedsh.ui.surface.settingsLabelStyle
 import com.phonedsh.ui.surface.settingsValueStyle
 import com.phonedsh.ui.theme.LocalUiTokens
@@ -977,7 +978,7 @@ private fun LazyListScope.serviceGroup(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                     ) {
-                        PdshIconView(PdshIcon.DATABASE, 38.dp, LocalUiTokens.current.colors.textSecondary, null)
+                        PdshIconView(PdshIcon.SERVER_RACK, 38.dp, LocalUiTokens.current.colors.textSecondary, null)
                         EmptyHint(title = UiStrings.PROVIDER_EMPTY, hint = UiStrings.PROVIDER_EMPTY_HINT, tag = UiPageTags.PROVIDER_EMPTY)
                     }
                 }
@@ -996,23 +997,24 @@ private fun LazyListScope.serviceGroup(
             ProviderFooterLine(text = UiStrings.PROVIDER_EFFECT)
         }
     }
-    item(key = "actions.add") {
+    item(key = "actions.group") {
         com.phonedsh.ui.surface.SettingsGroupCard(Modifier.padding(top = com.phonedsh.ui.surface.SettingsCardGap)) {
             ProviderRowAction(
                 label = UiStrings.PROVIDER_ADD_SERVICE,
                 onClick = onOpenNew,
                 enabled = state.canWrite,
                 tag = UiPageTags.PROVIDER_ADD,
+                icon = PdshIcon.PLUS,
             )
-        }
-    }
-    if (state.selected != null) {
-        item(key = "actions.edit-default") {
-            ProviderRowAction(
-                label = UiStrings.PROVIDER_EDIT_DEFAULT,
-                onClick = { state.selected?.let(onOpen) },
-                enabled = state.canWrite,
-            )
+            if (state.selected != null) {
+                SettingsHairline()
+                ProviderRowAction(
+                    label = UiStrings.PROVIDER_EDIT_DEFAULT,
+                    onClick = { state.selected?.let(onOpen) },
+                    enabled = state.canWrite,
+                    icon = PdshIcon.SLIDERS,
+                )
+            }
         }
     }
     item(key = "apply.hint") {
@@ -1020,10 +1022,14 @@ private fun LazyListScope.serviceGroup(
     }
     if (state.canStartEngine) {
         item(key = "apply.start") {
-            SessionTextAction(
+            val tokens = LocalUiTokens.current
+            HomePrimaryAction(
                 label = UiStrings.PROVIDER_START_ENGINE,
                 onClick = onStartEngine,
-                tone = SessionActionTone.ACCENT,
+                modifier = Modifier.padding(
+                    horizontal = tokens.geometry.pageOuterMarginH,
+                    vertical = tokens.spacing.iconText,
+                ),
             )
         }
     }
@@ -1186,8 +1192,10 @@ private fun ProviderRowAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tag: String? = null,
+    icon: PdshIcon? = null,
 ) {
     val tokens = LocalUiTokens.current
+    val ink = if (enabled) tokens.colors.textPrimary else tokens.colors.tertiary
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1199,12 +1207,24 @@ private fun ProviderRowAction(
                 vertical = tokens.spacing.badgeInsetV,
             ),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
+        if (icon != null) {
+            Box(
+                modifier = Modifier.size(com.phonedsh.ui.HomeMetrics.composerIcon),
+                contentAlignment = Alignment.Center,
+            ) {
+                PdshIconView(
+                    icon = icon,
+                    size = 18.dp,
+                    tint = ink,
+                    contentDescription = null,
+                )
+            }
+        }
         BasicText(
             text = label,
-            style = settingsLabelStyle().copy(
-                color = if (enabled) tokens.colors.accent else tokens.colors.tertiary,
-            ),
+            style = settingsLabelStyle().copy(color = ink),
         )
     }
 }

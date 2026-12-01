@@ -457,7 +457,7 @@ public fun ChatPage(
         // lives on the composer control and in its menu, never as a page banner.
         if (state.commandsError != null) {
             NoticeBanner(
-                glyph = COMMAND_GLYPH,
+                icon = PdshIcon.COMMAND,
                 message = state.commandsError,
                 retryLabel = UiStrings.RETRY,
                 onRetry = onReloadCommands,
@@ -846,20 +846,29 @@ private fun ChatHeader(
                     if (subagentRows != null && subagentRows.isNotEmpty() && onOpenSubagentCatalog != null) {
                         DropdownMenuItem(
                             text = { Text("子智能体（${subagentRows.size}）") },
+                            leadingIcon = { PdshIconView(PdshIcon.PEOPLE, 18.dp, tokens.colors.textPrimary, null) },
                             onClick = { menuOpen = false; onOpenSubagentCatalog() },
                         )
                     }
                     val jobRows = jobs
                     if (jobRows != null && jobRows.isNotEmpty() && onOpenJobs != null) {
-                        DropdownMenuItem(text = { Text("${UiStrings.CHAT_JOBS_TITLE}（${jobRows.size}）") }, onClick = { menuOpen = false; onOpenJobs() })
+                        DropdownMenuItem(
+                            text = { Text("${UiStrings.CHAT_JOBS_TITLE}（${jobRows.size}）") },
+                            leadingIcon = { PdshIconView(PdshIcon.LIST, 18.dp, tokens.colors.textPrimary, null) },
+                            onClick = { menuOpen = false; onOpenJobs() },
+                        )
                     }
                     val scheduleRows = schedules
                     if (scheduleRows != null && scheduleRows.isNotEmpty() && onOpenSchedules != null) {
-                        DropdownMenuItem(text = { Text("${UiStrings.CHAT_SCHEDULES_TITLE}（${scheduleRows.size}）") }, onClick = { menuOpen = false; onOpenSchedules() })
+                        DropdownMenuItem(
+                            text = { Text("${UiStrings.CHAT_SCHEDULES_TITLE}（${scheduleRows.size}）") },
+                            leadingIcon = { PdshIconView(PdshIcon.CALENDAR_CLOCK, 18.dp, tokens.colors.textPrimary, null) },
+                            onClick = { menuOpen = false; onOpenSchedules() },
+                        )
                     }
-                    onOpenArtifacts?.let { action -> DropdownMenuItem(text = { Text(UiStrings.HEADER_ARTIFACTS) }, leadingIcon = { PdshIconView(PdshIcon.ARCHIVE, 18.dp, tokens.colors.textPrimary, null) }, onClick = { menuOpen = false; action() }) }
+                    onOpenArtifacts?.let { action -> DropdownMenuItem(text = { Text(UiStrings.HEADER_ARTIFACTS) }, leadingIcon = { PdshIconView(PdshIcon.BOX, 18.dp, tokens.colors.textPrimary, null) }, onClick = { menuOpen = false; action() }) }
                     onOpenWorkbench?.let { action -> DropdownMenuItem(text = { Text(UiStrings.HEADER_WORKBENCH) }, leadingIcon = { PdshIconView(PdshIcon.FOLDER, 18.dp, tokens.colors.textPrimary, null) }, onClick = { menuOpen = false; action() }) }
-                    DropdownMenuItem(text = { Text(UiStrings.HEADER_EXPORT) }, leadingIcon = { PdshIconView(PdshIcon.DOCUMENT, 18.dp, tokens.colors.textPrimary, null) }, onClick = { menuOpen = false; onExportTranscript() })
+                    DropdownMenuItem(text = { Text(UiStrings.HEADER_EXPORT) }, leadingIcon = { PdshIconView(PdshIcon.SHARE, 18.dp, tokens.colors.textPrimary, null) }, onClick = { menuOpen = false; onExportTranscript() })
                     DropdownMenuItem(text = { Text(UiStrings.HEADER_RUN_STATUS) }, leadingIcon = { PdshIconView(PdshIcon.WAVEFORM, 18.dp, tokens.colors.textPrimary, null) }, onClick = { menuOpen = false; onOpenRunStatus() })
                     DropdownMenuItem(text = { Text(UiStrings.HEADER_SESSION_SETTINGS) }, leadingIcon = { PdshIconView(PdshIcon.PUZZLE, 18.dp, tokens.colors.textPrimary, null) }, onClick = { menuOpen = false; onOpenSessionSettings() })
                     androidx.compose.material3.HorizontalDivider()
@@ -1082,22 +1091,28 @@ private fun TopFailureBanner(
                     .padding(tokens.spacing.iconText),
             )
         }
-        BasicText(
-            text = DISMISS_GLYPH,
-            style = type.caption.copy(color = tokens.colors.secondary),
+        Box(
             modifier = Modifier
                 .clickable(role = Role.Button, onClick = onDismiss)
                 .semantics { contentDescription = UiStrings.CLOSE_HINT }
                 .testTag(UiTags.BANNER_DISMISS)
                 .padding(tokens.spacing.iconText),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            PdshIconView(
+                icon = PdshIcon.CLOSE,
+                size = 14.dp,
+                tint = tokens.colors.secondary,
+                contentDescription = null,
+            )
+        }
     }
 }
 
-/** The accessory-read banner: a glyph, the message and a retry verb. */
+/** The accessory-read banner: a vector icon, the message and a retry verb. */
 @Composable
 private fun NoticeBanner(
-    glyph: String,
+    icon: PdshIcon,
     message: String,
     retryLabel: String,
     onRetry: () -> Unit,
@@ -1116,7 +1131,12 @@ private fun NoticeBanner(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.codeToolbar),
     ) {
-        BasicText(text = glyph, style = type.caption.copy(color = tokens.colors.warning))
+        PdshIconView(
+            icon = icon,
+            size = 15.dp,
+            tint = tokens.colors.warning,
+            contentDescription = null,
+        )
         BasicText(
             text = message,
             style = type.caption.copy(color = tokens.colors.secondary),
@@ -2170,12 +2190,14 @@ private fun ChatTranscript(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
                 ) {
-                    // iOS is `Label("回到最新", systemImage: "arrow.down")`: the glyph
-                    // is part of the control, and without it the pill reads as a
+                    // iOS is `Label("回到最新", systemImage: "arrow.down")`: the vector
+                    // arrow is part of the control, and without it the pill reads as a
                     // stray link rather than a "jump to the tail" action.
-                    BasicText(
-                        text = BACK_TO_LATEST_GLYPH,
-                        style = latestLabelStyle,
+                    PdshIconView(
+                        icon = PdshIcon.ARROW_DOWN,
+                        size = 14.dp,
+                        tint = tokens.colors.textPrimary,
+                        contentDescription = null,
                     )
                     BasicText(
                         text = UiStrings.BACK_TO_LATEST,
@@ -3706,22 +3728,30 @@ private fun ComposerControls(
             ) {
                 if (availability.addFiles) DropdownMenuItem(
                     text = { Text(UiStrings.COMPOSER_ADD_FILE) },
-                    leadingIcon = { PdshIconView(PdshIcon.DOCUMENT, 18.dp, tokens.colors.textPrimary, null) },
+                    leadingIcon = { PdshIconView(PdshIcon.DOC_PLUS, 18.dp, tokens.colors.textPrimary, null) },
                     onClick = { addOpen = false; onAddFiles() },
                 )
                 if (availability.supportsSpeech) DropdownMenuItem(
                     text = { Text("朗读最近回复") },
+                    leadingIcon = {
+                        PdshIconView(
+                            PdshIcon.SPEAKER,
+                            18.dp,
+                            if (availability.speakRecentReply && onSpeakRecentReply != null) tokens.colors.textPrimary else tokens.colors.textTertiary,
+                            null,
+                        )
+                    },
                     enabled = availability.speakRecentReply && onSpeakRecentReply != null,
                     onClick = { addOpen = false; onSpeakRecentReply?.invoke() },
                 )
                 if (availability.addImages) DropdownMenuItem(
                     text = { Text(UiStrings.COMPOSER_ADD_IMAGE) },
-                    leadingIcon = { PdshIconView(PdshIcon.DEVICE, 18.dp, tokens.colors.textPrimary, null) },
+                    leadingIcon = { PdshIconView(PdshIcon.PHOTO, 18.dp, tokens.colors.textPrimary, null) },
                     onClick = { addOpen = false; onAddImages() },
                 )
                 DropdownMenuItem(
                     text = { Text(UiStrings.COMPOSER_ADD_REFERENCE) },
-                    leadingIcon = { PdshIconView(PdshIcon.NETWORK, 18.dp, tokens.colors.textPrimary, null) },
+                    leadingIcon = { PdshIconView(PdshIcon.AT, 18.dp, tokens.colors.textPrimary, null) },
                     onClick = {
                         addOpen = false
                         onPickReferenceTrigger(onDraftChange)
@@ -3729,7 +3759,7 @@ private fun ComposerControls(
                 )
                 DropdownMenuItem(
                     text = { Text(UiStrings.COMPOSER_ADD_COMMAND) },
-                    leadingIcon = { PdshIconView(PdshIcon.COMMAND, 18.dp, tokens.colors.textPrimary, null) },
+                    leadingIcon = { PdshIconView(PdshIcon.SLASH_SQUARE, 18.dp, tokens.colors.textPrimary, null) },
                     onClick = {
                         addOpen = false
                         // iOS: a leading `/` opens the command menu in place.

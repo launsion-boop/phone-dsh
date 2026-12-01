@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
@@ -64,6 +65,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.phonedsh.lib.R
@@ -74,7 +76,9 @@ import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.sheet.PdshSheet
 import com.phonedsh.ui.sheet.SheetBackHost
 import com.phonedsh.ui.sheet.SheetChrome
+import com.phonedsh.ui.surface.HomePrimaryAction
 import com.phonedsh.ui.surface.SettingsCardGap
+import com.phonedsh.ui.surface.SettingsChevron
 import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsHairline
 import com.phonedsh.ui.surface.SettingsNavBar
@@ -189,47 +193,77 @@ public enum class DiscoverConnector {
      * fact that differs: iOS keeps secrets in the device keychain, this app in the
      * Android Keystore-backed store.
      */
-    internal fun aboutRows(languageId: String?): List<Pair<String, String>> {
+    internal fun aboutRows(languageId: String?): List<ConnectorAboutRow> {
         fun t(zh: String, en: String) = UiStrings.settingsNativeText(languageId, zh, en)
         return when (this) {
             DEVICES -> listOf(
-                t("蓝牙设备", "Bluetooth devices") to
+                ConnectorAboutRow(
+                    PdshIcon.DEVICE_RADIO,
+                    t("蓝牙设备", "Bluetooth devices"),
                     t("只在蓝牙设备页主动扫描，连接后才会发现可用能力。",
                         "Scan is explicit on the Bluetooth devices page; capabilities appear only after connecting."),
-                t("每次连接单独授权", "Authorized per connection") to
+                ),
+                ConnectorAboutRow(
+                    PdshIcon.LOCK_SHIELD,
+                    t("每次连接单独授权", "Authorized per connection"),
                     t("每次建立新连接后，需重新授权读取或提醒控制。",
                         "Each new connection needs read or alert permission again."),
+                ),
             )
             WEB_SEARCH -> listOf(
-                t("跟随模型或自定义来源", "Model or custom source") to
+                ConnectorAboutRow(
+                    PdshIcon.SEARCH,
+                    t("跟随模型或自定义来源", "Model or custom source"),
                     t("默认使用模型自带的搜索，也可以填入自己的搜索服务。",
                         "Uses the model's own search by default, or a search service you add."),
-                t("密钥只存在本机", "Keys stay on this phone") to
+                ),
+                ConnectorAboutRow(
+                    PdshIcon.KEY,
+                    t("密钥只存在本机", "Keys stay on this phone"),
                     t("搜索服务的密钥保存在本机的 Android 密钥库里。",
                         "Search service keys are kept in this phone's Android Keystore."),
+                ),
             )
             MCP -> listOf(
-                t("标准 MCP 协议", "Standard MCP") to
+                ConnectorAboutRow(
+                    PdshIcon.NETWORK,
+                    t("标准 MCP 协议", "Standard MCP"),
                     t("支持通过 HTTP 访问的 MCP 服务，可以添加多个。",
                         "Works with MCP servers reachable over HTTP; add as many as you need."),
-                t("密钥只存在本机", "Keys stay on this phone") to
+                ),
+                ConnectorAboutRow(
+                    PdshIcon.KEY,
+                    t("密钥只存在本机", "Keys stay on this phone"),
                     t("认证信息只写入本机的 Android 密钥库，不会上传。",
                         "Credentials are written to this phone's Android Keystore only."),
+                ),
             )
             GMAIL -> listOf(
-                t("读取和搜索邮件", "Read and search mail") to
+                ConnectorAboutRow(
+                    PdshIcon.TRAY,
+                    t("读取和搜索邮件", "Read and search mail"),
                     t("按发件人、主题或时间查找邮件，点开查看正文。",
                         "Find mail by sender, subject or date and open the message to read it."),
-                t("只读授权", "Read-only access") to
+                ),
+                ConnectorAboutRow(
+                    PdshIcon.LOCK_SHIELD,
+                    t("只读授权", "Read-only access"),
                     t("你可以随时断开 Google 账号。", "You can disconnect your Google account at any time."),
+                ),
             )
             GITHUB -> listOf(
-                t("只读仓库元数据", "Read-only repository metadata") to
+                ConnectorAboutRow(
+                    PdshIcon.BOOK,
+                    t("只读仓库元数据", "Read-only repository metadata"),
                     t("只读取你选择的仓库名称和链接，不下载仓库内容。",
                         "Reads only the names and links of repositories you choose; no repository content is downloaded."),
-                t("GitHub 授权", "GitHub authorization") to
+                ),
+                ConnectorAboutRow(
+                    PdshIcon.LOCK_SHIELD,
+                    t("GitHub 授权", "GitHub authorization"),
                     t("在 GitHub 授权。你可以随时断开连接，或到 GitHub 管理授权。",
                         "Authorize on GitHub. You can disconnect here or manage access on GitHub."),
+                ),
             )
             QQ_MAIL, NETEASE_MAIL -> listOf(
                 t("读取和搜索邮件", "Read and search mail") to
@@ -252,6 +286,12 @@ public enum class DiscoverConnector {
         }
     }
 }
+
+internal data class ConnectorAboutRow(
+    val icon: PdshIcon,
+    val title: String,
+    val detail: String,
+)
 
 /** Test tags of the 发现 page. */
 public object ConnectorsPageTags {
@@ -365,13 +405,30 @@ public fun ConnectorsPage(
 
 /** Artwork shared by the Discover row and the connector detail sheet. */
 @Composable
-private fun ConnectorTile(connector: DiscoverConnector, size: Dp) {
+private fun ConnectorTile(
+    connector: DiscoverConnector,
+    size: Dp,
+    elevated: Boolean = false,
+) {
     val tokens = LocalUiTokens.current
     val iconSize = size * ConnectorsMetrics.TILE_GLYPH_RATIO
+    val shape = RoundedCornerShape(size * ConnectorsMetrics.TILE_RADIUS_RATIO)
     Box(
         modifier = Modifier
             .size(size)
-            .background(tokens.colors.userBubble, RoundedCornerShape(size * ConnectorsMetrics.TILE_RADIUS_RATIO)),
+            .then(
+                if (elevated) {
+                    Modifier.shadow(
+                        elevation = 10.dp,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = 0.08f),
+                        spotColor = Color.Black.copy(alpha = 0.08f),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .background(tokens.colors.userBubble, shape),
         contentAlignment = Alignment.Center,
     ) {
         when (connector) {
@@ -436,11 +493,14 @@ private fun ConnectorRow(
                 BasicText(
                     text = connector.title(languageId),
                     style = type.body.copy(color = tokens.colors.textPrimary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 BasicText(
                     text = connector.subtitle(languageId),
                     style = type.caption.copy(color = tokens.colors.textPlaceholder, fontSize = ConnectorsMetrics.subtitleSize),
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             BasicText(
@@ -480,23 +540,23 @@ private fun ConnectorLinkRow(
             .padding(horizontal = tokens.geometry.pageOuterMarginH),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PdshIconView(
-            icon = icon,
-            size = com.phonedsh.ui.HomeMetrics.composerIcon,
-            tint = tokens.colors.textPrimary,
-            contentDescription = null,
-        )
+        Box(
+            modifier = Modifier.size(com.phonedsh.ui.HomeMetrics.composerIcon),
+            contentAlignment = Alignment.Center,
+        ) {
+            PdshIconView(
+                icon = icon,
+                size = 19.dp,
+                tint = tokens.colors.textPrimary,
+                contentDescription = null,
+            )
+        }
         BasicText(
             text = label,
             style = settingsLabelStyle().copy(color = tokens.colors.textPrimary),
             modifier = Modifier.weight(1f).padding(start = tokens.spacing.iconText),
         )
-        PdshIconView(
-            icon = PdshIcon.CHEVRON_RIGHT,
-            size = com.phonedsh.ui.SettingsMetrics.CHEVRON_HEIGHT_PT.dp,
-            tint = tokens.colors.textPlaceholder,
-            contentDescription = null,
-        )
+        SettingsChevron(tint = tokens.colors.textPlaceholder)
     }
 }
 
@@ -520,24 +580,20 @@ private fun ConnectorDetailSheet(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.heightIn(min = ConnectorsMetrics.sheetTileTop))
-        ConnectorTile(connector, ConnectorsMetrics.sheetTile)
+        ConnectorTile(connector, ConnectorsMetrics.sheetTile, elevated = true)
         BasicText(
             text = connector.title(languageId),
             style = type.headline.copy(color = tokens.colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = ConnectorsMetrics.sheetTitleSize),
             modifier = Modifier.padding(top = ConnectorsMetrics.sheetTitleTop),
         )
-        Button(
+        HomePrimaryAction(
+            label = connector.actionTitle(languageId),
             onClick = onOpen,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = tokens.colors.textPrimary,
-                contentColor = tokens.colors.page,
-            ),
-            modifier = Modifier.padding(top = ConnectorsMetrics.sheetActionTop)
-                .widthIn(max = ConnectorsMetrics.sheetActionMaxWidth).fillMaxWidth()
-                .testTag(ConnectorsPageTags.SHEET_ACTION),
-        ) {
-            Text(text = connector.actionTitle(languageId))
-        }
+            modifier = Modifier
+                .padding(top = ConnectorsMetrics.sheetActionTop)
+                .widthIn(max = ConnectorsMetrics.sheetActionMaxWidth),
+            tag = ConnectorsPageTags.SHEET_ACTION,
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -560,18 +616,39 @@ private fun ConnectorDetailSheet(
                     .fillMaxWidth()
                     .background(tokens.colors.surface, RoundedCornerShape(ConnectorsMetrics.aboutCardRadius)),
             ) {
-                rows.forEachIndexed { index, (title, detail) ->
-                    if (index > 0) SettingsHairline(Modifier.padding(start = ConnectorsMetrics.aboutRowPadding))
-                    Column(Modifier.fillMaxWidth().padding(ConnectorsMetrics.aboutRowPadding)) {
-                        BasicText(
-                            text = title,
-                            style = type.body.copy(color = tokens.colors.textPrimary, fontWeight = FontWeight.SemiBold),
-                        )
-                        BasicText(
-                            text = detail,
-                            style = type.caption.copy(color = tokens.colors.textPlaceholder),
-                            modifier = Modifier.padding(top = ConnectorsMetrics.aboutRowSpacing),
-                        )
+                rows.forEachIndexed { index, row ->
+                    if (index > 0) SettingsHairline(Modifier.padding(start = 52.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(ConnectorsMetrics.aboutRowPadding),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(22.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PdshIconView(
+                                icon = row.icon,
+                                size = 18.dp,
+                                tint = tokens.colors.textSecondary,
+                                contentDescription = null,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            BasicText(
+                                text = row.title,
+                                style = type.body.copy(color = tokens.colors.textPrimary, fontWeight = FontWeight.SemiBold),
+                            )
+                            BasicText(
+                                text = row.detail,
+                                style = type.caption.copy(color = tokens.colors.textPlaceholder),
+                                modifier = Modifier.padding(top = ConnectorsMetrics.aboutRowSpacing),
+                            )
+                        }
                     }
                 }
             }

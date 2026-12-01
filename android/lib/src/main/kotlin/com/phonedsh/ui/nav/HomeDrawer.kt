@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.SessionsMetrics
 import com.phonedsh.ui.UiStrings
@@ -415,7 +416,12 @@ public fun HomeDrawer(
     }
 
     if (dialogVisible) Dialog(onDismissRequest = ::dismissDrawer, properties = DialogProperties(
-        usePlatformDefaultWidth = false,
+        // Keep `usePlatformDefaultWidth = true` so Compose 1.7's `DialogLayout` does not
+        // clamp measurement to `configuration.screenHeightDp` (which excludes status and
+        // navigation bars on Android 14+ and overwrites `window.setLayout` with the
+        // clamped pixel size after composition). Full-viewport `MATCH_PARENT` bounds and
+        // zero `fitInsetsTypes` are enforced in `configureHomeDrawerDialogWindow` below.
+        usePlatformDefaultWidth = true,
         dismissOnBackPress = false,
         dismissOnClickOutside = true,
         decorFitsSystemWindows = false,
@@ -441,27 +447,34 @@ public fun HomeDrawer(
           owner.onBackPressedDispatcher.addCallback(callback)
           onDispose { callback.remove() }
       }
+      DisposableEffect(dialogView, darkTheme) {
+          val window = (dialogView.parent as? DialogWindowProvider)?.window
+              ?: return@DisposableEffect onDispose {}
+          val reapply = Runnable {
+              configureHomeDrawerDialogWindow(window, dialogView, darkTheme)
+          }
+          reapply.run()
+          dialogView.post(reapply)
+          val layoutListener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+              val attrs = window.attributes
+              val needsEdgeToEdge =
+                  attrs.width != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
+                      attrs.height != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
+                      (android.os.Build.VERSION.SDK_INT >= 30 &&
+                          (attrs.fitInsetsTypes != 0 || attrs.fitInsetsSides != 0))
+              if (needsEdgeToEdge) {
+                  reapply.run()
+              }
+          }
+          window.decorView.addOnLayoutChangeListener(layoutListener)
+          onDispose {
+              dialogView.removeCallbacks(reapply)
+              window.decorView.removeOnLayoutChangeListener(layoutListener)
+          }
+      }
       SideEffect {
           (dialogView.parent as? DialogWindowProvider)?.window?.let { window ->
-              // Only the composable's own scrim may animate: the platform window
-              // enter/exit animation would add a second, unmeasured effect.
-              window.setWindowAnimations(0)
-              // The composable owns the source's single 28% scrim. A second
-              // platform dim would darken both the page and the status bar twice.
-              window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-              window.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
-              if (android.os.Build.VERSION.SDK_INT >= 28) {
-                  val attributes = window.attributes
-                  attributes.layoutInDisplayCutoutMode = if (android.os.Build.VERSION.SDK_INT >= 30)
-                      android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                  else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                  window.attributes = attributes
-              }
-              window.setGravity(android.view.Gravity.TOP or android.view.Gravity.START)
-              window.statusBarColor = android.graphics.Color.TRANSPARENT
-              window.navigationBarColor = android.graphics.Color.TRANSPARENT
-              window.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT)
-              applySystemBarAppearance(window, dialogView, darkTheme)
+              configureHomeDrawerDialogWindow(window, dialogView, darkTheme)
           }
       }
       CompositionLocalProvider(LocalUiTokens provides tokens) {
@@ -758,6 +771,67 @@ public fun HomeDrawer(
       }
       }
     }
+}
+
+/**
+ * Configures the drawer [Dialog] window for full edge-to-edge coverage from status bar
+ * through navigation/gesture bar.
+ *
+ * Clearing `fitInsetsTypes`/`fitInsetsSides` on API 30+ and calling
+ * [WindowCompat.setDecorFitsSystemWindows] prevents floating dialog windows from being
+ * inset by the status/navigation/caption bars (which otherwise leaves the bottom tab bar
+ * sliced and uncovered on Android 14+ gesture-navigation devices).
+ */
+@Suppress("DEPRECATION")
+internal fun configureHomeDrawerDialogWindow(
+    window: android.view.Window,
+    dialogView: android.view.View,
+    darkTheme: Boolean,
+) {
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+    window.decorView.setPadding(0, 0, 0, 0)
+    // Only the composable's own scrim may animate: the platform window
+    // enter/exit animation would add a second, unmeasured effect.
+    window.setWindowAnimations(0)
+    // The composable owns the source's single 28% scrim. A second
+    // platform dim would darken both the page and the status bar twice.
+    window.clearFlags(
+        android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+            android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+            android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION,
+    )
+    window.addFlags(
+        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
+    )
+    val attributes = window.attributes
+    attributes.width = android.view.WindowManager.LayoutParams.MATCH_PARENT
+    attributes.height = android.view.WindowManager.LayoutParams.MATCH_PARENT
+    attributes.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+    if (android.os.Build.VERSION.SDK_INT >= 28) {
+        attributes.layoutInDisplayCutoutMode = if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else {
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+        attributes.fitInsetsTypes = 0
+        attributes.fitInsetsSides = 0
+    }
+    window.attributes = attributes
+    window.setLayout(
+        android.view.WindowManager.LayoutParams.MATCH_PARENT,
+        android.view.WindowManager.LayoutParams.MATCH_PARENT,
+    )
+    window.statusBarColor = android.graphics.Color.TRANSPARENT
+    window.navigationBarColor = android.graphics.Color.TRANSPARENT
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        window.isStatusBarContrastEnforced = false
+        window.isNavigationBarContrastEnforced = false
+    }
+    applySystemBarAppearance(window, dialogView, darkTheme)
 }
 
 /**

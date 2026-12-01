@@ -161,7 +161,7 @@ public class BotSessionRuntime(
     private class QueuedTurn {
         @Volatile
         var cancelled: Boolean = false
-        val predecessorDone: CountDownLatch = CountDownLatch(1)
+        val done: CountDownLatch = CountDownLatch(1)
     }
 
     private data class RecoveredMainSession(val sessionId: String, val cwd: String?)
@@ -169,7 +169,7 @@ public class BotSessionRuntime(
     private val stateLock = Any()
     private val sessions = HashMap<String, SessionCredential>()
     private val activeTurns = ConcurrentHashMap<String, ActiveTurn>()
-    private val queuedTurns = ConcurrentHashMap<String, QueuedTurn>()
+    private val queuedTurns = HashMap<String, ArrayDeque<QueuedTurn>>()
     private val liveObservers = LinkedHashMap<Long, (BotSessionLiveFrame) -> Unit>()
     private var liveObserverCounter = 0L
     @Volatile
@@ -222,7 +222,9 @@ public class BotSessionRuntime(
 
     public fun isMainTurnBusy(): Boolean {
         val sessionId = mainSessionId ?: return false
-        return activeTurns[sessionId] != null || queuedTurns[sessionId] != null
+        return synchronized(stateLock) {
+            activeTurns[sessionId] != null || !queuedTurns[sessionId].isNullOrEmpty()
+        }
     }
 
     public fun isAvailable(): Boolean {
@@ -238,7 +240,13 @@ public class BotSessionRuntime(
      */
     public fun workerReplaced() {
         claimGeneration += 1
-        for (active in activeTurns.values) {
+        val actives = synchronized(stateLock) {
+            for (queue in queuedTurns.values) {
+                for (queued in queue) queued.cancelled = true
+            }
+            activeTurns.values.toList()
+        }
+        for (active in actives) {
             active.cancelRequested = true
             try {
                 transport.call(
@@ -252,7 +260,6 @@ public class BotSessionRuntime(
                 // Best effort.
             }
         }
-        for (queued in queuedTurns.values) queued.cancelled = true
         // Keep the host credentials: the bumped generation makes ensureSession
         // re-claim each still-current token; only the adopted id is cleared.
         mainSessionId = null
@@ -650,55 +657,96 @@ public class BotSessionRuntime(
         ensureSession(sessionId, kind)
         val origin = BotTurnOrigin.parse(requestId)
         val hidden = origin.hidden
-        val active = activeTurns[sessionId]
-        if (allowSteer && canSteer(sessionId) && kind == BotSessionKind.CHAT && !hidden && active != null) {
+        var steerTarget: ActiveTurn? = null
+        var immediateAttempt: ActiveTurn? = null
+        var queued: QueuedTurn? = null
+        var predecessor: Any? = null
+        synchronized(stateLock) {
+            val active = activeTurns[sessionId]
+            if (allowSteer && canSteerLocked(sessionId) && kind == BotSessionKind.CHAT && !hidden && active != null) {
+                steerTarget = active
+            } else {
+                val tail = queuedTurns[sessionId]?.lastOrNull() ?: active
+                if (tail != null) {
+                    val slot = QueuedTurn()
+                    queuedTurns.getOrPut(sessionId) { ArrayDeque() }.addLast(slot)
+                    queued = slot
+                    predecessor = tail
+                } else {
+                    val attempt = ActiveTurn(
+                        sessionId = sessionId,
+                        attemptId = UUID.randomUUID().toString().lowercase(),
+                        kind = kind,
+                        hidden = hidden,
+                    )
+                    activeTurns[sessionId] = attempt
+                    immediateAttempt = attempt
+                }
+            }
+        }
+        steerTarget?.let { active ->
             sendPrompt(sessionId, prompt, mode = "steer", requestId = requestId)
             return awaitTurn(active)
         }
-        val predecessor = queuedTurns[sessionId] ?: active
-        if (predecessor != null) {
-            val queued = QueuedTurn()
-            queuedTurns[sessionId] = queued
-            try {
-                when (predecessor) {
-                    is ActiveTurn -> awaitTurn(predecessor)
-                    is QueuedTurn -> queued.predecessorDone.await()
+        immediateAttempt?.let { attempt ->
+            return executeCoordinatedTurn(attempt, prompt, requestId)
+        }
+        val queuedTurn = queued!!
+        try {
+            while (true) {
+                when (val pred = predecessor) {
+                    is ActiveTurn -> pred.finished.await()
+                    is QueuedTurn -> pred.done.await()
                     else -> Unit
                 }
-                synchronized(stateLock) {
-                    if (queuedTurns[sessionId] === queued) queuedTurns.remove(sessionId)
+                val attempt = synchronized(stateLock) {
+                    if (queuedTurn.cancelled) {
+                        removeQueuedLocked(sessionId, queuedTurn)
+                        null
+                    } else {
+                        val blocking = activeTurns[sessionId]
+                        if (blocking != null) {
+                            predecessor = blocking
+                            null
+                        } else {
+                            removeQueuedLocked(sessionId, queuedTurn)
+                            ActiveTurn(
+                                sessionId = sessionId,
+                                attemptId = UUID.randomUUID().toString().lowercase(),
+                                kind = kind,
+                                hidden = hidden,
+                            ).also { activeTurns[sessionId] = it }
+                        }
+                    }
                 }
-                if (queued.cancelled) {
+                if (attempt != null) {
+                    return executeCoordinatedTurn(attempt, prompt, requestId)
+                }
+                if (queuedTurn.cancelled) {
                     return BotSessionTurnResult(
                         sessionId = sessionId, turnId = null, status = "cancelled",
                         text = "", error = "cancelled")
                 }
-                return startCoordinatedTurn(
-                    sessionId, kind, prompt, hidden, requestId)
-            } finally {
-                synchronized(stateLock) {
-                    if (queuedTurns[sessionId] === queued) queuedTurns.remove(sessionId)
-                }
-                queued.predecessorDone.countDown()
             }
+        } finally {
+            synchronized(stateLock) {
+                removeQueuedLocked(sessionId, queuedTurn)
+            }
+            queuedTurn.done.countDown()
         }
-        return startCoordinatedTurn(sessionId, kind, prompt, hidden, requestId)
     }
 
-    private fun startCoordinatedTurn(
-        sessionId: String,
-        kind: BotSessionKind,
+    private fun removeQueuedLocked(sessionId: String, queued: QueuedTurn) {
+        val queue = queuedTurns[sessionId] ?: return
+        queue.remove(queued)
+        if (queue.isEmpty()) queuedTurns.remove(sessionId)
+    }
+
+    private fun executeCoordinatedTurn(
+        attempt: ActiveTurn,
         prompt: String,
-        hidden: Boolean,
         requestId: String,
     ): BotSessionTurnResult {
-        val attempt = ActiveTurn(
-            sessionId = sessionId,
-            attemptId = UUID.randomUUID().toString().lowercase(),
-            kind = kind,
-            hidden = hidden,
-        )
-        activeTurns[sessionId] = attempt
         return try {
             val result = performCoordinatedTurn(attempt, prompt, requestId)
             attempt.result.complete(result)
@@ -755,22 +803,21 @@ public class BotSessionRuntime(
         throw (error.cause as? Exception) ?: error
     }
 
-    private fun canSteer(sessionId: String): Boolean {
-        if (queuedTurns[sessionId] != null) return false
+    private fun canSteerLocked(sessionId: String): Boolean {
+        if (!queuedTurns[sessionId].isNullOrEmpty()) return false
         val active = activeTurns[sessionId] ?: return false
         return active.promptAccepted && !active.cancelRequested &&
             active.kind == BotSessionKind.CHAT && !active.hidden
     }
 
     private fun cancelTurn(sessionId: String, includeQueued: Boolean = false) {
-        if (includeQueued) queuedTurns[sessionId]?.cancelled = true
-        val active = activeTurns[sessionId]
-        if (active == null) {
+        val active = synchronized(stateLock) {
             if (includeQueued) {
-                synchronized(stateLock) {
-                    queuedTurns.remove(sessionId)?.cancelled = true
-                }
+                queuedTurns[sessionId]?.forEach { it.cancelled = true }
             }
+            activeTurns[sessionId]
+        }
+        if (active == null) {
             return
         }
         active.cancelRequested = true

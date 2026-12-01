@@ -78,6 +78,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.SettingsMetrics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.surface.SettingsCardGap
 import com.phonedsh.ui.surface.SettingsChevronSlot
 import com.phonedsh.ui.surface.SettingsFootnoteRow
@@ -653,9 +655,11 @@ private fun ChatPreferencesOptionRow(
             modifier = Modifier.weight(1f),
         )
         if (selected) {
-            BasicText(
-                text = CHECK_GLYPH,
-                style = settingsLabelStyle().copy(color = tokens.colors.accent),
+            PdshIconView(
+                icon = PdshIcon.CHECK,
+                size = 16.dp,
+                tint = tokens.colors.accent,
+                contentDescription = null,
             )
         }
         SettingsChevronSlot(withChevron = false)
@@ -683,13 +687,13 @@ private fun ChatPreferencesStepperRow(
             ink = if (value == null) tokens.colors.tertiary else tokens.colors.secondary,
         )
         StepperControl(
-            mark = DECREASE_GLYPH,
+            mark = PdshIcon.MINUS,
             description = UiStrings.CHAT_PREFERENCES_STEPPER_DECREASE,
             enabled = enabled && canDecrease,
             onClick = onDecrease,
         )
         StepperControl(
-            mark = INCREASE_GLYPH,
+            mark = PdshIcon.PLUS,
             description = UiStrings.CHAT_PREFERENCES_STEPPER_INCREASE,
             enabled = enabled && canIncrease,
             onClick = onIncrease,
@@ -698,7 +702,7 @@ private fun ChatPreferencesStepperRow(
 }
 
 /**
- * One stepper control: a glyph in a 44 pt tap target.
+ * One stepper control: a vector icon in a 44 pt tap target.
  *
  * [mark] is deliberately not named `glyph`/`label`: the page-local wrapper
  * idiom the contract checker recognises keys on a first parameter called
@@ -708,7 +712,7 @@ private fun ChatPreferencesStepperRow(
  */
 @Composable
 private fun StepperControl(
-    mark: String,
+    mark: PdshIcon,
     description: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -724,11 +728,11 @@ private fun StepperControl(
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            text = mark,
-            style = settingsLabelStyle().copy(
-                color = if (enabled) tokens.colors.accent else tokens.colors.tertiary,
-            ),
+        PdshIconView(
+            icon = mark,
+            size = 16.dp,
+            tint = if (enabled) tokens.colors.accent else tokens.colors.tertiary,
+            contentDescription = null,
         )
     }
 }

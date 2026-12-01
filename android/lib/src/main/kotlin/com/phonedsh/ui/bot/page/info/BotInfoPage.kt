@@ -12,6 +12,7 @@
 // added (the nav files belong to lane K5a).
 package com.phonedsh.ui.bot.page.info
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +47,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -58,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.phonedsh.bot.fish.BotFishLifecycle
 import com.phonedsh.bot.profile.BotFishAppearance
@@ -683,7 +690,7 @@ private fun BotInfoDataSection(
     Column(Modifier.fillMaxWidth()) {
         BotInfoEntryRow(
             title = BotInfoCopy.DATA_MEMORY,
-            icon = PdshIcon.THINK,
+            icon = BotInfoEntryIcon.BRAIN,
             section = "memory",
             loadState = state.memoryState,
             count = state.snapshot?.memories?.size ?: 0,
@@ -692,7 +699,7 @@ private fun BotInfoDataSection(
         )
         BotInfoEntryRow(
             title = BotInfoCopy.DATA_ROUTINES,
-            icon = PdshIcon.CLOCK,
+            icon = BotInfoEntryIcon.REPEAT,
             section = "routines",
             loadState = state.routinesState,
             count = state.snapshot?.routines?.size ?: 0,
@@ -701,7 +708,7 @@ private fun BotInfoDataSection(
         )
         BotInfoEntryRow(
             title = BotInfoCopy.DATA_APPROVALS,
-            icon = PdshIcon.CHECK,
+            icon = BotInfoEntryIcon.CHECKMARK_SHIELD,
             section = "approvals",
             loadState = state.approvalsState,
             count = state.snapshot?.approvals?.size ?: 0,
@@ -710,7 +717,7 @@ private fun BotInfoDataSection(
         )
         BotInfoEntryRow(
             title = BotInfoCopy.DATA_GRANTS,
-            icon = PdshIcon.LOCK_SHIELD,
+            icon = BotInfoEntryIcon.KEY,
             section = "grants",
             // iOS uses `model.approvalsState` for the grant entry as well
             // (`BotInfoPage.swift:645-649`).
@@ -724,10 +731,68 @@ private fun BotInfoDataSection(
     }
 }
 
+/**
+ * The four data-section icons matching iOS `BotInfoPage.swift:704-719`
+ * (`brain`, `repeat`, `checkmark.shield`, `key`).
+ */
+internal enum class BotInfoEntryIcon(val sfSymbol: String) {
+    BRAIN("brain"),
+    REPEAT("repeat"),
+    CHECKMARK_SHIELD("checkmark.shield"),
+    KEY("key"),
+}
+
+internal fun botInfoEntryIconVector(icon: BotInfoEntryIcon, tint: Color): ImageVector {
+    val paths = when (icon) {
+        BotInfoEntryIcon.BRAIN -> listOf(
+            "M9.5 4.5C7.6 4.5 6.2 5.8 6 7.5C4.5 8 3.5 9.4 3.5 11C3.5 12.2 4 13.2 4.8 13.9C4.3 14.7 4.2 15.8 4.7 16.8C5.3 18.1 6.7 19 8.3 19C9.8 19 11 18 11.4 16.6V6.4C11.1 5.3 10.4 4.5 9.5 4.5Z",
+            "M14.5 4.5C16.4 4.5 17.8 5.8 18 7.5C19.5 8 20.5 9.4 20.5 11C20.5 12.2 20 13.2 19.2 13.9C19.7 14.7 19.8 15.8 19.3 16.8C18.7 18.1 17.3 19 15.7 19C14.2 19 13 18 12.6 16.6V6.4C12.9 5.3 13.6 4.5 14.5 4.5Z",
+            "M8.5 9.5C7.7 9.5 7 10.1 7 10.9",
+            "M15.5 9.5C16.3 9.5 17 10.1 17 10.9",
+            "M8.8 14C8 14 7.4 14.6 7.4 15.3",
+            "M15.2 14C16 14 16.6 14.6 16.6 15.3",
+        )
+        BotInfoEntryIcon.REPEAT -> listOf(
+            "M17 4L20 7L17 10",
+            "M4 11V9C4 7.9 4.9 7 6 7H20",
+            "M7 20L4 17L7 14",
+            "M20 13V15C20 16.1 19.1 17 18 17H4",
+        )
+        BotInfoEntryIcon.CHECKMARK_SHIELD -> listOf(
+            "M12 2.8L19.5 6V11.5C19.5 16.2 16.4 19.5 12 21.2C7.6 19.5 4.5 16.2 4.5 11.5V6L12 2.8Z",
+            "M8.5 12.2L10.8 14.5L15.8 9.5",
+        )
+        BotInfoEntryIcon.KEY -> listOf(
+            "M8.5 15.5C10.99 15.5 13 13.49 13 11C13 8.51 10.99 6.5 8.5 6.5C6.01 6.5 4 8.51 4 11C4 13.49 6.01 15.5 8.5 15.5Z",
+            "M13 11H20.5",
+            "M18 11V14.5",
+            "M15.5 11V13.5",
+        )
+    }
+    val builder = ImageVector.Builder(
+        name = "BotInfoEntry.${icon.name}",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    )
+    paths.forEach { data ->
+        builder.addPath(
+            pathData = PathParser().parsePathString(data).toNodes(),
+            fill = null,
+            stroke = SolidColor(tint),
+            strokeLineWidth = 1.7f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+    }
+    return builder.build()
+}
+
 @Composable
 private fun BotInfoEntryRow(
     title: String,
-    icon: PdshIcon,
+    icon: BotInfoEntryIcon,
     section: String,
     loadState: BotInfoLoadState,
     count: Int,
@@ -756,13 +821,19 @@ private fun BotInfoEntryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BotInfoMetrics.ENTRY_GAP),
     ) {
-        PdshIconView(
-            icon,
-            BotInfoMetrics.ENTRY_ICON_SIZE,
-            tokens.colors.textPrimary,
-            null,
-            Modifier.size(BotInfoMetrics.ENTRY_ICON),
-        )
+        val iconVector = remember(icon, tokens.colors.textPrimary) {
+            botInfoEntryIconVector(icon, tokens.colors.textPrimary)
+        }
+        Box(
+            modifier = Modifier.size(BotInfoMetrics.ENTRY_ICON),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                imageVector = iconVector,
+                contentDescription = null,
+                modifier = Modifier.size(BotInfoMetrics.ENTRY_ICON_SIZE),
+            )
+        }
         BasicText(
             text = title,
             style = type.homeBody.copy(color = tokens.colors.textPrimary),

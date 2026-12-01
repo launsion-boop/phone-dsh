@@ -12,8 +12,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +38,8 @@ import com.phonedsh.dsh.localexec.UbuntuApprovalPrompt
 import com.phonedsh.dsh.localexec.UbuntuApprovalRequest
 import com.phonedsh.ui.page.PhoneCapability
 import com.phonedsh.ui.page.FilesImportReceipt
+import com.phonedsh.ui.theme.PdshTheme
+import com.phonedsh.ui.theme.PdshThemeValues
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -164,13 +170,13 @@ class MainActivity : ComponentActivity() {
     private val openChatFile = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        val chatId = pendingChatFileSessionId
+        val chatId = resolvePendingChatSessionId(pendingChatFileSessionId, engine.currentChatId)
         pendingChatFileSessionId = null
         if (uri == null) {
             Log.i(TAG, "CHAT_PICK_CANCELLED kind=file")
         } else {
             Log.i(TAG, "CHAT_PICK kind=file uri_type=${contentResolver.getType(uri) ?: "-"}")
-            if (chatId != null) engine.importIntoWorkspace(uri, image = false, expectedChatId = chatId)
+            engine.importIntoWorkspace(uri, image = false, expectedChatId = chatId)
         }
     }
 
@@ -178,13 +184,13 @@ class MainActivity : ComponentActivity() {
     private val openChatImage = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        val chatId = pendingChatImageSessionId
+        val chatId = resolvePendingChatSessionId(pendingChatImageSessionId, engine.currentChatId)
         pendingChatImageSessionId = null
         if (uri == null) {
             Log.i(TAG, "CHAT_PICK_CANCELLED kind=image")
         } else {
             Log.i(TAG, "CHAT_PICK kind=image uri_type=${contentResolver.getType(uri) ?: "-"}")
-            if (chatId != null) engine.importIntoWorkspace(uri, image = true, expectedChatId = chatId)
+            engine.importIntoWorkspace(uri, image = true, expectedChatId = chatId)
         }
     }
 
@@ -192,15 +198,17 @@ class MainActivity : ComponentActivity() {
     private val openWorkspaceFile = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        val requestId = pendingWorkspaceImportRequestId ?: return@registerForActivityResult
+        val requestId = pendingWorkspaceImportRequestId
         pendingWorkspaceImportRequestId = null
         if (uri == null) {
             Log.i(TAG, "FILES_PICK_CANCELLED")
-            filesImportReceipt.value = requestId to FilesImportReceipt.CANCELLED
+            if (requestId != null) filesImportReceipt.value = requestId to FilesImportReceipt.CANCELLED
         } else {
             Log.i(TAG, "FILES_PICK uri_type=${contentResolver.getType(uri) ?: "-"}")
             engine.importIntoWorkspace(uri, image = false, attachToChat = false) { imported ->
-                filesImportReceipt.value = requestId to if (imported) FilesImportReceipt.IMPORTED else FilesImportReceipt.FAILED
+                if (requestId != null) {
+                    filesImportReceipt.value = requestId to if (imported) FilesImportReceipt.IMPORTED else FilesImportReceipt.FAILED
+                }
             }
         }
     }
@@ -220,6 +228,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PickerPendingState.readFrom(savedInstanceState).let { restored ->
+            pendingWorkspaceImportRequestId = restored.workspaceImportRequestId
+            pendingChatFileSessionId = restored.chatFileSessionId
+            pendingChatImageSessionId = restored.chatImageSessionId
+        }
         // 发现 › Gmail / GitHub: the consent launcher must be registered before STARTED.
         com.phonedsh.probe.connectors.ConnectorActivityBridge.attach(this)
         textToSpeech = TextToSpeech(this) { status ->
@@ -293,6 +306,8 @@ class MainActivity : ComponentActivity() {
             val recoveryNotice by ProbeRecovery.notice.collectAsState()
             val workspaceImport by filesImportReceipt.collectAsState()
             val ubuntuApproval by pendingUbuntuApproval.asStateFlow().collectAsState()
+            val preferences by engine.preferenceState.collectAsState()
+            val systemDark = isSystemInDarkTheme()
             HostShell(
                 engine = engine,
                 state = state,
@@ -335,17 +350,30 @@ class MainActivity : ComponentActivity() {
                     openWorkspaceFile.launch(arrayOf("*/*"))
                 },
             )
-            UbuntuApprovalDialog(
-                pending = ubuntuApproval,
-                onAnswer = { approved ->
-                    val pending = ubuntuApproval ?: return@UbuntuApprovalDialog
-                    pendingUbuntuApproval.value = null
-                    pending.answer.complete(
-                        if (approved) UbuntuApprovalDecision.Approved else UbuntuApprovalDecision.Denied,
+            if (ubuntuApproval != null) {
+                PdshTheme(darkTheme = preferences.darkTheme(systemDark)) {
+                    UbuntuApprovalDialog(
+                        pending = ubuntuApproval,
+                        onAnswer = { approved ->
+                            val pending = ubuntuApproval ?: return@UbuntuApprovalDialog
+                            pendingUbuntuApproval.value = null
+                            pending.answer.complete(
+                                if (approved) UbuntuApprovalDecision.Approved else UbuntuApprovalDecision.Denied,
+                            )
+                        },
                     )
-                },
-            )
+                }
+            }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        PickerPendingState(
+            workspaceImportRequestId = pendingWorkspaceImportRequestId,
+            chatFileSessionId = pendingChatFileSessionId,
+            chatImageSessionId = pendingChatImageSessionId,
+        ).writeTo(outState)
     }
 
     override fun onDestroy() {
@@ -488,6 +516,42 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
+ * Pending picker request identifiers saved across Activity recreation so
+ * `ACTION_OPEN_DOCUMENT` results are never silently dropped on rotation or
+ * "Don't keep activities".
+ */
+internal data class PickerPendingState(
+    val workspaceImportRequestId: String? = null,
+    val chatFileSessionId: String? = null,
+    val chatImageSessionId: String? = null,
+) {
+    fun writeTo(outState: Bundle) {
+        workspaceImportRequestId?.let { outState.putString(KEY_WORKSPACE_IMPORT_REQUEST_ID, it) }
+        chatFileSessionId?.let { outState.putString(KEY_CHAT_FILE_SESSION_ID, it) }
+        chatImageSessionId?.let { outState.putString(KEY_CHAT_IMAGE_SESSION_ID, it) }
+    }
+
+    companion object {
+        private const val KEY_WORKSPACE_IMPORT_REQUEST_ID = "pdsh.pending.workspaceImportRequestId"
+        private const val KEY_CHAT_FILE_SESSION_ID = "pdsh.pending.chatFileSessionId"
+        private const val KEY_CHAT_IMAGE_SESSION_ID = "pdsh.pending.chatImageSessionId"
+
+        fun readFrom(savedInstanceState: Bundle?): PickerPendingState {
+            if (savedInstanceState == null) return PickerPendingState()
+            return PickerPendingState(
+                workspaceImportRequestId = savedInstanceState.getString(KEY_WORKSPACE_IMPORT_REQUEST_ID),
+                chatFileSessionId = savedInstanceState.getString(KEY_CHAT_FILE_SESSION_ID),
+                chatImageSessionId = savedInstanceState.getString(KEY_CHAT_IMAGE_SESSION_ID),
+            )
+        }
+    }
+}
+
+/** Keeps the captured session id when present (including `""` for a fresh chat), falling back to the live chat. */
+internal fun resolvePendingChatSessionId(pendingChatId: String?, currentChatId: String): String =
+    pendingChatId ?: currentChatId
+
+/**
  * One confirmation the `ubuntu` gate is waiting on.
  *
  * [answer] is completed exactly once — by the dialog, by [MainActivity.onDestroy]
@@ -525,60 +589,94 @@ private fun UbuntuApprovalDialog(
 ) {
     if (pending == null) return
     val request = pending.request
+    val tokens = PdshThemeValues.tokens
     // The backend is the only fact that separates "a synthetic exit 0" from
     // "a real local process ran". The title, the purpose and the residual-risk
     // paragraph are therefore selected by it, never written once for both.
     val real = request.backend != "mock"
     AlertDialog(
         onDismissRequest = { onAnswer(false) },
-        title = { Text(if (real) "允许使用真实本地 Ubuntu 环境？" else "允许使用本地 Ubuntu 环境（MOCK）？") },
+        containerColor = tokens.colors.surface,
+        titleContentColor = tokens.colors.textPrimary,
+        textContentColor = tokens.colors.textSecondary,
+        title = {
+            Text(
+                text = if (real) "允许使用真实本地 Ubuntu 环境？" else "允许使用本地 Ubuntu 环境（MOCK）？",
+                color = tokens.colors.textPrimary,
+            )
+        },
         text = {
-            Column {
-                Text("环境：${request.env}（backend=${request.backend}）")
-                request.label?.let { Text("用途：$it") }
-                Text("会话：${UbuntuApprovalGate.summary(request.sessionId)}")
-                Text("")
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("环境：${request.env}（backend=${request.backend}）", color = tokens.colors.textSecondary)
+                    request.label?.let { Text("用途：$it", color = tokens.colors.textSecondary) }
+                    Text("会话：${UbuntuApprovalGate.summary(request.sessionId)}", color = tokens.colors.textSecondary)
+                }
                 if (real) {
                     Text(
                         "这是一个真实的本地 Linux 环境（Ubuntu Base 24.04.5 + Termux proot）。" +
                             "首次使用会从 Ubuntu 官方镜像下载约 30 MB，解压后约占 150 MB 磁盘。" +
                             "命令以 fakeroot 的 root 运行，exit code 是真实进程的。",
+                        color = tokens.colors.textSecondary,
                     )
-                    Text("")
                     Text(
                         "它不是安全沙箱：guest 与 App 同 UID，job 期间只有 " +
                             "materialized/home/{sessions,storages,tool-journal} 被 chmod 000 密封；" +
                             "rootfs、工作区、数据库和 API 密钥文件不在 seal 内。guest 共享本机网络，" +
                             "执行的命令可以联网。同 UID 的代码仍可 chmod 回 seal 根，但那会触发绊线" +
                             "（internalAccessObserved）并在 job 结束时告诉你。",
+                        color = tokens.colors.textSecondary,
                     )
                 } else {
                     Text(
                         "这是 MOCK 环境：不会启动真实 Linux，也不会下载 rootfs。" +
                             "所有输出都是合成的（backend=mock），exit 0 不代表任何真实编译或运行。",
+                        color = tokens.colors.textSecondary,
                     )
-                    Text("")
                     Text(
                         "它能读到的只有工作区；job 期间三个内部根真的被 chmod 000 密封，" +
                             "同 UID 的代码仍可 chmod 回来——但那会触发绊线（internalAccessObserved），" +
                             "并在 job 结束时告诉你。",
+                        color = tokens.colors.textSecondary,
                     )
                 }
-                Text("")
-                Text("一次批准覆盖上面这个 session 内后续的 ubuntu run；停止本地引擎或 session 结束后失效。")
-                Text("摘要变了，就说明是另一个 session 在请求，不是刚才那个。")
-                Text("")
-                Text("拒绝则本次 run 失败（cause=approval_denied），不会启动任何命令，也不会截断任何文件。")
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "一次批准覆盖上面这个 session 内后续的 ubuntu run；停止本地引擎或 session 结束后失效。",
+                        color = tokens.colors.textSecondary,
+                    )
+                    Text(
+                        "摘要变了，就说明是另一个 session 在请求，不是刚才那个。",
+                        color = tokens.colors.textSecondary,
+                    )
+                }
+                Text(
+                    "拒绝则本次 run 失败（cause=approval_denied），不会启动任何命令，也不会截断任何文件。",
+                    color = tokens.colors.textSecondary,
+                )
             }
         },
         confirmButton = {
             TextButton(onClick = { onAnswer(true) }) {
-                Text("允许", textAlign = TextAlign.End, modifier = Modifier.padding(horizontal = 4.dp))
+                Text(
+                    text = "允许",
+                    color = tokens.colors.accent,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = { onAnswer(false) }) {
-                Text("拒绝", textAlign = TextAlign.End, modifier = Modifier.padding(horizontal = 4.dp))
+                Text(
+                    text = "拒绝",
+                    color = tokens.colors.textSecondary,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
             }
         },
     )

@@ -693,11 +693,11 @@ private fun TurnTailRow(row: ChatRow.TurnTail, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.copyGap),
     ) {
-        TurnTailAction(glyph = if (copied) "✓" else COPY_GLYPH, label = if (copied) "复制成功" else "复制") {
+        TurnTailAction(icon = if (copied) PdshIcon.CHECK else PdshIcon.COPY, label = if (copied) "复制成功" else "复制") {
             clipboard.setText(AnnotatedString(row.assistantText))
             copied = true
         }
-        TurnTailAction(glyph = "↗", label = "分享") {
+        TurnTailAction(icon = PdshIcon.SHARE, label = "分享") {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 this.type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, row.assistantText)
@@ -757,15 +757,19 @@ private fun TurnTailUsageAction(usage: TurnUsage, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TurnTailAction(glyph: String, label: String, onClick: () -> Unit) {
+private fun TurnTailAction(icon: PdshIcon, label: String, onClick: () -> Unit) {
     val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
     Box(
         modifier = Modifier.size(tokens.geometry.composerControlSize).clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(glyph, style = type.secondary.copy(color = tokens.colors.tertiary))
+        PdshIconView(
+            icon = icon,
+            size = 16.dp,
+            tint = tokens.colors.tertiary,
+            contentDescription = null,
+        )
     }
 }
 
@@ -821,13 +825,13 @@ private fun ToolEntryRow(
         inListCard = inListCard,
         categoryIcon = when (entry.variant) {
             com.phonedsh.ui.state.ToolVariant.BASH -> PdshIcon.TERMINAL
-            com.phonedsh.ui.state.ToolVariant.READ -> PdshIcon.DOCUMENT
-            com.phonedsh.ui.state.ToolVariant.WRITE, com.phonedsh.ui.state.ToolVariant.EDIT -> PdshIcon.PENCIL
+            com.phonedsh.ui.state.ToolVariant.READ -> PdshIcon.READ
+            com.phonedsh.ui.state.ToolVariant.WRITE, com.phonedsh.ui.state.ToolVariant.EDIT -> PdshIcon.EDIT
             com.phonedsh.ui.state.ToolVariant.SEARCH -> PdshIcon.SEARCH
             com.phonedsh.ui.state.ToolVariant.WEB_SEARCH, com.phonedsh.ui.state.ToolVariant.WEB_FETCH -> PdshIcon.GLOBE
             com.phonedsh.ui.state.ToolVariant.QUESTION -> PdshIcon.INFO
             com.phonedsh.ui.state.ToolVariant.PLAN -> PdshIcon.LIST
-            com.phonedsh.ui.state.ToolVariant.TODO -> PdshIcon.LIST
+            com.phonedsh.ui.state.ToolVariant.TODO -> PdshIcon.CHECKLIST
             com.phonedsh.ui.state.ToolVariant.GENERIC -> PdshIcon.SPARKLE
         },
         modifier = Modifier.testTag(UiPageTags.CHAT_ROW_TOOL),
@@ -1076,9 +1080,11 @@ private fun AttachmentList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetH),
             ) {
-                BasicText(
-                    text = if (attachment.image) IMAGE_GLYPH else FILE_GLYPH,
-                    style = type.secondary.copy(color = tokens.colors.secondary),
+                PdshIconView(
+                    icon = if (attachment.image) PdshIcon.PHOTO else PdshIcon.DOCUMENT,
+                    size = 18.dp,
+                    tint = tokens.colors.secondary,
+                    contentDescription = null,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     BasicText(

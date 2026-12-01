@@ -166,6 +166,36 @@ import com.phonedsh.ui.state.ChatScreenState
 import com.phonedsh.ui.state.StateRequestId
 import java.util.UUID
 
+/** Lifecycle of the async Bot runtime so cold start and failure are never conflated. */
+internal enum class BotPlatformStatus {
+    LOADING,
+    READY,
+    UNAVAILABLE,
+}
+
+/** Keep the Bot tab visible while loading or ready; hide it only when Bot init failed/unavailable. */
+internal fun shouldShowBotTab(
+    hasBotPlatform: Boolean,
+    status: BotPlatformStatus,
+): Boolean = hasBotPlatform || status == BotPlatformStatus.LOADING
+
+/** Show a lightweight Bot loading surface while Bot initializes instead of flashing DSH ChatPage. */
+internal fun shouldShowBotLoadingPlaceholder(
+    selectedTab: HomeTab,
+    currentRoute: PdshRoute,
+    hasBotPlatform: Boolean,
+    status: BotPlatformStatus,
+): Boolean = selectedTab == HomeTab.BOT &&
+    currentRoute == PdshRoute.Chat &&
+    !hasBotPlatform &&
+    status == BotPlatformStatus.LOADING
+
+/** Never hand HomeTabBar a selection pointing at a hidden Bot tab. */
+internal fun resolveHomeTabBarSelection(
+    homeTab: HomeTab,
+    showBot: Boolean,
+): HomeTab = if (!showBot && homeTab == HomeTab.BOT) HomeTab.TASKS else homeTab
+
 /** The installed app opens the real conversation; the diagnostic face is opt-in. */
 internal fun initialHostNavState(probeFaceOnLaunch: Boolean): PdshNavState =
     if (probeFaceOnLaunch) PdshNavState(listOf(PdshRoute.Home))
@@ -253,6 +283,10 @@ internal data class HostBackChain(
         return copy(nav = next, pushBack = selected.mirroredTo(next, tab))
     }
 
+    /** Leaves the hidden Bot tab for DSH (TASKS) when the Bot runtime is unavailable. */
+    fun fallbackFromUnavailableBot(): HostBackChain =
+        if (nav.selectedTab == HomeTab.BOT) selectTab(HomeTab.TASKS) else this
+
     /** §1 rule 9: the drawer becomes the top overlay; the page stack is untouched. */
     fun openDrawer(): HostBackChain = copy(pushBack = pushBack.openOverlay(PushOverlay.DRAWER))
 
@@ -328,6 +362,96 @@ private fun resolvePreferenceFont(id: String?): androidx.compose.ui.text.font.Fo
     "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
     else -> null
 }
+
+/**
+ * Cache key for [HostShell]'s remembered [PdshNavFacts] snapshot.
+ *
+ * Every mutable input read inside the `remember` block (including `chatRunning`,
+ * `chatScreenEmpty`, and `chatScreenSessionId`) belongs here so retrying a
+ * turn, ending a turn, or switching provider-setup/session state rebuilds
+ * `actionAvailability` and `settings` instead of reusing a stale snapshot.
+ */
+internal fun hostNavFactsRememberKey(
+    state: Any? = null,
+    hostState: Any? = null,
+    handshake: Any? = null,
+    turn: Any? = null,
+    backgroundRevision: Int = 0,
+    permissionRevision: Int = 0,
+    settingsRevision: Int = 0,
+    preferences: Any? = null,
+    automationFacts: Any? = null,
+    chatId: String = "",
+    chatTitle: String = "",
+    chatWorkerSessionId: String? = null,
+    chatRunning: Boolean = false,
+    chatError: String? = null,
+    chatLastSubmission: String = "",
+    chatLastAttachments: Any? = null,
+    chatLastPromptRequestId: String? = null,
+    chatPendingNodes: Any? = null,
+    chatScreenPending: Any? = null,
+    chatScreenRows: Any? = null,
+    chatScreenQueueItems: Any? = null,
+    chatScreenEmpty: com.phonedsh.ui.state.ChatEmpty = com.phonedsh.ui.state.ChatEmpty.READY,
+    chatScreenSessionId: String = "",
+    onSpeakText: Any? = null,
+    shellRun: Any? = null,
+    speechNotice: String? = null,
+    providerConnectionTest: Any? = null,
+    providerSave: Any? = null,
+    providerModels: Any? = null,
+    providerCatalog: Any? = null,
+    permissionDefaults: Any? = null,
+    configurationFacts: Any? = null,
+    sessionSnapshot: Any? = null,
+    nav: Any? = null,
+): List<Any?> = listOf(
+    state,
+    hostState,
+    handshake,
+    turn,
+    backgroundRevision,
+    permissionRevision,
+    settingsRevision,
+    preferences,
+    automationFacts,
+    chatId,
+    chatTitle,
+    chatWorkerSessionId,
+    chatRunning,
+    chatError,
+    chatLastSubmission,
+    chatLastAttachments,
+    chatLastPromptRequestId,
+    chatPendingNodes,
+    chatScreenPending,
+    chatScreenRows,
+    chatScreenQueueItems,
+    chatScreenEmpty,
+    chatScreenSessionId,
+    onSpeakText,
+    shellRun,
+    speechNotice,
+    providerConnectionTest,
+    providerSave,
+    providerModels,
+    providerCatalog,
+    permissionDefaults,
+    configurationFacts,
+    sessionSnapshot,
+    nav,
+)
+
+/** Archiving the session whose turn is currently running is rejected until the turn stops. */
+internal fun canArchiveSession(
+    sessionId: String,
+    activeChatId: String,
+    activeChatRunning: Boolean,
+): Boolean = !(sessionId == activeChatId && activeChatRunning)
+
+internal const val ARCHIVE_RUNNING_SESSION_MESSAGE: String =
+    "当前回合运行中，请先停止后再归档"
 
 /** Verified Android native client artifacts (Maven POM evidence, 2026-11-03). */
 private val ANDROID_NATIVE_LICENSE_FACTS = listOf(
@@ -410,6 +534,7 @@ internal fun HostShell(
     // passes plain values into `:lib`. A construction failure leaves the tab
     // absent rather than rendering a fake conversation.
     val botPlatform by engine.botPlatformConfig.collectAsState()
+    val botStatus by engine.botPlatformStatus.collectAsState()
     // PCLink C5: the view model owns the controller's lifetime (`onCleared`), so
     // this shell only observes its snapshot and maps it onto the plain `:lib`
     // page state. The camera prompt stays the Activity's one CAMERA request.
@@ -594,6 +719,11 @@ internal fun HostShell(
         mutableStateOf(HostBackChain(nav = initialHostNavState(engine.probeFaceOnLaunch())))
     }
     val nav: PdshNavState = hostBack.nav
+    LaunchedEffect(botStatus) {
+        if (botStatus == BotPlatformStatus.UNAVAILABLE) {
+            hostBack = hostBack.fallbackFromUnavailableBot()
+        }
+    }
 
     fun handleInfo(intent: BotInfoIntent) {
         val id = selectedBot ?: return
@@ -699,39 +829,44 @@ internal fun HostShell(
     }
     val searchBase = remember(settingsRevision) { webSearchSavedBase(WebSearchSettingsStore.active()) }
     val facts: PdshNavFacts = remember(
-        state,
-        // The runtime page's 最近出錯 reads the D14 failure, so a host-state
-        // change must rebuild the facts even when the engine and turn did not.
-        hostState,
-        handshake,
-        turn,
-        backgroundRevision,
-        permissionRevision,
-        settingsRevision,
-        preferences,
-        automationFacts,
-        chatUi.chatId,
-        chatUi.title,
-        chatUi.workerSessionId,
-        chatUi.error,
-        chatUi.lastSubmission,
-        chatUi.lastAttachments,
-        chatUi.lastPromptRequestId,
-        chatUi.pendingNodes,
-        chatScreenState.pending,
-        chatScreenState.rows,
-        chatScreenState.queueItems,
-        onSpeakText,
-        shellRun,
-        speechNotice,
-        providerConnectionTest,
-        providerSave,
-        providerModels,
-        providerCatalog,
-        permissionDefaults,
-        configurationFacts,
-        sessionSnapshot,
-        nav,
+        hostNavFactsRememberKey(
+            state = state,
+            // The runtime page's 最近出錯 reads the D14 failure, so a host-state
+            // change must rebuild the facts even when the engine and turn did not.
+            hostState = hostState,
+            handshake = handshake,
+            turn = turn,
+            backgroundRevision = backgroundRevision,
+            permissionRevision = permissionRevision,
+            settingsRevision = settingsRevision,
+            preferences = preferences,
+            automationFacts = automationFacts,
+            chatId = chatUi.chatId,
+            chatTitle = chatUi.title,
+            chatWorkerSessionId = chatUi.workerSessionId,
+            chatRunning = chatUi.running,
+            chatError = chatUi.error,
+            chatLastSubmission = chatUi.lastSubmission,
+            chatLastAttachments = chatUi.lastAttachments,
+            chatLastPromptRequestId = chatUi.lastPromptRequestId,
+            chatPendingNodes = chatUi.pendingNodes,
+            chatScreenPending = chatScreenState.pending,
+            chatScreenRows = chatScreenState.rows,
+            chatScreenQueueItems = chatScreenState.queueItems,
+            chatScreenEmpty = chatScreenState.empty,
+            chatScreenSessionId = chatScreenState.sessionID,
+            onSpeakText = onSpeakText,
+            shellRun = shellRun,
+            speechNotice = speechNotice,
+            providerConnectionTest = providerConnectionTest,
+            providerSave = providerSave,
+            providerModels = providerModels,
+            providerCatalog = providerCatalog,
+            permissionDefaults = permissionDefaults,
+            configurationFacts = configurationFacts,
+            sessionSnapshot = sessionSnapshot,
+            nav = nav,
+        ),
     ) {
         val measured = engine.navFacts(state, handshake, turn)
         val shellFacts = engine.shellSnapshot(shellRun)
@@ -950,14 +1085,20 @@ internal fun HostShell(
             }
         }
         available(com.phonedsh.ui.nav.PdshActionKey.SESSION_ARCHIVE) { request ->
-            if (request is com.phonedsh.ui.nav.PdshUiHostCommand.SessionArchive) providerProbeScope.launch {
-                val receipt = withContext(Dispatchers.IO) { applyHostSessionCommand(engine.chatStore, request) }
-                if (receipt?.requestId == request.requestId && receipt.sessionId == request.sessionId &&
-                    receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED
-                ) {
-                    engine.reloadChatMetadata()
-                    engine.refreshSessions()
-                    settingsRevision++
+            if (request is com.phonedsh.ui.nav.PdshUiHostCommand.SessionArchive) {
+                if (!canArchiveSession(request.sessionId, chatUi.chatId, chatUi.running)) {
+                    notice = ARCHIVE_RUNNING_SESSION_MESSAGE
+                } else {
+                    providerProbeScope.launch {
+                        val receipt = withContext(Dispatchers.IO) { applyHostSessionCommand(engine.chatStore, request) }
+                        if (receipt?.requestId == request.requestId && receipt.sessionId == request.sessionId &&
+                            receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED
+                        ) {
+                            engine.reloadChatMetadata()
+                            engine.refreshSessions()
+                            settingsRevision++
+                        }
+                    }
                 }
             }
         }
@@ -1371,6 +1512,13 @@ internal fun HostShell(
                 // facts; the host only supplies the measured IME state.
                 val showTabBar = homeTab != null && !meChild && !botDrawerVisible &&
                     hostBack.withKeyboard(imeVisible).pushBack.tabBarVisible
+                val showBotTab = shouldShowBotTab(botPlatform != null, botStatus)
+                val showBotPlaceholder = shouldShowBotLoadingPlaceholder(
+                    selectedTab = nav.selectedTab,
+                    currentRoute = nav.current,
+                    hasBotPlatform = botPlatform != null,
+                    status = botStatus,
+                )
                 Box(
                     Modifier
                         .weight(1f)
@@ -1378,7 +1526,19 @@ internal fun HostShell(
                         // above it must not pad for it a second time.
                         .then(if (showTabBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
                 ) {
-                    CompositionLocalProvider(com.phonedsh.ui.page.LocalWebSearchSavedBase provides searchBase) {
+                    if (showBotPlaceholder) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(tokens.colors.page),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(
+                                text = "正在准备智能体…",
+                                style = PdshThemeValues.type.body.copy(color = tokens.colors.textSecondary),
+                            )
+                        }
+                    } else CompositionLocalProvider(com.phonedsh.ui.page.LocalWebSearchSavedBase provides searchBase) {
                     PdshNavHost(
                         nav = nav,
                         facts = shownFacts,
@@ -1935,8 +2095,8 @@ internal fun HostShell(
                 }
                 if (showTabBar) {
                     HomeTabBar(
-                        selection = homeTab,
-                        showBot = botPlatform != null,
+                        selection = resolveHomeTabBarSelection(homeTab, showBotTab),
+                        showBot = showBotTab,
                         onSelect = { tab ->
                             // A re-tap is a no-op inside `selectTab` (§4 rule 2), and
                             // the target tab's route stack is the only one this host owns.
@@ -2129,29 +2289,54 @@ internal fun HostShell(
                         }
                     },
                     onOpenSession = { id ->
-                        engine.openChatSession(id)
-                        notice = null
-                        resetTo(PdshRoute.Chat)
-                    },
-                    onArchiveSession = { request: HomeDrawerArchiveRequest ->
-                        val receipt = withContext(Dispatchers.IO) {
-                            applyHostSessionCommand(
-                                engine.chatStore,
-                                com.phonedsh.ui.nav.PdshUiHostCommand.SessionArchive(
-                                    request.sessionId,
-                                    StateRequestId(request.requestId),
-                                ),
+                        val blocked = sessionSwitchBlockedReason(id, chatUi.chatId, chatUi.running)
+                        if (blocked != null) {
+                            drawerSnapshotFailure = blocked
+                            notice = blocked
+                        } else {
+                            drawerSnapshotFailure = null
+                            engine.openChatSession(
+                                chatId = id,
+                                onOpened = {
+                                    notice = null
+                                    drawerSnapshotFailure = null
+                                    resetTo(PdshRoute.Chat)
+                                },
+                                onRejected = { reason ->
+                                    drawerSnapshotFailure = reason
+                                    notice = reason
+                                },
                             )
                         }
-                        val result = if (receipt?.requestId?.value == request.requestId &&
-                            receipt.sessionId == request.sessionId && receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED
-                        ) {
-                            engine.reloadChatMetadata()
-                            engine.refreshSessions()
-                            settingsRevision++
-                            HomeDrawerArchiveResult.Archived(request.requestId, request.sessionId)
-                        } else HomeDrawerArchiveResult.Failed(request.requestId, request.sessionId, "归档未确认，原会话仍保留")
-                        result
+                    },
+                    onArchiveSession = { request: HomeDrawerArchiveRequest ->
+                        if (!canArchiveSession(request.sessionId, chatUi.chatId, chatUi.running)) {
+                            HomeDrawerArchiveResult.Failed(
+                                request.requestId,
+                                request.sessionId,
+                                ARCHIVE_RUNNING_SESSION_MESSAGE,
+                            )
+                        } else {
+                            val receipt = withContext(Dispatchers.IO) {
+                                applyHostSessionCommand(
+                                    engine.chatStore,
+                                    com.phonedsh.ui.nav.PdshUiHostCommand.SessionArchive(
+                                        request.sessionId,
+                                        StateRequestId(request.requestId),
+                                    ),
+                                )
+                            }
+                            if (receipt?.requestId?.value == request.requestId &&
+                                receipt.sessionId == request.sessionId && receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED
+                            ) {
+                                engine.reloadChatMetadata()
+                                engine.refreshSessions()
+                                settingsRevision++
+                                HomeDrawerArchiveResult.Archived(request.requestId, request.sessionId)
+                            } else {
+                                HomeDrawerArchiveResult.Failed(request.requestId, request.sessionId, "归档未确认，原会话仍保留")
+                            }
+                        }
                     },
                     // PCLink C5: the drawer's segment reads/writes the P18 value
                     // through the controller. Selecting PC while unpaired opens the
