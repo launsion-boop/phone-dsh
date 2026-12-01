@@ -288,7 +288,7 @@ final class PhoneDSHVenusProviderReuseTests: XCTestCase {
                 id: "anthropic-base",
                 displayName: "CompatAnt",
                 baseURL: "https://compat.example/anthropic",
-                model: "deepseek-chat"
+                model: "deepseek-flash"
             ),
             apiKey: "sk-compat-ant"
         )
