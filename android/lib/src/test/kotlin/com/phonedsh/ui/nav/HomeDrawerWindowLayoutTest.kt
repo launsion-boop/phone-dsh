@@ -1,7 +1,7 @@
+// SPDX-License-Identifier: MIT
 // Regression test for BUG-AND-701: HomeDrawer renders in-window via
 // PdshSlideDrawerOverlay (no secondary Dialog window), starts flush at x = 0
 // without left-shift clipping, and spans the full edge-to-edge viewport height.
-// SPDX-License-Identifier: MIT
 package com.phonedsh.ui.nav
 
 import androidx.activity.ComponentActivity

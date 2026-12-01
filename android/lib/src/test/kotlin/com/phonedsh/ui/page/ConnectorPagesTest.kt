@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.phonedsh.ui.theme.PdshTheme
@@ -263,7 +264,9 @@ class ConnectorPagesTest {
             }
         }
         DiscoverConnector.entries.forEach { connector ->
-            compose.onNodeWithTag(ConnectorsPageTags.ROW_PREFIX + connector.name.lowercase()).performClick()
+            compose.onNodeWithTag(ConnectorsPageTags.ROW_PREFIX + connector.name.lowercase())
+                .performScrollTo()
+                .performClick()
             compose.onNodeWithTag(ConnectorsPageTags.SHEET).assertDoesNotExist()
             compose.onNodeWithTag(ConnectorsPageTags.SHEET_ACTION).assertDoesNotExist()
         }
