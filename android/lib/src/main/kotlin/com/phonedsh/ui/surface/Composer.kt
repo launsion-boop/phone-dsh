@@ -77,6 +77,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.UiTags
 import com.phonedsh.ui.ChatMetrics
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.composer.PdshComposerSendKeys
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
@@ -260,9 +261,11 @@ public fun Composer(
                         // measures 36…336 (`ChatPage.swift:2405`, `:85`).
                         .heightIn(min = ChatMetrics.COMPOSER_PORT_MIN_HEIGHT_PT.dp),
                 ) {
+                    val localizedPlaceholder = pdshLocalize(placeholder)
+                    val disabledStateDesc = pdshLocalize(UiStrings.PENDING_SLOT.format(1))
                     if (text.isEmpty()) {
                         BasicText(
-                            text = placeholder,
+                            text = localizedPlaceholder,
                             style = type.body.copy(color = tokens.colors.inputPlaceholder),
                             maxLines = 2,
                             modifier = Modifier.padding(
@@ -311,8 +314,8 @@ public fun Composer(
                             .onPreviewKeyEvent(::handleHardwareEnter)
                             .testTag(UiTags.COMPOSER_FIELD)
                             .semantics {
-                                contentDescription = placeholder
-                                if (!enabled) stateDescription = UiStrings.PENDING_SLOT.format(1)
+                                contentDescription = localizedPlaceholder
+                                if (!enabled) stateDescription = disabledStateDesc
                             },
                     )
                 }
@@ -407,6 +410,8 @@ private fun ComposerMetrics(
     val closeDetail: () -> Unit = { sheetBackHost.dispatch() }
     val speed = stats?.tokensPerSecond?.takeIf(Double::isFinite)
     val cacheHit = usage?.cacheHitPercent
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
+    val cacheHitPrefix = if (isEnglish) "Cache hit" else "缓存命中"
     if (mode == ComposerStatsMode.COMPACT) {
         StatPill(modifier = Modifier.testTag("pdsh.composer.metrics.compact"), contentSpacing = 8.dp) {
             if (speed != null) {
@@ -415,7 +420,7 @@ private fun ComposerMetrics(
             }
             if (cacheHit != null) {
                 PdshIconView(PdshIcon.DATABASE, 14.dp, tokens.colors.tertiary, null)
-                BasicText("缓存命中 ${formatMetricPercent(cacheHit)}%", style = pillStyle, maxLines = 1)
+                BasicText("$cacheHitPrefix ${formatMetricPercent(cacheHit)}%", style = pillStyle, maxLines = 1)
             }
         }
     } else {
@@ -425,7 +430,16 @@ private fun ComposerMetrics(
                 onClick = { detail = ComposerMetricDetail.ACTIVITY },
             ) {
                 PdshIconView(PdshIcon.GAUGE, 14.dp, tokens.colors.tertiary, null)
-                if (stats.steps > 0) BasicText("${stats.turns} 轮 ${stats.steps} 步", style = pillStyle, maxLines = 1)
+                if (stats.steps > 0) {
+                    val activityText = if (isEnglish) {
+                        val turnWord = if (stats.turns == 1L) "turn" else "turns"
+                        val stepWord = if (stats.steps == 1L) "step" else "steps"
+                        "${stats.turns} $turnWord ${stats.steps} $stepWord"
+                    } else {
+                        "${stats.turns} 轮 ${stats.steps} 步"
+                    }
+                    BasicText(activityText, style = pillStyle, maxLines = 1)
+                }
                 if (speed != null) BasicText((if (stats.steps > 0) "· " else "") + "${speed.roundToInt()} tok/s", style = pillStyle, maxLines = 1)
             }
         }
@@ -436,7 +450,7 @@ private fun ComposerMetrics(
             ) {
                 PdshIconView(PdshIcon.DATABASE, 14.dp, tokens.colors.tertiary, null)
                 BasicText("${compactMetricTokens(usage.totalTokens)} tok", style = pillStyle, maxLines = 1)
-                if (cacheHit != null) BasicText("· 缓存命中 ${formatMetricPercent(cacheHit)}%", style = pillStyle, maxLines = 1)
+                if (cacheHit != null) BasicText("· $cacheHitPrefix ${formatMetricPercent(cacheHit)}%", style = pillStyle, maxLines = 1)
             }
         }
         val percent = pressure?.percent
@@ -460,9 +474,9 @@ private fun ComposerMetrics(
         when (selected) {
             ComposerMetricDetail.ACTIVITY -> stats?.let {
                 add("轮 / 步" to "${it.turns} / ${it.steps}")
-                if (it.llmMs > 0) add("模型用时" to formatMetricDuration(it.llmMs))
-                if (it.toolMs > 0) add("工具调用用时" to formatMetricDuration(it.toolMs))
-                if (it.ttftSteps > 0) add("首 token 平均（TTFT）" to formatMetricDuration(it.ttftMs / it.ttftSteps))
+                if (it.llmMs > 0) add("模型用时" to formatMetricDuration(it.llmMs, isEnglish))
+                if (it.toolMs > 0) add("工具调用用时" to formatMetricDuration(it.toolMs, isEnglish))
+                if (it.ttftSteps > 0) add("首 token 平均（TTFT）" to formatMetricDuration(it.ttftMs / it.ttftSteps, isEnglish))
                 speed?.let { rate -> add("输出速度（TPS）" to "${rate.roundToInt()} tok/s") }
             }
             ComposerMetricDetail.USAGE -> usage?.let {
@@ -535,11 +549,18 @@ private fun compactMetricTokens(value: Long): String = when {
 
 private fun scaledMetric(value: Double): String = if (value >= 100) value.roundToInt().toString() else (value * 10).roundToInt().div(10.0).toString()
 private fun formatMetricPercent(value: Double): String = if (value >= 10) value.roundToInt().toString() else (value * 10).roundToInt().div(10.0).toString()
-private fun formatMetricDuration(milliseconds: Double): String {
+private fun formatMetricDuration(milliseconds: Double, isEnglish: Boolean = false): String {
     val seconds = milliseconds / 1_000.0
-    return if (seconds < 60) "${(seconds * 10).roundToInt() / 10.0}秒" else {
-        val whole = seconds.roundToInt()
-        "${whole / 60}分${whole % 60}秒"
+    return if (isEnglish) {
+        if (seconds < 60) "${(seconds * 10).roundToInt() / 10.0}s" else {
+            val whole = seconds.roundToInt()
+            "${whole / 60}m ${whole % 60}s"
+        }
+    } else {
+        if (seconds < 60) "${(seconds * 10).roundToInt() / 10.0}秒" else {
+            val whole = seconds.roundToInt()
+            "${whole / 60}分${whole % 60}秒"
+        }
     }
 }
 

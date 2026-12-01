@@ -22,7 +22,7 @@ class HostProviderConnectionTest {
     private val key = "sk-test-NOT-A-REAL-KEY-0000"
 
     @Test
-    fun `openai probe uses the ios path header and one token ping`() = runBlocking {
+    fun `non-anthropic-path endpoint probes anthropic messages directly without false openai pass`() = runBlocking {
         val transport = RecordingTransport(listOf(200))
         val result = testProviderConnection(
             draft = draft(endpoint = "https://api.example.test/v1", key = key),
@@ -32,7 +32,9 @@ class HostProviderConnectionTest {
         )
         val request = transport.requests.single()
         assertTrue(result is ProviderConnectionTestResult.Success)
-        assertEquals("https://api.example.test/v1/chat/completions", request.url.toString())
+        assertEquals("https://api.example.test/v1/messages", request.url.toString())
+        assertEquals(key, request.headers["x-api-key"])
+        assertEquals("2023-06-01", request.headers["anthropic-version"])
         assertEquals("Bearer $key", request.headers["Authorization"])
         assertEquals("application/json", request.headers["Content-Type"])
         val body = request.body.toString(Charsets.UTF_8)
@@ -59,18 +61,38 @@ class HostProviderConnectionTest {
     }
 
     @Test
-    fun `a not found falls through to the alternate protocol without exposing response data`() = runBlocking {
+    fun `openai-only endpoint fails with explicit anthropic messages diagnostic instead of false positive`() = runBlocking {
         val transport = RecordingTransport(listOf(404, 200))
+        val result = testProviderConnection(
+            draft = draft(endpoint = "https://api.example.test/v1", key = key),
+            storedEndpointProvider = { null },
+            launchEndpointProvider = { null },
+            transport = transport,
+        )
+        assertTrue("OpenAI-only gateway must fail", result is ProviderConnectionTestResult.Failure)
+        assertEquals(2, transport.requests.size)
+        assertEquals("https://api.example.test/v1/messages", transport.requests[0].url.toString())
+        assertEquals("https://api.example.test/v1/chat/completions", transport.requests[1].url.toString())
+        assertTrue(result.message.contains("Anthropic Messages"))
+        assertTrue(result.message.contains("OpenAI"))
+        assertFalse(result.message.contains(key))
+    }
+
+    @Test
+    fun `404 on both messages and chat completions fails with anthropic messages guidance`() = runBlocking {
+        val transport = RecordingTransport(listOf(404, 404))
         val result = testProviderConnection(
             draft = draft(endpoint = "https://api.example.test/service", key = key),
             storedEndpointProvider = { null },
             launchEndpointProvider = { null },
             transport = transport,
         )
-        assertTrue(result is ProviderConnectionTestResult.Success)
+        assertTrue(result is ProviderConnectionTestResult.Failure)
         assertEquals(2, transport.requests.size)
-        assertEquals("https://api.example.test/service/chat/completions", transport.requests[0].url.toString())
-        assertEquals("https://api.example.test/service/v1/messages", transport.requests[1].url.toString())
+        assertEquals("https://api.example.test/service/v1/messages", transport.requests[0].url.toString())
+        assertEquals("https://api.example.test/service/chat/completions", transport.requests[1].url.toString())
+        assertTrue(result.message.contains("Anthropic Messages"))
+        assertFalse(result.message.contains("OpenAI"))
     }
 
     @Test
@@ -175,7 +197,7 @@ class HostProviderConnectionTest {
             transport = transport,
         )
         assertTrue(result is ProviderConnectionTestResult.Success)
-        assertEquals("http://127.0.0.1:8000/v1/chat/completions", transport.requests.single().url.toString())
+        assertEquals("http://127.0.0.1:8000/v1/messages", transport.requests.single().url.toString())
     }
 
     @Test
@@ -676,6 +698,27 @@ class HostProviderConnectionTest {
         )
         assertTrue(transport.requests.all { it.headers["x-api-key"] == key })
         assertEquals(listOf("deepseek-chat"), result.models)
+    }
+
+    @Test
+    fun `v1 gateway without anthropic segment still sends anthropic headers and falls back to origin models`() = runBlocking {
+        val transport = RecordingTransport(
+            statuses = listOf(404, 200),
+            bodies = listOf("", """{"data":[{"id":"claude-sonnet-4"}]}"""),
+        )
+        val result = getProviderModels(
+            draft(endpoint = "https://relay.example.test/v1", key = key, isNew = false),
+            requestId = "models-v1-anthropic-headers",
+            transport = transport,
+        )
+        assertEquals(
+            listOf("https://relay.example.test/v1/models", "https://relay.example.test/models"),
+            transport.requests.map { it.url.toString() },
+        )
+        assertTrue(transport.requests.all { it.headers["x-api-key"] == key })
+        assertTrue(transport.requests.all { it.headers["anthropic-version"] == "2023-06-01" })
+        assertTrue(transport.requests.all { it.headers["Authorization"] == "Bearer $key" })
+        assertEquals(listOf("claude-sonnet-4"), result.models)
     }
 
     @Test

@@ -36,6 +36,7 @@ import com.phonedsh.dsh.localexec.UbuntuApprovalDecision
 import com.phonedsh.dsh.localexec.UbuntuApprovalGate
 import com.phonedsh.dsh.localexec.UbuntuApprovalPrompt
 import com.phonedsh.dsh.localexec.UbuntuApprovalRequest
+import com.phonedsh.ui.i18n.pdshString
 import com.phonedsh.ui.page.PhoneCapability
 import com.phonedsh.ui.page.FilesImportReceipt
 import com.phonedsh.ui.theme.PdshTheme
@@ -278,6 +279,10 @@ class MainActivity : ComponentActivity() {
         // install ignores every one of them and keeps defaults plus the saved
         // provider record.
         ProbeLaunchConfig.install(intent, debuggable)
+        // BUG-AND-712: if the process-wide host singleton already exists (for example
+        // after Activity recreation or relaunch from the home screen), sync its
+        // runtime launch snapshot with the freshly installed config right away.
+        ProbeEngineViewModel.syncExistingHostConfig()
         // The `ubuntu` approval gate's dialog. Installed before the engine can
         // start so the first `ubuntu run` already has a surface; the gate reads
         // the prompt at decision time, so order is not a correctness property —
@@ -351,7 +356,10 @@ class MainActivity : ComponentActivity() {
                 },
             )
             if (ubuntuApproval != null) {
-                PdshTheme(darkTheme = preferences.darkTheme(systemDark)) {
+                PdshTheme(
+                    darkTheme = preferences.darkTheme(systemDark),
+                    languageId = preferences.language.id,
+                ) {
                     UbuntuApprovalDialog(
                         pending = ubuntuApproval,
                         onAnswer = { approved ->
@@ -601,7 +609,10 @@ private fun UbuntuApprovalDialog(
         textContentColor = tokens.colors.textSecondary,
         title = {
             Text(
-                text = if (real) "允许使用真实本地 Ubuntu 环境？" else "允许使用本地 Ubuntu 环境（MOCK）？",
+                text = pdshString(
+                    if (real) R.string.pdsh_ubuntu_approval_title_real
+                    else R.string.pdsh_ubuntu_approval_title_mock,
+                ),
                 color = tokens.colors.textPrimary,
             )
         },
@@ -611,58 +622,39 @@ private fun UbuntuApprovalDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("环境：${request.env}（backend=${request.backend}）", color = tokens.colors.textSecondary)
-                    request.label?.let { Text("用途：$it", color = tokens.colors.textSecondary) }
-                    Text("会话：${UbuntuApprovalGate.summary(request.sessionId)}", color = tokens.colors.textSecondary)
+                    Text(
+                        pdshString(R.string.pdsh_ubuntu_approval_env, request.env, request.backend),
+                        color = tokens.colors.textSecondary,
+                    )
+                    request.label?.let {
+                        Text(
+                            pdshString(R.string.pdsh_ubuntu_approval_purpose, it),
+                            color = tokens.colors.textSecondary,
+                        )
+                    }
+                    Text(
+                        pdshString(R.string.pdsh_ubuntu_approval_session, UbuntuApprovalGate.summary(request.sessionId)),
+                        color = tokens.colors.textSecondary,
+                    )
                 }
                 if (real) {
-                    Text(
-                        "这是一个真实的本地 Linux 环境（Ubuntu Base 24.04.5 + Termux proot）。" +
-                            "首次使用会从 Ubuntu 官方镜像下载约 30 MB，解压后约占 150 MB 磁盘。" +
-                            "命令以 fakeroot 的 root 运行，exit code 是真实进程的。",
-                        color = tokens.colors.textSecondary,
-                    )
-                    Text(
-                        "它不是安全沙箱：guest 与 App 同 UID，job 期间只有 " +
-                            "materialized/home/{sessions,storages,tool-journal} 被 chmod 000 密封；" +
-                            "rootfs、工作区、数据库和 API 密钥文件不在 seal 内。guest 共享本机网络，" +
-                            "执行的命令可以联网。同 UID 的代码仍可 chmod 回 seal 根，但那会触发绊线" +
-                            "（internalAccessObserved）并在 job 结束时告诉你。",
-                        color = tokens.colors.textSecondary,
-                    )
+                    Text(pdshString(R.string.pdsh_ubuntu_approval_real_intro), color = tokens.colors.textSecondary)
+                    Text(pdshString(R.string.pdsh_ubuntu_approval_real_risk), color = tokens.colors.textSecondary)
                 } else {
-                    Text(
-                        "这是 MOCK 环境：不会启动真实 Linux，也不会下载 rootfs。" +
-                            "所有输出都是合成的（backend=mock），exit 0 不代表任何真实编译或运行。",
-                        color = tokens.colors.textSecondary,
-                    )
-                    Text(
-                        "它能读到的只有工作区；job 期间三个内部根真的被 chmod 000 密封，" +
-                            "同 UID 的代码仍可 chmod 回来——但那会触发绊线（internalAccessObserved），" +
-                            "并在 job 结束时告诉你。",
-                        color = tokens.colors.textSecondary,
-                    )
+                    Text(pdshString(R.string.pdsh_ubuntu_approval_mock_intro), color = tokens.colors.textSecondary)
+                    Text(pdshString(R.string.pdsh_ubuntu_approval_mock_risk), color = tokens.colors.textSecondary)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "一次批准覆盖上面这个 session 内后续的 ubuntu run；停止本地引擎或 session 结束后失效。",
-                        color = tokens.colors.textSecondary,
-                    )
-                    Text(
-                        "摘要变了，就说明是另一个 session 在请求，不是刚才那个。",
-                        color = tokens.colors.textSecondary,
-                    )
+                    Text(pdshString(R.string.pdsh_ubuntu_approval_scope), color = tokens.colors.textSecondary)
+                    Text(pdshString(R.string.pdsh_ubuntu_approval_digest_hint), color = tokens.colors.textSecondary)
                 }
-                Text(
-                    "拒绝则本次 run 失败（cause=approval_denied），不会启动任何命令，也不会截断任何文件。",
-                    color = tokens.colors.textSecondary,
-                )
+                Text(pdshString(R.string.pdsh_ubuntu_approval_deny_hint), color = tokens.colors.textSecondary)
             }
         },
         confirmButton = {
             TextButton(onClick = { onAnswer(true) }) {
                 Text(
-                    text = "允许",
+                    text = pdshString(R.string.pdsh_ubuntu_approval_allow),
                     color = tokens.colors.accent,
                     textAlign = TextAlign.End,
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -672,7 +664,7 @@ private fun UbuntuApprovalDialog(
         dismissButton = {
             TextButton(onClick = { onAnswer(false) }) {
                 Text(
-                    text = "拒绝",
+                    text = pdshString(R.string.pdsh_ubuntu_approval_deny),
                     color = tokens.colors.textSecondary,
                     textAlign = TextAlign.End,
                     modifier = Modifier.padding(horizontal = 4.dp),

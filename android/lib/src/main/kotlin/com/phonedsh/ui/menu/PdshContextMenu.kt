@@ -13,10 +13,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,8 +27,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
+import com.phonedsh.ui.theme.PdshDropdownMenu
+import com.phonedsh.ui.theme.PdshMenuDivider
+import com.phonedsh.ui.theme.pdshMenuItemColors
 
 /** Stable tags for the shared menu, its rows and its contract divider. */
 public object ContextMenuTags {
@@ -148,7 +149,7 @@ public fun PdshContextMenu(
         ),
     ) {
         content()
-        DropdownMenu(
+        PdshDropdownMenu(
             expanded = expanded,
             onDismissRequest = {
                 expanded = false
@@ -161,13 +162,13 @@ public fun PdshContextMenu(
             val type = LocalUiType.current
             items.forEach { item ->
                 if (item.dividerBefore) {
-                    HorizontalDivider(Modifier.testTag(ContextMenuTags.DIVIDER))
+                    PdshMenuDivider(Modifier.testTag(ContextMenuTags.DIVIDER))
                 }
                 if (item.isInfo) {
                     ContextMenuInfoRow(item, type.body, tokens.colors.textSecondary)
                 } else {
                     DropdownMenuItem(
-                        text = { Text(item.label, style = type.body) },
+                        text = { Text(pdshLocalize(item.label), style = type.body) },
                         onClick = {
                             // Rule 7: close the session before the effect runs.
                             // A rapid second tap gets null and cannot dispatch a
@@ -178,13 +179,7 @@ public fun PdshContextMenu(
                                 pending = selected
                             }
                         },
-                        colors = MenuDefaults.itemColors(
-                            textColor = if (item.isDestructive) {
-                                tokens.colors.danger
-                            } else {
-                                tokens.colors.textPrimary
-                            },
-                        ),
+                        colors = pdshMenuItemColors(tokens, destructive = item.isDestructive),
                         modifier = Modifier.testTag(
                             ContextMenuTags.itemTag(item.surfaceId, item.order),
                         ),
@@ -206,7 +201,7 @@ private fun ContextMenuInfoRow(
     color: androidx.compose.ui.graphics.Color,
 ) {
     Text(
-        text = item.label,
+        text = pdshLocalize(item.label),
         style = style.copy(color = color),
         modifier = Modifier
             .fillMaxWidth()

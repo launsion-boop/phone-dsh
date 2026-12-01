@@ -64,7 +64,19 @@ public object BotChatMetrics {
     public const val EMPTY_VERTICAL_PAD_PT: Float = 24f
     public const val EMPTY_TEXT_MAX_WIDTH_PT: Float = 300f
 
-    // ---- activity line (`BotActivityLine.swift:26-43`, bot-chat.md §4) -----
+    // ---- activity bubble (`BotActivityBubble.swift:24-150`, BUG-AND-717) ---
+    public const val ACTIVITY_BUBBLE_HEIGHT_PT: Float = 38f
+    public const val ACTIVITY_BUBBLE_FONT_PT: Float = 16f
+    public const val ACTIVITY_BUBBLE_LINE_PT: Float = 22f
+    public const val ACTIVITY_BUBBLE_PAD_H_PT: Float = 12f
+    public const val ACTIVITY_BUBBLE_TOP_PAD_PT: Float = 4f
+    public const val ACTIVITY_BUBBLE_MAX_WIDTH_RATIO: Float = 0.94f
+    public const val ACTIVITY_BUBBLE_FADE_MS: Int = 200
+    public const val ACTIVITY_BUBBLE_SWAP_MS: Int = 220
+    public const val ACTIVITY_DOT_DIAMETER_PT: Float = 5f
+    public const val ACTIVITY_DOT_SPACING_PT: Float = 4f
+    public const val ACTIVITY_DOT_CYCLE_MS: Int = 1_250
+    public const val ACTIVITY_DOT_BOUNCE_PT: Float = 2f
     public const val ACTIVITY_SIZE_PT: Float = 13f
     public const val ACTIVITY_LINE_PT: Float = 18f
     public const val ACTIVITY_HORIZONTAL_PAD_PT: Float = 24f

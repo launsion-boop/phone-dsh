@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.nav
 
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,18 +14,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,35 +30,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -75,10 +46,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.SessionsMetrics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.LocalAppLocale
+import com.phonedsh.ui.i18n.PdshStrings
+import com.phonedsh.ui.i18n.pdshIsEnglish
 import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.disclosure.PdshDisclosureTags
 import com.phonedsh.ui.disclosure.PdshFolderGroup
@@ -93,21 +66,17 @@ import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.press.pillPressed
 import com.phonedsh.ui.press.rowPressed
-import com.phonedsh.ui.theme.LocalUiDarkTheme
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
-import com.phonedsh.ui.theme.UiShadow
+import com.phonedsh.ui.theme.PdshDropdownMenu
 import com.phonedsh.ui.theme.UiTokens
-import com.phonedsh.ui.theme.applySystemBarAppearance
+import com.phonedsh.ui.theme.pdshMenuItemColors
 import com.phonedsh.ui.theme.generated.TokenContextMenuWhen
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.phonedsh.ui.state.StateRequestId
 import java.util.UUID
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** Caller-owned view state survives closing/reopening while the host keeps it remembered. */
 @Stable
@@ -171,6 +140,11 @@ public fun HomeDrawer(
      */
     onBackPressed: (() -> Unit)? = null,
     /**
+     * Installs a local `BackHandler` for standalone mounts. Set `false` when
+     * the host's `BackCoordinator` owns `PushOverlay.DRAWER`.
+     */
+    handleBack: Boolean = onBackPressed == null,
+    /**
      * The 手机 | PC selection and the PC list region. P18 owns the persisted
      * value (`phone-dsh.drawer.backend`); this drawer only reports the tap.
      */
@@ -181,36 +155,16 @@ public fun HomeDrawer(
     onOpenPcSession: ((String) -> Unit)? = null,
     onOpenConnectedComputer: (() -> Unit)? = null,
 ) {
-    // The drawer follows the app's theme. It used to resolve a light token
-    // table for dark mode (the iOS shell's fixed light panel); that painted a
-    // light drawer under the app's dark setting and diverged from every other
-    // surface. The dialog's status-bar glyphs follow the app theme separately
-    // through [LocalUiDarkTheme] below.
+    // The drawer follows the app's theme directly inside the host window
+    // (no secondary Dialog window), inheriting edge-to-edge WindowInsets,
+    // system-bar glyph polarity, DropdownMenu anchoring and BackCoordinator.
     val inheritedTokens = LocalUiTokens.current
-    val darkTheme = LocalUiDarkTheme.current
     val tokens = homeDrawerTokens(inheritedTokens)
     val type = LocalUiType.current
-    val drawer = tokens.drawer
-    val drawerShape = RoundedCornerShape(
-        topEnd = drawer.panelTrailingRadius,
-        bottomEnd = drawer.panelTrailingRadius,
-    )
-    val closedPanelOffset = -drawer.width.value - drawer.closedOverhang.value
-    var panelOffset by remember { mutableFloatStateOf(closedPanelOffset) }
+    val effectiveLanguageId = facts.languageId ?: LocalAppLocale.current.languageId
+    val isEnglish = pdshIsEnglish(effectiveLanguageId)
     val keyboardController = LocalSoftwareKeyboardController.current
-    val latestOnClose by rememberUpdatedState(onClose)
-    var dialogVisible by remember { mutableStateOf(isOpen) }
-    var closing by remember { mutableStateOf(false) }
-    var motionJob by remember { mutableStateOf<Job?>(null) }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-
-    suspend fun animatePanel(target: Float, durationMs: Int, easing: androidx.compose.animation.core.Easing) {
-        animate(
-            initialValue = panelOffset,
-            targetValue = target,
-            animationSpec = tween(durationMillis = durationMs, easing = easing),
-        ) { value, _ -> panelOffset = value }
-    }
     var draft by rememberSaveable { mutableStateOf("") }
     var targetId by rememberSaveable { mutableStateOf("") }
     var toast by rememberSaveable { mutableStateOf(false) }
@@ -247,81 +201,6 @@ public fun HomeDrawer(
     }
     val stableLoose = facts.unassignedSessions?.let {
         homeDrawerSessionsInHeldOrder(it, sessionRank)
-    }
-
-    fun finishClose() {
-        dialogVisible = false
-        closing = false
-        dismissedLocally = true
-        latestOnClose()
-    }
-
-    fun requestClose() {
-        if (!dialogVisible || closing) return
-        closing = true
-        dismissedLocally = true
-        operationEpoch++
-        pendingArchiveIds = emptySet()
-        toast = false
-        motionJob?.cancel()
-        motionJob = coroutineScope.launch {
-            try {
-                animatePanel(closedPanelOffset, tokens.motion.drawerCloseMs, tokens.motion.drawerCloseEasing)
-                finishClose()
-            } finally {
-                closing = false
-            }
-        }
-    }
-
-    fun settleBack() {
-        motionJob?.cancel()
-        motionJob = coroutineScope.launch {
-            animatePanel(0f, tokens.motion.drawerSettleMs, tokens.motion.drawerSettleEasing)
-        }
-    }
-
-    fun dismissDrawer() {
-        requestClose()
-    }
-
-    // Open from the closed overhang and close with the contract's own motion.
-    // The dialog stays composed until the close animation ends (rule 8); only
-    // then does the host remove it and learn about the dismissal.
-    LaunchedEffect(isOpen) {
-        operationEpoch++
-        if (isOpen) {
-            dismissedLocally = false
-            if (closing) {
-                motionJob?.cancel()
-                closing = false
-            }
-            if (!dialogVisible) {
-                dialogVisible = true
-                panelOffset = closedPanelOffset
-            }
-            if (panelOffset < 0f) {
-                keyboardController?.hide()
-                motionJob?.cancel()
-                motionJob = coroutineScope.launch {
-                    animatePanel(0f, tokens.motion.drawerOpenMs, tokens.motion.drawerOpenEasing)
-                }
-            }
-        } else if (dialogVisible && !closing && !dismissedLocally) {
-            closing = true
-            dismissedLocally = true
-            pendingArchiveIds = emptySet()
-            toast = false
-            motionJob?.cancel()
-            try {
-                animatePanel(closedPanelOffset, tokens.motion.drawerCloseMs, tokens.motion.drawerCloseEasing)
-                dialogVisible = false
-                closing = false
-                latestOnClose()
-            } finally {
-                closing = false
-            }
-        }
     }
 
     fun archiveSession(sessionId: String) {
@@ -399,139 +278,141 @@ public fun HomeDrawer(
         }
     }
 
-    fun createSessionInFolder(folderId: String) {
-        val create = onCreateSessionInFolder ?: return
-        if (folderId.isBlank() || folderId.startsWith("__")) return
-        coroutineScope.launch {
-            try {
-                if (isOpen && !dismissedLocally && create(folderId)) dismissDrawer()
-                else operationFailure = "未能在此文件夹中新建会话，请刷新后重试"
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                operationFailure = failure.message?.takeIf(String::isNotBlank)
-                    ?: "未能在此文件夹中新建会话，请刷新后重试"
-            }
-        }
-    }
-
-    if (dialogVisible) Dialog(onDismissRequest = ::dismissDrawer, properties = DialogProperties(
-        // Keep `usePlatformDefaultWidth = true` so Compose 1.7's `DialogLayout` does not
-        // clamp measurement to `configuration.screenHeightDp` (which excludes status and
-        // navigation bars on Android 14+ and overwrites `window.setLayout` with the
-        // clamped pixel size after composition). Full-viewport `MATCH_PARENT` bounds and
-        // zero `fitInsetsTypes` are enforced in `configureHomeDrawerDialogWindow` below.
-        usePlatformDefaultWidth = true,
-        dismissOnBackPress = false,
-        dismissOnClickOutside = true,
-        decorFitsSystemWindows = false,
-    )) {
-      val dialogView = LocalView.current
-      // `Dialog` installs its own always-enabled callback, and with
-      // `dismissOnBackPress = false` that callback swallows the gesture. This
-      // callback registers after it, so it runs first and hands the one gesture
-      // to the host coordinator (one back = one layer); a standalone mount keeps
-      // the drawer's existing close path.
-      val latestHostBack by rememberUpdatedState(onBackPressed)
-      val latestBackClosable by rememberUpdatedState(!closing && !dismissedLocally)
-      DisposableEffect(dialogView) {
-          val owner = dialogView.findViewTreeOnBackPressedDispatcherOwner()
-              ?: return@DisposableEffect onDispose {}
-          val callback = object : OnBackPressedCallback(true) {
-              override fun handleOnBackPressed() {
-                  if (!latestBackClosable) return
-                  val hostBack = latestHostBack
-                  if (hostBack != null) hostBack() else dismissDrawer()
-              }
-          }
-          owner.onBackPressedDispatcher.addCallback(callback)
-          onDispose { callback.remove() }
-      }
-      DisposableEffect(dialogView, darkTheme) {
-          val window = (dialogView.parent as? DialogWindowProvider)?.window
-              ?: return@DisposableEffect onDispose {}
-          val reapply = Runnable {
-              configureHomeDrawerDialogWindow(window, dialogView, darkTheme)
-          }
-          reapply.run()
-          dialogView.post(reapply)
-          val layoutListener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-              val attrs = window.attributes
-              val needsEdgeToEdge =
-                  attrs.width != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
-                      attrs.height != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
-                      (android.os.Build.VERSION.SDK_INT >= 30 &&
-                          (attrs.fitInsetsTypes != 0 || attrs.fitInsetsSides != 0))
-              if (needsEdgeToEdge) {
-                  reapply.run()
-              }
-          }
-          window.decorView.addOnLayoutChangeListener(layoutListener)
-          onDispose {
-              dialogView.removeCallbacks(reapply)
-              window.decorView.removeOnLayoutChangeListener(layoutListener)
-          }
-      }
-      SideEffect {
-          (dialogView.parent as? DialogWindowProvider)?.window?.let { window ->
-              configureHomeDrawerDialogWindow(window, dialogView, darkTheme)
-          }
-      }
-      CompositionLocalProvider(LocalUiTokens provides tokens) {
-      BoxWithConstraints(modifier.fillMaxSize().semantics {
-        paneTitle = "会话抽屉"
-        isTraversalGroup = true
-      }) {
-        val panelWidth = minOf(drawer.width, maxWidth - HomeMetrics.NAV_BUTTON_PT.dp)
-        Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = DrawerGesture.scrimAlpha(panelOffset)))
-            .pointerInput(drawer) {
-                drawerDrag(
-                    dragMinimumDistance = drawer.dragMinimumDistance,
-                    initialOffset = { panelOffset },
-                    onOffset = { if (!closing && !dismissedLocally) { motionJob?.cancel(); panelOffset = it } },
-                    onRelease = { dx, velocity ->
-                        if (!closing && !dismissedLocally) {
-                            when (DrawerGesture.release(dx, velocity)) {
-                                DrawerRelease.Close -> requestClose()
-                                DrawerRelease.Settle -> settleBack()
-                            }
-                        }
-                    },
-                    onTap = ::dismissDrawer,
-                )
-            }
-            .semantics {
-                contentDescription = "关闭抽屉"
-                role = Role.Button
-                onClick(label = "关闭抽屉") { dismissDrawer(); true }
-            }
-            .testTag(HomeDrawerTags.SCRIM))
-        Column(
-            Modifier.width(panelWidth).fillMaxHeight()
-                .offset { IntOffset(panelOffset.dp.roundToPx(), 0) }
-                .drawerShadow(tokens.shadow, drawerShape)
-                .clipToShape(drawerShape)
-                .background(tokens.colors.page)
-                .pointerInput(drawer) {
-                    drawerDrag(
-                        dragMinimumDistance = drawer.dragMinimumDistance,
-                        initialOffset = { panelOffset },
-                        onOffset = { if (!closing && !dismissedLocally) { motionJob?.cancel(); panelOffset = it } },
-                        onRelease = { dx, velocity ->
-                            if (!closing && !dismissedLocally) {
-                                when (DrawerGesture.release(dx, velocity)) {
-                                    DrawerRelease.Close -> requestClose()
-                                    DrawerRelease.Settle -> settleBack()
-                                }
-                            }
-                        },
+    CompositionLocalProvider(LocalUiTokens provides tokens) {
+        PdshSlideDrawerOverlay(
+            isOpen = isOpen,
+            onClose = onClose,
+            paneTitle = if (isEnglish) "Session drawer" else "会话抽屉",
+            scrimTag = HomeDrawerTags.SCRIM,
+            modifier = modifier,
+            minPageStrip = HomeMetrics.NAV_BUTTON_PT.dp,
+            handleBack = handleBack,
+            startClosed = true,
+            onOpening = {
+                operationEpoch++
+                dismissedLocally = false
+                keyboardController?.hide()
+            },
+            onClosing = {
+                operationEpoch++
+                dismissedLocally = true
+                pendingArchiveIds = emptySet()
+                toast = false
+            },
+            overlayContent = { _ ->
+                if (toast) {
+                    LaunchedEffect(toast, operationEpoch) {
+                        val epoch = operationEpoch
+                        delay(2200)
+                        if (isOpen && !dismissedLocally && epoch == operationEpoch) toast = false
+                    }
+                    Text(
+                        if (isEnglish) "Archived. Find it in Me › Archived sessions" else "已归档，可在 我的 › 已归档会话 里找回",
+                        Modifier.align(Alignment.TopCenter)
+                            .padding(top = 16.dp).background(tokens.colors.surface, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = type.caption.copy(color = tokens.colors.textSecondary),
                     )
                 }
-                .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-                .focusGroup().testTag(HomeDrawerTags.PANEL),
-        ) {
+                if (dialog != null) {
+                    val editorTitle = when (dialog) {
+                        "create-folder" -> if (isEnglish) "New folder" else "新建文件夹"
+                        "rename-folder" -> if (isEnglish) "Rename folder" else "重命名文件夹"
+                        "delete-folder" -> if (isEnglish) "Delete folder?" else "删除文件夹？"
+                        else -> if (isEnglish) "Rename" else "编辑名称"
+                    }
+                    val dialogCardShape = RoundedCornerShape(20.dp)
+                    Box(
+                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = { dialog = null },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            Modifier.widthIn(max = 360.dp).padding(24.dp)
+                                .clip(dialogCardShape)
+                                .background(tokens.colors.surface, dialogCardShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = {},
+                                )
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Text(editorTitle, style = type.headline.copy(color = tokens.colors.textPrimary))
+                            if (dialog == "delete-folder") {
+                                Text(
+                                    if (isEnglish) "Sessions inside will be kept and moved out of this folder." else "里面的会话会留着，只是不再放在这个文件夹里。",
+                                    style = type.secondary.copy(color = tokens.colors.textSecondary),
+                                )
+                            } else {
+                                TextField(value = draft, onValueChange = { draft = it }, singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag(HomeDrawerTags.EDITOR),
+                                    label = {
+                                        Text(
+                                            if (dialog == "rename-session") {
+                                                if (isEnglish) "Session name" else "会话名称"
+                                            } else {
+                                                if (isEnglish) "Folder name" else "文件夹名称"
+                                            },
+                                        )
+                                    })
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { dialog = null }) { Text(if (isEnglish) "Cancel" else "取消") }
+                                TextButton(onClick = {
+                                    val value = draft.trim()
+                                    val requestId = StateRequestId("ui.drawer.${UUID.randomUUID()}")
+                                    val command = when (dialog) {
+                                        "create-folder" -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.WorkspaceFolderCreate(it, requestId) }
+                                        "rename-folder" -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.WorkspaceFolderRename(targetId, it, requestId) }
+                                        "delete-folder" -> PdshUiHostCommand.WorkspaceFolderDelete(targetId, requestId)
+                                        else -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.SessionRename(targetId, it, requestId) }
+                                    }
+                                    dialog = null
+                                    command?.let(::submitMutation)
+                                }, enabled = onMutation != null && (dialog == "delete-folder" || draft.trim().isNotEmpty())) {
+                                    Text(
+                                        when (dialog) {
+                                            "create-folder" -> if (isEnglish) "Create" else "创建"
+                                            "delete-folder" -> if (isEnglish) "Delete" else "删除"
+                                            else -> if (isEnglish) "Save" else "保存"
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        ) { panelModifier, _, dismissDrawer ->
+            fun createSessionInFolder(folderId: String) {
+                val create = onCreateSessionInFolder ?: return
+                if (folderId.isBlank() || folderId.startsWith("__")) return
+                coroutineScope.launch {
+                    try {
+                        if (isOpen && !dismissedLocally && create(folderId)) dismissDrawer()
+                        else operationFailure = "未能在此文件夹中新建会话，请刷新后重试"
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        operationFailure = failure.message?.takeIf(String::isNotBlank)
+                            ?: "未能在此文件夹中新建会话，请刷新后重试"
+                    }
+                }
+            }
+
+            Column(
+                panelModifier
+                    .background(tokens.colors.page)
+                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                    .focusGroup().testTag(HomeDrawerTags.PANEL),
+            ) {
             Column(
                 Modifier.weight(1f).fillMaxWidth()
                     .verticalScroll(state.scrollState)
@@ -543,12 +424,12 @@ public fun HomeDrawer(
             ) {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     val blockedReason = if (pcDrawer.selected == PcDrawerBackend.PC) {
-                        pcDrawer.newSessionBlockedReason
+                        pcDrawer.newSessionBlockedReason?.let { PdshStrings.localize(it, isEnglish) }
                     } else {
-                        drawerNewSessionBlockedReason(facts.languageId, facts.newSessionBlockedReason)
+                        drawerNewSessionBlockedReason(effectiveLanguageId, facts.newSessionBlockedReason)
                     }
                     val enabled = onCreateSession != null && blockedReason == null
-                    val newSessionLabel = drawerNativeText(facts.languageId, UiStrings.NEW_SESSION, UiStrings.DRAWER_NEW_SESSION_EN)
+                    val newSessionLabel = drawerNativeText(effectiveLanguageId, UiStrings.NEW_SESSION, UiStrings.DRAWER_NEW_SESSION_EN)
                     val newSessionInteraction = remember { MutableInteractionSource() }
                     val newSessionShape = RoundedCornerShape(26.dp)
                     Box(
@@ -612,30 +493,32 @@ public fun HomeDrawer(
                     modifier = Modifier.padding(top = 10.dp, bottom = 10.dp),
                     segment = {
                         PcSegmentButton(
-                            label = UiStrings.PC_BACKEND_PHONE,
+                            label = if (isEnglish) "Phone" else UiStrings.PC_BACKEND_PHONE,
                             selected = pcDrawer.selected == PcDrawerBackend.PHONE,
                             onClick = { onSelectPcBackend(PcDrawerBackend.PHONE) },
                             modifier = Modifier.weight(1f),
+                            tagKey = UiStrings.PC_BACKEND_PHONE,
                         )
                         PcSegmentButton(
                             label = UiStrings.PC_BACKEND_PC,
                             selected = pcDrawer.selected == PcDrawerBackend.PC,
                             onClick = { onSelectPcBackend(PcDrawerBackend.PC) },
                             modifier = Modifier.weight(1f),
+                            tagKey = UiStrings.PC_BACKEND_PC,
                         )
                     },
                 )
                 Spacer(Modifier.height(16.dp))
                 if (DRAWER_FOLDERS_ENABLED) Row(Modifier.fillMaxWidth().height(36.dp).padding(start = HomeMetrics.CONTENT_INSET_PT.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("文件夹", style = type.secondary.copy(color = tokens.colors.textSecondary))
+                    Text(if (isEnglish) "Folders" else "文件夹", style = type.secondary.copy(color = tokens.colors.textSecondary))
                     Spacer(Modifier.weight(1f))
                     Box {
                         var addMenu by remember { mutableStateOf(false) }
-                        IconAction("新建文件夹", PdshIcon.PLUS, enabled = onMutation != null,
+                        IconAction(if (isEnglish) "New folder" else "新建文件夹", PdshIcon.PLUS, enabled = onMutation != null,
                             modifier = Modifier.size(SessionsMetrics.WORKSPACE_MENU_WIDTH_PT.dp).testTag(HomeDrawerTags.CREATE_FOLDER)) { addMenu = true }
-                        DropdownMenu(addMenu, { addMenu = false },
+                        PdshDropdownMenu(addMenu, { addMenu = false },
                             modifier = Modifier.widthIn(max = 240.dp), properties = PopupProperties(focusable = true, clippingEnabled = true)) {
-                            DropdownMenuItem(text = { Text("新建文件夹") }, enabled = onMutation != null,
+                            DropdownMenuItem(text = { Text(if (isEnglish) "New folder" else "新建文件夹") }, colors = pdshMenuItemColors(tokens), enabled = onMutation != null,
                                 onClick = { addMenu = false; targetId = ""; draft = ""; dialog = "create-folder" })
                         }
                     }
@@ -647,43 +530,44 @@ public fun HomeDrawer(
                             .testTag(HomeDrawerTags.FAILURE),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(drawerFailure, Modifier.weight(1f), style = type.caption.copy(color = tokens.colors.danger))
+                        Text(PdshStrings.localize(drawerFailure, isEnglish), Modifier.weight(1f), style = type.caption.copy(color = tokens.colors.danger))
                         TextButton(
                             onClick = { operationFailure = null; archiveFailureById = emptyMap(); onRetry?.invoke() },
                             enabled = onRetry != null,
                             modifier = Modifier.testTag(HomeDrawerTags.RETRY),
-                        ) { Text("重试") }
+                        ) { Text(if (isEnglish) "Retry" else "重试") }
                     }
                 }
                 Column(Modifier.padding(horizontal = SessionsMetrics.rowInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val folders = stableFolders
                     if (folders == null) {
-                        Text("文件夹列表未知", Modifier.padding(horizontal = HomeMetrics.CONTENT_INSET_PT.dp, vertical = 8.dp), style = type.secondary.copy(color = tokens.colors.textSecondary))
+                        Text(if (isEnglish) "Folder list unknown" else "文件夹列表未知", Modifier.padding(horizontal = HomeMetrics.CONTENT_INSET_PT.dp, vertical = 8.dp), style = type.secondary.copy(color = tokens.colors.textSecondary))
                     } else if (DRAWER_FOLDERS_ENABLED && folders.isEmpty() && stableLoose.isNullOrEmpty()) {
-                        Text("还没有文件夹。点右上角的 + 新建一个，文件夹用于整理会话；文件仍使用工作区。", Modifier.padding(horizontal = HomeMetrics.CONTENT_INSET_PT.dp, vertical = 8.dp), style = type.secondary.copy(color = tokens.colors.textSubtle))
+                        Text(if (isEnglish) "No folders yet." else "还没有文件夹。点右上角的 + 新建一个，文件夹用于整理会话；文件仍使用工作区。", Modifier.padding(horizontal = HomeMetrics.CONTENT_INSET_PT.dp, vertical = 8.dp), style = type.secondary.copy(color = tokens.colors.textSubtle))
                     }
                     val defaultFolder = folders?.firstOrNull { it.isDefault }
                     val loose = stableLoose
-                    val looseTitle = drawerDefaultFolderTitle(facts.languageId)
+                    val looseTitle = drawerDefaultFolderTitle(effectiveLanguageId)
+                    val emptySessionsLabel = if (isEnglish) "No sessions yet" else "还没有会话"
                     if (folders == null && loose != null && loose.isNotEmpty()) {
                         FolderGroup("__unknown_folder__", looseTitle, loose, state,
                             onOpenSession, canRenameSession = onMutation != null, onArchiveSession, pendingArchiveIds,
                             archiveFailureById, ::archiveSession, canRenameFolder = false, canDeleteFolder = false,
                             onNewSessionInFolder = null,
-                            emptyMessage = "还没有会话",
+                            emptyMessage = emptySessionsLabel,
                             onRequestRename = { _, _ -> }, onRequestDelete = { _ -> },
                             onRequestRenameSession = { id, name -> targetId = id; draft = name; dialog = "rename-session" },
-                            activeSessionId = facts.activeSessionId)
+                            activeSessionId = facts.activeSessionId, isEnglish = isEnglish)
                     }
                     if (folders != null && defaultFolder == null && loose != null && loose.isNotEmpty()) {
                         FolderGroup("__unassigned__", looseTitle, loose, state,
                             onOpenSession, canRenameSession = onMutation != null, onArchiveSession, pendingArchiveIds,
                             archiveFailureById, ::archiveSession, canRenameFolder = false, canDeleteFolder = false,
                             onNewSessionInFolder = null,
-                            emptyMessage = "还没有会话",
+                            emptyMessage = emptySessionsLabel,
                             onRequestRename = { _, _ -> }, onRequestDelete = { _ -> },
                             onRequestRenameSession = { id, name -> targetId = id; draft = name; dialog = "rename-session" },
-                            activeSessionId = facts.activeSessionId)
+                            activeSessionId = facts.activeSessionId, isEnglish = isEnglish)
                     }
                     folders.orEmpty().forEach { folder ->
                         // The iOS drawer renders unassigned rows inside a known
@@ -697,9 +581,9 @@ public fun HomeDrawer(
                         )
                         val folderIndex = (folders.orEmpty().indexOfFirst { it.id == folder.id } + 1).coerceAtLeast(1)
                         val folderTitle = if (folder.isDefault) {
-                            workspaceTitle(folder.title, folderIndex, facts.languageId)
+                            workspaceTitle(folder.title, folderIndex, effectiveLanguageId)
                         } else {
-                            folder.title.ifBlank { "文件夹" }
+                            folder.title.ifBlank { if (isEnglish) "Folder" else "文件夹" }
                         }
                         FolderGroup(folder.id, folderTitle, sessions, state,
                             onOpenSession, canRenameSession = onMutation != null, onArchiveSession, pendingArchiveIds,
@@ -707,131 +591,17 @@ public fun HomeDrawer(
                             canRenameFolder = DRAWER_FOLDERS_ENABLED && onMutation != null,
                             canDeleteFolder = DRAWER_FOLDERS_ENABLED && onMutation != null && !folder.isDefault,
                             onNewSessionInFolder = onCreateSessionInFolder?.let { { folderId -> createSessionInFolder(folderId) } },
-                            emptyMessage = "还没有会话",
+                            emptyMessage = emptySessionsLabel,
                             onRequestRename = { id, name -> targetId = id; draft = name; dialog = "rename-folder" },
                             onRequestDelete = { id -> targetId = id; dialog = "delete-folder" },
                             onRequestRenameSession = { id, name -> targetId = id; draft = name; dialog = "rename-session" },
-                            activeSessionId = facts.activeSessionId)
+                            activeSessionId = facts.activeSessionId, isEnglish = isEnglish)
                     }
                 }
             }
         }
         }
-        if (toast) {
-            LaunchedEffect(toast, operationEpoch) {
-                val epoch = operationEpoch
-                delay(2200)
-                if (isOpen && !dismissedLocally && epoch == operationEpoch) toast = false
-            }
-            Text("已归档，可在 我的 › 已归档会话 里找回", Modifier.align(Alignment.TopCenter)
-                .padding(top = 16.dp).background(tokens.colors.surface, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
-                style = type.caption.copy(color = tokens.colors.textSecondary))
-        }
-        if (dialog != null) {
-            val editorTitle = when (dialog) {
-                "create-folder" -> "新建文件夹"
-                "rename-folder" -> "重命名文件夹"
-                "delete-folder" -> "删除文件夹？"
-                else -> "编辑名称"
-            }
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))
-                .clickable(role = Role.Button, onClick = { dialog = null }), contentAlignment = Alignment.Center) {
-                Column(Modifier.widthIn(max = 360.dp).padding(24.dp)
-                    .background(tokens.colors.surface, RoundedCornerShape(20.dp))
-                    .clickable(role = Role.Button, onClick = {})
-                    .padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(editorTitle, style = type.headline.copy(color = tokens.colors.textPrimary))
-                    if (dialog == "delete-folder") {
-                        Text("里面的会话会留着，只是不再放在这个文件夹里。", style = type.secondary.copy(color = tokens.colors.textSecondary))
-                    } else {
-                        TextField(value = draft, onValueChange = { draft = it }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag(HomeDrawerTags.EDITOR),
-                            label = { Text(if (dialog == "rename-session") "会话名称" else "文件夹名称") })
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { dialog = null }) { Text("取消") }
-                        TextButton(onClick = {
-                            val value = draft.trim()
-                            val requestId = StateRequestId("ui.drawer.${UUID.randomUUID()}")
-                            val command = when (dialog) {
-                                "create-folder" -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.WorkspaceFolderCreate(it, requestId) }
-                                "rename-folder" -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.WorkspaceFolderRename(targetId, it, requestId) }
-                                "delete-folder" -> PdshUiHostCommand.WorkspaceFolderDelete(targetId, requestId)
-                                else -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.SessionRename(targetId, it, requestId) }
-                            }
-                            dialog = null
-                            command?.let(::submitMutation)
-                        }, enabled = onMutation != null && (dialog == "delete-folder" || draft.trim().isNotEmpty())) {
-                            Text(when (dialog) { "create-folder" -> "创建"; "delete-folder" -> "删除"; else -> "保存" })
-                        }
-                    }
-                }
-            }
-        }
-      }
-      }
     }
-}
-
-/**
- * Configures the drawer [Dialog] window for full edge-to-edge coverage from status bar
- * through navigation/gesture bar.
- *
- * Clearing `fitInsetsTypes`/`fitInsetsSides` on API 30+ and calling
- * [WindowCompat.setDecorFitsSystemWindows] prevents floating dialog windows from being
- * inset by the status/navigation/caption bars (which otherwise leaves the bottom tab bar
- * sliced and uncovered on Android 14+ gesture-navigation devices).
- */
-@Suppress("DEPRECATION")
-internal fun configureHomeDrawerDialogWindow(
-    window: android.view.Window,
-    dialogView: android.view.View,
-    darkTheme: Boolean,
-) {
-    WindowCompat.setDecorFitsSystemWindows(window, false)
-    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-    window.decorView.setPadding(0, 0, 0, 0)
-    // Only the composable's own scrim may animate: the platform window
-    // enter/exit animation would add a second, unmeasured effect.
-    window.setWindowAnimations(0)
-    // The composable owns the source's single 28% scrim. A second
-    // platform dim would darken both the page and the status bar twice.
-    window.clearFlags(
-        android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND or
-            android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
-            android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION,
-    )
-    window.addFlags(
-        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
-    )
-    val attributes = window.attributes
-    attributes.width = android.view.WindowManager.LayoutParams.MATCH_PARENT
-    attributes.height = android.view.WindowManager.LayoutParams.MATCH_PARENT
-    attributes.gravity = android.view.Gravity.TOP or android.view.Gravity.START
-    if (android.os.Build.VERSION.SDK_INT >= 28) {
-        attributes.layoutInDisplayCutoutMode = if (android.os.Build.VERSION.SDK_INT >= 30) {
-            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        } else {
-            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-    }
-    if (android.os.Build.VERSION.SDK_INT >= 30) {
-        attributes.fitInsetsTypes = 0
-        attributes.fitInsetsSides = 0
-    }
-    window.attributes = attributes
-    window.setLayout(
-        android.view.WindowManager.LayoutParams.MATCH_PARENT,
-        android.view.WindowManager.LayoutParams.MATCH_PARENT,
-    )
-    window.statusBarColor = android.graphics.Color.TRANSPARENT
-    window.navigationBarColor = android.graphics.Color.TRANSPARENT
-    if (android.os.Build.VERSION.SDK_INT >= 29) {
-        window.isStatusBarContrastEnforced = false
-        window.isNavigationBarContrastEnforced = false
-    }
-    applySystemBarAppearance(window, dialogView, darkTheme)
 }
 
 /**
@@ -844,86 +614,6 @@ internal const val DRAWER_FOLDERS_ENABLED: Boolean = false
 /** One 13sp reason line, laid out even when there is no reason to show. */
 private val DRAWER_NEW_SESSION_REASON_HEIGHT = 20.dp
 private const val DRAWER_NEW_SESSION_REASON_FADE_MS = 150
-
-/**
- * Draw-time clipping for the panel: unlike `Modifier.clip`, it does not create
- * a graphics layer around the children, so the scroll list and its rows keep
- * their own pointer-input hit path while the panel still clips its background
- * and scrolling content to the trailing-only rounded shape.
- */
-private fun Modifier.clipToShape(shape: Shape): Modifier = drawWithContent {
-    val drawScope = this
-    val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, drawScope)) }
-    clipPath(path) { drawScope.drawContent() }
-}
-
-/**
- * The contract's drawer shadow: black at the token opacity, SwiftUI blur radius
- * and x/y offset. Compose's `shadow()` has no offset, so the drawing site maps
- * the token's four values directly instead of pretending they equal an elevation.
- */
-private fun Modifier.drawerShadow(shadow: UiShadow, shape: Shape): Modifier = drawBehind {
-    val drawScope = this
-    val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, drawScope)) }
-    val paint = Paint().apply {
-        color = Color.Black
-        isAntiAlias = true
-    }
-    paint.asFrameworkPaint().setShadowLayer(
-        shadow.drawerRadius.toPx(),
-        shadow.drawerX.toPx(),
-        shadow.drawerY.toPx(),
-        Color.Black.copy(alpha = shadow.drawerOpacity).toArgb(),
-    )
-    drawIntoCanvas { canvas -> canvas.drawPath(path, paint) }
-}
-
-/**
- * Drag rule 3/4/6: start only after the contract's 12 dp Euclidean distance,
- * follow horizontally dominant movement, and release through the shared rule.
- * Vertical-dominant movement stays unconsumed so the inner list keeps scrolling.
- */
-private suspend fun PointerInputScope.drawerDrag(
-    dragMinimumDistance: Dp,
-    initialOffset: () -> Float,
-    onOffset: (Float) -> Unit,
-    onRelease: (dx: Float, velocity: Float) -> Unit,
-    onTap: (() -> Unit)? = null,
-) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val tracker = VelocityTracker()
-        tracker.addPosition(down.uptimeMillis, down.position)
-        var total = Offset.Zero
-        var started = false
-        var followed = false
-        var lastOffset = 0f
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            tracker.addPosition(change.uptimeMillis, change.position)
-            if (!change.pressed) {
-                if (followed) {
-                    onRelease(total.x / density, tracker.calculateVelocity().x / density)
-                } else if (!started && onTap != null) {
-                    onTap()
-                }
-                break
-            }
-            total += change.positionChange()
-            if (!started && total.getDistance() >= dragMinimumDistance.toPx()) {
-                started = true
-                lastOffset = initialOffset()
-            }
-            if (!started) continue
-            if (abs(total.x) <= abs(total.y)) continue
-            followed = true
-            lastOffset = DrawerGesture.followOffset(total.x / density, total.y / density, lastOffset)
-            onOffset(lastOffset)
-            change.consume()
-        }
-    }
-}
 
 public object HomeDrawerTags {
     public const val PANEL = "home.drawer.panel"
@@ -985,7 +675,8 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                        canRenameFolder: Boolean, canDeleteFolder: Boolean, emptyMessage: String,
                        onNewSessionInFolder: ((String) -> Unit)?,
                        onRequestRename: (String, String) -> Unit, onRequestDelete: (String) -> Unit,
-                       onRequestRenameSession: (String, String) -> Unit, activeSessionId: String?) {
+                       onRequestRenameSession: (String, String) -> Unit, activeSessionId: String?,
+                       isEnglish: Boolean = false) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     val expanded = id !in state.collapsedFolderIds
@@ -1029,8 +720,12 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                     modifier = Modifier.fillMaxWidth().height(SessionsMetrics.WORKSPACE_ROW_HEIGHT_PT.dp)
                         .rowPressed(folderInteraction, shape = rowShape)
                         .semantics {
-                            contentDescription = "$title，${sessions.size} 个会话"
-                            stateDescription = if (expanded) "已展开" else "已收起"
+                            contentDescription = if (isEnglish) "$title, ${sessions.size} sessions" else "$title，${sessions.size} 个会话"
+                            stateDescription = if (expanded) {
+                                if (isEnglish) "Expanded" else "已展开"
+                            } else {
+                                if (isEnglish) "Collapsed" else "已收起"
+                            }
                         }
                         .testTag(rowTag),
                     onClick = toggle,
@@ -1093,10 +788,11 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                                 )
                                 .rowPressed(sessionInteraction, enabled = onOpen != null, shape = sessionShape)
                                 .semantics {
-                                    contentDescription = session.title ?: "新会话"
+                                    contentDescription = session.title?.takeIf { it.isNotBlank() }?.let { PdshStrings.localize(it, isEnglish) }
+                                        ?: if (isEnglish) "New Session" else "新会话"
                                     stateDescription = when {
-                                        pendingArchive -> "正在归档"
-                                        onOpen == null -> "不可用"
+                                        pendingArchive -> if (isEnglish) "Archiving" else "正在归档"
+                                        onOpen == null -> if (isEnglish) "Unavailable" else "不可用"
                                         else -> ""
                                     }
                                 }
@@ -1107,19 +803,21 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                                 Modifier.fillMaxSize().padding(start = 42.dp, end = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(session.title?.takeIf { it.isNotBlank() } ?: "新会话", Modifier.weight(1f), style = type.body.copy(color = tokens.colors.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val displaySessionTitle = session.title?.takeIf { it.isNotBlank() }?.let { PdshStrings.localize(it, isEnglish) }
+                                    ?: if (isEnglish) "New Session" else "新会话"
+                                Text(displaySessionTitle, Modifier.weight(1f), style = type.body.copy(color = tokens.colors.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 // A running spinner and a relative time have different widths;
                                 // reserving one trailing slot keeps the title from reflowing
                                 // when a row starts or finishes a turn.
                                 Box(Modifier.width(64.dp), contentAlignment = Alignment.CenterEnd) {
                                     if (pendingArchive) CircularProgressIndicator(Modifier.size(14.dp).testTag(HomeDrawerTags.ARCHIVE_PENDING_PREFIX + session.id), strokeWidth = 1.5.dp)
                                     else if (session.running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp)
-                                    else session.relativeTime?.let { Text(it, style = type.caption.copy(color = tokens.colors.textPlaceholder), maxLines = 1) }
+                                    else session.relativeTime?.let { Text(PdshStrings.localize(it, isEnglish), style = type.caption.copy(color = tokens.colors.textPlaceholder), maxLines = 1) }
                                 }
                             }
                         }
                         archiveFailureById[session.id]?.let { reason ->
-                            Text(reason, Modifier.padding(start = 42.dp, end = 12.dp, bottom = 4.dp)
+                            Text(PdshStrings.localize(reason, isEnglish), Modifier.padding(start = 42.dp, end = 12.dp, bottom = 4.dp)
                                 .testTag(HomeDrawerTags.ARCHIVE_FAILURE_PREFIX + session.id),
                                 style = type.caption.copy(color = tokens.colors.danger))
                         }
@@ -1151,7 +849,7 @@ private fun NewSessionReasonLine(reason: String?, style: TextStyle) {
 @Composable
 private fun IconAction(label: String, icon: PdshIcon, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val color = LocalUiTokens.current.colors.textSecondary
-    Box(modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    Box(modifier.clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label; if (!enabled) stateDescription = "不可用" }, contentAlignment = Alignment.Center) {
         PdshIconView(icon, 18.dp, color, null)
     }

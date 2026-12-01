@@ -14,7 +14,13 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.view.View
 import android.view.Window
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -22,7 +28,15 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import com.phonedsh.ui.i18n.LocalAppLocale
+import com.phonedsh.ui.i18n.LocalLocalizedResources
+import com.phonedsh.ui.i18n.LocalizedContextWrapper
+import com.phonedsh.ui.i18n.resolvePdshAppLocale
+import com.phonedsh.ui.i18n.withPdshLocale
+import com.phonedsh.ui.press.PdshPressIndication
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -245,21 +259,123 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * Provides the PDSH tokens to the tree.
- *
- * There is deliberately no MaterialTheme wrapper: the spec's chrome is drawn
- * from the token table, and a Material colour scheme would silently introduce a
- * second source of colour for the page role.
+ * Builds the Material 3 [ColorScheme] exclusively from [UiTokens] so every
+ * Material overlay (`AlertDialog`, `DropdownMenu`, `ModalBottomSheet`,
+ * `TextField`, `TextButton`, `HorizontalDivider`) shares the single token
+ * colour source instead of falling back to Material's built-in light scheme.
+ */
+public fun pdshMaterialColorScheme(tokens: UiTokens, darkTheme: Boolean): ColorScheme {
+    val c = tokens.colors
+    return if (darkTheme) {
+        darkColorScheme(
+            primary = c.accent,
+            onPrimary = c.onAccent,
+            primaryContainer = c.selector,
+            onPrimaryContainer = c.textPrimary,
+            secondary = c.textSecondary,
+            onSecondary = c.surface,
+            secondaryContainer = c.selector,
+            onSecondaryContainer = c.textPrimary,
+            tertiary = c.textTertiary,
+            onTertiary = c.surface,
+            tertiaryContainer = c.userBubble,
+            onTertiaryContainer = c.textPrimary,
+            background = c.page,
+            onBackground = c.textPrimary,
+            surface = c.surface,
+            onSurface = c.textPrimary,
+            surfaceVariant = c.selector,
+            onSurfaceVariant = c.textSecondary,
+            surfaceTint = Color.Transparent,
+            inverseSurface = c.primaryButton,
+            inverseOnSurface = c.primaryButtonInk,
+            inversePrimary = c.accent,
+            error = c.danger,
+            onError = c.onAccent,
+            errorContainer = c.danger.copy(alpha = 0.14f),
+            onErrorContainer = c.danger,
+            outline = c.borderList,
+            outlineVariant = c.borderList,
+            scrim = Color.Black,
+            surfaceBright = c.surface,
+            surfaceDim = c.page,
+            surfaceContainerLowest = c.page,
+            surfaceContainerLow = c.surface,
+            surfaceContainer = c.surface,
+            surfaceContainerHigh = c.surface,
+            surfaceContainerHighest = c.selector,
+        )
+    } else {
+        lightColorScheme(
+            primary = c.accent,
+            onPrimary = c.onAccent,
+            primaryContainer = c.selector,
+            onPrimaryContainer = c.textPrimary,
+            secondary = c.textSecondary,
+            onSecondary = c.surface,
+            secondaryContainer = c.selector,
+            onSecondaryContainer = c.textPrimary,
+            tertiary = c.textTertiary,
+            onTertiary = c.surface,
+            tertiaryContainer = c.userBubble,
+            onTertiaryContainer = c.textPrimary,
+            background = c.page,
+            onBackground = c.textPrimary,
+            surface = c.surface,
+            onSurface = c.textPrimary,
+            surfaceVariant = c.selector,
+            onSurfaceVariant = c.textSecondary,
+            surfaceTint = Color.Transparent,
+            inverseSurface = c.primaryButton,
+            inverseOnSurface = c.primaryButtonInk,
+            inversePrimary = c.accent,
+            error = c.danger,
+            onError = c.onAccent,
+            errorContainer = c.danger.copy(alpha = 0.14f),
+            onErrorContainer = c.danger,
+            outline = c.borderList,
+            outlineVariant = c.borderList,
+            scrim = Color.Black,
+            surfaceBright = c.surface,
+            surfaceDim = c.page,
+            surfaceContainerLowest = c.page,
+            surfaceContainerLow = c.surface,
+            surfaceContainer = c.surface,
+            surfaceContainerHigh = c.surface,
+            surfaceContainerHighest = c.selector,
+        )
+    }
+}
+
+/**
+ * Provides the PDSH tokens to the tree and bridges Material 3's colour scheme,
+ * [LocalContentColor], and the resolved [LocalAppLocale] / localized Android
+ * `Resources` context to one single source of truth.
  */
 @Composable
 public fun PdshTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     typePreferences: UiTypePreferences = UiTypePreferences(),
+    languageId: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val viewportWidth = LocalConfiguration.current.screenWidthDp.dp
+    val baseConfig = LocalConfiguration.current
+    val baseContext = LocalContext.current
+    val systemLocale = baseConfig.locales.takeIf { !it.isEmpty }?.get(0) ?: java.util.Locale.getDefault()
+    val appLocale = remember(languageId, systemLocale) {
+        resolvePdshAppLocale(languageId, systemLocale)
+    }
+    val localizedConfig = remember(baseConfig, appLocale.locale) {
+        baseConfig.withPdshLocale(appLocale.locale)
+    }
+    val localizedContext = remember(baseContext, localizedConfig) {
+        val backing = baseContext.createConfigurationContext(localizedConfig)
+        LocalizedContextWrapper(baseContext, backing)
+    }
+    val viewportWidth = baseConfig.screenWidthDp.dp
     val tokens = remember(darkTheme, viewportWidth) { UiTokens.resolve(darkTheme, viewportWidth) }
     val type = remember(typePreferences) { UiType.fromSpec().applyPreferences(typePreferences) }
+    val materialColorScheme = remember(tokens, darkTheme) { pdshMaterialColorScheme(tokens, darkTheme) }
     val view = LocalView.current
     val hostActivity = view.context.findActivity()
     if (!LocalInspectionMode.current && hostActivity != null) {
@@ -268,12 +384,20 @@ public fun PdshTheme(
             applySystemBarAppearance(window, view, darkTheme)
         }
     }
-    androidx.compose.runtime.CompositionLocalProvider(
-        LocalUiTokens provides tokens,
-        LocalUiType provides type,
-        LocalUiDarkTheme provides darkTheme,
-        content = content,
-    )
+    MaterialTheme(colorScheme = materialColorScheme) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalUiTokens provides tokens,
+            LocalUiType provides type,
+            LocalUiDarkTheme provides darkTheme,
+            LocalAppLocale provides appLocale,
+            LocalLocalizedResources provides localizedContext.resources,
+            LocalConfiguration provides localizedConfig,
+            LocalContext provides localizedContext,
+            LocalContentColor provides tokens.colors.textPrimary,
+            LocalIndication provides PdshPressIndication,
+            content = content,
+        )
+    }
 }
 
 /** Reads the current tokens; only valid inside [PdshTheme]. */

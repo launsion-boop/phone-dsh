@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -499,6 +500,7 @@ private fun EmptyWorkspace(
                 .fillMaxWidth()
                 .padding(top = tokens.spacing.badgeInsetV),
         )
+        val ctaShape = RoundedCornerShape(tokens.radius.card)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -511,7 +513,8 @@ private fun EmptyWorkspace(
                     end = tokens.geometry.pageOuterMarginH * 2,
                 )
                 .height(SessionsMetrics.ctaHeight)
-                .background(tokens.colors.pageAccent, RoundedCornerShape(tokens.radius.card))
+                .clip(ctaShape)
+                .background(tokens.colors.pageAccent, ctaShape)
                 .clickable(enabled = canWrite, role = Role.Button, onClick = onCreate)
                 .testTag(UiPageTags.WORKSPACE_ADD_FOLDER)
                 .semantics { contentDescription = UiStrings.WORKSPACE_ADD_FOLDER },

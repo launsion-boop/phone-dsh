@@ -98,8 +98,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import com.phonedsh.bot.fish.BotFishLifecycle
 import com.phonedsh.bot.profile.BotFishAppearance
@@ -113,6 +111,11 @@ import com.phonedsh.ui.bot.state.BotAppearanceIntent
 import com.phonedsh.ui.bot.state.BotDrawerIntent
 import com.phonedsh.ui.bot.state.BotDrawerState
 import com.phonedsh.ui.bot.state.BotDrawerStatusColor
+import com.phonedsh.ui.nav.PdshSlideDrawerOverlay
+import com.phonedsh.ui.sheet.PdshSheet
+import com.phonedsh.ui.sheet.SheetChrome
+import com.phonedsh.ui.surface.PdshIconButton
+import com.phonedsh.ui.theme.PdshDialog
 import com.phonedsh.ui.bot.state.BotNameValidation
 import com.phonedsh.ui.bot.state.BotRosterEntry
 import com.phonedsh.ui.bot.state.BotRosterOrdering
@@ -121,6 +124,7 @@ import com.phonedsh.ui.bot.state.BotUiStateDerivation
 import com.phonedsh.ui.bot.state.BotUiStateInput
 import com.phonedsh.ui.bot.state.BotUiStrings
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.menu.ContextMenuItem
@@ -173,213 +177,13 @@ public fun BotDrawer(
     isOpen: Boolean = true,
     error: String? = null,
     persistent: Boolean = false,
+    handleBack: Boolean = true,
     onClose: () -> Unit = { onIntent(BotDrawerIntent.Close) },
 ) {
     val tokens = LocalUiTokens.current
     val drawer = tokens.drawer
-    val panelShape = if (persistent) {
-        RoundedCornerShape(0.dp)
-    } else {
-        RoundedCornerShape(
-            topEnd = drawer.panelTrailingRadius,
-            bottomEnd = drawer.panelTrailingRadius,
-        )
-    }
-
-    if (persistent) {
-        BotDrawerPanel(
-            entries = entries,
-            selection = selection,
-            now = now,
-            error = error,
-            fish = fish,
-            onIntent = onIntent,
-            onClose = {},
-            modifier = modifier.fillMaxHeight().width(drawer.width),
-            shape = panelShape,
-        )
-        return
-    }
-
-    val closedOffset = drawer.closedOffset.value
-    var visible by remember { mutableStateOf(isOpen) }
-    var panelOffset by remember { mutableFloatStateOf(if (isOpen) 0f else closedOffset) }
-    var closing by remember { mutableStateOf(false) }
-    var notified by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val latestClose by rememberUpdatedState(onClose)
-
-    suspend fun moveTo(target: Float, durationMs: Int, easing: Easing) {
-        animate(
-            initialValue = panelOffset,
-            targetValue = target,
-            animationSpec = tween(durationMillis = durationMs, easing = easing),
-        ) { value, _ -> panelOffset = value }
-    }
-
-    fun requestClose() {
-        if (closing || !visible) return
-        closing = true
-        scope.launch {
-            moveTo(closedOffset, tokens.motion.drawerCloseMs, tokens.motion.drawerCloseEasing)
-            visible = false
-            closing = false
-            if (!notified) {
-                notified = true
-                latestClose()
-            }
-        }
-    }
-
-    // Open from the closed overhang; close only after the token motion ends
-    // (`HomeDrawer.kt:290-324`).
-    LaunchedEffect(isOpen) {
-        if (isOpen) {
-            notified = false
-            closing = false
-            visible = true
-            moveTo(0f, tokens.motion.drawerOpenMs, tokens.motion.drawerOpenEasing)
-        } else if (visible && !closing) {
-            closing = true
-            moveTo(closedOffset, tokens.motion.drawerCloseMs, tokens.motion.drawerCloseEasing)
-            visible = false
-            closing = false
-            if (!notified) {
-                notified = true
-                latestClose()
-            }
-        }
-    }
-
-    if (!visible && !isOpen) return
-
-    // The overlay is a plain full-size layer, the same shape `PdshDrawer` uses
-    // (`PdshDrawer.kt:174-236`): the Bot page mounts it last, so it covers the
-    // page without starting a second window. A popup menu inside a `Dialog`
-    // window would be positioned by the activity token and not by this layer.
-    BackHandler(enabled = visible) { requestClose() }
-    BoxWithConstraints(
-        modifier.fillMaxSize().semantics {
-            paneTitle = BotDrawerCopy.PANEL_LABEL
-            isTraversalGroup = true
-        },
-    ) {
-        // 320 pt, but a narrow window keeps a page strip visible
-        // (`PdshDrawer.kt:174-179`).
-        val panelWidth = minOf(drawer.width, maxWidth - BotDrawerMetrics.MIN_PAGE_STRIP)
-        // Panel + page strip, the same two-column geometry `PdshDrawer.kt:179-235`
-        // uses: the strip is the scrim and can never steal a panel hit.
-        Row(Modifier.fillMaxSize()) {
-            BotDrawerPanel(
-                entries = entries,
-                selection = selection,
-                now = now,
-                error = error,
-                fish = fish,
-                onIntent = onIntent,
-                onClose = ::requestClose,
-                modifier = Modifier
-                    .width(panelWidth)
-                    .fillMaxHeight()
-                    .offset { IntOffset(panelOffset.dp.roundToPx(), 0) }
-                    .shadow(
-                        elevation = tokens.shadow.drawerRadius,
-                        shape = panelShape,
-                        // `shadow` defaults to clipping the content to its shape;
-                        // a rounded clip layer drops injected touches in the JVM
-                        // renderer, so the panel draws its rounded edge without
-                        // clipping the rows (the same rule as `PdshDrawer`).
-                        clip = false,
-                    )
-                    // The background draws the rounded trailing edge; do not
-                    // `clip` the panel. A rounded clip layer swallows injected
-                    // touches in the JVM renderer, which is why `PdshDrawer`
-                    // leaves its panel unclipped too (`PdshDrawer.kt:190-195`).
-                    .pointerInput(drawer) {
-                        botDrawerDrag(
-                            dragMinimumDistance = drawer.dragMinimumDistance,
-                            initialOffset = { panelOffset },
-                            onOffset = { if (!closing) panelOffset = it },
-                            onRelease = { dx, velocity ->
-                                if (!closing) {
-                                    when (DrawerGesture.release(dx, velocity)) {
-                                        DrawerRelease.Close -> requestClose()
-                                        DrawerRelease.Settle -> scope.launch {
-                                            moveTo(
-                                                0f,
-                                                tokens.motion.drawerSettleMs,
-                                                tokens.motion.drawerSettleEasing,
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                        )
-                    },
-                shape = panelShape,
-            )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(Color.Black.copy(alpha = DrawerGesture.scrimAlpha(panelOffset)))
-                    .pointerInput(drawer) {
-                        botDrawerDrag(
-                            dragMinimumDistance = drawer.dragMinimumDistance,
-                            initialOffset = { panelOffset },
-                            onOffset = { if (!closing) panelOffset = it },
-                            onRelease = { dx, velocity ->
-                                if (!closing) {
-                                    when (DrawerGesture.release(dx, velocity)) {
-                                        DrawerRelease.Close -> requestClose()
-                                        DrawerRelease.Settle -> scope.launch {
-                                            moveTo(
-                                                0f,
-                                                tokens.motion.drawerSettleMs,
-                                                tokens.motion.drawerSettleEasing,
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            onTap = ::requestClose,
-                        )
-                    }
-                    .semantics {
-                        contentDescription = "关闭抽屉"
-                        role = Role.Button
-                        onClick(label = "关闭抽屉") { requestClose(); true }
-                    }
-                    .testTag(BotDrawerTags.SCRIM),
-            )
-        }
-    }
-}
-
-/**
- * The panel body, shared by the phone drawer and the persistent sidebar.
- *
- * The local state is only presentation: which dialog is open and the local
- * validation message. Every mutation is reported through [onIntent].
- */
-@Composable
-private fun BotDrawerPanel(
-    entries: List<BotRosterEntry>,
-    selection: String?,
-    now: Long,
-    error: String?,
-    fish: BotFishSlot,
-    onIntent: (BotDrawerIntent) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier,
-    shape: androidx.compose.ui.graphics.Shape,
-) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
     val lastBot = entries.size <= 1
-    val visibleEntries = remember(entries) { BotRosterOrdering.visibleEntries(entries) }
     val managedEntries = remember(entries) { BotRosterOrdering.ordered(entries) }
-    val scrollState = rememberScrollState()
 
     var showingAdd by remember { mutableStateOf(false) }
     var renameEntry by remember { mutableStateOf<BotRosterEntry?>(null) }
@@ -406,14 +210,203 @@ private fun BotDrawerPanel(
         }
     }
 
-    // The panel and its editable dialogs share one window: a platform Dialog
-    // holding a text cursor never settles under Robolectric. The dialog cards
-    // are therefore in-page overlays, the same shape the egress editor uses
-    // (`EgressAllowListPage.kt:780-790`).
-    Box(modifier = modifier) {
+    val renderDialogs: @Composable () -> Unit = {
+        BotDrawerDialogs(
+            showingAdd = showingAdd,
+            renameEntry = renameEntry,
+            deleteEntry = deleteEntry,
+            showingManage = showingManage,
+            managedEntries = managedEntries,
+            lastBot = lastBot,
+            fish = fish,
+            onDismissAdd = { showingAdd = false },
+            onCreate = { name, color, hairstyle ->
+                showingAdd = false
+                actionError = null
+                onIntent(BotDrawerIntent.Create(name, color, hairstyle))
+            },
+            onDismissRename = { renameEntry = null },
+            onSaveRename = { entry, name ->
+                val problem = BotNameValidation.problem(name)
+                if (problem != null) {
+                    actionError = problem
+                } else {
+                    renameEntry = null
+                    actionError = null
+                    onIntent(BotDrawerIntent.Rename(entry.id, BotNameValidation.trimmed(name)))
+                }
+            },
+            onDismissDelete = { deleteEntry = null },
+            onConfirmDelete = { entry ->
+                deleteEntry = null
+                actionError = null
+                onIntent(BotDrawerIntent.Delete(entry.id))
+            },
+            onDismissManage = { showingManage = false },
+            onManageMenuAction = ::choose,
+            onManageAppearance = { entry ->
+                showingManage = false
+                onIntent(BotDrawerIntent.Appearance(entry.id))
+            },
+        )
+    }
+
+    if (persistent) {
+        Box(modifier = modifier.fillMaxHeight().width(drawer.width)) {
+            BotDrawerPanel(
+                entries = entries,
+                selection = selection,
+                now = now,
+                error = error,
+                actionError = actionError,
+                fish = fish,
+                onIntent = onIntent,
+                onClose = {},
+                onOpenAdd = {
+                    actionError = null
+                    showingAdd = true
+                },
+                onOpenManage = {
+                    actionError = null
+                    showingManage = true
+                    onIntent(BotDrawerIntent.Manage)
+                },
+                onClearActionError = { actionError = null },
+                onMenuAction = ::choose,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(0.dp),
+            )
+            renderDialogs()
+        }
+        return
+    }
+
+    // Mount modal dialogs in PdshSlideDrawerOverlay's full-screen `overlayContent`
+    // rather than inside the 81%-wide sliding panel so `BotAddDialog` /
+    // `BotRenameDialog` center across the whole window without left shift (BUG-AND-725).
+    PdshSlideDrawerOverlay(
+        isOpen = isOpen,
+        onClose = onClose,
+        paneTitle = BotDrawerCopy.PANEL_LABEL,
+        scrimTag = BotDrawerTags.SCRIM,
+        modifier = modifier,
+        minPageStrip = BotDrawerMetrics.MIN_PAGE_STRIP,
+        handleBack = handleBack,
+        startClosed = true,
+        overlayContent = { renderDialogs() },
+    ) { panelModifier, panelShape, requestClose ->
+        BotDrawerPanel(
+            entries = entries,
+            selection = selection,
+            now = now,
+            error = error,
+            actionError = actionError,
+            fish = fish,
+            onIntent = onIntent,
+            onClose = requestClose,
+            onOpenAdd = {
+                actionError = null
+                showingAdd = true
+            },
+            onOpenManage = {
+                actionError = null
+                showingManage = true
+                onIntent(BotDrawerIntent.Manage)
+            },
+            onClearActionError = { actionError = null },
+            onMenuAction = ::choose,
+            modifier = panelModifier,
+            shape = panelShape,
+        )
+    }
+}
+
+@Composable
+private fun BotDrawerDialogs(
+    showingAdd: Boolean,
+    renameEntry: BotRosterEntry?,
+    deleteEntry: BotRosterEntry?,
+    showingManage: Boolean,
+    managedEntries: List<BotRosterEntry>,
+    lastBot: Boolean,
+    fish: BotFishSlot,
+    onDismissAdd: () -> Unit,
+    onCreate: (String, BotFishColor, BotFishHairstyle) -> Unit,
+    onDismissRename: () -> Unit,
+    onSaveRename: (BotRosterEntry, String) -> Unit,
+    onDismissDelete: () -> Unit,
+    onConfirmDelete: (BotRosterEntry) -> Unit,
+    onDismissManage: () -> Unit,
+    onManageMenuAction: (BotRosterEntry, ContextMenuItem) -> Unit,
+    onManageAppearance: (BotRosterEntry) -> Unit,
+) {
+    if (showingAdd) {
+        BotAddDialog(
+            fish = fish,
+            onDismiss = onDismissAdd,
+            onCreate = onCreate,
+        )
+    }
+
+    renameEntry?.let { entry ->
+        BotRenameDialog(
+            entry = entry,
+            onDismiss = onDismissRename,
+            onSave = { name -> onSaveRename(entry, name) },
+        )
+    }
+
+    deleteEntry?.let { entry ->
+        BotDeleteDialog(
+            entry = entry,
+            onDismiss = onDismissDelete,
+            onConfirm = { onConfirmDelete(entry) },
+        )
+    }
+
+    if (showingManage) {
+        BotManageList(
+            entries = managedEntries,
+            lastBot = lastBot,
+            fish = fish,
+            onDismiss = onDismissManage,
+            onMenuAction = onManageMenuAction,
+            onAppearance = onManageAppearance,
+        )
+    }
+}
+
+/**
+ * The panel body, shared by the phone drawer and the persistent sidebar.
+ *
+ * The local state is only presentation: which dialog is open and the local
+ * validation message. Every mutation is reported through [onIntent].
+ */
+@Composable
+private fun BotDrawerPanel(
+    entries: List<BotRosterEntry>,
+    selection: String?,
+    now: Long,
+    error: String?,
+    actionError: String?,
+    fish: BotFishSlot,
+    onIntent: (BotDrawerIntent) -> Unit,
+    onClose: () -> Unit,
+    onOpenAdd: () -> Unit,
+    onOpenManage: () -> Unit,
+    onClearActionError: () -> Unit,
+    onMenuAction: (BotRosterEntry, ContextMenuItem) -> Unit,
+    modifier: Modifier,
+    shape: androidx.compose.ui.graphics.Shape,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    val lastBot = entries.size <= 1
+    val visibleEntries = remember(entries) { BotRosterOrdering.visibleEntries(entries) }
+    val scrollState = rememberScrollState()
+
     Column(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = modifier
             .background(tokens.colors.page, shape)
             .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
             .focusGroup()
@@ -454,17 +447,11 @@ private fun BotDrawerPanel(
                     modifier = Modifier.semantics { heading() },
                 )
                 Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier
-                        .size(BotDrawerMetrics.HEADER_ACTION)
-                        .clickable(role = Role.Button, onClick = {
-                            actionError = null
-                            showingManage = true
-                            onIntent(BotDrawerIntent.Manage)
-                        })
-                        .semantics { contentDescription = BotUiStrings.DRAWER_MANAGE }
-                        .testTag(BotDrawerTags.MANAGE),
-                    contentAlignment = Alignment.Center,
+                PdshIconButton(
+                    onClick = onOpenManage,
+                    size = BotDrawerMetrics.HEADER_ACTION,
+                    contentDescription = pdshLocalize(BotUiStrings.DRAWER_MANAGE),
+                    modifier = Modifier.testTag(BotDrawerTags.MANAGE),
                 ) {
                     PdshIconView(
                         PdshIcon.MORE,
@@ -475,17 +462,14 @@ private fun BotDrawerPanel(
                 }
             }
 
-            BotAddPill(onClick = {
-                actionError = null
-                showingAdd = true
-            })
+            BotAddPill(onClick = onOpenAdd)
 
             val message = error ?: actionError
             if (message != null) {
                 BotDrawerErrorRow(
                     message = message,
                     onRetry = {
-                        actionError = null
+                        onClearActionError()
                         onIntent(BotDrawerIntent.Retry)
                     },
                 )
@@ -509,14 +493,14 @@ private fun BotDrawerPanel(
                             onIntent(BotDrawerIntent.Select(entry.id))
                             onClose()
                         },
-                        onMenuAction = { choose(entry, it) },
+                        onMenuAction = { onMenuAction(entry, it) },
                     )
                 }
             }
 
             if (visibleEntries.isEmpty()) {
                 BasicText(
-                    text = BotUiStrings.DRAWER_EMPTY,
+                    text = pdshLocalize(BotUiStrings.DRAWER_EMPTY),
                     style = type.caption.copy(
                         fontSize = BotDrawerMetrics.CAPTION_SIZE,
                         color = tokens.colors.textPlaceholder,
@@ -529,62 +513,6 @@ private fun BotDrawerPanel(
             }
         }
     }
-
-    if (showingAdd) {
-        BotAddDialog(
-            fish = fish,
-            onDismiss = { showingAdd = false },
-            onCreate = { name, color, hairstyle ->
-                showingAdd = false
-                actionError = null
-                onIntent(BotDrawerIntent.Create(name, color, hairstyle))
-            },
-        )
-    }
-
-    renameEntry?.let { entry ->
-        BotRenameDialog(
-            entry = entry,
-            onDismiss = { renameEntry = null },
-            onSave = { name ->
-                val problem = BotNameValidation.problem(name)
-                if (problem != null) {
-                    actionError = problem
-                } else {
-                    renameEntry = null
-                    actionError = null
-                    onIntent(BotDrawerIntent.Rename(entry.id, BotNameValidation.trimmed(name)))
-                }
-            },
-        )
-    }
-
-    deleteEntry?.let { entry ->
-        BotDeleteDialog(
-            entry = entry,
-            onDismiss = { deleteEntry = null },
-            onConfirm = {
-                deleteEntry = null
-                actionError = null
-                onIntent(BotDrawerIntent.Delete(entry.id))
-            },
-        )
-    }
-
-    if (showingManage) {
-        BotManageList(
-            entries = managedEntries,
-            lastBot = lastBot,
-            fish = fish,
-            onDismiss = { showingManage = false },
-            onMenuAction = ::choose,
-            onAppearance = { entry ->
-                showingManage = false
-                onIntent(BotDrawerIntent.Appearance(entry.id))
-            },
-        )
-    }
-    }
 }
 
 @Composable
@@ -593,6 +521,7 @@ private fun BotAddPill(onClick: () -> Unit) {
     val type = LocalUiType.current
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(BotDrawerMetrics.ADD_PILL_RADIUS)
+    val addLabel = pdshLocalize(BotUiStrings.DRAWER_ADD)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -609,7 +538,7 @@ private fun BotAddPill(onClick: () -> Unit) {
                 role = Role.Button,
                 onClick = onClick,
             )
-            .semantics { contentDescription = BotUiStrings.DRAWER_ADD }
+            .semantics { contentDescription = addLabel }
             .testTag(BotDrawerTags.ADD),
         contentAlignment = Alignment.Center,
     ) {
@@ -624,7 +553,7 @@ private fun BotAddPill(onClick: () -> Unit) {
                 null,
             )
             BasicText(
-                text = BotUiStrings.DRAWER_ADD,
+                text = addLabel,
                 style = type.body.copy(
                     fontSize = BotDrawerMetrics.ADD_LABEL_SIZE,
                     fontWeight = FontWeight.Medium,
@@ -639,6 +568,7 @@ private fun BotAddPill(onClick: () -> Unit) {
 private fun BotDrawerErrorRow(message: String, onRetry: () -> Unit) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val retryLabel = pdshLocalize(UiStrings.RETRY)
     Row(
         Modifier
             .fillMaxWidth()
@@ -650,7 +580,7 @@ private fun BotDrawerErrorRow(message: String, onRetry: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(BotDrawerMetrics.ROW_SPACING),
     ) {
         BasicText(
-            text = message,
+            text = pdshLocalize(message),
             style = type.caption.copy(
                 fontSize = BotDrawerMetrics.CAPTION_SIZE,
                 color = tokens.colors.danger,
@@ -660,11 +590,11 @@ private fun BotDrawerErrorRow(message: String, onRetry: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
         )
         BasicText(
-            text = UiStrings.RETRY,
+            text = retryLabel,
             style = type.secondary.copy(color = tokens.colors.textPrimary),
             modifier = Modifier
                 .clickable(role = Role.Button, onClick = onRetry)
-                .semantics { contentDescription = UiStrings.RETRY }
+                .semantics { contentDescription = retryLabel }
                 .testTag(BotDrawerTags.RETRY)
                 .padding(vertical = BotDrawerMetrics.ROW_VERTICAL_PADDING),
         )
@@ -751,7 +681,7 @@ private fun BotDrawerRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 BasicText(
-                    text = status.text,
+                    text = pdshLocalize(status.text),
                     style = type.caption.copy(
                         fontSize = BotDrawerMetrics.STATUS_SIZE,
                         color = if (status.color == BotDrawerStatusColor.WARNING) {
@@ -802,13 +732,15 @@ private fun BotManageList(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    Dialog(onDismissRequest = onDismiss) {
+    PdshSheet(
+        pageId = "botInfo",
+        chrome = SheetChrome.HomeSheet,
+        onDismissRequest = onDismiss,
+    ) {
         Column(
             Modifier
-                .widthIn(max = BotDrawerMetrics.DIALOG_MAX_WIDTH)
                 .fillMaxWidth()
-                .background(tokens.colors.page, RoundedCornerShape(BotDrawerMetrics.DIALOG_RADIUS))
-                .padding(vertical = BotDrawerMetrics.DIALOG_PADDING)
+                .padding(bottom = BotDrawerMetrics.DIALOG_PADDING)
                 .testTag(BotDrawerTags.MANAGE_PANEL),
         ) {
             Row(
@@ -1217,16 +1149,17 @@ private fun BotDialogOverlay(
     ) {
         Column(
             Modifier
-                .fillMaxWidth()
                 .padding(horizontal = tokens.geometry.pageOuterMarginH)
+                .widthIn(max = 360.dp)
+                .fillMaxWidth()
                 .background(
                     tokens.colors.surface,
                     RoundedCornerShape(BotDrawerMetrics.DIALOG_RADIUS),
                 )
                 // Consume taps on the card so they do not reach the scrim.
                 .pointerInput(Unit) { detectTapGestures(onTap = {}) }
-                .padding(BotDrawerMetrics.DIALOG_PADDING)
-                .testTag(tag),
+                .testTag(tag)
+                .padding(BotDrawerMetrics.DIALOG_PADDING),
             verticalArrangement = Arrangement.spacedBy(BotDrawerMetrics.DIALOG_BODY_GAP),
         ) {
             BasicText(
@@ -1248,7 +1181,7 @@ private fun BotDialogCard(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    Dialog(onDismissRequest = onDismiss) {
+    PdshDialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .widthIn(max = BotDrawerMetrics.DIALOG_MAX_WIDTH)
@@ -1311,16 +1244,13 @@ private fun BotNameField(
             },
         )
         if (value.isNotEmpty() && clearTag != null) {
-            Box(
-                Modifier
+            PdshIconButton(
+                onClick = { onValueChange("") },
+                size = BotDrawerMetrics.CLEAR_BUTTON,
+                contentDescription = clearLabel ?: BotDrawerCopy.CLEAR_NAME,
+                modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .size(BotDrawerMetrics.CLEAR_BUTTON)
-                    .clickable(role = Role.Button, onClick = { onValueChange("") })
-                    .semantics {
-                        contentDescription = clearLabel ?: BotDrawerCopy.CLEAR_NAME
-                    }
                     .testTag(clearTag),
-                contentAlignment = Alignment.Center,
             ) {
                 PdshIconView(
                     PdshIcon.CLOSE,
@@ -1384,49 +1314,6 @@ private fun Modifier.customBotDrawerActions(onClose: () -> Unit): Modifier =
 @Composable
 private fun drawerNavigationBarInset(): androidx.compose.ui.unit.Dp =
     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-/** Drag rule from `HomeDrawer.kt:808-848`: 12 dp start distance, horizontal lock, shared release. */
-private suspend fun PointerInputScope.botDrawerDrag(
-    dragMinimumDistance: androidx.compose.ui.unit.Dp,
-    initialOffset: () -> Float,
-    onOffset: (Float) -> Unit,
-    onRelease: (dx: Float, velocity: Float) -> Unit,
-    onTap: (() -> Unit)? = null,
-) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val tracker = VelocityTracker()
-        tracker.addPosition(down.uptimeMillis, down.position)
-        var total = Offset.Zero
-        var started = false
-        var followed = false
-        var lastOffset = 0f
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            tracker.addPosition(change.uptimeMillis, change.position)
-            if (!change.pressed) {
-                if (followed) {
-                    onRelease(total.x / density, tracker.calculateVelocity().x / density)
-                } else if (!started && onTap != null) {
-                    onTap()
-                }
-                break
-            }
-            total += change.positionChange()
-            if (!started && total.getDistance() >= dragMinimumDistance.toPx()) {
-                started = true
-                lastOffset = initialOffset()
-            }
-            if (!started) continue
-            if (abs(total.x) <= abs(total.y)) continue
-            followed = true
-            lastOffset = DrawerGesture.followOffset(total.x / density, total.y / density, lastOffset)
-            onOffset(lastOffset)
-            change.consume()
-        }
-    }
-}
 
 private const val BOT_ROW_SURFACE: String = "botRow"
 

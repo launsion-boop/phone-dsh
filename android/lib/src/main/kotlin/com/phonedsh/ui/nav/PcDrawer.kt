@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.i18n.pdshText
 import com.phonedsh.ui.page.PcDrawerBackend
 import com.phonedsh.ui.page.PcDrawerGroup
 import com.phonedsh.ui.page.PcDrawerListState
@@ -98,16 +100,18 @@ public fun PcDrawer(
     modifier: Modifier = Modifier,
     segment: @Composable RowScope.() -> Unit = {
         PcSegmentButton(
-            label = UiStrings.PC_BACKEND_PHONE,
+            label = pdshLocalize(UiStrings.PC_BACKEND_PHONE),
             selected = state.selected == PcDrawerBackend.PHONE,
             onClick = { onSelectBackend(PcDrawerBackend.PHONE) },
             modifier = Modifier.weight(1f),
+            tagKey = UiStrings.PC_BACKEND_PHONE,
         )
         PcSegmentButton(
             label = UiStrings.PC_BACKEND_PC,
             selected = state.selected == PcDrawerBackend.PC,
             onClick = { onSelectBackend(PcDrawerBackend.PC) },
             modifier = Modifier.weight(1f),
+            tagKey = UiStrings.PC_BACKEND_PC,
         )
     },
 ) {
@@ -124,11 +128,11 @@ public fun PcDrawer(
             )
         } else {
             if (state.cachedListNote != null) {
-                PcCachedListNote(state.cachedListNote)
+                PcCachedListNote(pdshLocalize(state.cachedListNote))
             }
             when (state.resolvedListState) {
                 PcDrawerListState.LOADING -> BasicText(
-                    text = PcLinkText.LOADING_PC_SESSIONS,
+                    text = pdshLocalize(PcLinkText.LOADING_PC_SESSIONS),
                     style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.textPlaceholder),
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                         .testTag(PcDrawerTags.LOADING),
@@ -139,7 +143,7 @@ public fun PcDrawer(
                         .testTag(PcDrawerTags.ERROR),
                 ) {
                     BasicText(
-                        text = state.error.orEmpty(),
+                        text = pdshLocalize(state.error.orEmpty()),
                         style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.pageDanger),
                     )
                     SessionTextAction(
@@ -151,7 +155,7 @@ public fun PcDrawer(
                 }
 
                 PcDrawerListState.EMPTY -> BasicText(
-                    text = PcLinkText.NO_PC_SESSIONS,
+                    text = pdshLocalize(PcLinkText.NO_PC_SESSIONS),
                     style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.textPlaceholder),
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                         .testTag(PcDrawerTags.EMPTY),
@@ -173,6 +177,7 @@ public fun PcDrawerSegment(
     content: @Composable RowScope.() -> Unit,
 ) {
     val tokens = LocalUiTokens.current
+    val groupDesc = pdshLocalize(UiStrings.PC_BACKEND_GROUP)
     Row(
         modifier
             .fillMaxWidth()
@@ -180,7 +185,7 @@ public fun PcDrawerSegment(
             .background(tokens.colors.userBubble)
             .padding(2.dp)
             .testTag(PcDrawerTags.SEGMENT)
-            .semantics { contentDescription = UiStrings.PC_BACKEND_GROUP },
+            .semantics { contentDescription = groupDesc },
         horizontalArrangement = Arrangement.spacedBy(0.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -198,11 +203,14 @@ public fun PcSegmentButton(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tagKey: String = label,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(percent = 50)
+    val selectedStateDesc = if (selected) pdshText("已选择", "Selected") else ""
+    val displayLabel = pdshLocalize(label)
     Box(
         modifier = modifier
             .height(34.dp)
@@ -216,12 +224,12 @@ public fun PcSegmentButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .testTag(PcDrawerTags.BACKEND_PREFIX + label)
-            .semantics { stateDescription = if (selected) "已选择" else "" },
+            .testTag(PcDrawerTags.BACKEND_PREFIX + tagKey)
+            .semantics { stateDescription = selectedStateDesc },
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
-            text = label,
+            text = displayLabel,
             style = type.homeBody.copy(
                 fontSize = 15.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -280,12 +288,12 @@ private fun PcDrawerStateCard(
     ) {
         if (title != null) {
             BasicText(
-                text = title,
+                text = pdshLocalize(title),
                 style = type.headline.copy(color = tokens.colors.textPrimary),
             )
         }
         BasicText(
-            text = message,
+            text = pdshLocalize(message),
             style = type.secondary.copy(color = tokens.colors.textSecondary),
         )
         if (actionLabel != null && action != null) {
@@ -298,7 +306,7 @@ private fun PcDrawerStateCard(
         }
         if (state.phase == PcDrawerPhase.OFFLINE && state.longOffline) {
             BasicText(
-                text = PcLinkText.LONG_OFFLINE,
+                text = pdshLocalize(PcLinkText.LONG_OFFLINE),
                 style = type.caption.copy(color = tokens.colors.textSecondary),
             )
             if (onOpenConnectedComputer != null) {
@@ -344,7 +352,7 @@ private fun PcDrawerGroups(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicText(
-                    text = group.title,
+                    text = pdshLocalize(group.title),
                     style = type.secondary.copy(color = tokens.colors.textPrimary, fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
@@ -407,7 +415,7 @@ private fun PcSessionRow(session: PcDrawerSession, onClick: (() -> Unit)?) {
         )
         if (session.relativeTime != null) {
             BasicText(
-                text = session.relativeTime,
+                text = pdshLocalize(session.relativeTime),
                 style = type.caption.copy(color = tokens.colors.textPlaceholder),
             )
         }

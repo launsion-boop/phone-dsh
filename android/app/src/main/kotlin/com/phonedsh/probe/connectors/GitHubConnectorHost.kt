@@ -63,6 +63,14 @@ internal class SecureStoreGitHubTokenStore(private val store: SecureStore) : Git
 internal class GitHubConnectorHost private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    @Volatile
+    private var currentLanguageId: String? = null
+
+    /** Updates the active app language preference for connector status notices. */
+    fun setLanguage(languageId: String?) {
+        currentLanguageId = languageId
+    }
+
     private val model = GitHubConnectorModel(
         configuration = GitHubOAuthConfiguration.create(
             BuildConfig.PDSH_GITHUB_OAUTH_ORIGIN,
@@ -74,7 +82,7 @@ internal class GitHubConnectorHost private constructor(context: Context) {
         tokenStore = SecureStoreGitHubTokenStore(AndroidSecureStore(context.applicationContext)),
         authorizer = BrowserGitHubWebAuthorizer,
         scope = scope,
-        text = { zh, en -> GmailConnectorHost.text(zh, en) },
+        text = { zh, en -> com.phonedsh.ui.UiStrings.settingsNativeText(currentLanguageId, zh, en) },
     )
 
     val facts: StateFlow<GitHubConnectorFacts> = model.snapshot

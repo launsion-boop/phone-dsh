@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.PcMetrics
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.SettingsSubPageFrame
 import com.phonedsh.ui.theme.LocalUiTokens
@@ -120,13 +121,13 @@ public fun ConnectedComputerPage(
             modifier = Modifier.testTag(ConnectedComputerPageTags.UNPAIR_CONFIRM_ALERT),
             title = {
                 BasicText(
-                    text = PcLinkText.UNPAIR_CONFIRM_TITLE,
+                    text = pdshLocalize(PcLinkText.UNPAIR_CONFIRM_TITLE),
                     style = LocalUiType.current.headline.copy(color = LocalUiTokens.current.colors.textPrimary),
                 )
             },
             text = {
                 BasicText(
-                    text = PcLinkText.UNPAIR_CONFIRM_MESSAGE,
+                    text = pdshLocalize(PcLinkText.UNPAIR_CONFIRM_MESSAGE),
                     style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.textSecondary),
                 )
             },
@@ -157,13 +158,13 @@ public fun ConnectedComputerPage(
             modifier = Modifier.testTag(ConnectedComputerPageTags.ALREADY_PAIRED_ALERT),
             title = {
                 BasicText(
-                    text = PcLinkText.ALREADY_PAIRED_TITLE,
+                    text = pdshLocalize(PcLinkText.ALREADY_PAIRED_TITLE),
                     style = LocalUiType.current.headline.copy(color = LocalUiTokens.current.colors.textPrimary),
                 )
             },
             text = {
                 BasicText(
-                    text = PcLinkText.ALREADY_PAIRED_MESSAGE,
+                    text = pdshLocalize(PcLinkText.ALREADY_PAIRED_MESSAGE),
                     style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.textSecondary),
                 )
             },
@@ -194,13 +195,13 @@ public fun ConnectedComputerPage(
             modifier = Modifier.testTag(ConnectedComputerPageTags.UNPAIR_FAILED_ALERT),
             title = {
                 BasicText(
-                    text = PcLinkText.UNPAIR_FAILED_TITLE,
+                    text = pdshLocalize(PcLinkText.UNPAIR_FAILED_TITLE),
                     style = LocalUiType.current.headline.copy(color = LocalUiTokens.current.colors.textPrimary),
                 )
             },
             text = {
                 BasicText(
-                    text = failure,
+                    text = pdshLocalize(failure),
                     style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.textSecondary),
                 )
             },
@@ -228,7 +229,7 @@ private fun ConnectedComputerSection(record: PcLinkComputerRecord) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicText(
-                text = UiStrings.PC_ONLINE_STATUS,
+                text = pdshLocalize(UiStrings.PC_ONLINE_STATUS),
                 style = type.homeBody.copy(color = tokens.colors.textPrimary),
                 modifier = Modifier.weight(1f),
             )
@@ -240,7 +241,7 @@ private fun ConnectedComputerSection(record: PcLinkComputerRecord) {
                     ),
                 )
                 BasicText(
-                    text = record.connectionText,
+                    text = pdshLocalize(record.connectionText),
                     style = type.secondary.copy(color = tokens.colors.textSecondary),
                 )
             }
@@ -299,16 +300,16 @@ private fun ConnectedComputerEmptySection(onOpenPairing: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(PcMetrics.FIELD_INSET),
     ) {
         BasicText(
-            text = PcLinkText.NO_COMPUTER,
+            text = pdshLocalize(PcLinkText.NO_COMPUTER),
             style = type.headline.copy(color = tokens.colors.textPrimary),
             modifier = Modifier.semantics { heading() },
         )
         BasicText(
-            text = PcLinkText.NO_COMPUTER_HINT,
+            text = pdshLocalize(PcLinkText.NO_COMPUTER_HINT),
             style = type.secondary.copy(color = tokens.colors.textSecondary),
         )
         PcPrimaryButton(
-            label = UiStrings.PC_CONNECT_COMPUTER,
+            label = pdshLocalize(UiStrings.PC_CONNECT_COMPUTER),
             onClick = onOpenPairing,
             modifier = Modifier.testTag(ConnectedComputerPageTags.CONNECT),
         )
@@ -318,7 +319,7 @@ private fun ConnectedComputerEmptySection(onOpenPairing: () -> Unit) {
 @Composable
 private fun PcConnectedHint(text: String) {
     BasicText(
-        text = text,
+        text = pdshLocalize(text),
         style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.textSecondary),
         modifier = Modifier.fillMaxWidth().padding(horizontal = PcMetrics.PAGE_INSET, vertical = PcMetrics.LABEL_GAP),
     )

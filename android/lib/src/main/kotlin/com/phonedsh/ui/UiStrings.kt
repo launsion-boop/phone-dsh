@@ -10,15 +10,9 @@ package com.phonedsh.ui
 
 /** The copy the UI owns. Tests reference these constants, never a literal. */
 public object UiStrings {
-    /** Resolves only copy that has an iOS NativeText English pair. */
-    public fun settingsNativeText(languageId: String?, chinese: String, english: String): String {
-        val useEnglish = when (languageId) {
-            "en" -> true
-            "zh" -> false
-            else -> java.util.Locale.getDefault().language.equals("en", ignoreCase = true)
-        }
-        return if (useEnglish) english else chinese
-    }
+    /** Resolves bilingual copy using the unified app locale rule. */
+    public fun settingsNativeText(languageId: String?, chinese: String, english: String): String =
+        if (com.phonedsh.ui.i18n.pdshIsEnglishForLanguage(languageId, defaultToSystem = true)) english else chinese
 
     // Chat page
     public const val WAITING_ENGINE: String = "等待引擎连接…"

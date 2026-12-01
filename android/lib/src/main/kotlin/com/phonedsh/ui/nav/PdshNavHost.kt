@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +47,7 @@ import com.phonedsh.bot.rows.BotRow
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.bot.driver.BotChatDriver
 import com.phonedsh.ui.bot.driver.BotChatModel
+import com.phonedsh.ui.bot.driver.BotModelProviderPrompt
 import com.phonedsh.ui.bot.page.BotFishSlot
 import com.phonedsh.ui.bot.page.BotPageLayer
 import com.phonedsh.ui.bot.page.chat.BotChatPage
@@ -441,6 +442,8 @@ public fun PdshNavHost(
     // cannot prompt still renders the page — as a read-only surface.
     onPhonePermissionRequest: (PhoneCapability) -> Unit = {},
     onPhonePermissionSettings: (PhoneCapability) -> Unit = {},
+    /** Persistent host-side app-level capability enable/disable toggle; null disarms ENABLE rows. */
+    onPhonePermissionToggle: ((PhoneCapability, Boolean) -> Unit)? = null,
     /** 清空 DSH 常用授权 on the phone-permissions page; empty keeps the control inert. */
     onPhoneDshApprovalsClear: () -> Unit = {},
     /** 清空本地统计 on the phone-permissions page. */
@@ -591,10 +594,13 @@ public fun PdshNavHost(
     botNextSteps: com.phonedsh.ui.bot.state.BotNextStepsMetrics? = null,
     onEgressSettings: ((EgressSettingsAction) -> Unit)? = null,
     onBotDrawerVisibility: (Boolean) -> Unit = {},
+    botModelProviderPromptProvider: (() -> BotModelProviderPrompt?)? = null,
+    botModelProviderRefreshKey: Any? = null,
     lostSendsBanner: (@Composable () -> Unit)? = null,
 ) {
     val route = nav.current
     val botScope = rememberCoroutineScope()
+    val latestBotProviderPrompt = rememberUpdatedState(botModelProviderPromptProvider)
     val botModel = if (botDriver != null) {
         remember(botDriver, botContext) {
             BotChatModel(
@@ -603,6 +609,7 @@ public fun PdshNavHost(
                 scope = botScope,
                 appearance = botAppearance,
                 isMainBot = botIsMainBot,
+                modelProviderPromptProvider = { latestBotProviderPrompt.value?.invoke() },
             )
         }
     } else {
@@ -610,6 +617,9 @@ public fun PdshNavHost(
     }
     val botPageActive = botDriver != null && nav.selectedTab == HomeTab.BOT && botSceneActive
     LaunchedEffect(botPageActive) { botModel?.setPageActive(botPageActive) }
+    LaunchedEffect(botModel, botModelProviderRefreshKey, botPageActive) {
+        botModel?.refreshModelProviderPrompt()
+    }
     LaunchedEffect(botAppearance, botIsMainBot, botContext.botName) {
         botModel?.updateProfile(botContext.botName, botAppearance)
         botModel?.setMainBot(botIsMainBot)
@@ -695,7 +705,12 @@ public fun PdshNavHost(
                         onTick = { model.tick() },
                         onInteraction = model::noteInteraction,
                         onOpenInfo = openInfo,
-                        onConnectDevice = { onNavigate(PdshRoute.DeviceConnection) },
+                        onConnectDevice = {
+                            onNavigate(
+                                if (deviceConnectionSource != null) PdshRoute.DeviceConnection
+                                else PdshRoute.Bluetooth,
+                            )
+                        },
                         onAttach = onBotAttach ?: {},
                         onPicked = if (onBotAttach == null && botDriver is com.phonedsh.ui.bot.driver.BotDraftImporter) model::acceptPickedAttachments else null,
                         onRemoveAttachment = model::removeDraftAttachment,
@@ -709,6 +724,8 @@ public fun PdshNavHost(
                         peerIsMainBot = botPeerIsMainBot,
                         peerReaction = botPeerReaction,
                         hasOnlineDevices = botHasOnlineDevices,
+                        onConfigureModelProvider = { onNavigate(PdshRoute.ModelProvider) },
+                        onDismissModelProviderPrompt = model::dismissModelProviderPrompt,
                     )
                 }
             }
@@ -745,6 +762,7 @@ public fun PdshNavHost(
                 onRemoveAttachment = onChatRemoveAttachment,
                 onDismissNotice = onChatDismissNotice,
                 actions = chatActions,
+                deviceTargetRoute = if (deviceConnectionSource != null) PdshRoute.DeviceConnection else PdshRoute.Bluetooth,
             )
             PdshRoute.WorkspaceFolders -> WorkspaceFoldersRoute(facts, onBack, onHostAction, onNavigate)
             is PdshRoute.Files -> FilesRoute(
@@ -772,6 +790,7 @@ public fun PdshNavHost(
                 backLevel = backLevel,
                 onPhonePermissionRequest = onPhonePermissionRequest,
                 onPhonePermissionSettings = onPhonePermissionSettings,
+                onPhonePermissionToggle = onPhonePermissionToggle,
                 onPhoneDshApprovalsClear = onPhoneDshApprovalsClear,
                 onPhoneNextStepsUsageClear = onPhoneNextStepsUsageClear,
                 agentPresets = agentPresets,
@@ -874,7 +893,7 @@ public fun PdshNavHost(
             PdshRoute.Runtime -> RuntimeRoute(facts, onBack, onHostAction, backLevel)
             PdshRoute.Egress -> EgressRoute(facts, onBack, onEgressSettings)
             PdshRoute.Tools -> ToolsRoute(facts, onBack)
-            PdshRoute.Export -> ExportRoute(onBack)
+            PdshRoute.Export -> ExportRoute(facts, onBack, onHostAction)
             is PdshRoute.Workbench ->
                 WorkbenchRoute(route, facts, onBack, onHostAction, onNavigate, backLevel)
             PdshRoute.WebSurface -> WebSurfaceRoute(facts, onNavigate, onHome, onHostAction, webSurface)
@@ -903,6 +922,7 @@ public fun PdshNavHost(
                 onBack = onBack,
                 onRequestPermission = onPhonePermissionRequest,
                 onOpenPermissionSettings = onPhonePermissionSettings,
+                onTogglePermission = onPhonePermissionToggle,
                 onClearDshApprovals = onPhoneDshApprovalsClear,
                 onClearNextStepsUsage = onPhoneNextStepsUsageClear,
                 backLevel = backLevel,
@@ -1150,6 +1170,7 @@ private fun ChatRoute(
     onDismissNotice: () -> Unit,
     actions: ChatInteractionActions,
     lostSendsBanner: (@Composable () -> Unit)? = null,
+    deviceTargetRoute: PdshRoute = PdshRoute.DeviceConnection,
 ) {
     fun available(action: PdshActionKey): Boolean =
         actionAvailability.forAction(action) is PdshActionAvailability.Available
@@ -1333,7 +1354,7 @@ private fun ChatRoute(
         onReloadCommands = actions.refreshCatalogs,
         onExecuteCommand = actions.executeCommand,
         onSelectModel = actions.selectModel,
-        onOpenDeviceConnections = { onNavigate(PdshRoute.DeviceConnection) },
+        onOpenDeviceConnections = { onNavigate(deviceTargetRoute) },
         onImeVisibleChange = actions.imeChanged,
         onExpandPendingSlot = actions.expandPending,
         onStartEngine = actions.startEngine,
@@ -1449,7 +1470,7 @@ private fun ChatRoute(
             MarkdownResourceRefusal.UNSAFE_PATH,
             MarkdownResourceRefusal.INVALID -> UiStrings.FILES_PREVIEW_UNSAFE
         }
-        Dialog(onDismissRequest = { unavailableResource = null }) {
+        com.phonedsh.ui.theme.PdshDialog(onDismissRequest = { unavailableResource = null }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1550,9 +1571,13 @@ private fun WorkspaceFoldersRoute(
         onDraftChange = { text -> local = local.apply(WorkspaceFoldersUiEvent.DraftChange(text)) },
         onCancelCreate = { local = local.apply(WorkspaceFoldersUiEvent.CancelCreate) },
         onCreate = {
-            onHostAction(PdshHostAction.WorkspaceCreate(local.draft))
-            // No write command exists: the create row stays open with the typed
-            // name instead of claiming a folder that was never created.
+            val draft = local.draft.trim()
+            if (draft.isNotEmpty()) {
+                onHostAction(PdshHostAction.WorkspaceCreate(draft))
+                if (facts.workspaceFolders.writable == FactState.YES) {
+                    local = local.apply(WorkspaceFoldersUiEvent.CancelCreate)
+                }
+            }
         },
         onDeleteRequest = { folder ->
             local = local.apply(WorkspaceFoldersUiEvent.RequestDelete(folder.id))
@@ -1858,28 +1883,27 @@ private fun PreviewRoute(
  * the write gesture has no effect; the page never claims a file it did not write.
  */
 @Composable
-private fun ExportRoute(onBack: () -> Unit) {
-    // 写入诊断包 is a host command this build does not carry: there is no diagnostic
-    // bundle format, no writer and no provider root to share it from. The page is a
-    // real settings row, so it stays reachable and its 写入 verb answers instead of
-    // doing nothing: the attempt is recorded and the page prints its failure line.
-    // The route note (`hostRouteNote`) already says the command is missing before
-    // the button is pressed, so this line is the second half of the same fact.
-    var refused by remember { mutableStateOf(false) }
+private fun ExportRoute(
+    facts: PdshNavFacts,
+    onBack: () -> Unit,
+    onHostAction: (PdshHostAction) -> Unit,
+) {
+    val state = ExportScreenState.from(facts.export)
     ExportPage(
-        state = ExportScreenState.from(
-            ExportFacts(failure = UiStrings.EXPORT_UNAVAILABLE.takeIf { refused }),
-        ),
+        state = state,
         onBack = onBack,
-        onWrite = { refused = true },
-        // The baseline writes on appear. Nothing is written here, so the page must
-        // not run a write on entry: the answer comes from the gesture, not from
-        // opening the page (a failure line that appears before a tap would look like
-        // a read error).
-        onOpen = null,
-        // No written file exists, so there is nothing to share and nothing to retry.
-        onShare = null,
-        onRetry = null,
+        onWrite = { onHostAction(PdshHostAction.WriteDiagnosticsExport) },
+        onOpen = {
+            if (facts.export.snapshot == null && facts.export.failure == null) {
+                onHostAction(PdshHostAction.WriteDiagnosticsExport)
+            }
+        },
+        onShare = if (state.canShare) {
+            { onHostAction(PdshHostAction.ShareDiagnosticsExport) }
+        } else {
+            null
+        },
+        onRetry = { onHostAction(PdshHostAction.WriteDiagnosticsExport) },
     )
 }
 
@@ -1900,6 +1924,8 @@ private fun SettingsRoute(
     // nothing would be the same fake control the pushed page no longer has.
     onPhonePermissionRequest: (PhoneCapability) -> Unit = {},
     onPhonePermissionSettings: (PhoneCapability) -> Unit = {},
+    /** Persistent host-side app-level capability enable/disable toggle; null disarms ENABLE rows. */
+    onPhonePermissionToggle: ((PhoneCapability, Boolean) -> Unit)? = null,
     /** 清空 DSH 常用授权 on the phone-permissions page; empty keeps the control inert. */
     onPhoneDshApprovalsClear: () -> Unit = {},
     /** 清空本地统计 on the phone-permissions page. */
@@ -2063,6 +2089,7 @@ private fun SettingsRoute(
                             backLevel = backLevel,
                             onRequestPermission = onPhonePermissionRequest,
                             onOpenPermissionSettings = onPhonePermissionSettings,
+                            onTogglePermission = onPhonePermissionToggle,
                             onClearDshApprovals = onPhoneDshApprovalsClear,
                             onClearNextStepsUsage = onPhoneNextStepsUsageClear,
                         )
@@ -2262,13 +2289,15 @@ private fun McpEditorRoute(
         },
         onSubmit = { draft ->
             // The page's contract: apply Submit first, then persist only when the
-            // re-projected state has no errors. This host has no save command, so
-            // a valid draft is handed off; the form keeps its values either way.
+            // re-projected state has no errors.
             val submitted = local.apply(MCPEditorUiEvent.Submit, editorFacts)
             local = submitted
             if (MCPEditorScreenState.from(editorFacts, submitted).errors.isEmpty()) {
                 onHostAction(PdshHostAction.SaveMcpServer(draft))
             }
+        },
+        onDeleteServer = editorFacts.server?.takeIf { editorFacts.writable == FactState.YES }?.let { stored ->
+            { onHostAction(PdshHostAction.DeleteMcpServer(stored.id)) }
         },
         onBack = onBack,
     )
@@ -2870,6 +2899,7 @@ private fun PhonePermissionsRoute(
     backLevel: PdshBackLevel? = null,
     onRequestPermission: (PhoneCapability) -> Unit = {},
     onOpenPermissionSettings: (PhoneCapability) -> Unit = {},
+    onTogglePermission: ((PhoneCapability, Boolean) -> Unit)? = null,
     onClearDshApprovals: () -> Unit = {},
     onClearNextStepsUsage: () -> Unit = {},
 ) {
@@ -2920,11 +2950,15 @@ private fun PhonePermissionsRoute(
                             statusLabel = UiStrings.PHONE_PERMISSIONS_BIOMETRIC_UNAVAILABLE,
                             tone = com.phonedsh.ui.page.PhoneStatusTone.SECONDARY,
                         )
-                        PhoneCapabilityAction.ENABLE -> row.copy(
-                            action = PhoneCapabilityAction.BLOCKED,
-                            statusLabel = UiStrings.PHONE_PERMISSIONS_APP_SWITCH_UNAVAILABLE,
-                            tone = com.phonedsh.ui.page.PhoneStatusTone.SECONDARY,
-                        )
+                        PhoneCapabilityAction.ENABLE -> if (onTogglePermission == null) {
+                            row.copy(
+                                action = PhoneCapabilityAction.BLOCKED,
+                                statusLabel = UiStrings.PHONE_PERMISSIONS_APP_SWITCH_UNAVAILABLE,
+                                tone = com.phonedsh.ui.page.PhoneStatusTone.SECONDARY,
+                            )
+                        } else {
+                            row
+                        }
                         else -> row
                     }
                 },
@@ -2933,17 +2967,12 @@ private fun PhonePermissionsRoute(
     )
     fun rowFor(capability: PhoneCapability): PhoneCapabilityRowState? =
         state.groups.asSequence().flatMap { it.rows }.firstOrNull { it.capability == capability }
-    // One activation path for the row tap and the switch's on position. 请求
-    // confirms the purpose first, and a row whose only repair is the settings page
-    // opens it (the baseline's `activate()` does the same for `.denied`). ENABLE is
-    // not handled: nothing on this host toggles capability use, so the projection
-    // above has already disarmed it. BLOCKED / ALWAYS_ON rows are neither tappable
-    // nor switchable, and the page disables both controls for them.
     fun activate(capability: PhoneCapability) {
         when (rowFor(capability)?.action) {
             PhoneCapabilityAction.REQUEST ->
                 local = local.apply(PhonePermissionsUiEvent.Confirm(capability))
             PhoneCapabilityAction.OPEN_SETTINGS -> onOpenPermissionSettings(capability)
+            PhoneCapabilityAction.ENABLE -> onTogglePermission?.invoke(capability, true)
             else -> Unit
         }
     }
@@ -2951,12 +2980,13 @@ private fun PhonePermissionsRoute(
         state = state,
         onDone = onBack,
         onTapCapability = ::activate,
-        // The projection above disarms every ENABLE row on this host, so a checked
-        // switch cannot currently reach the off branch. It stays because the page's
-        // toggle contract still defines the off position as its disable notice.
         onToggleCapability = { capability, value ->
-            if (value) activate(capability)
-            else local = local.apply(PhonePermissionsUiEvent.NotifyDisabled(capability))
+            if (value) {
+                activate(capability)
+            } else {
+                onTogglePermission?.invoke(capability, false)
+                local = local.apply(PhonePermissionsUiEvent.NotifyDisabled(capability))
+            }
         },
         // 去系统设置 opens the page that holds this capability's grant: the same host
         // gesture as a 继续 on a row that has no prompt to raise.

@@ -251,12 +251,12 @@ class ModelProviderSettingsPageTest {
         assertFalse(state.rows.first { it.id == "deepseek" }.selected)
         assertTrue(state.rows.first { it.id == "next" }.selected)
         assertFalse(state.rows.first { it.id == "next" }.active == true)
-        assertTrue(state.restartHint.contains("重新打开 App"))
+        assertTrue(state.restartHint.contains("自动应用"))
 
         show(facts)
         compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
             .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "next"))
-        compose.onNodeWithText("下次默认").assertIsDisplayed()
+        compose.onNodeWithText("待生效").assertIsDisplayed()
         compose.onNodeWithText(UiStrings.PROVIDER_DEFAULT).assertDoesNotExist()
     }
 
@@ -384,12 +384,12 @@ class ModelProviderSettingsPageTest {
         assertFalse(state.rows.first { it.id == "deepseek" }.selected)
         assertTrue(state.rows.first { it.id == "next" }.selected)
         assertFalse(state.rows.first { it.id == "next" }.active == true)
-        assertTrue(state.restartHint.contains("重新打开 App"))
+        assertTrue(state.restartHint.contains("自动应用"))
 
         show(facts)
         compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
             .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "next"))
-        compose.onNodeWithText("下次默认").assertIsDisplayed()
+        compose.onNodeWithText("待生效").assertIsDisplayed()
         compose.onNodeWithText(UiStrings.PROVIDER_DEFAULT).assertDoesNotExist()
     }
 
@@ -733,6 +733,10 @@ class ModelProviderSettingsPageTest {
         assertFalse(draft.canSave)
         assertTrue(draft.copy(name = "DeepSeek").canSave)
         assertEquals(UiStrings.PROVIDER_PROTOCOL_ANTHROPIC, draft.protocolHint)
+        val v1Draft = draft.copy(endpoint = "https://relay.example.test/v1")
+        assertEquals(PROVIDER_PROTOCOL_ANTHROPIC_RUNTIME_HINT, v1Draft.protocolHint)
+        assertTrue(v1Draft.protocolHint.contains("Anthropic Messages"))
+        assertFalse(v1Draft.protocolHint.contains("OpenAI"))
         // The key is not a fact: a new draft starts empty.
         assertEquals("", draft.apiKey)
     }

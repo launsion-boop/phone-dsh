@@ -235,4 +235,18 @@ class ConnectorPagesTest {
         assertTrue(document.contains("default-src 'none'"))
         assertTrue(document.contains("img-src data:"))
     }
+
+    @Test
+    fun `github connector tile adapts to high-contrast light ink in dark mode`() {
+        val lightTokens = com.phonedsh.ui.theme.UiTokens.resolve(dark = false, viewportWidth = androidx.compose.ui.unit.Dp(411f))
+        val darkTokens = com.phonedsh.ui.theme.UiTokens.resolve(dark = true, viewportWidth = androidx.compose.ui.unit.Dp(411f))
+
+        val darkGithub = DiscoverConnector.GITHUB.resolvedTint(darkTheme = true, fallback = darkTokens.colors.textPrimary)
+        val lightGithub = DiscoverConnector.GITHUB.resolvedTint(darkTheme = false, fallback = lightTokens.colors.textPrimary)
+        assertEquals("dark mode GitHub icon must use primary light ink (BUG-AND-726)", darkTokens.colors.textPrimary, darkGithub)
+        assertTrue("dark GitHub icon must stay high-contrast on dark tile", darkGithub.red > 0.7f && darkGithub.green > 0.7f && darkGithub.blue > 0.7f)
+        assertEquals("light mode GitHub icon preserves brand charcoal", DiscoverConnector.GITHUB.tint, lightGithub)
+        assertEquals("MCP continues using theme textPrimary", darkTokens.colors.textPrimary, DiscoverConnector.MCP.resolvedTint(true, darkTokens.colors.textPrimary))
+        assertEquals("brand color connectors stay unchanged in dark mode", DiscoverConnector.GMAIL.tint, DiscoverConnector.GMAIL.resolvedTint(true, darkTokens.colors.textPrimary))
+    }
 }

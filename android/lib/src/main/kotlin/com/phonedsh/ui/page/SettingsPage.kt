@@ -439,6 +439,8 @@ public data class SettingsFacts(
     public val buildNumber: String? = null,
     /** Raw package version for About; the index may use a separate signing-qualified label. */
     public val rawVersionName: String? = null,
+    /** Whether to show the keyboard-shortcuts entry; false hides hollow iOS-only rows on Android. */
+    public val showShortcuts: Boolean = true,
 )
 
 /** The web-search page's summary; kept for the host's snapshot, not drawn here. */
@@ -523,6 +525,8 @@ public data class SettingsScreenState(
     public val scheduleCount: Int? = null,
     /** 我的 › Tono 账号's facts (`SettingsPage.swift` `accountLink`); `null` = no session wired. */
     public val tonoAccount: TonoAccountFacts? = null,
+    /** Host visibility flag for the keyboard-shortcuts entry. */
+    public val showShortcuts: Boolean = true,
 ) {
     /** One row by id. */
     public fun row(id: String): SettingsRowView? =
@@ -889,6 +893,7 @@ public data class SettingsScreenState(
                 defaultPermissionReadOnlyReason = facts.defaultPermissionReadOnlyReason,
                 defaultPermissionStartupLocked = facts.defaultPermissionStartupLocked,
                 busyEnterMode = facts.busyEnterMode,
+                showShortcuts = facts.showShortcuts,
             )
         }
 
@@ -1203,32 +1208,37 @@ public fun SettingsPage(
     val tokens = LocalUiTokens.current
     val preferences = state.preferences
     val lifecycle = state.engineLifecycle
-    val languageId = preferences.language?.id
-    val language = when (languageId) {
+    val languageId = preferences.language?.id ?: com.phonedsh.ui.i18n.LocalAppLocale.current.languageId
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish(languageId)
+    val language = when (preferences.language?.id) {
         "zh" -> UiStrings.SETTINGS_LANGUAGE_ZH
         "en" -> UiStrings.SETTINGS_LANGUAGE_EN
-        "system" -> UiStrings.settingsNativeText(languageId, "跟随系统", "System")
-        else -> UiStrings.settingsNativeText(languageId, UiStrings.SETTINGS_PERMISSION_UNSET, "Not set")
+        "system" -> if (isEnglish) "System" else "跟随系统"
+        else -> if (isEnglish) "Not set" else UiStrings.SETTINGS_PERMISSION_UNSET
     }
     val appearance = when (preferences.appearance?.id) {
-        "system" -> UiStrings.settingsNativeText(languageId, "跟随系统", "System")
-        "light" -> UiStrings.settingsNativeText(languageId, "浅色", "Light")
-        "dark" -> UiStrings.settingsNativeText(languageId, "深色", "Dark")
-        else -> UiStrings.settingsNativeText(languageId, UiStrings.SETTINGS_PERMISSION_UNSET, "Not set")
+        "system" -> if (isEnglish) "System" else "跟随系统"
+        "light" -> if (isEnglish) "Light" else "浅色"
+        "dark" -> if (isEnglish) "Dark" else "深色"
+        else -> if (isEnglish) "Not set" else UiStrings.SETTINGS_PERMISSION_UNSET
     }
-    val fontSize = preferences.fontSizeConversation?.toString() ?: UiStrings.UNKNOWN
+    val fontSize = preferences.fontSizeConversation?.toString()
+        ?: if (isEnglish) "Unknown" else UiStrings.UNKNOWN
     val providerValue = when {
-        state.providerSetupRequired == true -> "需要设置"
+        state.providerSetupRequired == true -> if (isEnglish) "Setup required" else "需要设置"
         state.modelProviderName != null -> state.modelProviderName
-        else -> UiStrings.UNAVAILABLE
+        else -> if (isEnglish) "Unavailable" else UiStrings.UNAVAILABLE
     }
-    val folderValue = state.folderCount?.toString() ?: UiStrings.UNAVAILABLE
+    val folderValue = state.folderCount?.toString()
+        ?: if (isEnglish) "Unavailable" else UiStrings.UNAVAILABLE
     val archivedValue = when (val count = state.archivedSessionCount) {
-        null -> UiStrings.UNAVAILABLE
+        null -> if (isEnglish) "Unavailable" else UiStrings.UNAVAILABLE
         0 -> null
         else -> count.toString()
     }
-    val permissionSummary = state.phonePermissionSummary ?: UiStrings.UNKNOWN
+    val permissionSummary = state.phonePermissionSummary?.let {
+        com.phonedsh.ui.i18n.PdshStrings.localize(it, isEnglish)
+    } ?: if (isEnglish) "Unknown" else UiStrings.UNKNOWN
 
     androidx.compose.foundation.layout.Column(
         modifier = modifier
@@ -1239,12 +1249,12 @@ public fun SettingsPage(
         SettingsNavBar(
             // `navigationTitle(title)`: 我的 for the tab, 设置 for the sheet and the
             // pushed page (`SettingsPage.swift:124-129`).
-            title = if (page != SettingsIndexPage.ROOT) page.title(state.preferences.language?.id)
-            else if (mode == SettingsPageMode.TAB) UiStrings.settingsNativeText(
-                state.preferences.language?.id, "我的", "Me",
-            ) else UiStrings.settingsNativeText(
-                state.preferences.language?.id, UiStrings.SETTINGS, UiStrings.SETTINGS_EN,
-            ),
+            title = if (page != SettingsIndexPage.ROOT) page.title(languageId)
+            else if (mode == SettingsPageMode.TAB) {
+                if (isEnglish) "Me" else "我的"
+            } else {
+                if (isEnglish) UiStrings.SETTINGS_EN else UiStrings.SETTINGS
+            },
             // The pushed 设置 page (`.more`) is a NavigationStack push, so its root
             // has the stack's back; the tab root and the sheet root have none.
             onBack = if (page == SettingsIndexPage.ROOT && mode == SettingsPageMode.MORE) onBack else null,
@@ -1255,7 +1265,7 @@ public fun SettingsPage(
                         text = BACK_GLYPH,
                         onClick = { page = SettingsIndexPage.ROOT },
                         tag = "pdsh.settings.index.back",
-                        description = UiStrings.settingsNativeText(state.preferences.language?.id, UiStrings.BACK, "Back"),
+                        description = if (isEnglish) "Back" else UiStrings.BACK,
                     )
                 }
             },
@@ -1272,7 +1282,7 @@ public fun SettingsPage(
                         ),
                     ) {
                         SettingsBarAction(
-                            label = UiStrings.settingsNativeText(state.preferences.language?.id, UiStrings.SETTINGS_DONE, UiStrings.SETTINGS_DONE_EN),
+                            label = if (isEnglish) UiStrings.SETTINGS_DONE_EN else UiStrings.SETTINGS_DONE,
                             onClick = onBack,
                             modifier = Modifier.testTag(UiPageTags.SETTINGS_DONE),
                         )
@@ -1384,15 +1394,22 @@ private fun SettingsIndexList(
     onSelectDefaultPermission: ((PermissionTier) -> Unit)?,
     onToggleBackgroundKeepAlive: (Boolean) -> Unit,
 ) {
-    val languageId = state.preferences.language?.id
-    fun native(chinese: String, english: String): String = UiStrings.settingsNativeText(languageId, chinese, english)
+    val languageId = state.preferences.language?.id ?: com.phonedsh.ui.i18n.LocalAppLocale.current.languageId
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish(languageId)
+    fun native(chinese: String, english: String): String = if (isEnglish) english else chinese
+    val unknownLabel = native(UiStrings.UNKNOWN, "Unknown")
+    val unavailableLabel = native(UiStrings.UNAVAILABLE, "Unavailable")
     fun tierTitle(tier: PermissionTier?): String = when (tier) {
         PermissionTier.VIEW_ONLY -> native(UiStrings.PERMISSION_TIER_VIEW_ONLY, "Read only")
         PermissionTier.WORKSPACE_WRITE -> native(UiStrings.PERMISSION_TIER_WORKSPACE_WRITE, "Workspace write")
         PermissionTier.FULL_ACCESS -> native(UiStrings.PERMISSION_TIER_FULL_ACCESS, "Full access")
         null -> native(UiStrings.SETTINGS_PERMISSION_UNSET, "Not set")
     }
-    val engineLabel = state.engineLifecycle?.statusLabel ?: state.engineLifecycle?.status?.settingsLabel() ?: UiStrings.UNKNOWN
+    val engineLabel = com.phonedsh.ui.i18n.PdshStrings.engineStatusText(
+        rawLabel = state.engineLifecycle?.statusLabel,
+        status = state.engineLifecycle?.status,
+        isEnglish = isEnglish,
+    )
     val engineStarted = state.engineLifecycle?.status == EngineLifecycleStatus.RUNNING
     val profileDotTone = when {
         !engineStarted -> ProfileDotTone.MUTED
@@ -1425,7 +1442,7 @@ private fun SettingsIndexList(
         // A failed engine surfaces its restart on the tab too (`:295-301`).
         SettingsIndexSection("me.restart", "", if (state.engineLifecycle?.needsReset == true) listOf(
             SettingsIndexEntry("me.engineRestart", native("重新启动引擎", UiStrings.SETTINGS_ROW_RESTART_EN), com.phonedsh.ui.icon.PdshIcon.REFRESH,
-                value = if (onRestartEngine == null) UiStrings.UNAVAILABLE else null,
+                value = if (onRestartEngine == null) unavailableLabel else null,
                 enabled = onRestartEngine != null, callback = onRestartEngine),
         ) else emptyList(), footer = native(UiStrings.SETTINGS_ENGINE_RESET_FOOTER, UiStrings.SETTINGS_ENGINE_RESET_FOOTER_EN), modes = TAB_ONLY),
         // The account first: 未登录 · 点此登录 or the phone tail (`accountLink`).
@@ -1458,9 +1475,9 @@ private fun SettingsIndexList(
         SettingsIndexSection("me.more", "", listOf(
             SettingsIndexEntry(
                 SettingsScreenState.CONNECTED_COMPUTER_ROW_ID,
-                UiStrings.PC_SETTINGS_ROW,
+                native(UiStrings.PC_SETTINGS_ROW, "Connected computer"),
                 com.phonedsh.ui.icon.PdshIcon.DESKTOP_COMPUTER,
-                value = connectedComputerValue ?: UiStrings.UNKNOWN,
+                value = com.phonedsh.ui.i18n.PdshStrings.connectedComputerValue(connectedComputerValue, isEnglish),
                 enabled = onOpenConnectedComputer != null,
                 callback = onOpenConnectedComputer,
             ),
@@ -1471,10 +1488,10 @@ private fun SettingsIndexList(
             SettingsIndexEntry("modelProvider", native("模型服务", UiStrings.MODEL_PROVIDER_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.CPU, providerValue, callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) }, modes = SHEET_ONLY),
             SettingsIndexEntry("tonoAccount", native("Tono 账号", "Tono account"), com.phonedsh.ui.icon.PdshIcon.PERSON_CIRCLE, callback = { onNavigate(SettingsDestination.TONO_ACCOUNT) }, modes = SHEET_ONLY),
             SettingsIndexEntry("agentPresets", native("Agent 预设", "Agent presets"), com.phonedsh.ui.icon.PdshIcon.PEOPLE,
-                value = if (onOpenAgentPresets == null) UiStrings.UNAVAILABLE else null,
+                value = if (onOpenAgentPresets == null) unavailableLabel else null,
                 enabled = onOpenAgentPresets != null, callback = onOpenAgentPresets),
             SettingsIndexEntry("pluginsTools", native("插件与工具", "Plugins and tools"), com.phonedsh.ui.icon.PdshIcon.PUZZLE,
-                value = if (onOpenPluginsTools == null) UiStrings.UNAVAILABLE else null,
+                value = if (onOpenPluginsTools == null) unavailableLabel else null,
                 enabled = onOpenPluginsTools != null, callback = onOpenPluginsTools),
         )),
         SettingsIndexSection("permissionsPrivacy", native(UiStrings.SETTINGS_SECTION_PERMISSIONS_PRIVACY, UiStrings.SETTINGS_SECTION_PERMISSIONS_PRIVACY_EN), listOf(
@@ -1489,17 +1506,19 @@ private fun SettingsIndexList(
             SettingsIndexEntry("bluetooth", native("蓝牙设备", "Bluetooth devices"), com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO, callback = { onNavigate(SettingsDestination.BLUETOOTH) }),
             SettingsIndexEntry("androidAdb", native("Android ADB", "Android ADB"), com.phonedsh.ui.icon.PdshIcon.DEVICE, callback = { onNavigate(SettingsDestination.ANDROID_ADB) }),
         )),
-        SettingsIndexSection("conversation", native(UiStrings.SETTINGS_SECTION_CONVERSATION, UiStrings.SETTINGS_SECTION_CONVERSATION_EN), listOf(
-            SettingsIndexEntry.menu("appearance", native("外观", UiStrings.SETTINGS_ROW_APPEARANCE_EN), com.phonedsh.ui.icon.PdshIcon.APPEARANCE_HALF_CIRCLE, appearance,
+        SettingsIndexSection("conversation", native(UiStrings.SETTINGS_SECTION_CONVERSATION, UiStrings.SETTINGS_SECTION_CONVERSATION_EN), buildList {
+            add(SettingsIndexEntry.menu("appearance", native("外观", UiStrings.SETTINGS_ROW_APPEARANCE_EN), com.phonedsh.ui.icon.PdshIcon.APPEARANCE_HALF_CIRCLE, appearance,
                 listOf(SettingsMenuOption("system", native("跟随系统", "System")), SettingsMenuOption("light", native("浅色", "Light")), SettingsMenuOption("dark", native("深色", "Dark"))),
-                SettingsScreenState.APPEARANCE_ROW_ID, state.preferences.appearance?.id, onSelectPreference),
-            SettingsIndexEntry.menu("language", native(UiStrings.SETTINGS_ROW_LANGUAGE, UiStrings.SETTINGS_ROW_LANGUAGE_EN), com.phonedsh.ui.icon.PdshIcon.GLOBE, language,
+                SettingsScreenState.APPEARANCE_ROW_ID, state.preferences.appearance?.id, onSelectPreference))
+            add(SettingsIndexEntry.menu("language", native(UiStrings.SETTINGS_ROW_LANGUAGE, UiStrings.SETTINGS_ROW_LANGUAGE_EN), com.phonedsh.ui.icon.PdshIcon.GLOBE, language,
                 listOf(SettingsMenuOption("system", native("跟随系统", "System")), SettingsMenuOption("zh", UiStrings.SETTINGS_LANGUAGE_ZH), SettingsMenuOption("en", UiStrings.SETTINGS_LANGUAGE_EN)),
-                SettingsScreenState.LANGUAGE_ROW_ID, state.preferences.language?.id, onSelectPreference),
-            SettingsIndexEntry("fontSize", native("字号", UiStrings.SETTINGS_ROW_FONT_SIZE_EN), com.phonedsh.ui.icon.PdshIcon.TEXT_SIZE, fontSize, callback = { onOpenLocalPage(SettingsIndexPage.FONT_SIZE) }),
-            SettingsIndexEntry("workDetails", native(UiStrings.SETTINGS_ROW_WORK_DETAILS, UiStrings.SETTINGS_ROW_WORK_DETAILS_EN), com.phonedsh.ui.icon.PdshIcon.LIST, callback = { onOpenLocalPage(SettingsIndexPage.CONVERSATION) }),
-            SettingsIndexEntry("shortcuts", native("快捷键", UiStrings.SETTINGS_ROW_SHORTCUTS_EN), com.phonedsh.ui.icon.PdshIcon.COMMAND, callback = { onNavigate(SettingsDestination.SHORTCUTS) }),
-        )),
+                SettingsScreenState.LANGUAGE_ROW_ID, state.preferences.language?.id, onSelectPreference))
+            add(SettingsIndexEntry("fontSize", native("字号", UiStrings.SETTINGS_ROW_FONT_SIZE_EN), com.phonedsh.ui.icon.PdshIcon.TEXT_SIZE, fontSize, callback = { onOpenLocalPage(SettingsIndexPage.FONT_SIZE) }))
+            add(SettingsIndexEntry("workDetails", native(UiStrings.SETTINGS_ROW_WORK_DETAILS, UiStrings.SETTINGS_ROW_WORK_DETAILS_EN), com.phonedsh.ui.icon.PdshIcon.LIST, callback = { onOpenLocalPage(SettingsIndexPage.CONVERSATION) }))
+            if (state.showShortcuts) {
+                add(SettingsIndexEntry("shortcuts", native("快捷键", UiStrings.SETTINGS_ROW_SHORTCUTS_EN), com.phonedsh.ui.icon.PdshIcon.COMMAND, callback = { onNavigate(SettingsDestination.SHORTCUTS) }))
+            }
+        }),
         SettingsIndexSection("sessionsFiles", native(UiStrings.SETTINGS_SECTION_SESSIONS_FILES, UiStrings.SETTINGS_SECTION_SESSIONS_FILES_EN), listOf(
             SettingsIndexEntry("folders", native("文件夹", "Folders"), com.phonedsh.ui.icon.PdshIcon.FOLDER, folderValue,
                 enabled = onOpenFolders != null, callback = onOpenFolders),
@@ -1507,24 +1526,24 @@ private fun SettingsIndexList(
                 enabled = onOpenArchivedSessions != null, callback = onOpenArchivedSessions, modes = SHEET_ONLY),
         )),
         SettingsIndexSection("engine", native("引擎", UiStrings.SETTINGS_ROW_ENGINE_EN), buildList {
-            add(SettingsIndexEntry("engineStatus", native("引擎状态", UiStrings.SETTINGS_ROW_ENGINE_EN), com.phonedsh.ui.icon.PdshIcon.BOLT,
-                state.engineLifecycle?.statusLabel ?: state.engineLifecycle?.status?.settingsLabel() ?: UiStrings.UNKNOWN))
+            add(SettingsIndexEntry("engineStatus", native("引擎状态", UiStrings.SETTINGS_ROW_ENGINE_EN), com.phonedsh.ui.icon.PdshIcon.BOLT, engineLabel))
             if (state.engineLifecycle?.needsReset == true) {
                 add(SettingsIndexEntry("engineRestart", native("重新启动引擎", UiStrings.SETTINGS_ROW_RESTART_EN), com.phonedsh.ui.icon.PdshIcon.REFRESH,
-                    value = if (onRestartEngine == null) UiStrings.UNAVAILABLE else null,
+                    value = if (onRestartEngine == null) unavailableLabel else null,
                     enabled = onRestartEngine != null, callback = onRestartEngine))
             }
             add(SettingsIndexEntry("runtimeDetails", native("运行状态", UiStrings.SETTINGS_ROW_RUNTIME_EN), com.phonedsh.ui.icon.PdshIcon.WAVEFORM, callback = { onNavigate(SettingsDestination.RUNTIME_DETAILS) }))
         }, footer = if (state.engineLifecycle?.needsReset == true) native(UiStrings.SETTINGS_ENGINE_RESET_FOOTER, UiStrings.SETTINGS_ENGINE_RESET_FOOTER_EN) else null),
         SettingsIndexSection("about", native("关于", "About"), listOf(
             SettingsIndexEntry("about", native("关于 Phone DSH", "About Phone DSH"), com.phonedsh.ui.icon.PdshIcon.INFO, callback = { onNavigate(SettingsDestination.ABOUT) }, modes = SHEET_ONLY),
-            SettingsIndexEntry("version", native("版本", "Version"), com.phonedsh.ui.icon.PdshIcon.NUMBER, state.versionName ?: UiStrings.UNKNOWN),
+            SettingsIndexEntry("version", native("版本", "Version"), com.phonedsh.ui.icon.PdshIcon.NUMBER, state.versionName?.let { com.phonedsh.ui.i18n.PdshStrings.localize(it, isEnglish) } ?: unknownLabel),
             SettingsIndexEntry("licenses", native(UiStrings.ABOUT_LICENSES, "Open-source licenses"), com.phonedsh.ui.icon.PdshIcon.DOCUMENT, callback = { onOpenLocalPage(SettingsIndexPage.LICENSES) }),
         )),
         androidSettingsSection(
             state = state,
             onNavigate = onNavigate,
             onToggleBackgroundKeepAlive = onToggleBackgroundKeepAlive,
+            isEnglish = isEnglish,
         ),
     ).visibleIn(mode)
     androidx.compose.foundation.lazy.LazyColumn(
@@ -1574,22 +1593,24 @@ private fun androidSettingsSection(
     state: SettingsScreenState,
     onNavigate: (SettingsDestination) -> Unit,
     onToggleBackgroundKeepAlive: (Boolean) -> Unit,
+    isEnglish: Boolean = false,
 ): SettingsIndexSection {
     val background = state.row(SettingsScreenState.BACKGROUND_ROW_ID)
     val notifications = state.row(SettingsScreenState.NOTIFICATIONS_ROW_ID)
     val battery = state.row(SettingsScreenState.BATTERY_ROW_ID)
     val predictiveBack = state.row(SettingsScreenState.BACK_ROW_ID)
     val status = state.row(SettingsScreenState.STATUS_ROW_ID)?.text
+    fun loc(s: String): String = com.phonedsh.ui.i18n.PdshStrings.localize(s, isEnglish)
     return SettingsIndexSection(
         id = "platform",
-        title = "平台差异",
+        title = if (isEnglish) "Platform" else "平台差异",
         entries = buildList {
             background?.let { row ->
                 add(SettingsIndexEntry(
                     id = "platform.backgroundKeepAlive",
-                    title = row.title,
+                    title = loc(row.title),
                     icon = com.phonedsh.ui.icon.PdshIcon.BOLT,
-                    value = if (row.kind == SettingsRowKind.TOGGLE) null else row.value,
+                    value = if (row.kind == SettingsRowKind.TOGGLE) null else row.value?.let(::loc),
                     enabled = row.enabled,
                     toggleChecked = if (row.kind == SettingsRowKind.TOGGLE) row.checked else null,
                     onToggle = if (row.kind == SettingsRowKind.TOGGLE && row.enabled) onToggleBackgroundKeepAlive else null,
@@ -1597,19 +1618,25 @@ private fun androidSettingsSection(
             }
             add(SettingsIndexEntry(
                 id = "platform.exportDiagnostics",
-                title = UiStrings.SETTINGS_ROW_EXPORT,
+                title = loc(UiStrings.SETTINGS_ROW_EXPORT),
                 icon = com.phonedsh.ui.icon.PdshIcon.DOCUMENT,
                 callback = { onNavigate(SettingsDestination.EXPORT_DIAGNOSTICS) },
             ))
             add(SettingsIndexEntry(
                 id = "platform.developerTools",
-                title = "开发者工具",
+                title = if (isEnglish) "Developer tools" else "开发者工具",
                 icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
                 callback = { onNavigate(SettingsDestination.DEV_TOOLS) },
             ))
-            notifications?.let { row -> add(platformFactEntry("platform.notifications", row, com.phonedsh.ui.icon.PdshIcon.BELL)) }
-            battery?.let { row -> add(platformFactEntry("platform.battery", row, com.phonedsh.ui.icon.PdshIcon.BOLT)) }
-            predictiveBack?.let { row -> add(platformFactEntry("platform.predictiveBack", row, com.phonedsh.ui.icon.PdshIcon.CHEVRON_LEFT)) }
+            notifications?.let { row ->
+                add(platformFactEntry("platform.notifications", row.copy(title = loc(row.title), value = row.value?.let(::loc)), com.phonedsh.ui.icon.PdshIcon.BELL))
+            }
+            battery?.let { row ->
+                add(platformFactEntry("platform.battery", row.copy(title = loc(row.title), value = row.value?.let(::loc)), com.phonedsh.ui.icon.PdshIcon.BOLT))
+            }
+            predictiveBack?.let { row ->
+                add(platformFactEntry("platform.predictiveBack", row.copy(title = loc(row.title), value = row.value?.let(::loc)), com.phonedsh.ui.icon.PdshIcon.CHEVRON_LEFT))
+            }
         },
         footer = status,
     )

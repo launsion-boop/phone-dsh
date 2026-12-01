@@ -58,9 +58,10 @@ import com.phonedsh.ui.theme.LocalUiType
 internal fun BotContentWidth(
     ratio: Float = BotChatMetrics.CONTENT_WIDTH_RATIO,
     trailing: Boolean = false,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val cap = maxWidth * ratio
         Box(
             modifier = Modifier.fillMaxWidth(),

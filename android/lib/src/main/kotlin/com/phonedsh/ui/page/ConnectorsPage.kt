@@ -84,6 +84,7 @@ import com.phonedsh.ui.surface.SettingsHairline
 import com.phonedsh.ui.surface.SettingsNavBar
 import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.settingsLabelStyle
+import com.phonedsh.ui.theme.LocalUiDarkTheme
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
@@ -98,6 +99,13 @@ public enum class DiscoverConnector {
     WEB_SEARCH,
     MCP,
     ;
+
+    /** Theme-aware glyph tint so dark monochrome marks stay legible in dark mode (BUG-AND-726). */
+    internal fun resolvedTint(darkTheme: Boolean, fallback: Color): Color = when {
+        tint == Color.Unspecified -> fallback
+        this == GITHUB && darkTheme -> fallback
+        else -> tint
+    }
 
     internal fun title(languageId: String?): String = when (this) {
         DEVICES -> UiStrings.settingsNativeText(languageId, "设备", "Devices")

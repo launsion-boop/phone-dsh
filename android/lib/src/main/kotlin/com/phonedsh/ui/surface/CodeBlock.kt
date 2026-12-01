@@ -147,6 +147,12 @@ public fun CodeBlock(
                 )
             }
             // `Components.swift:177-192`: icon 13 + 11 pt label, min 44 x 28.
+            val copyDesc = com.phonedsh.ui.i18n.pdshLocalize(
+                if (copied) UiStrings.MESSAGE_COPIED else UiStrings.CODE_COPY_ACTION,
+            )
+            val copyLabel = com.phonedsh.ui.i18n.pdshLocalize(
+                if (copied) UiStrings.MESSAGE_COPIED else UiStrings.MESSAGE_COPY,
+            )
             Row(
                 modifier = Modifier
                     .defaultMinSize(
@@ -158,11 +164,7 @@ public fun CodeBlock(
                         copied = true
                     }
                     .semantics {
-                        contentDescription = if (copied) {
-                            UiStrings.MESSAGE_COPIED
-                        } else {
-                            UiStrings.CODE_COPY_ACTION
-                        }
+                        contentDescription = copyDesc
                     }
                     .testTag(CODE_COPY_TAG),
                 verticalAlignment = Alignment.CenterVertically,
@@ -178,7 +180,7 @@ public fun CodeBlock(
                     contentDescription = null,
                 )
                 BasicText(
-                    text = if (copied) UiStrings.MESSAGE_COPIED else UiStrings.MESSAGE_COPY,
+                    text = copyLabel,
                     style = type.codeAction.copy(color = tokens.colors.secondary),
                 )
             }
@@ -240,11 +242,13 @@ public fun CodeBlock(
         }
         if (isLong) {
             // `Components.swift:209-218`: full-width 32 pt tail, 12 pt label.
-            val expandLabel = if (expanded) {
-                UiStrings.CODE_COLLAPSE
-            } else {
-                UiStrings.CODE_EXPAND_ALL.format(lineCount)
-            }
+            val expandLabel = com.phonedsh.ui.i18n.pdshLocalize(
+                if (expanded) {
+                    UiStrings.CODE_COLLAPSE
+                } else {
+                    UiStrings.CODE_EXPAND_ALL.format(lineCount)
+                },
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

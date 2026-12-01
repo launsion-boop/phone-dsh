@@ -1,21 +1,20 @@
-// Regression test for BUG-AND-501: HomeDrawer's Dialog window must clear
-// system-bar fitInsetsTypes and draw edge-to-edge so it never slices the bottom bar.
+// Regression test for BUG-AND-701: HomeDrawer renders in-window via
+// PdshSlideDrawerOverlay (no secondary Dialog window), starts flush at x = 0
+// without left-shift clipping, and spans the full edge-to-edge viewport height.
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.nav
 
-import android.graphics.Color
-import android.os.Build
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.phonedsh.ui.theme.PdshTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,7 +29,7 @@ class HomeDrawerWindowLayoutTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun `drawer dialog spans full edge-to-edge viewport without system-bar fit insets`() {
+    fun `drawer renders in-window without spawning a Dialog and sits flush at left edge`() {
         compose.setContent {
             PdshTheme(darkTheme = false) {
                 Box(Modifier.fillMaxSize()) {
@@ -40,35 +39,16 @@ class HomeDrawerWindowLayoutTest {
         }
         compose.waitForIdle()
 
-        val dialog = ShadowDialog.getLatestDialog()
-        assertNotNull("drawer dialog must be presented", dialog)
-        val window = dialog.window
-        assertNotNull("drawer dialog must have a window", window)
-        val attrs = window!!.attributes
+        assertNull(
+            "HomeDrawer must render in-window via PdshSlideDrawerOverlay, never via Dialog",
+            ShadowDialog.getLatestDialog(),
+        )
+        val panel = compose.onNodeWithTag(HomeDrawerTags.PANEL).getBoundsInRoot()
+        val scrim = compose.onNodeWithTag(HomeDrawerTags.SCRIM).getBoundsInRoot()
 
-        assertEquals(WindowManager.LayoutParams.MATCH_PARENT, attrs.width)
-        assertEquals(WindowManager.LayoutParams.MATCH_PARENT, attrs.height)
-        assertTrue(
-            "drawer dialog must draw behind system bars",
-            (attrs.flags and WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) != 0,
-        )
-        assertTrue(
-            "drawer dialog must lay out in screen",
-            (attrs.flags and WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN) != 0,
-        )
-        assertEquals(
-            "drawer dialog must not apply platform dim behind",
-            0,
-            attrs.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND,
-        )
-        if (Build.VERSION.SDK_INT >= 30) {
-            assertEquals("fitInsetsTypes must be 0 so bottom bar is not exposed", 0, attrs.fitInsetsTypes)
-            assertEquals("fitInsetsSides must be 0 so all edges are covered", 0, attrs.fitInsetsSides)
-        }
-        if (Build.VERSION.SDK_INT >= 29) {
-            assertFalse("navigation bar contrast scrim must be disabled", window.isNavigationBarContrastEnforced)
-        }
-        assertEquals(Color.TRANSPARENT, window.statusBarColor)
-        assertEquals(Color.TRANSPARENT, window.navigationBarColor)
+        assertEquals("open panel must align flush to x = 0 (zero left-shift clipping)", 0f, panel.left.value, 0.5f)
+        assertEquals("open panel must start at top of host viewport", 0f, panel.top.value, 0.5f)
+        assertEquals("panel and scrim must share full viewport height", scrim.bottom.value, panel.bottom.value, 0.5f)
+        assertTrue("scrim strip sits strictly to the right of the panel", scrim.left.value >= panel.right.value - 0.5f)
     }
 }

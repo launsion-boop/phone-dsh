@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -65,7 +66,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.phonedsh.bot.fish.BotFishLifecycle
 import com.phonedsh.bot.profile.BotFishAppearance
 import com.phonedsh.ui.UiStrings
@@ -84,6 +84,7 @@ import com.phonedsh.ui.page.PageFrame
 import com.phonedsh.ui.page.SessionSectionLabel
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
+import com.phonedsh.ui.theme.PdshDialog
 
 /** The info flow's local route; the global nav files are lane K5a's. */
 internal enum class BotInfoRoute { ROOT, MEMORY, ROUTINES, APPROVALS, GRANTS }
@@ -228,7 +229,9 @@ private fun BotInfoRoot(
             title = BotInfoCopy.TITLE,
             leading = {
                 Box(
-                    Modifier.size(BotInfoMetrics.ACTION).background(tokens.colors.surface, CircleShape)
+                    Modifier.size(BotInfoMetrics.ACTION)
+                        .clip(CircleShape)
+                        .background(tokens.colors.surface, CircleShape)
                         .clickable(role = Role.Button, onClick = onRefresh)
                         .semantics { contentDescription = BotInfoCopy.REFRESH },
                     contentAlignment = Alignment.Center,
@@ -650,7 +653,7 @@ private fun BotInfoTimePickerDialog(
     val hour = pieces.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 23
     val minute = pieces.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
     val picker = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
-    Dialog(onDismissRequest = onDismiss) {
+    PdshDialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .background(
@@ -905,7 +908,7 @@ internal fun BotInfoConfirmDialog(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    Dialog(onDismissRequest = onDismiss) {
+    PdshDialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .widthIn(max = BotInfoMetrics.CONFIRM_MAX_WIDTH)

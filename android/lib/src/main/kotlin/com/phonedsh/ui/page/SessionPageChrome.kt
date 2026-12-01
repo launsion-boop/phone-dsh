@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.generated.UiTokenNames
@@ -110,7 +111,7 @@ internal fun SessionFailureLine(
         horizontalArrangement = Arrangement.spacedBy(tokens.geometry.bannerGap),
     ) {
         BasicText(
-            text = message,
+            text = pdshLocalize(message),
             style = type.homeBody.copy(color = tokens.colors.pageWarning),
             modifier = Modifier.weight(1f),
         )
@@ -122,7 +123,7 @@ internal fun SessionFailureLine(
                 label = DISMISS_GLYPH,
                 onClick = onDismiss,
                 tone = SessionActionTone.TERTIARY,
-                description = UiStrings.DISMISS,
+                description = pdshLocalize(UiStrings.DISMISS),
             )
         }
     }
@@ -148,6 +149,8 @@ internal fun SessionTextAction(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val localizedLabel = pdshLocalize(label)
+    val localizedDesc = pdshLocalize(description)
     val ink = when {
         !enabled -> tokens.colors.textTertiary
         tone == SessionActionTone.ACCENT -> tokens.colors.textPrimary
@@ -156,7 +159,7 @@ internal fun SessionTextAction(
         else -> tokens.colors.textTertiary
     }
     BasicText(
-        text = label,
+        text = localizedLabel,
         style = type.homeBody.copy(color = ink),
         maxLines = 1,
         modifier = modifier
@@ -164,7 +167,7 @@ internal fun SessionTextAction(
             // the page row minimum rather than the approval card's button height.
             .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description }
+            .semantics { contentDescription = localizedDesc }
             .padding(tokens.spacing.iconText),
     )
 }
@@ -175,7 +178,7 @@ internal fun SessionSectionLabel(text: String, modifier: Modifier = Modifier) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     BasicText(
-        text = text,
+        text = pdshLocalize(text),
         style = type.secondary.copy(color = tokens.colors.textSecondary),
         modifier = modifier
             .fillMaxWidth()

@@ -3,7 +3,6 @@
 package com.phonedsh.ui.nav
 
 import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
@@ -26,7 +25,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowDialog
 import kotlin.math.roundToLong
 
 @RunWith(AndroidJUnit4::class)
@@ -146,8 +144,9 @@ class HomeDrawerMotionTest {
         compose.mainClock.advanceTimeBy(300)
         compose.mainClock.advanceTimeByFrame()
 
-        val dialog = ShadowDialog.getLatestDialog()
-        (dialog as OnBackPressedDispatcherOwner).onBackPressedDispatcher.onBackPressed()
+        compose.runOnUiThread {
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(110)
         compose.onNodeWithTag(HomeDrawerTags.PANEL).assertExists()

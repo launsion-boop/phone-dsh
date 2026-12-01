@@ -76,6 +76,16 @@ public data class BotSessionErasureSwitch(
 )
 
 /**
+ * Target DSH model route to sync onto a Bot session via `session/selectModel`
+ * (BUG-AND-721 / iOS BUG-IOS-502 parity).
+ */
+public data class BotModelSelection(
+    public val provider: String = "deepseek-official",
+    public val model: String,
+    public val reasoningEffort: String? = null,
+)
+
+/**
  * The DSH Remote surface as a port. Implementations are host adapters; this
  * contract exercises only the request values and response values. No network
  * client lives in `:bot`.
@@ -128,6 +138,13 @@ public class BotSessionRuntime(
      * was not reached; the caller must not treat the epoch as durable.
      */
     private val onLifecycleEvent: (BotSessionLifecycleEvent) -> Unit = {},
+    /**
+     * Live model selection configured by the host app. When non-null, the runtime
+     * syncs it via `session/selectModel` after resuming/creating a session and
+     * whenever the target model changes before a turn, preventing resumed sessions
+     * from staying pinned to a stale historical model (BUG-AND-721).
+     */
+    private val targetModel: () -> BotModelSelection? = { null },
 ) {
     private data class SessionCredential(
         val token: String,
@@ -168,6 +185,7 @@ public class BotSessionRuntime(
 
     private val stateLock = Any()
     private val sessions = HashMap<String, SessionCredential>()
+    private val syncedModels = ConcurrentHashMap<String, BotModelSelection>()
     private val activeTurns = ConcurrentHashMap<String, ActiveTurn>()
     private val queuedTurns = HashMap<String, ArrayDeque<QueuedTurn>>()
     private val liveObservers = LinkedHashMap<Long, (BotSessionLiveFrame) -> Unit>()
@@ -261,8 +279,45 @@ public class BotSessionRuntime(
             }
         }
         // Keep the host credentials: the bumped generation makes ensureSession
-        // re-claim each still-current token; only the adopted id is cleared.
+        // re-claim each still-current token; only the adopted id and synced model
+        // cache are cleared so the next turn re-syncs against the new Worker.
+        syncedModels.clear()
         mainSessionId = null
+    }
+
+    /**
+     * Syncs the host's currently configured model onto [sessionId] via `session/selectModel`
+     * when it differs from the last selection synced for this session.
+     *
+     * Idempotent and cached per `(sessionId, BotModelSelection)` so steady-state turns
+     * incur zero extra RPCs, while resumed legacy sessions or post-config-change turns
+     * immediately switch off stale models (BUG-AND-721).
+     */
+    private fun syncSessionModelIfNeeded(sessionId: String) {
+        val desired = targetModel()?.let { candidate ->
+            val provider = candidate.provider.trim()
+            val model = candidate.model.trim()
+            if (provider.isEmpty() || model.isEmpty()) null
+            else BotModelSelection(
+                provider = provider,
+                model = model,
+                reasoningEffort = candidate.reasoningEffort?.trim()?.takeIf(String::isNotEmpty),
+            )
+        } ?: return
+        if (syncedModels[sessionId] == desired) return
+        val request = linkedMapOf<String, JsonValue>(
+            "sessionId" to JsonString(sessionId),
+            "provider" to JsonString(desired.provider),
+            "model" to JsonString(desired.model),
+        )
+        desired.reasoningEffort?.let { request["reasoningEffort"] = JsonString(it) }
+        try {
+            transport.call("session/selectModel", JsonObject(linkedMapOf("request" to JsonObject(request))))
+            syncedModels[sessionId] = desired
+        } catch (_: Exception) {
+            // Best-effort: leave uncached so the next turn can retry without blocking
+            // older/mock transports that do not handle session/selectModel.
+        }
     }
 
     /** One visible main-chat turn (§6.1). */
@@ -275,6 +330,7 @@ public class BotSessionRuntime(
             throw BotSessionException("invalidRequest", "too_many_attachments")
         }
         val sessionId = ensureMainSession()
+        syncSessionModelIfNeeded(sessionId)
         var body = text
         val block = BotAttachmentPrompt.block(attachments)
         if (block.isNotEmpty()) {
@@ -299,13 +355,16 @@ public class BotSessionRuntime(
                 "invalidRequest", "hidden interaction requires a hidden request id prefix")
         }
         val sessionId = ensureMainSession()
+        syncSessionModelIfNeeded(sessionId)
         return runTurn(sessionId, BotSessionKind.CHAT, text, id)
     }
 
     /** One held-message turn on the existing main-chat session. */
     public fun sendHeldInteraction(text: String, requestId: String): BotSessionTurnResult {
         require(BotTurnOrigin.parse(requestId).held)
-        return runTurn(ensureMainSession(), BotSessionKind.CHAT, text, requestId, allowSteer = false)
+        val sessionId = ensureMainSession()
+        syncSessionModelIfNeeded(sessionId)
+        return runTurn(sessionId, BotSessionKind.CHAT, text, requestId, allowSteer = false)
     }
 
     /** The routine principal owns its own session and never steers the main chat. */
@@ -319,6 +378,7 @@ public class BotSessionRuntime(
         val kind = BotSessionKind.ROUTINE
         val sessionId = resumeSessionId ?: createSession(kind)
         onSession(sessionId)
+        syncSessionModelIfNeeded(sessionId)
         return runTurn(sessionId, kind, text, requestId, allowSteer = false)
     }
 
@@ -379,6 +439,8 @@ public class BotSessionRuntime(
             recordRuntimeStarted(created, principal, botRoot())
             mainSessionId = created
             sessions.remove(old)
+            syncedModels.remove(old)
+            syncSessionModelIfNeeded(created)
             return BotSessionErasureSwitch(old = old, new = created)
         } catch (error: Exception) {
             archiveRemoteSession(created)
@@ -427,19 +489,21 @@ public class BotSessionRuntime(
             if (recoveredCwd == root && validateRemoteSession(recovered.sessionId, attempts = 100)) {
                 val principal = issueAndClaimSession(recovered.sessionId, BotSessionKind.CHAT)
                 recordRuntimeStarted(recovered.sessionId, principal, root)
+                syncSessionModelIfNeeded(recovered.sessionId)
                 return recovered.sessionId
             }
-            return rebuildMainSession(recovered.sessionId, root)
+            return rebuildMainSession(recovered.sessionId, root).also(::syncSessionModelIfNeeded)
         }
         try {
             val sessionId = createSession(BotSessionKind.CHAT)
             val principal = issueAndClaimSession(sessionId, BotSessionKind.CHAT)
             recordRuntimeStarted(sessionId, principal, root)
+            syncSessionModelIfNeeded(sessionId)
             return sessionId
         } catch (error: Exception) {
             val legacyID = mintedSessionID(BotSessionKind.CHAT)
             if (isSessionCwdConflict(error) && remoteSessionCwd(legacyID) != null) {
-                return rebuildMainSession(legacyID, root)
+                return rebuildMainSession(legacyID, root).also(::syncSessionModelIfNeeded)
             }
             throw error
         }

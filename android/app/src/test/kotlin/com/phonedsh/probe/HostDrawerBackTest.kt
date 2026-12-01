@@ -1,29 +1,29 @@
-// The drawer's dialog back-press path in the host shape (interaction.md §1 rule 9).
+// In-window DSH + Bot drawer back-press path in the host shape (BUG-AND-701).
 // SPDX-License-Identifier: MIT
 //
-// `HomeDrawerMotionTest` in `:lib` proves the close animation when the drawer is
-// mounted standalone. This test mounts the shape the host uses: the dialog's
-// gesture is forwarded to the Activity's coordinator, the coordinator consumes
-// the DRAWER overlay, and the drawer stays mounted until its motion reports
-// `onClose`. Robolectric + a JVM Activity is not a device test.
+// Both `HomeDrawer` and `BotDrawer` render in-window via `PdshSlideDrawerOverlay`
+// inside the host's root `Box` above `HomeTabBar` (no secondary `Dialog` window)
+// and share the single `BackCoordinator` `PushOverlay.DRAWER` layer.
 package com.phonedsh.probe
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.phonedsh.ui.bot.page.drawer.BotDrawer
 import com.phonedsh.ui.nav.BackCoordinator
 import com.phonedsh.ui.nav.HomeDrawer
 import com.phonedsh.ui.nav.HomeDrawerFacts
 import com.phonedsh.ui.nav.PushBackState
 import com.phonedsh.ui.nav.PushOverlay
 import com.phonedsh.ui.theme.PdshTheme
-import java.time.Duration
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,7 +49,7 @@ class HostDrawerBackTest {
     }
 
     @Test
-    fun `dialog back reaches the coordinator and onClose is what ends the mount`() {
+    fun `in-window HomeDrawer back reaches coordinator without spawning a Dialog`() {
         var closed = false
         var mounted = true
         var chain by mutableStateOf(
@@ -58,37 +58,78 @@ class HostDrawerBackTest {
 
         activity.setContent {
             PdshTheme(darkTheme = false) {
-                BackCoordinator(
-                    state = chain.pushBack,
-                    onStateChange = { next -> chain = chain.applyPushState(next) },
-                )
-                if (chain.drawerOpen || mounted) {
-                    HomeDrawer(
-                        facts = HomeDrawerFacts(),
-                        isOpen = chain.drawerOpen,
-                        onBackPressed = { activity.onBackPressedDispatcher.onBackPressed() },
-                        onClose = {
-                            chain = chain.closeDrawer()
-                            mounted = false
-                            closed = true
-                        },
+                Box(Modifier.fillMaxSize()) {
+                    BackCoordinator(
+                        state = chain.pushBack,
+                        onStateChange = { next -> chain = chain.applyPushState(next) },
                     )
+                    if (chain.drawerOpen || mounted) {
+                        HomeDrawer(
+                            facts = HomeDrawerFacts(),
+                            isOpen = chain.drawerOpen,
+                            handleBack = false,
+                            onClose = {
+                                chain = chain.closeDrawer()
+                                mounted = false
+                                closed = true
+                            },
+                        )
+                    }
                 }
             }
         }
         idle()
 
-        val dialog = ShadowDialog.getLatestDialog()
-        assertNotNull("the drawer dialog is mounted", dialog)
-        (dialog as OnBackPressedDispatcherOwner).onBackPressedDispatcher.onBackPressed()
+        assertNull("HomeDrawer must render in-window, never via Dialog", ShadowDialog.getLatestDialog())
+        activity.onBackPressedDispatcher.onBackPressed()
         idle()
 
         assertFalse("the coordinator consumed the DRAWER layer", chain.drawerOpen)
-        // The drawer's 220 ms close animation itself is pinned by `:lib`'s
-        // `HomeDrawerMotionTest` (the app test module has no Compose test clock);
-        // here `onClose` is the component's end-of-motion notification, and it is
-        // the only place the host mount flag is cleared.
         assertTrue("onClose is the component's end-of-motion notification", closed)
         assertFalse("the host may unmount after onClose", mounted)
+    }
+
+    @Test
+    fun `in-window BotDrawer shares the same PushOverlay DRAWER coordinator layer`() {
+        var closed = false
+        var mounted = true
+        var chain by mutableStateOf(
+            HostBackChain(pushBack = PushBackState(overlays = listOf(PushOverlay.DRAWER))),
+        )
+
+        activity.setContent {
+            PdshTheme(darkTheme = false) {
+                Box(Modifier.fillMaxSize()) {
+                    BackCoordinator(
+                        state = chain.pushBack,
+                        onStateChange = { next -> chain = chain.applyPushState(next) },
+                    )
+                    if (chain.drawerOpen || mounted) {
+                        BotDrawer(
+                            entries = emptyList(),
+                            selection = null,
+                            onIntent = {},
+                            fish = { _, _, _, _, _, modifier -> Box(modifier) },
+                            isOpen = chain.drawerOpen,
+                            handleBack = false,
+                            onClose = {
+                                chain = chain.closeDrawer()
+                                mounted = false
+                                closed = true
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        idle()
+
+        assertNull("BotDrawer must render in-window, never via Dialog", ShadowDialog.getLatestDialog())
+        activity.onBackPressedDispatcher.onBackPressed()
+        idle()
+
+        assertFalse("the coordinator consumed the DRAWER layer for BotDrawer", chain.drawerOpen)
+        assertTrue("BotDrawer onClose fires after close motion", closed)
+        assertFalse("the host unmounts BotDrawer after onClose", mounted)
     }
 }

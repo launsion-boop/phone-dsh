@@ -86,4 +86,23 @@ class HostHomeRouteTest {
         val userChoseMe = onBot.selectTab(HomeTab.ME)
         assertEquals(userChoseMe, userChoseMe.fallbackFromUnavailableBot())
     }
+
+    @Test
+    fun hostImeHidingTabBarTracksLiveAnimatedHeightWithoutDismissFlash() {
+        // Tab bar occupies 56dp + 24dp navBar = 80dp (~240px at 3x density).
+        val tabBarAllowancePx = 240
+        // Resting & rising behind the tab bar: bar stays visible and consumes the allowance.
+        assertFalse(isHostImeHidingTabBar(imeBottomPx = 0, tabBarTotalHeightPx = tabBarAllowancePx))
+        assertFalse(isHostImeHidingTabBar(imeBottomPx = 120, tabBarTotalHeightPx = tabBarAllowancePx))
+        assertFalse(isHostImeHidingTabBar(imeBottomPx = tabBarAllowancePx, tabBarTotalHeightPx = tabBarAllowancePx))
+
+        // Keyboard rises past the tab bar and while dismissing from 900px down to 241px:
+        // bar must remain hidden so HomeTabBar never stacks beneath a descending IME.
+        assertTrue(isHostImeHidingTabBar(imeBottomPx = tabBarAllowancePx + 1, tabBarTotalHeightPx = tabBarAllowancePx))
+        assertTrue(isHostImeHidingTabBar(imeBottomPx = 900, tabBarTotalHeightPx = tabBarAllowancePx))
+
+        // Zero-height fallback (e.g. unit/test edge case): any positive IME hides the bar.
+        assertFalse(isHostImeHidingTabBar(imeBottomPx = 0, tabBarTotalHeightPx = 0))
+        assertTrue(isHostImeHidingTabBar(imeBottomPx = 1, tabBarTotalHeightPx = 0))
+    }
 }

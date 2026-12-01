@@ -99,6 +99,7 @@ import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.disclosure.PdshDisclosureTags
 import com.phonedsh.ui.page.PageTone
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
@@ -406,14 +407,14 @@ public fun SettingsNavBar(
                         text = BACK_GLYPH,
                         onClick = onBack,
                         tag = backTag,
-                        description = UiStrings.BACK,
+                        description = pdshLocalize(UiStrings.BACK),
                     )
                 }
             }
         }
         if (title != null) {
             BasicText(
-                text = title,
+                text = pdshLocalize(title),
                 // An inline navigation title is UIKit's .label, i.e. #000000; the
                 // theme's #111114 leaves a 17/255 delta on every glyph core. Measured
                 // on `ios-settings.png` 通用设置 (2,101 px of #000000).
@@ -449,6 +450,8 @@ public fun SettingsNavAction(
 ) {
     val tokens = LocalUiTokens.current
     val isBackChevron = text == BACK_GLYPH
+    val localizedText = if (isBackChevron) text else pdshLocalize(text)
+    val localizedDesc = pdshLocalize(description)
     val shape = androidx.compose.foundation.shape.CircleShape
     Box(
         modifier = modifier
@@ -458,7 +461,7 @@ public fun SettingsNavAction(
             .border(tokens.stroke.hairline, tokens.colors.borderList, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
-                contentDescription = description
+                contentDescription = localizedDesc
                 if (isBackChevron) {
                     this.text = AnnotatedString(BACK_GLYPH)
                 }
@@ -470,7 +473,7 @@ public fun SettingsNavAction(
         if (isBackChevron) {
             PdshIconView(PdshIcon.CHEVRON_LEFT, 18.dp, tokens.colors.textPrimary, null)
         } else {
-            BasicText(text = text, style = LocalUiType.current.pageTitle.copy(
+            BasicText(text = localizedText, style = LocalUiType.current.pageTitle.copy(
                 color = if (enabled) tokens.colors.textPrimary else tokens.colors.textTertiary))
         }
     }
@@ -633,7 +636,7 @@ public fun SettingsGroupedRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicText(
-                    text = title,
+                    text = pdshLocalize(title),
                     style = settingsLabelStyle().copy(
                         color = when {
                             !enabled -> tokens.colors.textTertiary
@@ -735,7 +738,7 @@ public fun SettingsFootnoteRow(
     val tokens = LocalUiTokens.current
     val body: @Composable () -> Unit = {
         BasicText(
-            text = text,
+            text = pdshLocalize(text),
             style = settingsFootnoteStyle().copy(color = settingsFootnoteInk()),
             modifier = Modifier
                 .fillMaxWidth()
@@ -809,7 +812,7 @@ public fun SettingsSectionLabel(
             contentAlignment = Alignment.BottomStart,
         ) {
             BasicText(
-                text = title,
+                text = pdshLocalize(title),
                 style = settingsSectionLabelStyle().copy(color = tokens.colors.textSecondary),
             )
         }
@@ -830,13 +833,13 @@ public fun SettingsSectionLabel(
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
         BasicText(
-            text = title,
+            text = pdshLocalize(title),
             style = settingsSectionLabelStyle().copy(color = tokens.colors.textSecondary),
             modifier = Modifier.weight(1f),
         )
         if (trailing != null) {
             BasicText(
-                text = trailing,
+                text = pdshLocalize(trailing),
                 style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
             )
         }
@@ -906,7 +909,7 @@ public fun SettingsFormRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicText(
-                    text = title,
+                    text = pdshLocalize(title),
                     style = settingsLabelStyle().copy(
                         color = when {
                             !enabled -> tokens.colors.textTertiary
@@ -918,7 +921,7 @@ public fun SettingsFormRow(
                 )
                 if (value != null) {
                     BasicText(
-                        text = value,
+                        text = pdshLocalize(value),
                         style = settingsValueStyle().copy(
                             color = valueInk ?: tone.settingsInk(tokens),
                         ),
@@ -935,7 +938,7 @@ public fun SettingsFormRow(
             }
             if (subtitle != null) {
                 BasicText(
-                    text = subtitle,
+                    text = pdshLocalize(subtitle),
                     style = settingsFootnoteStyle().copy(color = settingsFootnoteInk()),
                 )
             }
@@ -956,7 +959,7 @@ public fun SettingsFormRow(
 public fun SettingsSubPageFootnote(text: String, modifier: Modifier = Modifier) {
     val tokens = LocalUiTokens.current
     BasicText(
-        text = text,
+        text = pdshLocalize(text),
         style = settingsFootnoteStyle().copy(color = settingsFootnoteInk()),
         modifier = modifier
             .fillMaxWidth()
@@ -1043,7 +1046,7 @@ public fun SettingsSubPageFrame(
                             text = backGlyph,
                             onClick = onBack,
                             tag = backTag,
-                            description = if (showSheetHandle) UiStrings.CANCEL else UiStrings.BACK,
+                            description = pdshLocalize(if (showSheetHandle) UiStrings.CANCEL else UiStrings.BACK),
                         )
                     }
                 } else {
@@ -1054,7 +1057,7 @@ public fun SettingsSubPageFrame(
         }
         if (largeTitle != null) {
             BasicText(
-                text = largeTitle,
+                text = pdshLocalize(largeTitle),
                 style = settingsLargeTitleStyle().copy(color = tokens.colors.textPrimary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1438,6 +1441,8 @@ public fun SettingsSectionHeader(
     tag: String? = null,
 ) {
     val tokens = LocalUiTokens.current
+    val localizedTitle = pdshLocalize(title)
+    val stateLabel = pdshLocalize(if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1445,8 +1450,8 @@ public fun SettingsSectionHeader(
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .clickable(role = Role.Button, onClick = onToggle)
             .semantics(mergeDescendants = true) {
-                stateDescription = if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED
-                contentDescription = "$title · ${if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED}"
+                stateDescription = stateLabel
+                contentDescription = "$localizedTitle · $stateLabel"
             }
             .padding(
                 start = SettingsSectionLabelIndent,
@@ -1461,7 +1466,7 @@ public fun SettingsSectionHeader(
             tag = tag?.let { PdshDisclosureTags.chevron(it) },
         )
         BasicText(
-            text = title,
+            text = localizedTitle,
             style = settingsSectionLabelStyle().copy(color = tokens.colors.textSecondary),
             modifier = Modifier
                 .weight(1f)
@@ -1469,7 +1474,7 @@ public fun SettingsSectionHeader(
         )
         if (trailing != null) {
             BasicText(
-                text = trailing,
+                text = pdshLocalize(trailing),
                 style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
             )
         }

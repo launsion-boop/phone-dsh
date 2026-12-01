@@ -84,14 +84,24 @@ package com.phonedsh.probe
 
 import android.content.Intent
 import com.phonedsh.account.TonoAccountKeySource
+import com.phonedsh.agentcore.JsonArray
+import com.phonedsh.agentcore.JsonBool
+import com.phonedsh.agentcore.JsonNumber
+import com.phonedsh.agentcore.JsonObject
+import com.phonedsh.agentcore.JsonString
+import com.phonedsh.agentcore.JsonValue
+import com.phonedsh.agentcore.toJsonString
 import com.phonedsh.dsh.host.HostBudgetTier
 import com.phonedsh.gateway.GatewayCredentialProvider
 import com.phonedsh.gateway.GatewayHostRule
 import com.phonedsh.gateway.GatewayRequestHeaders
 import com.phonedsh.ui.page.ProviderKeyFact
+import com.phonedsh.ui.page.ProviderKeyStatus
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
-import org.json.JSONObject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The diagnostic values an Intent may carry.
@@ -150,6 +160,8 @@ internal data class ProbeLaunchConfig(
     val credentialAccount: String? = null,
     /** Stored provider that supplied this launch's endpoint/model, if any. */
     val providerProfileId: String? = null,
+    /** Non-secret provider catalog snapshot for `PDSH_MODEL_PROVIDER_JSON`, when driven by stored profiles. */
+    val providerSnapshot: ProviderSnapshot? = null,
 ) {
     /**
      * The `env` object the engine merges with `PDSH_DSH_LAUNCH_TOKEN`.
@@ -202,7 +214,7 @@ internal data class ProbeLaunchConfig(
     ): String? {
         val base = deepseekBaseUrl
         if (base == null && singleFileLimitBytes == null) return null
-        val env = JSONObject()
+        val env = linkedMapOf<String, JsonValue>()
         // The key members are independent of the endpoint. Gating them on `base != null` made a launch
         // without a base URL report "no key" — folding "the key state is unknown here" into "there is
         // no key", which is exactly the confusion the state variable was added to remove. The
@@ -212,30 +224,115 @@ internal data class ProbeLaunchConfig(
         // Placeholder for every state: the shape is what `gateway-security.md` §2 fixes, and the
         // state variable below is the honest part of the answer. A Worker that needs the real
         // credential asks the host for it one request at a time at the network edge.
-        env.put(DEEPSEEK_API_KEY, WORKER_KEY_PLACEHOLDER)
+        env[DEEPSEEK_API_KEY] = JsonString(WORKER_KEY_PLACEHOLDER)
         // spec/v1/tono-account.md §4: a signed-in account is the cloud origin's credential.
         val accountCovers = base != null && TonoAccountKeySource.usesAccount(base, TonoAccountHost.activeSession())
         if (accountCovers) {
-            env.put(MODEL_KEY_STATE, KEY_STATE_CONFIGURED)
+            env[MODEL_KEY_STATE] = JsonString(KEY_STATE_CONFIGURED)
         } else {
             when (credentialAccount?.let { ApiKeyStore.activeState(it) } ?: ApiKeyState.Absent) {
-                is ApiKeyState.Valid -> env.put(MODEL_KEY_STATE, KEY_STATE_CONFIGURED)
-                ApiKeyState.Absent -> env.put(MODEL_KEY_STATE, KEY_STATE_ABSENT)
-                is ApiKeyState.Invalid, is ApiKeyState.Unreadable -> env.put(MODEL_KEY_STATE, KEY_STATE_INVALID)
+                is ApiKeyState.Valid -> env[MODEL_KEY_STATE] = JsonString(KEY_STATE_CONFIGURED)
+                ApiKeyState.Absent -> env[MODEL_KEY_STATE] = JsonString(KEY_STATE_ABSENT)
+                is ApiKeyState.Invalid, is ApiKeyState.Unreadable -> env[MODEL_KEY_STATE] = JsonString(KEY_STATE_INVALID)
             }
         }
         // The endpoint facts stay gated: they are only true when the launch named a base URL.
         if (base != null) {
-            env.put("DSH_TELEMETRY_DISABLED", "1").put("PDSH_MODEL_NAME", modelName)
-            if (!modelProxyMounted) env.put("DEEPSEEK_BASE_URL", base)
+            env["DSH_TELEMETRY_DISABLED"] = JsonString("1")
+            env["PDSH_MODEL_NAME"] = JsonString(modelName)
+            if (!modelProxyMounted) env["DEEPSEEK_BASE_URL"] = JsonString(base)
+            providerEnvironmentJson()?.let { providerJson ->
+                env[MODEL_PROVIDER_JSON_ENV] = JsonString(providerJson)
+            }
         }
         if (singleFileLimitBytes != null) {
             require(singleFileLimitBytes > 0L) {
                 "singleFileLimitBytes must be positive when present, was $singleFileLimitBytes"
             }
-            env.put(HostBudgetTier.SINGLE_FILE_LIMIT_ENV, singleFileLimitBytes.toString())
+            env[HostBudgetTier.SINGLE_FILE_LIMIT_ENV] = JsonString(singleFileLimitBytes.toString())
         }
-        return env.toString()
+        return JsonObject(env).toJsonString()
+    }
+
+    /**
+     * Non-secret provider catalog JSON for `PDSH_MODEL_PROVIDER_JSON`, matching
+     * `plugins/phone-model-config/src/model-config.ts` and iOS `PhoneModelProviderSettings`.
+     *
+     * Never contains an API key or credential reference.
+     */
+    fun providerEnvironmentJson(): String? {
+        val selectedId = providerProfileId?.trim()?.takeIf { isValidProfileId(it) } ?: return null
+        if (deepseekBaseUrl == null) return null
+        val profiles = providerSnapshot?.profiles?.takeIf { it.isNotEmpty() } ?: return null
+        val encodedProviders = ArrayList<JsonValue>(profiles.size)
+        val seenIds = HashSet<String>()
+        for (record in profiles) {
+            val id = record.id.trim()
+            if (!isValidProfileId(id) || !seenIds.add(id)) continue
+            val displayName = record.name.trim().ifEmpty { id }
+            val endpoint = record.endpoint.trim()
+            val parsedUri = parseHttpUrl(endpoint) ?: continue
+            if (parsedUri.userInfo != null || parsedUri.rawQuery != null || parsedUri.rawFragment != null) continue
+            val defaultModel = record.model.trim().ifEmpty { DEFAULT_MODEL }
+            val entry = linkedMapOf<String, JsonValue>(
+                "id" to JsonString(id),
+                "displayName" to JsonString(displayName),
+                "baseURL" to JsonString(endpoint),
+                "model" to JsonString(defaultModel),
+            )
+            val encodedModels = record.models.mapNotNull { model ->
+                val modelId = model.id.trim()
+                if (modelId.isEmpty() || (!model.textInput && !model.imageInput)) return@mapNotNull null
+                val modelObj = linkedMapOf<String, JsonValue>(
+                    "id" to JsonString(modelId),
+                    "textInput" to JsonBool(model.textInput),
+                    "imageInput" to JsonBool(model.imageInput),
+                )
+                model.name?.trim()?.takeIf { it.isNotEmpty() }?.let { modelObj["name"] = JsonString(it) }
+                model.contextWindow?.takeIf { it > 0 }?.let { modelObj["contextWindow"] = JsonNumber(it.toString()) }
+                model.maxTokens?.takeIf { it > 0 }?.let { modelObj["maxTokens"] = JsonNumber(it.toString()) }
+                model.reasoningEffort?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                    modelObj["reasoningEffort"] = JsonString(it)
+                }
+                JsonObject(modelObj)
+            }
+            if (encodedModels.isNotEmpty()) {
+                entry["models"] = JsonArray(encodedModels)
+            }
+            record.reasoningEffort?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                entry["reasoningEffort"] = JsonString(it)
+            }
+            encodedProviders.add(JsonObject(entry))
+        }
+        if (encodedProviders.isEmpty() || selectedId !in seenIds) return null
+        return JsonObject(
+            linkedMapOf(
+                "version" to JsonNumber("1"),
+                "selectedId" to JsonString(selectedId),
+                "providers" to JsonArray(encodedProviders),
+            ),
+        ).toJsonString()
+    }
+
+    /**
+     * Effective credential status for this launch config, including Tono cloud account coverage.
+     */
+    fun effectiveKeyStatus(): ProviderKeyStatus {
+        val base = deepseekBaseUrl
+        if (base != null && TonoAccountKeySource.usesAccount(base, TonoAccountHost.activeSession())) {
+            return ProviderKeyStatus.CONFIGURED
+        }
+        return keyFact().status
+    }
+
+    /**
+     * True when this config can actually authenticate model traffic (either direct
+     * diagnostic mode with an endpoint, or host-edge mode with a valid key / signed-in Tono cloud account).
+     */
+    fun isConfiguredForTraffic(): Boolean {
+        val base = deepseekBaseUrl ?: return false
+        if (!modelProxy) return true
+        return effectiveKeyStatus() == ProviderKeyStatus.CONFIGURED
     }
 
     /**
@@ -358,19 +455,66 @@ internal data class ProbeLaunchConfig(
         const val KEY_STATE_ABSENT: String = "absent"
         const val KEY_STATE_INVALID: String = "invalid"
 
+        /** Worker environment variable carrying the non-secret provider catalog JSON (`plugins/phone-model-config`). */
+        const val MODEL_PROVIDER_JSON_ENV: String = "PDSH_MODEL_PROVIDER_JSON"
+
+        private data class InstalledLaunchInput(
+            val extras: LaunchExtras? = null,
+            val debuggable: Boolean = false,
+        )
+
+        private val launchInput = AtomicReference(InstalledLaunchInput())
         private val current = AtomicReference(ProbeLaunchConfig())
+        private val currentFlow = MutableStateFlow(ProbeLaunchConfig())
+
+        /** Reactive stream of the currently resolved launch configuration. */
+        val state: StateFlow<ProbeLaunchConfig> = currentFlow.asStateFlow()
 
         /** Installs the values of [intent] before the composition root is built. */
         fun install(intent: Intent?, debuggable: Boolean = false) {
-            current.set(from(intent, debuggable))
+            val extras = if (debuggable) intent.readLaunchExtras() else null
+            launchInput.set(InstalledLaunchInput(extras = extras, debuggable = debuggable))
+            val snapshot = ProviderConfigStore.active()?.snapshot()
+            val resolved = fromExtras(extras, snapshot?.selected, debuggable, snapshot)
+            current.set(resolved)
+            currentFlow.value = resolved
+        }
+
+        /**
+         * Re-evaluates the active launch config from the installed launch overrides plus the
+         * latest persisted provider snapshot (BUG-AND-712).
+         */
+        fun refresh(store: ProviderConfigStore? = ProviderConfigStore.active()): ProbeLaunchConfig {
+            val input = launchInput.get()
+            val snapshot = store?.snapshot()
+            val resolved = fromExtras(input.extras, snapshot?.selected, input.debuggable, snapshot)
+            current.set(resolved)
+            currentFlow.value = resolved
+            return resolved
+        }
+
+        /** Pure JVM helper mirroring [install] without requiring an Android [Intent]. */
+        internal fun installExtras(
+            extras: LaunchExtras?,
+            debuggable: Boolean,
+            storedSnapshot: ProviderSnapshot? = null,
+        ): ProbeLaunchConfig {
+            val captured = extras?.takeIf { debuggable }
+            launchInput.set(InstalledLaunchInput(extras = captured, debuggable = debuggable))
+            val resolved = fromExtras(captured, storedSnapshot?.selected, debuggable, storedSnapshot)
+            current.set(resolved)
+            currentFlow.value = resolved
+            return resolved
         }
 
         /** The values installed for this process; safe to read repeatedly. */
         fun active(): ProbeLaunchConfig = current.get()
 
         /** Parses [intent] without trusting any value: a malformed one is ignored. */
-        fun from(intent: Intent?, debuggable: Boolean = false): ProbeLaunchConfig =
-            from(intent, ProviderConfigStore.active()?.current(), debuggable)
+        fun from(intent: Intent?, debuggable: Boolean = false): ProbeLaunchConfig {
+            val snapshot = ProviderConfigStore.active()?.snapshot()
+            return from(intent, snapshot?.selected, debuggable, snapshot)
+        }
 
         /**
          * Launch resolver; the selected profile and its key account are captured together.
@@ -384,10 +528,12 @@ internal data class ProbeLaunchConfig(
             intent: Intent?,
             storedProfile: ProviderRecord?,
             debuggable: Boolean = false,
+            storedSnapshot: ProviderSnapshot? = null,
         ): ProbeLaunchConfig = fromExtras(
             extras = if (debuggable) intent.readLaunchExtras() else null,
             storedProfile = storedProfile,
             debuggable = debuggable,
+            storedSnapshot = storedSnapshot,
         )
 
         /**
@@ -400,6 +546,7 @@ internal data class ProbeLaunchConfig(
             extras: LaunchExtras?,
             storedProfile: ProviderRecord?,
             debuggable: Boolean,
+            storedSnapshot: ProviderSnapshot? = null,
         ): ProbeLaunchConfig {
             val allowed = extras?.takeIf { debuggable }
             return fromValues(
@@ -413,6 +560,7 @@ internal data class ProbeLaunchConfig(
                 probeFace = allowed?.probeFace ?: false,
                 bootOverlay = allowed?.bootOverlay ?: true,
                 storedProfile = storedProfile,
+                storedSnapshot = storedSnapshot,
             )
         }
 
@@ -441,6 +589,7 @@ internal data class ProbeLaunchConfig(
             probeFace: Boolean = false,
             bootOverlay: Boolean = true,
             storedProfile: ProviderRecord? = null,
+            storedSnapshot: ProviderSnapshot? = null,
         ): ProbeLaunchConfig {
             val explicitBase = extraBaseUrl?.trim()
                 ?.takeIf { it.isNotEmpty() }
@@ -448,6 +597,12 @@ internal data class ProbeLaunchConfig(
             // An explicit endpoint override is not a provider selection. Never attach
             // the saved profile's credential (or model) to an unrelated launch origin.
             val stored = storedProfile.takeIf { explicitBase == null }
+            val effectiveSnapshot = if (stored != null) {
+                storedSnapshot?.takeIf { snap -> snap.profiles.any { it.id == stored.id } }
+                    ?: ProviderSnapshot(listOf(stored), stored.id)
+            } else {
+                null
+            }
             val base = explicitBase ?: stored?.endpoint
             val egress = extraEgressOrigin?.trim()
                 ?.takeIf { it.isNotEmpty() && !it.contains('*') }
@@ -472,8 +627,12 @@ internal data class ProbeLaunchConfig(
                     else -> null
                 },
                 providerProfileId = stored?.id,
+                providerSnapshot = effectiveSnapshot,
             )
         }
+
+        private fun isValidProfileId(id: String): Boolean =
+            id.isNotEmpty() && id.none { it.isWhitespace() || it.code in 0..0x1f }
 
         private fun parseHttpUrl(raw: String): URI? = try {
             val uri = URI(raw)

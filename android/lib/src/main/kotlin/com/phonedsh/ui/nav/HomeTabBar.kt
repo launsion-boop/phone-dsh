@@ -33,10 +33,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
@@ -51,6 +53,9 @@ import androidx.compose.ui.unit.sp
 import com.phonedsh.lib.R
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.LocalAppLocale
+import com.phonedsh.ui.i18n.pdshIsEnglishForLanguage
+import com.phonedsh.ui.i18n.pdshString
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
@@ -69,11 +74,14 @@ public enum class HomeTab(public val title: String) {
     ;
 
     /** Locale-aware tab label, aligned with `ConnectorsPage` and `SettingsPage`. */
-    public fun localizedTitle(languageId: String? = null): String = when (this) {
-        BOT -> "Bot"
-        TASKS -> "DSH"
-        DISCOVER -> UiStrings.settingsNativeText(languageId, "发现", "Discover")
-        ME -> UiStrings.settingsNativeText(languageId, "我的", "Me")
+    public fun localizedTitle(languageId: String? = null): String {
+        val english = pdshIsEnglishForLanguage(languageId, defaultToSystem = true)
+        return when (this) {
+            BOT -> "Bot"
+            TASKS -> "DSH"
+            DISCOVER -> if (english) "Discover" else "发现"
+            ME -> if (english) "Me" else "我的"
+        }
     }
 
     /** The tab's root page. */
@@ -157,10 +165,24 @@ public fun HomeTabBar(
         HomeTab.visibleTabs(showBot).forEach { tab ->
             val selected = tab == selection
             val ink = if (selected) tokens.colors.textPrimary else tokens.colors.textPlaceholder
-            val label = tab.localizedTitle(languageId)
+            val appLocale = LocalAppLocale.current
+            val label = if (languageId != null) {
+                tab.localizedTitle(languageId)
+            } else if (appLocale.languageId != null) {
+                when (tab) {
+                    HomeTab.BOT -> pdshString(R.string.pdsh_tab_bot)
+                    HomeTab.TASKS -> pdshString(R.string.pdsh_tab_dsh)
+                    HomeTab.DISCOVER -> pdshString(R.string.pdsh_tab_discover)
+                    HomeTab.ME -> pdshString(R.string.pdsh_tab_me)
+                }
+            } else {
+                tab.localizedTitle(null)
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(role = Role.Tab) { if (!selected) onSelect(tab) }
                     .semantics(mergeDescendants = true) {
                         contentDescription = label

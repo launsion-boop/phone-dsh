@@ -98,6 +98,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.pdshIsEnglish
+import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.i18n.pdshText
 import com.phonedsh.ui.surface.BACK_GLYPH
 import com.phonedsh.ui.nav.PdshBackLevel
 import com.phonedsh.ui.nav.RouteBackLevel
@@ -645,11 +648,11 @@ public data class ProviderDraft(
 
     public val canSave: Boolean get() = name.isNotBlank() && (endpoint.isNotBlank() || !isNew) && model.isNotBlank() && modelValidationError == null
 
-    /** The protocol the URL selects, said out loud so nobody has to guess. */
+    /** The protocol the runtime requires: Anthropic Messages (/v1/messages + x-api-key). */
     public val protocolHint: String get() = if (endpoint.lowercase().contains("/anthropic")) {
         UiStrings.PROVIDER_PROTOCOL_ANTHROPIC
     } else {
-        UiStrings.PROVIDER_PROTOCOL_OPENAI
+        PROVIDER_PROTOCOL_ANTHROPIC_RUNTIME_HINT
     }
 
     public companion object {
@@ -855,10 +858,11 @@ public fun ModelProviderSettingsPage(
             }
         }
         pendingDelete?.let { row ->
+            val english = pdshIsEnglish()
             AlertDialog(
                 onDismissRequest = { pendingDelete = null },
-                title = { Text(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE) },
-                text = { Text(UiStrings.PROVIDER_DELETE_CONFIRM_TEXT) },
+                title = { Text(pdshLocalize(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE)) },
+                text = { Text(pdshLocalize(UiStrings.PROVIDER_DELETE_CONFIRM_TEXT)) },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -866,12 +870,12 @@ public fun ModelProviderSettingsPage(
                             onDelete(row.id)
                         },
                     ) {
-                        Text(UiStrings.PROVIDER_DELETE_NAMED.format(row.name))
+                        Text(if (english) "Delete ${row.name}" else UiStrings.PROVIDER_DELETE_NAMED.format(row.name))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingDelete = null }) {
-                        Text(UiStrings.CANCEL)
+                        Text(pdshLocalize(UiStrings.CANCEL))
                     }
                 },
                 containerColor = dialogPalette.container,
@@ -993,9 +997,6 @@ private fun LazyListScope.serviceGroup(
                 onDelete = { onDeleteRequest(row) },
             )
         }
-        item(key = "services.footer") {
-            ProviderFooterLine(text = UiStrings.PROVIDER_EFFECT)
-        }
     }
     item(key = "actions.group") {
         com.phonedsh.ui.surface.SettingsGroupCard(Modifier.padding(top = com.phonedsh.ui.surface.SettingsCardGap)) {
@@ -1017,14 +1018,15 @@ private fun LazyListScope.serviceGroup(
             }
         }
     }
+    val pendingSwitch = state.engineStarted == FactState.YES && state.rows.any { it.selected && it.active != true }
     item(key = "apply.hint") {
-        ProviderFooterLine(text = state.restartHint, restartNotice = true)
+        ProviderFooterLine(text = state.restartHint, restartNotice = pendingSwitch)
     }
     if (state.canStartEngine) {
         item(key = "apply.start") {
             val tokens = LocalUiTokens.current
             HomePrimaryAction(
-                label = UiStrings.PROVIDER_START_ENGINE,
+                label = pdshLocalize(UiStrings.PROVIDER_START_ENGINE),
                 onClick = onStartEngine,
                 modifier = Modifier.padding(
                     horizontal = tokens.geometry.pageOuterMarginH,
@@ -1069,7 +1071,7 @@ private fun ProviderServiceRow(
             // label for this row, because only that case shows one.
             if (row.nameIsFallback) {
                 BasicText(
-                    text = UiStrings.MODEL_PROVIDER_TITLE,
+                    text = pdshLocalize(UiStrings.MODEL_PROVIDER_TITLE),
                     style = settingsLabelStyle().copy(color = tokens.colors.primary),
                     modifier = Modifier.weight(1f).clickable(role = Role.Button, onClick = onSelect),
                 )
@@ -1082,12 +1084,12 @@ private fun ProviderServiceRow(
             }
             if (row.selected) {
                 BasicText(
-                    text = if (row.active == true) UiStrings.PROVIDER_DEFAULT else PROVIDER_NEXT_LAUNCH_DEFAULT,
+                    text = pdshLocalize(if (row.active == false) PROVIDER_NEXT_LAUNCH_DEFAULT else UiStrings.PROVIDER_DEFAULT),
                     style = settingsFootnoteStyle().copy(color = tokens.colors.accent),
                 )
             }
             BasicText(
-                text = row.keyValue,
+                text = pdshLocalize(row.keyValue),
                 style = settingsFootnoteStyle().copy(color = row.keyTone.ink(tokens)),
             )
             // The baseline marks the engine's service with `checkmark.circle.fill`
@@ -1098,9 +1100,11 @@ private fun ProviderServiceRow(
                 SelectedServiceMark()
             }
         }
+        val english = pdshIsEnglish()
         row.modelLabel?.let { label ->
-            val effort = row.reasoningEffort?.let(::providerEffortLabel)
-            ProviderFooterLine(text = if (effort != null) "$label · $effort" else label)
+            val effort = row.reasoningEffort?.let { providerEffortLabel(it, english) }
+            val localizedLabel = pdshLocalize(label)
+            ProviderFooterLine(text = if (effort != null) "$localizedLabel · $effort" else localizedLabel)
         }
         row.endpointLabel?.let { label -> ProviderFooterLine(text = label) }
         row.keySuffixLabel?.let { label -> ProviderFooterLine(text = label) }
@@ -1168,7 +1172,7 @@ private const val CHECK_STROKE_RATIO: Float = 0.11f
 private fun ProviderFooterLine(text: String, restartNotice: Boolean = false) {
     val tokens = LocalUiTokens.current
     BasicText(
-        text = text,
+        text = pdshLocalize(text),
         style = settingsFootnoteStyle().copy(color = if (restartNotice) tokens.colors.pageWarning else tokens.colors.secondary),
         modifier = Modifier
             .fillMaxWidth()
@@ -1223,7 +1227,7 @@ private fun ProviderRowAction(
             }
         }
         BasicText(
-            text = label,
+            text = pdshLocalize(label),
             style = settingsLabelStyle().copy(color = ink),
         )
     }
@@ -1255,7 +1259,7 @@ private fun ProviderToggleRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(
-            text = label,
+            text = pdshLocalize(label),
             style = settingsLabelStyle().copy(color = tokens.colors.primary),
             modifier = Modifier.weight(1f),
         )
@@ -1368,7 +1372,7 @@ private fun ProviderEditor(
         ProviderFooterLine(text = UiStrings.PROVIDER_ADVANCED_FOOTER)
         connectionTest?.message?.let { message ->
             BasicText(
-                text = message,
+                text = pdshLocalize(message),
                 style = settingsFootnoteStyle().copy(
                     color = if (connectionTest.succeeded == true) tokens.colors.secondary else tokens.colors.danger,
                 ),
@@ -1380,7 +1384,7 @@ private fun ProviderEditor(
         }
         saveFact?.message?.let { message ->
             BasicText(
-                text = message,
+                text = pdshLocalize(message),
                 style = settingsFootnoteStyle().copy(
                     color = if (saveFact.succeeded == true) tokens.colors.secondary else tokens.colors.danger,
                 ),
@@ -1413,15 +1417,17 @@ private fun ProviderAdvancedEditor(
             enabled = draft.isNew,
             onValueChange = { onDraftChange(draft.copy(id = it)) },
         )
+        val english = pdshIsEnglish()
         ProviderPickerRow(
             label = UiStrings.PROVIDER_REASONING_EFFORT,
-            value = draft.reasoningEffort?.let(::providerEffortLabel) ?: UiStrings.PROVIDER_DEFAULT,
+            value = draft.reasoningEffort?.let { providerEffortLabel(it, english) }
+                ?: pdshLocalize(UiStrings.PROVIDER_DEFAULT),
             options = listOf(
-                ProviderPickerOption("", UiStrings.PROVIDER_DEFAULT),
-                ProviderPickerOption("off", UiStrings.PROVIDER_EFFORT_OFF),
-                ProviderPickerOption("low", UiStrings.PROVIDER_EFFORT_LOW),
-                ProviderPickerOption("high", UiStrings.PROVIDER_EFFORT_HIGH),
-                ProviderPickerOption("max", UiStrings.PROVIDER_EFFORT_MAX),
+                ProviderPickerOption("", pdshLocalize(UiStrings.PROVIDER_DEFAULT)),
+                ProviderPickerOption("off", if (english) "Off" else UiStrings.PROVIDER_EFFORT_OFF),
+                ProviderPickerOption("low", if (english) "Low" else UiStrings.PROVIDER_EFFORT_LOW),
+                ProviderPickerOption("high", if (english) "High" else UiStrings.PROVIDER_EFFORT_HIGH),
+                ProviderPickerOption("max", if (english) "Max" else UiStrings.PROVIDER_EFFORT_MAX),
             ),
             onSelect = { onDraftChange(draft.copy(reasoningEffort = it.ifEmpty { null })) },
         )
@@ -1469,7 +1475,7 @@ private fun ProviderAdvancedEditor(
         )
         connectionTest?.message?.let { message ->
             BasicText(
-                text = message,
+                text = pdshLocalize(message),
                 style = settingsFootnoteStyle().copy(
                     color = if (connectionTest.succeeded == true) tokens.colors.secondary else tokens.colors.danger,
                 ),
@@ -1485,10 +1491,11 @@ private fun ProviderAdvancedEditor(
 @Composable
 private fun ProviderProgressLine(label: String) {
     val tokens = LocalUiTokens.current
+    val localized = pdshLocalize(label)
     Row(
         modifier = Modifier.defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
             .padding(horizontal = tokens.spacing.iconText)
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = localized },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
@@ -1497,7 +1504,7 @@ private fun ProviderProgressLine(label: String) {
             color = tokens.colors.accent,
             strokeWidth = tokens.stroke.hairline,
         )
-        BasicText(label, style = settingsLabelStyle().copy(color = tokens.colors.accent))
+        BasicText(localized, style = settingsLabelStyle().copy(color = tokens.colors.accent))
     }
 }
 
@@ -1514,13 +1521,16 @@ private fun ProviderField(
     tag: String? = null,
 ) {
     val tokens = LocalUiTokens.current
+    val localizedLabel = pdshLocalize(label)
+    val placeholder = if (secure) pdshText("粘贴或输入 API 密钥", "Paste or enter API key")
+        else pdshText("例如 DeepSeek", "e.g. DeepSeek")
     Row(
         modifier = modifier.fillMaxWidth().heightIn(min = 50.dp)
             .padding(horizontal = tokens.geometry.pageOuterMarginH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BasicText(text = label, style = settingsLabelStyle().copy(color = tokens.colors.textPrimary),
+        BasicText(text = localizedLabel, style = settingsLabelStyle().copy(color = tokens.colors.textPrimary),
             modifier = Modifier.widthIn(min = 88.dp))
         BasicTextField(
             value = value,
@@ -1548,7 +1558,7 @@ private fun ProviderField(
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty() && (secure || label == UiStrings.PROVIDER_FIELD_NAME)) {
-                        BasicText(if (secure) "粘贴或输入 API 密钥" else "例如 DeepSeek",
+                        BasicText(placeholder,
                             style = settingsValueStyle().copy(color = tokens.colors.textPlaceholder))
                     }
                     field()
@@ -1590,12 +1600,12 @@ private fun ProviderPickerRow(
             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             BasicText(
-                text = label,
+                text = pdshLocalize(label),
                 style = settingsLabelStyle().copy(color = tokens.colors.primary),
                 modifier = Modifier.weight(1f),
             )
             BasicText(
-                text = value,
+                text = pdshLocalize(value),
                 style = settingsValueStyle().copy(color = tokens.colors.secondary),
             )
         }
@@ -1613,12 +1623,12 @@ private fun ProviderPickerRow(
     }
 }
 
-private fun providerEffortLabel(raw: String): String = when (raw.lowercase()) {
-    "off", "none", "minimal" -> UiStrings.PROVIDER_EFFORT_OFF
-    "low" -> UiStrings.PROVIDER_EFFORT_LOW
-    "medium", "mid" -> "中"
-    "high" -> UiStrings.PROVIDER_EFFORT_HIGH
-    "max", "maximum" -> UiStrings.PROVIDER_EFFORT_MAX
+private fun providerEffortLabel(raw: String, english: Boolean = false): String = when (raw.lowercase()) {
+    "off", "none", "minimal" -> if (english) "Off" else UiStrings.PROVIDER_EFFORT_OFF
+    "low" -> if (english) "Low" else UiStrings.PROVIDER_EFFORT_LOW
+    "medium", "mid" -> if (english) "Medium" else "中"
+    "high" -> if (english) "High" else UiStrings.PROVIDER_EFFORT_HIGH
+    "max", "maximum" -> if (english) "Max" else UiStrings.PROVIDER_EFFORT_MAX
     else -> raw
 }
 
@@ -1695,10 +1705,12 @@ private fun ProviderKeyStatus.keyStatusText(): String = when (this) {
     ProviderKeyStatus.INVALID, ProviderKeyStatus.UNKNOWN -> UiStrings.PROVIDER_KEY_UNREADABLE_LINE
 }
 
-/** Four is the only suffix the page ever shows. */
-internal const val PROVIDER_APPLY_HINT_STOPPED: String = "保存后的配置将在下次启动 App 时生效。"
+/** Hot-apply hints: config changes reload the local engine without killing the App. */
+internal const val PROVIDER_APPLY_HINT_STOPPED: String = "保存或切换配置后，启动本地引擎即可生效。"
 internal const val PROVIDER_APPLY_HINT_RUNNING: String =
-    "保存后的配置将在完全退出并重新打开 App 后生效；当前会话继续使用启动时配置。"
+    "保存或切换配置后会自动应用；若当前有对话运行，将在本轮结束后生效。"
+internal const val PROVIDER_PROTOCOL_ANTHROPIC_RUNTIME_HINT: String =
+    "当前运行时统一使用 Anthropic Messages 协议（请求 /v1/messages，密钥走 x-api-key）；请填写兼容 Anthropic Messages 的接口地址。"
 
 private const val KEY_SUFFIX_LENGTH: Int = 4
 
@@ -1713,7 +1725,7 @@ private const val RETRY_GLYPH: String = "↻"
 private const val PROVIDER_TEST_TAG: String = "pdsh.provider.test"
 private const val PROVIDER_FETCH_TAG: String = "pdsh.provider.fetch"
 private const val PROVIDER_ADVANCED_TAG: String = "pdsh.provider.advanced"
-private const val PROVIDER_NEXT_LAUNCH_DEFAULT: String = "下次默认"
+private const val PROVIDER_NEXT_LAUNCH_DEFAULT: String = "待生效"
 private const val PROVIDER_TEST_RESULT_TAG: String = "pdsh.provider.test-result"
 private const val PROVIDER_SAVE_RESULT_TAG: String = "pdsh.provider.save-result"
 private const val PROVIDER_FIELD_TAG_PREFIX: String = "pdsh.provider.field."

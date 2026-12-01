@@ -151,6 +151,20 @@ class BotAppearancePickerTest {
         assertEquals("bot.info.appearance.color.blue", BotAppearanceTags.color(BotAppearanceTags.INFO_PREFIX, "blue"))
     }
 
+    @Test
+    fun `color strip isolates DstIn fade mask in an offscreen compositing layer`() {
+        val source = com.phonedsh.ui.SpecFixtures.repoRoot
+            .resolve("android/lib/src/main/kotlin/com/phonedsh/ui/bot/page/appearance/BotAppearancePicker.kt")
+            .toFile()
+            .readText(Charsets.UTF_8)
+        val offscreenIndex = source.indexOf("compositingStrategy = CompositingStrategy.Offscreen")
+        val dstInIndex = source.indexOf("blendMode = BlendMode.DstIn")
+        org.junit.Assert.assertTrue(
+            "BotColorStrip must set CompositingStrategy.Offscreen before BlendMode.DstIn (BUG-AND-725)",
+            offscreenIndex in 0 until dstInIndex,
+        )
+    }
+
     private companion object {
         private const val FISH = "test.appearance.fish"
 
