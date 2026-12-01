@@ -22,4 +22,6 @@
     <string name="pdsh_provider_saved_applying">已保存模型服务，正在自动应用</string>
     <string name="pdsh_drawer_load_failed">会话和文件夹列表读取失败，请重试</string>
     <string name="pdsh_provider_models_load_failed">读取模型列表失败</string>
+    <string name="pdsh_accessibility_service_label">DSH Bot 视觉控屏服务</string>
+    <string name="pdsh_accessibility_service_description">仅在你主动下发视觉控屏任务期间，按步执行截屏、点击、滑动与文字输入，可随时在应用内一键急停，绝不静默后台采集或操控。</string>
 </resources>

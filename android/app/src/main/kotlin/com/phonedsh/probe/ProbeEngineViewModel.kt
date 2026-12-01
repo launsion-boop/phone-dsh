@@ -1450,6 +1450,9 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             resolve = { destination -> SshSettingsStore.get(application).resolve(destination) },
         ).registeredTools(),
         ubuntuSessionFactory = ubuntuSessionFactory,
+        phoneCapabilities = com.phonedsh.probe.phonetools.AndroidPhoneTools.create(application) {
+            phoneCapabilityToggleStore
+        },
     )
 
     /**

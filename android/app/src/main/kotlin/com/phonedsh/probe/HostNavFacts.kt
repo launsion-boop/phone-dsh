@@ -78,6 +78,7 @@ import com.phonedsh.ui.page.WorkbenchSnapshot
 import com.phonedsh.ui.page.WorkspaceFolder
 import com.phonedsh.ui.page.WorkspaceFoldersSnapshot
 import com.phonedsh.ui.surface.preview.PreviewWorkspace
+import com.phonedsh.voice.CloudVoiceCredential
 import java.time.ZoneId
 
 /**
@@ -167,6 +168,21 @@ internal data class HostFailureReading(
  *   this function takes, and they are still a *read*: the store load, not a
  *   default invented here.
  */
+internal fun resolveProviderSetupRequired(
+    launch: ProbeLaunchConfig,
+    providerKeyStatus: ProviderKeyStatus,
+    tonoSignedIn: Boolean,
+): Boolean? {
+    val base = launch.deepseekBaseUrl ?: return true
+    if (!launch.modelProxy) return false
+    if (tonoSignedIn && CloudVoiceCredential.isCloudOrigin(base)) return false
+    return when (providerKeyStatus) {
+        ProviderKeyStatus.NOT_CONFIGURED -> true
+        ProviderKeyStatus.CONFIGURED, ProviderKeyStatus.INVALID -> false
+        ProviderKeyStatus.UNKNOWN -> null
+    }
+}
+
 internal fun buildNavFacts(
     readings: HostReadings,
     state: EngineState,
@@ -178,6 +194,7 @@ internal fun buildNavFacts(
     phoneCapabilityEnabled: Set<PhoneCapability> = emptySet(),
     hiddenPhoneCapabilities: Set<PhoneCapability> = ANDROID_HIDDEN_CAPABILITIES,
     showShortcuts: Boolean = false,
+    tonoSignedIn: Boolean = TonoAccountHost.activeSession()?.hasSession == true,
 ): PdshNavFacts {
     val running = state is EngineHostState.Running
     // The background window is not a host opinion: it is the conjunction of what
@@ -358,15 +375,11 @@ internal fun buildNavFacts(
                     ProviderKeyStatus.CONFIGURED, ProviderKeyStatus.INVALID -> LOCAL_PROVIDER_NAME
                     ProviderKeyStatus.NOT_CONFIGURED, ProviderKeyStatus.UNKNOWN -> null
                 },
-            providerSetupRequired = when {
-                launch.deepseekBaseUrl == null -> true
-                !launch.modelProxy -> false
-                else -> when (providerKeyStatus) {
-                    ProviderKeyStatus.NOT_CONFIGURED -> true
-                    ProviderKeyStatus.CONFIGURED, ProviderKeyStatus.INVALID -> false
-                    ProviderKeyStatus.UNKNOWN -> null
-                }
-            },
+            providerSetupRequired = resolveProviderSetupRequired(
+                launch = launch,
+                providerKeyStatus = providerKeyStatus,
+                tonoSignedIn = tonoSignedIn,
+            ),
             phonePermissionSummary = phonePermissionSummary,
             // The five 通用-tab pickers plus the three font sizes are the values
             // this host now stores (`PreferenceStore`): every field is a real read,

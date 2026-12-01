@@ -42,6 +42,11 @@
          that system page and reads `isNotificationPolicyAccessGranted` back. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
+    <!-- Local microphone voice turn capture (CAP-03). Runtime permission requested
+         only when the user initiates a voice turn; AudioRecord is always stopped and
+         released in finally. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!--
       The background surface is NOT declared here, and must not be: it belongs to
       :dsh, whose library manifest declares the two services, the two receivers and
@@ -187,6 +192,23 @@
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
+        </service>
+
+        <!-- Android native visual screen control (CAP-03). Must be exported="true" for
+             system_server binding on targetSdk 35; guarded by signature-level
+             BIND_ACCESSIBILITY_SERVICE permission. Only operates while an explicit user
+             task is active. -->
+        <service
+            android:name="com.phonedsh.probe.control.AccessibilityPhoneControlService"
+            android:exported="true"
+            android:label="@string/pdsh_accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/pdsh_accessibility_service" />
         </service>
 
         <activity

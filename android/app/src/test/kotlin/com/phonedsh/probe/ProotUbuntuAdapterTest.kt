@@ -21,8 +21,10 @@ import com.phonedsh.platform.android.UbuntuRootfsProvider
 import com.phonedsh.platform.android.UbuntuRootfsResult
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +63,9 @@ class ProotUbuntuAdapterTest {
         launcher: RecordingLauncher = RecordingLauncher(),
         stopGraceMs: Long = 30L,
         killGraceMs: Long = 30L,
+        fileLimitBytes: Long = com.phonedsh.dsh.localexec.UbuntuJobLimits.DEFAULT_FILE_LIMIT_BYTES,
+        maxArtifactEntries: Int = com.phonedsh.dsh.localexec.UbuntuJobLane.MANIFEST_MAX_ENTRIES,
+        maxTotalArtifactBytes: Long = ProotUbuntuAdapter.DEFAULT_MAX_TOTAL_ARTIFACT_BYTES,
     ): Fixture {
         val jobs = Files.createTempDirectory("pdsh-ubuntu-jobs")
         val workspace = Files.createTempDirectory("pdsh-ubuntu-workspace")
@@ -72,8 +77,11 @@ class ProotUbuntuAdapterTest {
                 hostWorkspace = workspace,
                 jobsRoot = jobs,
                 clock = clock,
+                fileLimitBytes = fileLimitBytes,
                 stopGraceMs = stopGraceMs,
                 killGraceMs = killGraceMs,
+                maxArtifactEntries = maxArtifactEntries,
+                maxTotalArtifactBytes = maxTotalArtifactBytes,
             ),
             launcher = launcher,
             jobs = jobs,
@@ -222,6 +230,172 @@ class ProotUbuntuAdapterTest {
         assertNull(f.adapter.readArtifact("uj-abc", "link.bin", 0, 10))
     }
 
+    @Test
+    fun poll_scans_regular_artifacts_with_real_size_and_sha256_and_supports_fetch() = runBlocking {
+        val f = fixture()
+        assertEquals(UbuntuStartAck.Accepted, f.adapter.start("uj-art1", listOf("make"), "/dsh/workspace"))
+        val artifacts = f.jobs.resolve("uj-art1/artifacts")
+        val alphaBytes = "alpha-payload".toByteArray(StandardCharsets.UTF_8)
+        val betaBytes = ByteArray(1024) { (it % 251).toByte() }
+        Files.write(artifacts.resolve("z-beta.bin"), betaBytes)
+        Files.write(artifacts.resolve("a-alpha.txt"), alphaBytes)
+
+        f.launcher.process.exit = 0
+        val exited = f.adapter.poll("uj-art1") as UbuntuAdapterStatus.Exited
+        assertEquals(0, exited.exitCode)
+        assertEquals(listOf("a-alpha.txt", "z-beta.bin"), exited.artifacts.map { it.name })
+        assertEquals(alphaBytes.size.toLong(), exited.artifacts[0].bytes)
+        assertEquals(sha256Hex(alphaBytes), exited.artifacts[0].sha256)
+        assertEquals(betaBytes.size.toLong(), exited.artifacts[1].bytes)
+        assertEquals(sha256Hex(betaBytes), exited.artifacts[1].sha256)
+
+        val fetched = f.adapter.readArtifact("uj-art1", "a-alpha.txt", 0, 64)
+        assertNotNull(fetched)
+        assertEquals("alpha-payload", String(fetched!!.bytes, StandardCharsets.UTF_8))
+        assertTrue(fetched.eof)
+    }
+
+    @Test
+    fun poll_and_read_artifact_reject_symlinks_subdirectories_and_bad_names() = runBlocking {
+        val f = fixture()
+        assertEquals(UbuntuStartAck.Accepted, f.adapter.start("uj-sec1", listOf("sh"), "/dsh/workspace"))
+        val artifacts = f.jobs.resolve("uj-sec1/artifacts")
+        val hostSecret = Files.createTempFile("pdsh-host-secret", ".txt")
+        Files.write(hostSecret, "TOP_SECRET".toByteArray(StandardCharsets.UTF_8))
+
+        Files.write(artifacts.resolve("safe.txt"), "ok".toByteArray(StandardCharsets.UTF_8))
+        Files.createSymbolicLink(artifacts.resolve("steal.txt"), hostSecret)
+        Files.createDirectories(artifacts.resolve("nested"))
+        Files.write(artifacts.resolve("nested/inside.txt"), "nope".toByteArray(StandardCharsets.UTF_8))
+        Files.write(artifacts.resolve("bad name.txt"), "illegal".toByteArray(StandardCharsets.UTF_8))
+
+        f.launcher.process.exit = 0
+        val exited = f.adapter.poll("uj-sec1") as UbuntuAdapterStatus.Exited
+        assertEquals(listOf("safe.txt"), exited.artifacts.map { it.name })
+        assertNull(f.adapter.readArtifact("uj-sec1", "steal.txt", 0, 16))
+        assertNull(f.adapter.readArtifact("uj-sec1", "nested", 0, 16))
+
+        // Replacing `artifacts/` itself with a symlink must fail poll and refuse readArtifact.
+        val f2 = fixture()
+        assertEquals(UbuntuStartAck.Accepted, f2.adapter.start("uj-sec2", listOf("sh"), "/dsh/workspace"))
+        val outsideDir = Files.createTempDirectory("pdsh-outside-dir")
+        Files.write(outsideDir.resolve("leak.txt"), "secret".toByteArray(StandardCharsets.UTF_8))
+        val artifactsDir2 = f2.jobs.resolve("uj-sec2/artifacts")
+        Files.delete(artifactsDir2)
+        Files.createSymbolicLink(artifactsDir2, outsideDir)
+
+        f2.launcher.process.exit = 0
+        val failed = f2.adapter.poll("uj-sec2")
+        assertTrue("expected Failed for symlinked artifacts dir, got $failed", failed is UbuntuAdapterStatus.Failed)
+        assertEquals("invalid_artifacts_dir", (failed as UbuntuAdapterStatus.Failed).reason)
+        assertNull(f2.adapter.readArtifact("uj-sec2", "leak.txt", 0, 16))
+    }
+
+    @Test
+    fun poll_skips_oversized_file_and_read_artifact_enforces_file_limit() = runBlocking {
+        val f = fixture(fileLimitBytes = 16L)
+        assertEquals(UbuntuStartAck.Accepted, f.adapter.start("uj-lim1", listOf("sh"), "/dsh/workspace"))
+        val artifacts = f.jobs.resolve("uj-lim1/artifacts")
+        Files.write(artifacts.resolve("small.bin"), ByteArray(16) { 1 })
+        Files.write(artifacts.resolve("huge.bin"), ByteArray(17) { 2 })
+
+        f.launcher.process.exit = 0
+        val exited = f.adapter.poll("uj-lim1") as UbuntuAdapterStatus.Exited
+        assertEquals(listOf("small.bin"), exited.artifacts.map { it.name })
+        assertNotNull(f.adapter.readArtifact("uj-lim1", "small.bin", 0, 32))
+        assertNull(f.adapter.readArtifact("uj-lim1", "huge.bin", 0, 32))
+    }
+
+    @Test
+    fun poll_fails_without_truncating_when_entry_count_or_total_budget_exceeded() = runBlocking {
+        val countFixture = fixture(maxArtifactEntries = 2)
+        assertEquals(UbuntuStartAck.Accepted, countFixture.adapter.start("uj-cnt1", listOf("sh"), "/dsh/workspace"))
+        val dir1 = countFixture.jobs.resolve("uj-cnt1/artifacts")
+        Files.write(dir1.resolve("a.txt"), "1".toByteArray())
+        Files.write(dir1.resolve("b.txt"), "2".toByteArray())
+        Files.write(dir1.resolve("c.txt"), "3".toByteArray())
+        countFixture.launcher.process.exit = 0
+        val tooMany = countFixture.adapter.poll("uj-cnt1")
+        assertEquals(UbuntuAdapterStatus.Failed("too_many_artifacts"), tooMany)
+
+        val budgetFixture = fixture(fileLimitBytes = 64L, maxTotalArtifactBytes = 50L)
+        assertEquals(UbuntuStartAck.Accepted, budgetFixture.adapter.start("uj-bud1", listOf("sh"), "/dsh/workspace"))
+        val dir2 = budgetFixture.jobs.resolve("uj-bud1/artifacts")
+        Files.write(dir2.resolve("a.bin"), ByteArray(30) { 1 })
+        Files.write(dir2.resolve("b.bin"), ByteArray(25) { 2 })
+        budgetFixture.launcher.process.exit = 0
+        val overBudget = budgetFixture.adapter.poll("uj-bud1")
+        assertEquals(UbuntuAdapterStatus.Failed("artifact_budget_exceeded"), overBudget)
+    }
+
+    @Test
+    fun cleanup_orphan_jobs_preserves_live_kept_json_and_never_follows_symlinks() = runBlocking {
+        val f = fixture()
+        assertEquals(UbuntuStartAck.Accepted, f.adapter.start("uj-live", listOf("sleep"), "/dsh/workspace"))
+
+        val orphan = f.jobs.resolve("uj-orphan")
+        Files.createDirectories(orphan.resolve("artifacts"))
+        Files.write(orphan.resolve("stdout"), "old".toByteArray())
+        val externalTarget = Files.createTempFile("pdsh-external-keep", ".txt")
+        Files.write(externalTarget, "must-survive".toByteArray())
+        Files.createSymbolicLink(orphan.resolve("artifacts/ext-link"), externalTarget)
+
+        val kept = f.jobs.resolve("uj-kept")
+        Files.createDirectories(kept.resolve("artifacts"))
+        val jsonRecord = f.jobs.resolve("uj-orphan.json")
+        Files.write(jsonRecord, """{"jobId":"uj-orphan"}""".toByteArray())
+
+        val externalDir = Files.createTempDirectory("pdsh-external-dir")
+        val externalMarker = externalDir.resolve("marker.txt")
+        Files.write(externalMarker, "keep".toByteArray())
+        Files.createSymbolicLink(f.jobs.resolve("uj-symlink-dir"), externalDir)
+
+        val removed = f.adapter.cleanupOrphanJobs(keepJobIds = setOf("uj-kept"))
+        assertEquals(1, removed)
+        assertFalse(Files.exists(orphan, LinkOption.NOFOLLOW_LINKS))
+        assertTrue(Files.exists(f.jobs.resolve("uj-live")))
+        assertTrue(Files.exists(kept))
+        assertTrue("must never delete sibling job JSON store files", Files.exists(jsonRecord))
+        assertTrue("must never follow symlink inside orphan dir", Files.exists(externalTarget))
+        assertTrue("must never follow symlinked job dir", Files.exists(externalMarker))
+    }
+
+    @Test
+    fun purge_rootfs_refuses_while_running_and_deletes_when_idle_or_forced() = runBlocking {
+        val rootfs = FakeRootfs(
+            result = UbuntuRootfsResult.Ready(Files.createTempDirectory("pdsh-rootfs"), "24.04.5"),
+            version = "24.04.5",
+        )
+        val f = fixture(rootfs = rootfs)
+        assertEquals("24.04.5", f.adapter.installedRootfsVersion())
+
+        // Start a cooperative job: non-forced purge must refuse.
+        assertEquals(UbuntuStartAck.Accepted, f.adapter.start("uj-run1", listOf("sh"), "/dsh/workspace"))
+        val orphan = f.jobs.resolve("uj-stale")
+        Files.createDirectories(orphan)
+        assertFalse(f.adapter.purgeRootfs(forceStopRunning = false))
+        assertEquals(0, rootfs.deleteCalls)
+
+        // Forced purge stops cooperative job, sweeps orphan dir, and deletes rootfs.
+        f.launcher.process.onTerminate = { f.launcher.process.exit = 143 }
+        assertTrue(f.adapter.purgeRootfs(forceStopRunning = true))
+        assertEquals(1, rootfs.deleteCalls)
+        assertFalse(Files.exists(orphan))
+
+        // Forced purge with stubborn process that refuses to exit must fail without deleting rootfs.
+        val rootfs2 = FakeRootfs(
+            result = UbuntuRootfsResult.Ready(Files.createTempDirectory("pdsh-rootfs2"), "24.04.5"),
+            version = "24.04.5",
+        )
+        val stubborn = fixture(rootfs = rootfs2)
+        assertEquals(UbuntuStartAck.Accepted, stubborn.adapter.start("uj-stuck", listOf("sh"), "/dsh/workspace"))
+        assertFalse(stubborn.adapter.purgeRootfs(forceStopRunning = true))
+        assertEquals(0, rootfs2.deleteCalls)
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
     private fun assertNotNullPlan(plan: ProotLaunchPlan?): ProotLaunchPlan {
         assertNotNull(plan)
         return plan!!
@@ -229,10 +403,18 @@ class ProotUbuntuAdapterTest {
 
     // ------------------------------------------------------------- fakes
 
-    private class FakeRootfs(private val result: UbuntuRootfsResult) : UbuntuRootfsProvider {
+    private class FakeRootfs(
+        private val result: UbuntuRootfsResult,
+        private val version: String? = null,
+    ) : UbuntuRootfsProvider {
+        var deleteCalls: Int = 0
+            private set
+
         override suspend fun ensureInstalled(): UbuntuRootfsResult = result
-        override fun installedVersion(): String? = null
-        override suspend fun delete() = Unit
+        override fun installedVersion(): String? = version
+        override suspend fun delete() {
+            deleteCalls += 1
+        }
     }
 
     private class RecordingLauncher : ProotLauncher {

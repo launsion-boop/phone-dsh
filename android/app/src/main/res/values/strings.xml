@@ -25,4 +25,6 @@
     <string name="pdsh_provider_saved_applying">Model provider saved and applying now.</string>
     <string name="pdsh_drawer_load_failed">Failed to load sessions and folders. Please try again.</string>
     <string name="pdsh_provider_models_load_failed">Failed to fetch model list.</string>
+    <string name="pdsh_accessibility_service_label">DSH Bot Screen Control</string>
+    <string name="pdsh_accessibility_service_description">Executes visual screen-control tasks (tap, swipe, text input, and screenshot capture) only while an explicit user-initiated task is running. Stop any task immediately from the app.</string>
 </resources>

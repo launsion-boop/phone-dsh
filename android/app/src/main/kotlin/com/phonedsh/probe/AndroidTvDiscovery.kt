@@ -5,48 +5,455 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.SystemClock
+import com.phonedsh.adb.TvDeviceRecord
+import com.phonedsh.domain.connector.lan.DnsMessage
+import com.phonedsh.domain.connector.lan.DnsMessageParser
+import com.phonedsh.domain.connector.lan.DnsName
+import com.phonedsh.domain.connector.lan.DnsParseResult
+import com.phonedsh.domain.connector.lan.DnsRecordData
+import com.phonedsh.domain.connector.lan.LanMdnsBrowser
 import com.phonedsh.ui.page.AndroidAdbCandidate
 import com.phonedsh.ui.page.AndroidAdbCandidateKind
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.DatagramPacket
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.Socket
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Service type recognized by bounded TV mDNS browsing, ordered by naming priority. */
+internal enum class TvMdnsServiceType(
+    val serviceName: DnsName,
+    val priority: Int,
+    val candidateKind: AndroidAdbCandidateKind,
+) {
+    ANDROID_TV_REMOTE(DnsName.of("_androidtvremote2", "_tcp", "local"), 0, AndroidAdbCandidateKind.ANDROID_TV),
+    GOOGLE_CAST(DnsName.of("_googlecast", "_tcp", "local"), 1, AndroidAdbCandidateKind.CAST),
+    AIRPLAY(DnsName.of("_airplay", "_tcp", "local"), 2, AndroidAdbCandidateKind.AIRPLAY),
+    ROKU(DnsName.of("_roku-rcp", "_tcp", "local"), 3, AndroidAdbCandidateKind.ROKU),
+}
+
+/** One validated mDNS friendly-name observation tied to an on-link Wi-Fi IPv4 host. */
+internal data class TvMdnsHit(
+    val host: String,
+    val friendlyName: String,
+    val serviceType: TvMdnsServiceType,
+)
+
+/**
+ * Pure mDNS parser/collector for TV friendly names (`_androidtvremote2._tcp`,
+ * `_googlecast._tcp`, `_airplay._tcp`, `_roku-rcp._tcp`) built on `:domain`'s
+ * strict [DnsMessageParser].
+ */
+internal class TvMdnsCollector(private val maxInstances: Int = MAX_INSTANCES) {
+    private class Instance(
+        val serviceType: TvMdnsServiceType,
+        val name: DnsName,
+        var instanceLabel: ByteArray,
+        var sourceIp: String,
+    ) {
+        var srvTargetKey: String? = null
+        var txtRaw: ByteArray? = null
+    }
+
+    private val instances = LinkedHashMap<String, Instance>()
+    private val hostIps = HashMap<String, String>()
+
+    /** Accepts one validated response datagram + its already-checked on-link [sourceIp]. */
+    fun accept(
+        datagram: ByteArray,
+        length: Int,
+        message: DnsMessage,
+        sourceIp: String,
+        subnets: List<Pair<ByteArray, Int>>,
+    ) {
+        // Extract validated TYPE_A (IPv4) records from the raw wire packet.
+        for ((nameKey, ip) in extractValidatedARecords(datagram, length, subnets)) {
+            hostIps[nameKey] = ip
+        }
+
+        // Pass 1: PTR records create or remove instances.
+        for (record in message.records) {
+            if (record.dnsClass != DnsMessageParser.CLASS_IN) continue
+            val ptr = record.data as? DnsRecordData.Ptr ?: continue
+            val serviceType = TvMdnsServiceType.entries.firstOrNull {
+                record.name.equalsIgnoreAsciiCase(it.serviceName)
+            } ?: continue
+            val label = extractInstanceLabel(ptr.target, serviceType.serviceName) ?: continue
+            val key = ptr.target.key
+            if (record.ttlSeconds == 0L) {
+                instances.remove(key)
+                continue
+            }
+            val existing = instances[key]
+            if (existing != null) {
+                existing.instanceLabel = label
+                existing.sourceIp = sourceIp
+            } else if (instances.size < maxInstances) {
+                instances[key] = Instance(serviceType, ptr.target, label, sourceIp)
+            }
+        }
+
+        // Pass 2: SRV and TXT records enrich tracked instances.
+        for (record in message.records) {
+            if (record.dnsClass != DnsMessageParser.CLASS_IN) continue
+            val instance = instances[record.name.key] ?: continue
+            when (val data = record.data) {
+                is DnsRecordData.Srv -> {
+                    instance.srvTargetKey = if (record.ttlSeconds == 0L) null else data.target.key
+                }
+                is DnsRecordData.Txt -> {
+                    instance.txtRaw = if (record.ttlSeconds == 0L) null else data.raw
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    /** Tracked instances still missing SRV or TXT for bounded follow-up queries. */
+    fun unresolved(): List<DnsName> =
+        instances.values.filter { it.srvTargetKey == null || it.txtRaw == null }.map { it.name }
+
+    /** Best friendly-name hits per IPv4 host. */
+    fun hits(): List<TvMdnsHit> {
+        val byHost = LinkedHashMap<String, TvMdnsHit>()
+        for (instance in instances.values) {
+            val ip = instance.srvTargetKey?.let { hostIps[it] } ?: instance.sourceIp
+            val labelName = strictUtf8(instance.instanceLabel)?.trim().orEmpty()
+            val friendlyName = when (instance.serviceType) {
+                TvMdnsServiceType.GOOGLE_CAST ->
+                    instance.txtRaw?.let(::parseCastFriendlyName)?.takeIf { it.isNotBlank() } ?: labelName
+                else -> labelName
+            }
+            if (friendlyName.isBlank()) continue
+            val hit = TvMdnsHit(host = ip, friendlyName = friendlyName, serviceType = instance.serviceType)
+            val prev = byHost[ip]
+            if (prev == null || hit.serviceType.priority < prev.serviceType.priority) {
+                byHost[ip] = hit
+            }
+        }
+        return byHost.values.toList()
+    }
+
+    companion object {
+        const val MAX_INSTANCES: Int = 128
+        private const val TYPE_A: Int = 1
+        private const val HEADER_BYTES: Int = 12
+
+        fun browseQuery(id: Int = 0): ByteArray = encodeQuery(
+            id = id,
+            questions = TvMdnsServiceType.entries.map { it.serviceName to DnsMessageParser.TYPE_PTR },
+        )
+
+        fun resolveQuery(instance: DnsName, id: Int = 0): ByteArray = encodeQuery(
+            id = id,
+            questions = listOf(
+                instance to DnsMessageParser.TYPE_SRV,
+                instance to DnsMessageParser.TYPE_TXT,
+            ),
+        )
+
+        /** Parses `fn=<friendly name>` from raw DNS-SD TXT bytes without collapsing duplicate keys. */
+        fun parseCastFriendlyName(txt: ByteArray): String? {
+            var index = 0
+            while (index < txt.size) {
+                val len = txt[index].toInt() and 0xFF
+                index += 1
+                if (len > txt.size - index) return null
+                val entry = txt.copyOfRange(index, index + len)
+                index += len
+                val eq = entry.indexOf('='.code.toByte())
+                if (eq <= 0) continue
+                val key = String(entry, 0, eq, Charsets.ISO_8859_1)
+                if (key.equals("fn", ignoreCase = true)) {
+                    val value = strictUtf8(entry.copyOfRange(eq + 1, entry.size))?.trim()
+                    if (!value.isNullOrEmpty()) return value
+                }
+            }
+            return null
+        }
+
+        /**
+         * Walks an already-[DnsMessageParser]-validated response to extract
+         * `TYPE_A` (4B IPv4) records with strict backwards-only compression
+         * pointers (<= 16 hops), ignoring `ttl == 0` goodbyes and refusing
+         * loopback, link-local, multicast, reserved, or off-subnet IPv4 addresses.
+         */
+        fun extractValidatedARecords(
+            bytes: ByteArray,
+            length: Int,
+            subnets: List<Pair<ByteArray, Int>>,
+        ): Map<String, String> {
+            if (length < HEADER_BYTES || length > bytes.size || length > DnsMessageParser.MAX_MESSAGE_BYTES) {
+                return emptyMap()
+            }
+            val result = LinkedHashMap<String, String>()
+            var offset = HEADER_BYTES
+            fun u16(): Int? {
+                if (length - offset < 2) return null
+                val v = ((bytes[offset].toInt() and 0xFF) shl 8) or (bytes[offset + 1].toInt() and 0xFF)
+                offset += 2
+                return v
+            }
+            fun u32(): Long? {
+                val hi = u16()?.toLong() ?: return null
+                val lo = u16()?.toLong() ?: return null
+                return (hi shl 16) or lo
+            }
+            fun readNameKey(): String? {
+                val labels = ArrayList<ByteArray>()
+                var wire = 1
+                var cursor = offset
+                var cursorLimit = length
+                var jumped = false
+                var pointers = 0
+                while (true) {
+                    if (cursor >= cursorLimit) return null
+                    val head = bytes[cursor].toInt() and 0xFF
+                    when (head and 0xC0) {
+                        0x00 -> {
+                            if (head == 0) {
+                                if (!jumped) offset = cursor + 1
+                                return buildNameKey(labels)
+                            }
+                            if (head > cursorLimit - cursor - 1) return null
+                            wire += head + 1
+                            if (wire > DnsMessageParser.MAX_NAME_WIRE_BYTES) return null
+                            labels.add(bytes.copyOfRange(cursor + 1, cursor + 1 + head))
+                            cursor += head + 1
+                        }
+                        0xC0 -> {
+                            if (cursor + 1 >= cursorLimit) return null
+                            val target = ((head and 0x3F) shl 8) or (bytes[cursor + 1].toInt() and 0xFF)
+                            if (target < HEADER_BYTES || target >= cursor) return null
+                            if (++pointers > DnsMessageParser.MAX_POINTERS) return null
+                            if (!jumped) offset = cursor + 2
+                            jumped = true
+                            cursorLimit = cursor
+                            cursor = target
+                        }
+                        else -> return null
+                    }
+                }
+            }
+
+            val qd = ((bytes[4].toInt() and 0xFF) shl 8) or (bytes[5].toInt() and 0xFF)
+            val an = ((bytes[6].toInt() and 0xFF) shl 8) or (bytes[7].toInt() and 0xFF)
+            val ns = ((bytes[8].toInt() and 0xFF) shl 8) or (bytes[9].toInt() and 0xFF)
+            val ar = ((bytes[10].toInt() and 0xFF) shl 8) or (bytes[11].toInt() and 0xFF)
+            if (qd > DnsMessageParser.MAX_QUESTIONS || an + ns + ar > DnsMessageParser.MAX_RECORDS) {
+                return emptyMap()
+            }
+            repeat(qd) {
+                if (readNameKey() == null) return result
+                if (u16() == null || u16() == null) return result
+            }
+            repeat(an + ns + ar) {
+                val key = readNameKey() ?: return result
+                val type = u16() ?: return result
+                val rawClass = u16() ?: return result
+                val ttl = u32() ?: return result
+                val rdLen = u16() ?: return result
+                if (rdLen > length - offset) return result
+                val rdataStart = offset
+                offset += rdLen
+                val dnsClass = rawClass and 0x7FFF
+                if (type == TYPE_A && dnsClass == DnsMessageParser.CLASS_IN && rdLen == 4 && ttl > 0L) {
+                    val addr = bytes.copyOfRange(rdataStart, rdataStart + 4)
+                    if (isValidOnLinkUnicastIpv4(addr, subnets)) {
+                        result[key] = ipv4BytesToString(addr)
+                    }
+                }
+            }
+            return result
+        }
+
+        fun isValidOnLinkUnicastIpv4(addr: ByteArray, subnets: List<Pair<ByteArray, Int>>): Boolean {
+            if (addr.size != 4) return false
+            val b0 = addr[0].toInt() and 0xFF
+            val b1 = addr[1].toInt() and 0xFF
+            // Reject unspecified (0.x), loopback (127.x), link-local (169.254.x), multicast/reserved (>=224.x).
+            if (b0 == 0 || b0 == 127 || b0 >= 224) return false
+            if (b0 == 169 && b1 == 254) return false
+            return LanMdnsBrowser.acceptsSource(addr, LanMdnsBrowser.MDNS_PORT, subnets)
+        }
+
+        private fun encodeQuery(id: Int, questions: List<Pair<DnsName, Int>>): ByteArray {
+            val out = ByteArrayOutputStream()
+            fun u16(v: Int) {
+                out.write((v ushr 8) and 0xFF)
+                out.write(v and 0xFF)
+            }
+            u16(id and 0xFFFF)
+            u16(0) // standard query
+            u16(questions.size)
+            u16(0); u16(0); u16(0)
+            for ((name, type) in questions) {
+                for (label in name.labels) {
+                    out.write(label.size)
+                    out.write(label)
+                }
+                out.write(0)
+                u16(type)
+                u16(DnsMessageParser.CLASS_IN)
+            }
+            return out.toByteArray()
+        }
+
+        private fun extractInstanceLabel(name: DnsName, serviceType: DnsName): ByteArray? {
+            val labels = name.labels
+            val svcLabels = serviceType.labels
+            if (labels.size != svcLabels.size + 1) return null
+            for (i in svcLabels.indices) {
+                val a = labels[i + 1]
+                val b = svcLabels[i]
+                if (a.size != b.size) return null
+                for (j in a.indices) {
+                    val ca = foldAscii(a[j].toInt() and 0xFF)
+                    val cb = foldAscii(b[j].toInt() and 0xFF)
+                    if (ca != cb) return null
+                }
+            }
+            return labels[0]
+        }
+
+        private fun buildNameKey(labels: List<ByteArray>): String = buildString {
+            for (label in labels) {
+                append(label.size).append(':')
+                for (byte in label) {
+                    append(Integer.toHexString(foldAscii(byte.toInt() and 0xFF) or 0x100).substring(1))
+                }
+                append('/')
+            }
+        }
+
+        private fun foldAscii(value: Int): Int = if (value in 'A'.code..'Z'.code) value + 32 else value
+
+        private fun ipv4BytesToString(addr: ByteArray): String =
+            "${addr[0].toInt() and 0xFF}.${addr[1].toInt() and 0xFF}.${addr[2].toInt() and 0xFF}.${addr[3].toInt() and 0xFF}"
+
+        private fun strictUtf8(bytes: ByteArray): String? = try {
+            StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+                .toString()
+        } catch (_: CharacterCodingException) {
+            null
+        }
+    }
+}
+
+/**
+ * Pure merge & ranking for TV candidates.
+ *
+ * Name priority: mDNS (`_androidtvremote2` > `_googlecast` > `_airplay` > `_roku-rcp`)
+ * > remembered [TvDeviceRecord.model] > `"TV · $host"`.
+ * `controllable` is ONLY `true` when TCP 5555 answered — mDNS never sets it.
+ */
+internal object TvDiscoveryMerge {
+    const val ADB_PORT: Int = 5555
+    const val CAST_PORT: Int = 8009
+    const val AIRPLAY_PORT: Int = 7000
+    const val ROKU_PORT: Int = 8060
+    val XIAOMI_SERVICE_PORTS: Set<Int> = setOf(6095, 6091)
+    val MEDIA_SERVICE_PORTS: Set<Int> = setOf(6466, 6467)
+
+    fun merge(
+        openPorts: Map<String, Set<Int>>,
+        mdnsHits: List<TvMdnsHit> = emptyList(),
+        remembered: List<TvDeviceRecord> = emptyList(),
+    ): List<AndroidAdbCandidate> {
+        val bestMdnsByHost = HashMap<String, TvMdnsHit>()
+        for (hit in mdnsHits) {
+            if (hit.host.isBlank() || hit.friendlyName.isBlank()) continue
+            val existing = bestMdnsByHost[hit.host]
+            if (existing == null || hit.serviceType.priority < existing.serviceType.priority) {
+                bestMdnsByHost[hit.host] = hit
+            }
+        }
+        val rememberedByHost = HashMap<String, TvDeviceRecord>()
+        for (record in remembered) {
+            if (record.host.isNotBlank() && record.host !in rememberedByHost) {
+                rememberedByHost[record.host] = record
+            }
+        }
+
+        val allHosts = LinkedHashSet<String>()
+        allHosts.addAll(openPorts.keys)
+        allHosts.addAll(bestMdnsByHost.keys)
+
+        return allHosts.map { host ->
+            val ports = openPorts[host].orEmpty()
+            val mdns = bestMdnsByHost[host]
+            val rememberedRecord = rememberedByHost[host]
+            val displayName = mdns?.friendlyName?.trim()?.takeIf { it.isNotEmpty() }
+                ?: rememberedRecord?.model?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "TV · $host"
+            val kind = kindOf(ports, mdns?.serviceType)
+            AndroidAdbCandidate(
+                id = "$host:$ADB_PORT",
+                host = host,
+                port = ADB_PORT,
+                displayName = displayName,
+                kind = kind,
+                controllable = ADB_PORT in ports,
+            )
+        }.sortedWith(
+            compareByDescending<AndroidAdbCandidate> { it.controllable }
+                .thenBy { it.displayName.lowercase() }
+                .thenBy { it.host },
+        )
+    }
+
+    private fun kindOf(ports: Set<Int>, mdnsType: TvMdnsServiceType?): AndroidAdbCandidateKind = when {
+        ports.any { it == ADB_PORT || it in XIAOMI_SERVICE_PORTS } -> AndroidAdbCandidateKind.ANDROID_TV
+        CAST_PORT in ports -> AndroidAdbCandidateKind.CAST
+        AIRPLAY_PORT in ports -> AndroidAdbCandidateKind.AIRPLAY
+        ROKU_PORT in ports -> AndroidAdbCandidateKind.ROKU
+        ports.any { it in MEDIA_SERVICE_PORTS } -> AndroidAdbCandidateKind.SMART_TV
+        mdnsType != null -> mdnsType.candidateKind
+        else -> AndroidAdbCandidateKind.UNKNOWN
+    }
+}
+
 /**
  * Foreground TV discovery for the Android ADB page: bounded TCP probes of the
- * current Wi-Fi subnet.
- *
- * Platform difference from iOS, stated so it is not mistaken for parity: iOS
- * also browses Bonjour (`_androidtvremote2._tcp`, `_googlecast._tcp`,
- * `_airplay._tcp`, `_roku-rcp._tcp`) through NetServiceBrowser. This first
- * Android version deliberately has no NsdManager catalog: a DNS-SD hit would
- * give a name but not the ADB endpoint the page subsequently dials, and some
- * devices keep NsdManager callbacks alive after the page is gone. Only a port
- * that actually accepted a connection is evidence here, so the page never
- * displays a Bonjour name the host did not observe.
- *
- * Bounds are hard: IPv4 addresses of the Wi-Fi interface only (cellular, VPN,
- * loopback and link-local are excluded), at most [MAX_HOSTS] addresses, the
- * ADB port first, [CONCURRENCY] simultaneous dials, [CONNECT_TIMEOUT_MS] per
- * dial and an [OVERALL_BUDGET_MS] budget for the whole pass. A cancel stops new
- * dials immediately; a dial already inside `connect()` ends within its 400 ms
- * timeout. Partial results are returned, never a fabricated one.
+ * current Wi-Fi subnet running in parallel with bounded mDNS friendly-name
+ * browsing (`_androidtvremote2._tcp`, `_googlecast._tcp`, `_airplay._tcp`,
+ * `_roku-rcp._tcp`) parsed through `:domain`'s [DnsMessageParser].
  */
-internal class AndroidTvDiscovery(context: Context) {
+internal class AndroidTvDiscovery(
+    context: Context,
+    private val rememberedProvider: () -> List<TvDeviceRecord> = { emptyList() },
+) {
     private val context: Context = context.applicationContext
 
     /** One bounded scan; the caller owns cancellation (this function is cooperative). */
     suspend fun scan(): List<AndroidAdbCandidate> = withContext(Dispatchers.IO) {
-        val targets = wifiTargets().take(MAX_HOSTS)
+        val wifiInterfaces = wifiInterfaces()
+        val targets = wifiInterfaces.flatMap { iface ->
+            subnetHosts(iface.networkInterface).map { host -> LanTarget(iface.network, host) }
+        }.take(MAX_HOSTS)
         if (targets.isEmpty()) return@withContext emptyList()
 
         // Port-major so the ADB port is probed across the subnet first: an 8 s
@@ -59,25 +466,149 @@ internal class AndroidTvDiscovery(context: Context) {
 
         val openPorts = ConcurrentHashMap<String, MutableSet<Int>>()
         val next = AtomicInteger()
-        // A timeout returns the hits collected so far; the workers are cancelled
-        // by withTimeoutOrNull and stop at their next isActive check.
+        val mdnsHits = ArrayList<TvMdnsHit>()
+
         withTimeoutOrNull(OVERALL_BUDGET_MS) {
             coroutineScope {
-                repeat(minOf(CONCURRENCY, jobs.size)) {
-                    launch {
-                        while (isActive) {
-                            val index = next.getAndIncrement()
-                            if (index >= jobs.size) break
-                            val job = jobs[index]
-                            if (probe(job)) {
-                                openPorts.computeIfAbsent(job.host) { ConcurrentHashMap.newKeySet() }.add(job.port)
+                val mdnsDeferred = async {
+                    browseMdns(wifiInterfaces.firstOrNull { it.networkInterface.supportsMulticast() })
+                }
+                val tcpJob = launch {
+                    coroutineScope {
+                        repeat(minOf(CONCURRENCY, jobs.size)) {
+                            launch {
+                                while (isActive) {
+                                    val index = next.getAndIncrement()
+                                    if (index >= jobs.size) break
+                                    val job = jobs[index]
+                                    if (probe(job)) {
+                                        openPorts.computeIfAbsent(job.host) { ConcurrentHashMap.newKeySet() }
+                                            .add(job.port)
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                mdnsHits.addAll(mdnsDeferred.await())
+                tcpJob.join()
             }
         }
-        candidates(openPorts)
+        val remembered = runCatching { rememberedProvider() }.getOrDefault(emptyList())
+        TvDiscoveryMerge.merge(openPorts, mdnsHits, remembered)
+    }
+
+    /** Bounded mDNS browse for TV friendly names; always releases lock and socket in `finally`. */
+    private suspend fun browseMdns(wifi: WifiInterface?): List<TvMdnsHit> {
+        if (wifi == null) return emptyList()
+        val subnets = wifi.networkInterface.interfaceAddresses
+            .filter { it.address is Inet4Address }
+            .map { it.address.address to it.networkPrefixLength.toInt() }
+        if (subnets.isEmpty()) return emptyList()
+        val wifiManager = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return emptyList()
+        val lock = wifiManager.createMulticastLock("pdsh-tv-discovery").apply { setReferenceCounted(false) }
+        val collector = TvMdnsCollector()
+        var opened: MulticastSocket? = null
+        try {
+            lock.acquire()
+            val (socket, legacyUnicast) = openMulticast(wifi.network, wifi.networkInterface)
+            opened = socket
+            val group = InetSocketAddress(
+                InetAddress.getByAddress(LanMdnsBrowser.MDNS_IPV4_GROUP),
+                LanMdnsBrowser.MDNS_PORT,
+            )
+            val queryId = if (legacyUnicast) (SystemClock.elapsedRealtime().toInt() and 0xFFFF) or 1 else 0
+            val buffer = ByteArray(DnsMessageParser.MAX_MESSAGE_BYTES + 1)
+            val started = SystemClock.elapsedRealtime()
+            val browseAt = MDNS_BROWSE_SCHEDULE_MS.toMutableList()
+            val resolved = HashMap<String, Long>()
+            var resolveQueries = 0
+            var datagrams = 0
+            socket.soTimeout = MDNS_RECEIVE_SLICE_MS
+
+            withTimeoutOrNull(MDNS_BUDGET_MS) {
+                while (isActive) {
+                    val now = SystemClock.elapsedRealtime()
+                    val elapsed = now - started
+                    if (elapsed >= MDNS_BUDGET_MS || datagrams >= MDNS_MAX_DATAGRAMS) break
+                    if (browseAt.isNotEmpty() && elapsed >= browseAt.first()) {
+                        browseAt.removeAt(0)
+                        sendDatagram(socket, TvMdnsCollector.browseQuery(queryId), group)
+                    }
+                    for (name in collector.unresolved()) {
+                        val key = name.key
+                        val last = resolved[key]
+                        if (resolveQueries >= MDNS_MAX_RESOLVE_QUERIES ||
+                            (last != null && now - last < MDNS_RESOLVE_INTERVAL_MS)
+                        ) {
+                            continue
+                        }
+                        resolved[key] = now
+                        resolveQueries++
+                        sendDatagram(socket, TvMdnsCollector.resolveQuery(name, queryId), group)
+                    }
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    try {
+                        socket.receive(packet)
+                    } catch (_: SocketTimeoutException) {
+                        continue
+                    }
+                    datagrams++
+                    if (packet.length > DnsMessageParser.MAX_MESSAGE_BYTES) continue
+                    val sourceBytes = packet.address?.address ?: continue
+                    if (!LanMdnsBrowser.acceptsSource(sourceBytes, packet.port, subnets)) continue
+                    val message = (DnsMessageParser.parse(buffer, packet.length) as? DnsParseResult.Ok)?.message
+                        ?: continue
+                    if (legacyUnicast && message.id != queryId) continue
+                    val sourceIp = (packet.address as? Inet4Address)?.hostAddress ?: continue
+                    collector.accept(buffer, packet.length, message, sourceIp, subnets)
+                }
+            }
+        } catch (_: IOException) {
+            // Partial mDNS results are returned; TCP probing still runs independently.
+        } catch (_: SecurityException) {
+            // Missing multicast permission falls back cleanly to TCP probing.
+        } finally {
+            runCatching { opened?.close() }
+            runCatching { if (lock.isHeld) lock.release() }
+        }
+        return collector.hits()
+    }
+
+    private fun openMulticast(network: Network, iface: NetworkInterface): Pair<MulticastSocket, Boolean> {
+        val shared = MulticastSocket(null as java.net.SocketAddress?)
+        try {
+            shared.reuseAddress = true
+            shared.bind(InetSocketAddress(LanMdnsBrowser.MDNS_PORT))
+            network.bindSocket(shared)
+            shared.networkInterface = iface
+            shared.timeToLive = 255
+            shared.joinGroup(
+                InetSocketAddress(InetAddress.getByAddress(LanMdnsBrowser.MDNS_IPV4_GROUP), 0),
+                iface,
+            )
+            return shared to false
+        } catch (_: IOException) {
+            runCatching { shared.close() }
+        }
+        val ephemeral = MulticastSocket(0)
+        try {
+            network.bindSocket(ephemeral)
+            ephemeral.networkInterface = iface
+            ephemeral.timeToLive = 255
+        } catch (error: IOException) {
+            runCatching { ephemeral.close() }
+            throw error
+        }
+        return ephemeral to true
+    }
+
+    private fun sendDatagram(socket: MulticastSocket, bytes: ByteArray, group: InetSocketAddress) {
+        try {
+            socket.send(DatagramPacket(bytes, bytes.size, group))
+        } catch (_: IOException) {
+            // A dropped query only means fewer answers.
+        }
     }
 
     /** One TCP connect. [Network.bindSocket] keeps the dial on Wi-Fi, never the VPN route. */
@@ -96,22 +627,14 @@ internal class AndroidTvDiscovery(context: Context) {
         }
     }
 
-    /**
-     * Every IPv4 host address on a Wi-Fi network this phone currently has.
-     *
-     * ConnectivityManager supplies the network so the socket can be bound to
-     * it; NetworkInterface supplies the address/prefix. The Wi-Fi network's own
-     * capabilities are checked again for VPN/cellular transport, and the link
-     * name must be `wlan*` so a tunnel or a cellular interface cannot widen the
-     * scan into another subnet.
-     */
-    private fun wifiTargets(): List<LanTarget> {
+    /** Every active Wi-Fi network interface (`wlan*`), excluding VPN/cellular. */
+    private fun wifiInterfaces(): List<WifiInterface> {
         val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return emptyList()
         @Suppress("DEPRECATION") // allNetworks is the API 26-compatible enumeration.
         val networks = listOfNotNull(connectivity.activeNetwork) + connectivity.allNetworks.toList()
         val seen = HashSet<Long>()
-        val targets = ArrayList<LanTarget>()
+        val result = ArrayList<WifiInterface>()
         for (network in networks) {
             if (!seen.add(network.networkHandle)) continue
             val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
@@ -127,9 +650,9 @@ internal class AndroidTvDiscovery(context: Context) {
                 null
             } ?: continue
             if (!iface.isUp) continue
-            for (host in subnetHosts(iface)) targets.add(LanTarget(network, host))
+            result.add(WifiInterface(network, iface))
         }
-        return targets
+        return result
     }
 
     /** Usable host addresses (network and broadcast excluded) for one interface. */
@@ -153,36 +676,6 @@ internal class AndroidTvDiscovery(context: Context) {
         return hosts.map(::ipv4Text)
     }
 
-    /**
-     * Ranks the hosts whose ports answered. A 5555 hit sorts first because that
-     * is the endpoint ADB will dial and the only "可控制" evidence this host has;
-     * an open media port alone is still shown, as 可能不是电视.
-     */
-    private fun candidates(openPorts: Map<String, Set<Int>>): List<AndroidAdbCandidate> =
-        openPorts.map { (host, ports) ->
-            AndroidAdbCandidate(
-                id = "$host:$ADB_PORT",
-                host = host,
-                port = ADB_PORT,
-                displayName = "TV · $host",
-                kind = kindOf(ports),
-                controllable = ADB_PORT in ports,
-            )
-        }.sortedWith(
-            compareByDescending<AndroidAdbCandidate> { it.controllable }
-                .thenBy { it.displayName }
-                .thenBy { it.host },
-        )
-
-    private fun kindOf(ports: Set<Int>): AndroidAdbCandidateKind = when {
-        ports.any { it == ADB_PORT || it in XIAOMI_SERVICE_PORTS } -> AndroidAdbCandidateKind.ANDROID_TV
-        CAST_PORT in ports -> AndroidAdbCandidateKind.CAST
-        AIRPLAY_PORT in ports -> AndroidAdbCandidateKind.AIRPLAY
-        ROKU_PORT in ports -> AndroidAdbCandidateKind.ROKU
-        ports.any { it in MEDIA_SERVICE_PORTS } -> AndroidAdbCandidateKind.SMART_TV
-        else -> AndroidAdbCandidateKind.UNKNOWN
-    }
-
     private fun ipv4Value(address: Inet4Address): Long {
         val bytes = address.address
         if (bytes.size != 4) return 0
@@ -195,24 +688,24 @@ internal class AndroidTvDiscovery(context: Context) {
     private fun ipv4Text(value: Long): String =
         "${(value ushr 24) and 0xff}.${(value ushr 16) and 0xff}.${(value ushr 8) and 0xff}.${value and 0xff}"
 
+    private data class WifiInterface(val network: Network, val networkInterface: NetworkInterface)
     private data class LanTarget(val network: Network, val host: String)
-
     private data class ProbeJob(val network: Network, val host: String, val port: Int)
 
     private companion object {
-        /** The ADB port the page's 连接 step dials, and the strongest TV evidence. */
-        const val ADB_PORT: Int = 5555
-        const val CAST_PORT: Int = 8009
-        const val AIRPLAY_PORT: Int = 7000
-        const val ROKU_PORT: Int = 8060
-        val XIAOMI_SERVICE_PORTS: Set<Int> = setOf(6095, 6091)
-        val MEDIA_SERVICE_PORTS: Set<Int> = setOf(6466, 6467)
         val PORTS: List<Int> = listOf(5555, 6095, 6091, 8009, 7000, 6466, 6467, 8060)
 
         const val CONCURRENCY: Int = 64
         const val CONNECT_TIMEOUT_MS: Int = 400
         const val OVERALL_BUDGET_MS: Long = 8_000
         const val MAX_HOSTS: Int = 4_096
+
+        const val MDNS_BUDGET_MS: Long = 4_500
+        const val MDNS_MAX_DATAGRAMS: Int = 2_048
+        const val MDNS_MAX_RESOLVE_QUERIES: Int = 64
+        const val MDNS_RESOLVE_INTERVAL_MS: Long = 800
+        const val MDNS_RECEIVE_SLICE_MS: Int = 200
+        val MDNS_BROWSE_SCHEDULE_MS: List<Long> = listOf(0, 1_000, 2_500)
 
         /** Families that must never be treated as the LAN even if a name looked close. */
         val EXCLUDED_INTERFACE_PREFIXES: List<String> =
