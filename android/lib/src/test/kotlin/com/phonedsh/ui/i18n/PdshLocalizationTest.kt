@@ -6,6 +6,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -187,7 +189,7 @@ class PdshLocalizationTest {
     }
 
     @Test
-    fun `ModelProviderSettingsPage renders English title and empty state in English locale`() {
+    fun `ModelProviderSettingsPage renders English title and direct editor in English locale`() {
         val state = ModelProviderScreenState.from(
             ModelProviderFacts(profiles = emptyList()),
         )
@@ -209,10 +211,11 @@ class PdshLocalizationTest {
             }
         }
         compose.onNodeWithText("Model providers").assertIsDisplayed()
-        compose.onNodeWithText("No model providers configured").assertIsDisplayed()
-        compose.onNodeWithText("Add a model provider and API key so the engine can send requests.").assertIsDisplayed()
-        compose.onNodeWithText("Add model provider").assertIsDisplayed()
+        compose.onNodeWithText("Connection").assertIsDisplayed()
+        compose.onNodeWithText("Models").assertIsDisplayed()
+        compose.onNodeWithText("+ Custom").assertIsDisplayed()
         compose.onNodeWithText("模型服务").assertDoesNotExist()
+        compose.onNodeWithText("连接信息").assertDoesNotExist()
         compose.onNodeWithText("还没有配置模型服务").assertDoesNotExist()
         compose.onNodeWithText(UiStrings.PROVIDER_EMPTY_HINT).assertDoesNotExist()
     }
@@ -238,6 +241,7 @@ class PdshLocalizationTest {
                 )
             }
         }
+        compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(hasText("运行中"))
         compose.onNodeWithText("运行中").assertIsDisplayed()
         compose.onNodeWithText("running").assertDoesNotExist()
     }
@@ -288,7 +292,7 @@ class PdshLocalizationTest {
         compose.setContent {
             PdshTheme(languageId = "en") {
                 ChatPage(
-                    state = state,
+                    state = state.copy(composer = state.composer.copy(enabled = true)),
                     onDraftChange = {},
                     onSend = {},
                     onStop = {},
@@ -302,9 +306,11 @@ class PdshLocalizationTest {
             }
         }
         compose.onNodeWithText("Send a message or task, / for commands, @ for files or chats").assertIsDisplayed()
-        compose.onNodeWithText("Model").assertIsDisplayed()
         compose.onNodeWithText("1 turn 2 steps").assertIsDisplayed()
         compose.onNodeWithText("· Cache hit 0.0%").assertIsDisplayed()
+        compose.onNodeWithTag(UiTags.COMPOSER_FIELD).requestFocus()
+        compose.waitForIdle()
+        compose.onNodeWithText("Model").assertIsDisplayed()
         compose.onNodeWithText(UiStrings.COMPOSER_PLACEHOLDER_IDLE).assertDoesNotExist()
         compose.onNodeWithText("模型").assertDoesNotExist()
         compose.onNodeWithText("1 轮 2 步").assertDoesNotExist()
@@ -445,7 +451,7 @@ class PdshLocalizationTest {
         compose.setContent {
             PdshTheme(languageId = "en") {
                 ChatPage(
-                    state = state,
+                    state = state.copy(composer = state.composer.copy(enabled = true)),
                     onDraftChange = {},
                     onSend = {},
                     onStop = {},

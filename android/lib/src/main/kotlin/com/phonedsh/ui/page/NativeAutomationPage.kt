@@ -1968,21 +1968,31 @@ private fun ScheduleEditorPage(
             UiStrings.AUTOMATION_EDITOR_EDIT_TITLE
         },
         leading = {
-            SessionTextAction(
-                label = UiStrings.CANCEL,
+            SettingsNavAction(
+                text = UiStrings.CANCEL,
                 onClick = onCancel,
-                tone = SessionActionTone.SECONDARY,
-                modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_CANCEL),
+                tag = UiPageTags.AUTOMATION_EDITOR_CANCEL,
+                description = UiStrings.CANCEL,
             )
         },
         trailing = {
-            SessionTextAction(
-                label = if (editor.saving) AUTOMATION_EDITOR_SAVING_LABEL else UiStrings.AUTOMATION_EDITOR_SAVE,
-                onClick = { onSubmit(draft, UUID.randomUUID().toString()) },
-                tone = SessionActionTone.ACCENT,
-                enabled = editor.canSubmit,
-                modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_SAVE),
-            )
+            if (editor.saving) {
+                SessionTextAction(
+                    label = AUTOMATION_EDITOR_SAVING_LABEL,
+                    onClick = {},
+                    tone = SessionActionTone.ACCENT,
+                    enabled = false,
+                    modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_SAVE),
+                )
+            } else {
+                SettingsNavAction(
+                    text = UiStrings.AUTOMATION_EDITOR_SAVE,
+                    onClick = { onSubmit(draft, UUID.randomUUID().toString()) },
+                    tag = UiPageTags.AUTOMATION_EDITOR_SAVE,
+                    description = UiStrings.AUTOMATION_EDITOR_SAVE,
+                    enabled = editor.canSubmit,
+                )
+            }
         },
         rootTag = UiPageTags.AUTOMATION_EDITOR_ROOT,
         modifier = modifier,

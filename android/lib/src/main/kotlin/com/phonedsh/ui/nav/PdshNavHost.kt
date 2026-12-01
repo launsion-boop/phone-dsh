@@ -17,7 +17,19 @@
 // stop and engine start) are performed by the composition root.
 package com.phonedsh.ui.nav
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -597,6 +609,14 @@ public fun PdshNavHost(
     botModelProviderPromptProvider: (() -> BotModelProviderPrompt?)? = null,
     botModelProviderRefreshKey: Any? = null,
     lostSendsBanner: (@Composable () -> Unit)? = null,
+    /** Current workspace mode (`true` = Bot, `false` = DSH) for Me's bottom workspace bar (BUG-AND-735). */
+    currentWorkspaceIsBot: Boolean? = null,
+    /** Legacy toggle callback kept for compatibility; prefer [onSelectWorkspaceMode]. */
+    onSwitchWorkspaceMode: (() -> Unit)? = null,
+    /** Selects `HomeTab.BOT` or `HomeTab.TASKS` directly from Me's bottom bar (BUG-AND-735). */
+    onSelectWorkspaceMode: ((HomeTab) -> Unit)? = null,
+    /** True while recessed Me is open behind chat so ModelProvider uses full-screen push (BUG-AND-736). */
+    meRevealed: Boolean = false,
 ) {
     val route = nav.current
     val botScope = rememberCoroutineScope()
@@ -615,7 +635,7 @@ public fun PdshNavHost(
     } else {
         null
     }
-    val botPageActive = botDriver != null && nav.selectedTab == HomeTab.BOT && botSceneActive
+    val botPageActive = botDriver != null && nav.selectedTab == HomeTab.BOT && route == PdshRoute.Chat && botSceneActive
     LaunchedEffect(botPageActive) { botModel?.setPageActive(botPageActive) }
     LaunchedEffect(botModel, botModelProviderRefreshKey, botPageActive) {
         botModel?.refreshModelProviderPrompt()
@@ -651,19 +671,109 @@ public fun PdshNavHost(
     // The pairing page's copy action uses Compose's Android clipboard seam, the
     // same one the chat/row copy controls use; no host callback or extra state.
     val clipboard = LocalClipboardManager.current
-    val modelFromMe = route == PdshRoute.ModelProvider && nav.selectedTab == HomeTab.ME
-    RouteSurface(
+    val modelFromMe = route == PdshRoute.ModelProvider && (nav.selectedTab == HomeTab.ME || nav.contains(PdshRoute.MeTab) || meRevealed)
+    val transitionTarget = RouteTransitionTarget(
+        route = route,
+        selectedTab = nav.selectedTab,
+        stackDepth = nav.stack.size,
+        isBotChat = botModel != null && nav.selectedTab == HomeTab.BOT && route == PdshRoute.Chat,
         presentation = if (modelFromMe) PdshPresentation.PUSH else route.presentation,
         sheetPageId = if (modelFromMe) null else sheetPageIdOf(route),
-        onDismissRequest = onBack,
-        sheetBackHost = sheetBackHost,
-    ) {
-        // The Bot tab owns the shared chat-surface route value (`PdshRoute.Bot`
-        // aliases `Chat`): when the Bot tab is selected, the Bot page replaces the
-        // DSH chat page. The decision is made outside the route disclosure so the
-        // shipped `PdshRoute.Chat -> ChatRoute(...)` call keeps its direct shape for
-        // the page-structure gate's `verified_chat_artifact_route_binding` check.
-        if (botModel != null && nav.selectedTab == HomeTab.BOT && route == PdshRoute.Chat) {
+        meRevealed = meRevealed,
+    )
+    AnimatedContent(
+        targetState = transitionTarget,
+        modifier = Modifier.fillMaxSize(),
+        // Exclude `facts`, `meRevealed`, `stackDepth` and `selectedTab` from `contentKey`
+        // so refreshing facts (e.g. model test/fetch/save) never recreates active route state.
+        contentKey = { RouteContentKey(it.route, it.isBotChat, it.sheetPageId) },
+        transitionSpec = {
+            when (
+                resolveNavRouteTransition(
+                    fromRoute = initialState.route,
+                    fromTab = initialState.selectedTab,
+                    fromStackDepth = initialState.stackDepth,
+                    fromIsBotChat = initialState.isBotChat,
+                    fromSheetPageId = initialState.sheetPageId,
+                    fromMeRevealed = initialState.meRevealed,
+                    toRoute = targetState.route,
+                    toTab = targetState.selectedTab,
+                    toStackDepth = targetState.stackDepth,
+                    toIsBotChat = targetState.isBotChat,
+                    toSheetPageId = targetState.sheetPageId,
+                    toMeRevealed = targetState.meRevealed,
+                )
+            ) {
+                // GPU-accelerated iOS-style horizontal push for deeper stack routes (BUG-AND-751 / BUG-AND-756).
+                NavRouteTransitionKind.PUSH -> {
+                    val pushEnter = slideInHorizontally(
+                        animationSpec = tween(
+                            durationMillis = NAV_PUSH_DURATION_MS,
+                            easing = NAV_TRANSITION_EASING,
+                        ),
+                        initialOffsetX = { fullWidth -> fullWidth },
+                    )
+                    val pushExit = slideOutHorizontally(
+                        animationSpec = tween(
+                            durationMillis = NAV_PUSH_DURATION_MS,
+                            easing = NAV_TRANSITION_EASING,
+                        ),
+                        targetOffsetX = { fullWidth -> -(fullWidth * NAV_PARALLAX_RATIO).roundToInt() },
+                    ) + fadeOut(
+                        animationSpec = tween(
+                            durationMillis = NAV_PUSH_DURATION_MS,
+                            easing = NAV_TRANSITION_EASING,
+                        ),
+                        targetAlpha = NAV_UNDERLAY_ALPHA,
+                    )
+                    (pushEnter togetherWith pushExit).apply {
+                        targetContentZIndex = targetState.stackDepth.toFloat()
+                    } using SizeTransform(clip = true)
+                }
+                // GPU-accelerated iOS-style horizontal pop back to the underlying route (BUG-AND-751 / BUG-AND-756).
+                NavRouteTransitionKind.POP -> {
+                    val popEnter = slideInHorizontally(
+                        animationSpec = tween(
+                            durationMillis = NAV_POP_DURATION_MS,
+                            easing = NAV_TRANSITION_EASING,
+                        ),
+                        initialOffsetX = { fullWidth -> -(fullWidth * NAV_PARALLAX_RATIO).roundToInt() },
+                    ) + fadeIn(
+                        animationSpec = tween(
+                            durationMillis = NAV_POP_DURATION_MS,
+                            easing = NAV_TRANSITION_EASING,
+                        ),
+                        initialAlpha = NAV_UNDERLAY_ALPHA,
+                    )
+                    val popExit = slideOutHorizontally(
+                        animationSpec = tween(
+                            durationMillis = NAV_POP_DURATION_MS,
+                            easing = NAV_TRANSITION_EASING,
+                        ),
+                        targetOffsetX = { fullWidth -> fullWidth },
+                    )
+                    (popEnter togetherWith popExit).apply {
+                        targetContentZIndex = targetState.stackDepth.toFloat() - NAV_POP_Z_OFFSET
+                    } using SizeTransform(clip = true)
+                }
+                NavRouteTransitionKind.NONE -> EnterTransition.None togetherWith ExitTransition.None
+            }
+        },
+        label = "pdsh_nav_route",
+    ) { target ->
+        val route = target.route
+        RouteSurface(
+            presentation = target.presentation,
+            sheetPageId = target.sheetPageId,
+            onDismissRequest = onBack,
+            sheetBackHost = sheetBackHost,
+        ) {
+            // The Bot tab owns the shared chat-surface route value (`PdshRoute.Bot`
+            // aliases `Chat`): when the Bot tab is selected, the Bot page replaces the
+            // DSH chat page. The decision is made outside the route disclosure so the
+            // shipped `PdshRoute.Chat -> ChatRoute(...)` call keeps its direct shape for
+            // the page-structure gate's `verified_chat_artifact_route_binding` check.
+            if (botModel != null && target.isBotChat) {
             val model = botModel
             val snapshot by model.state.collectAsState()
             CompositionLocalProvider(LocalBotPageActive provides botPageActive) {
@@ -705,12 +815,8 @@ public fun PdshNavHost(
                         onTick = { model.tick() },
                         onInteraction = model::noteInteraction,
                         onOpenInfo = openInfo,
-                        onConnectDevice = {
-                            onNavigate(
-                                if (deviceConnectionSource != null) PdshRoute.DeviceConnection
-                                else PdshRoute.Bluetooth,
-                            )
-                        },
+                        // Top-right leading action opens Discover (connectors) after removing HomeTabBar (BUG-AND-730).
+                        onConnectDevice = { onNavigate(PdshRoute.Discover) },
                         onAttach = onBotAttach ?: {},
                         onPicked = if (onBotAttach == null && botDriver is com.phonedsh.ui.bot.driver.BotDraftImporter) model::acceptPickedAttachments else null,
                         onRemoveAttachment = model::removeDraftAttachment,
@@ -726,6 +832,7 @@ public fun PdshNavHost(
                         hasOnlineDevices = botHasOnlineDevices,
                         onConfigureModelProvider = { onNavigate(PdshRoute.ModelProvider) },
                         onDismissModelProviderPrompt = model::dismissModelProviderPrompt,
+                        onOpenSettings = { onNavigate(PdshRoute.MeTab) },
                     )
                 }
             }
@@ -796,6 +903,10 @@ public fun PdshNavHost(
                 agentPresets = agentPresets,
                 agentPresetActions = agentPresetActions,
                 connectedComputerValue = connectedComputerValue,
+                showTabBack = route == PdshRoute.MeTab && target.stackDepth > 1,
+                currentWorkspaceIsBot = currentWorkspaceIsBot,
+                onSwitchWorkspaceMode = onSwitchWorkspaceMode,
+                onSelectWorkspaceMode = onSelectWorkspaceMode,
             )
             PdshRoute.Discover -> com.phonedsh.ui.page.ConnectorsPage(
                 onOpen = { connector ->
@@ -819,6 +930,7 @@ public fun PdshNavHost(
                         add(com.phonedsh.ui.page.DiscoverConnector.TENCENT_DOCS)
                     }
                 },
+                onBack = if (target.stackDepth > 1) onBack else null,
             )
             is PdshRoute.MailConnector -> com.phonedsh.ui.page.MailConnectorPage(
                 providerId = route.providerId,
@@ -851,7 +963,7 @@ public fun PdshNavHost(
                 onAllowWritesChange = onGitHubAgentAllowWrites,
                 onRestartEngine = { onHostAction(PdshHostAction.RestartRuntime) },
             )
-            PdshRoute.Bluetooth -> BluetoothRoute(facts, onBack, onHostAction)
+            PdshRoute.Bluetooth -> BluetoothRoute(facts, onBack, onHostAction, backLevel = backLevel)
             PdshRoute.AndroidAdb -> com.phonedsh.ui.page.AndroidADBSettingsPage(
                 facts = facts.androidAdb,
                 onBack = onBack,
@@ -976,7 +1088,72 @@ public fun PdshNavHost(
             )
         }
     }
+    }
 }
+
+internal enum class NavRouteTransitionKind {
+    NONE,
+    PUSH,
+    POP,
+}
+
+/**
+ * Decides whether a route transition runs the horizontal GPU Push/Pop slide.
+ *
+ * Keeps platform `PdshSheet` motion, `Bot <-> DSH` workspace switches, and root
+ * transitions (`stackDepth == 1`) while recessed Me is open (`meRevealed == true`)
+ * instantaneous so `CHAT_LAYER` never flashes over Me on enter or clips a sliding
+ * secondary page to `-312dp` on back (BUG-AND-756). Pure Level-2 <-> Level-3
+ * transitions (`stackDepth >= 2`) keep smooth horizontal Push/Pop even from Me.
+ */
+internal fun resolveNavRouteTransition(
+    fromRoute: PdshRoute,
+    fromTab: HomeTab,
+    fromStackDepth: Int,
+    fromIsBotChat: Boolean,
+    fromSheetPageId: String?,
+    fromMeRevealed: Boolean,
+    toRoute: PdshRoute,
+    toTab: HomeTab,
+    toStackDepth: Int,
+    toIsBotChat: Boolean,
+    toSheetPageId: String?,
+    toMeRevealed: Boolean,
+): NavRouteTransitionKind {
+    val isSheetSwap = fromSheetPageId != null || toSheetPageId != null
+    val isWorkspaceSwap = fromTab != toTab || fromIsBotChat != toIsBotChat
+    val isRecessedMeRootTransition = (fromMeRevealed || toMeRevealed) &&
+        (fromStackDepth == 1 || toStackDepth == 1)
+    return when {
+        isSheetSwap || isWorkspaceSwap || isRecessedMeRootTransition -> NavRouteTransitionKind.NONE
+        toStackDepth > fromStackDepth -> NavRouteTransitionKind.PUSH
+        toStackDepth < fromStackDepth -> NavRouteTransitionKind.POP
+        else -> NavRouteTransitionKind.NONE
+    }
+}
+
+private data class RouteTransitionTarget(
+    val route: PdshRoute,
+    val selectedTab: HomeTab,
+    val stackDepth: Int,
+    val isBotChat: Boolean,
+    val presentation: PdshPresentation,
+    val sheetPageId: String?,
+    val meRevealed: Boolean,
+)
+
+private data class RouteContentKey(
+    val route: PdshRoute,
+    val isBotChat: Boolean,
+    val sheetPageId: String?,
+)
+
+private const val NAV_PUSH_DURATION_MS: Int = 280
+private const val NAV_POP_DURATION_MS: Int = 260
+private const val NAV_PARALLAX_RATIO: Float = 0.25f
+private const val NAV_UNDERLAY_ALPHA: Float = 0.92f
+private const val NAV_POP_Z_OFFSET: Float = 1000f
+private val NAV_TRANSITION_EASING = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 
 /**
  * The frozen `interaction.sheet.pageDetents` id for a route iOS presents as a
@@ -1390,6 +1567,7 @@ private fun ChatRoute(
         // already routes, so the wiring is the two edges.
         onOpenRunStatus = { onNavigate(PdshRoute.Runtime) },
         onOpenSessionSettings = { onNavigate(PdshRoute.Configuration) },
+        onOpenSettings = { onNavigate(PdshRoute.MeTab) },
         // L72/L73: the baseline's 文件/命令 path is 对话 ⋯ → 右侧边栏
         // (`ChatPage.swift:243-291` → `:263-266` → `NativeWorkbenchPage`). The route
         // already exists; the row was hidden because this callback was null.
@@ -1907,6 +2085,225 @@ private fun ExportRoute(
     )
 }
 
+/** Local Me sub-surfaces & Plan A Level-2 aggregators that open full-screen (BUG-AND-736 / BUG-AND-737). */
+public enum class PdshMeLocalOverlay {
+    ARCHIVED_SESSIONS,
+    ABOUT,
+    REMOTE_CONNECTIONS,
+    GENERAL_DISPLAY,
+    ENGINE_RUNTIME,
+    ABOUT_HUB,
+    PERMISSION_DEFAULTS,
+}
+
+/**
+ * Recessed Me / Settings under-layer rendered inside [PdshRecessedNavContainer]'s
+ * right slot (BUG-AND-736 / BUG-AND-737). Direct secondary routes push normally
+ * via [onNavigate]; local Me sub-surfaces and Plan A Level-2 aggregator pages
+ * open full-screen via [onOpenLocalOverlay].
+ */
+@Composable
+public fun PdshRecessedMePanel(
+    facts: PdshNavFacts,
+    onClose: () -> Unit,
+    onNavigate: (PdshRoute) -> Unit,
+    onHostAction: (PdshHostAction) -> Unit,
+    onOpenLocalOverlay: (PdshMeLocalOverlay) -> Unit,
+    onSettingsWrite: (SettingsWrite) -> Unit = {},
+    onPreferenceWrite: (SettingsPreferenceChoice) -> Unit = {},
+    onSelectFontFamily: (String, String) -> Unit = { _, _ -> },
+    onToggleDeveloperTools: (Boolean) -> Unit = {},
+    connectedComputerValue: String? = null,
+    currentWorkspaceIsBot: Boolean? = null,
+    onSelectWorkspaceMode: ((HomeTab) -> Unit)? = null,
+) {
+    val settings = facts.settings
+    SettingsPage(
+        state = SettingsScreenState.from(settings)
+            .copy(scheduleCount = facts.automation.snapshot?.schedules?.size, tonoAccount = facts.tonoAccount),
+        mode = SettingsPageMode.TAB,
+        recessed = true,
+        showTabBack = false,
+        licenseEntries = facts.licenses?.map { license ->
+            com.phonedsh.ui.page.AndroidLicenseNotice(
+                name = license.name ?: license.id,
+                license = license.source ?: UiStrings.UNAVAILABLE,
+            )
+        },
+        onRestartEngine = { onHostAction(PdshHostAction.RestartRuntime) },
+        onNavigate = { destination ->
+            when (destination) {
+                SettingsDestination.ABOUT -> onOpenLocalOverlay(PdshMeLocalOverlay.ABOUT)
+                SettingsDestination.ABOUT_HUB -> onOpenLocalOverlay(PdshMeLocalOverlay.ABOUT_HUB)
+                SettingsDestination.REMOTE_CONNECTIONS -> onOpenLocalOverlay(PdshMeLocalOverlay.REMOTE_CONNECTIONS)
+                SettingsDestination.GENERAL_DISPLAY -> onOpenLocalOverlay(PdshMeLocalOverlay.GENERAL_DISPLAY)
+                SettingsDestination.ENGINE_RUNTIME -> onOpenLocalOverlay(PdshMeLocalOverlay.ENGINE_RUNTIME)
+                SettingsDestination.PERMISSION_DEFAULTS -> onOpenLocalOverlay(PdshMeLocalOverlay.PERMISSION_DEFAULTS)
+                else -> PdshSettingsRows.targetOf(destination)?.let(onNavigate)
+            }
+        },
+        onToggleBackgroundKeepAlive = { value ->
+            onSettingsWrite(SettingsWrite.BackgroundKeepAlive(value))
+        },
+        onSelectBusyEnterMode = { mode -> onSettingsWrite(SettingsWrite.BusyEnter(mode)) },
+        onSelectPreference = onPreferenceWrite,
+        onSelectFontFamily = onSelectFontFamily,
+        onOpenAgentPresets = { onNavigate(PdshSettingsRows.targetOf(PdshSettingsRows.HostRow.AGENT_PRESETS)) },
+        onOpenPhonePermissions = { onNavigate(PdshSettingsRows.targetOf(PdshSettingsRows.HostRow.PHONE_PERMISSIONS)) },
+        onOpenPluginsTools = { onNavigate(PdshRoute.Configuration) },
+        onOpenFolders = { onNavigate(PdshSettingsRows.targetOf(PdshSettingsRows.HostRow.FOLDERS)) },
+        onOpenArchivedSessions = { onOpenLocalOverlay(PdshMeLocalOverlay.ARCHIVED_SESSIONS) },
+        onOpenConnectedComputer = { onNavigate(PdshRoute.ConnectedComputer) },
+        connectedComputerValue = connectedComputerValue,
+        currentWorkspaceIsBot = currentWorkspaceIsBot,
+        onSelectWorkspaceMode = onSelectWorkspaceMode,
+        onSelectDefaultPermission = { tier -> onSettingsWrite(SettingsWrite.DefaultPermissionTier(tier)) },
+        onToggleDeveloperTools = onToggleDeveloperTools,
+        onBack = onClose,
+    )
+}
+
+/** Full-screen overlay host for Me's local sub-surfaces & Plan A Level-2 aggregator pages. */
+@Composable
+public fun PdshMeLocalOverlayScreen(
+    overlay: PdshMeLocalOverlay,
+    facts: PdshNavFacts,
+    onBack: () -> Unit,
+    backLevel: PdshBackLevel? = null,
+    onNavigate: (PdshRoute) -> Unit = {},
+    onHostAction: (PdshHostAction) -> Unit = {},
+    onSettingsWrite: (SettingsWrite) -> Unit = {},
+    onPreferenceWrite: (SettingsPreferenceChoice) -> Unit = {},
+    onSelectFontFamily: ((rowId: String, family: String) -> Unit)? = null,
+    onToggleDeveloperTools: (Boolean) -> Unit = {},
+) {
+    val settings = facts.settings
+    val settingsState = SettingsScreenState.from(settings)
+        .copy(scheduleCount = facts.automation.snapshot?.schedules?.size, tonoAccount = facts.tonoAccount)
+    val licenseEntries = facts.licenses?.map { license ->
+        com.phonedsh.ui.page.AndroidLicenseNotice(
+            name = license.name ?: license.id,
+            license = license.source ?: UiStrings.UNAVAILABLE,
+        )
+    }
+    when (overlay) {
+        PdshMeLocalOverlay.ARCHIVED_SESSIONS -> {
+            val archivedRows = facts.sessions?.filter { it.archived == true }?.map { session ->
+                SessionListing(
+                    id = session.id,
+                    title = session.title ?: "",
+                    updatedAtMs = session.updatedAt?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() },
+                    status = SessionRunStatus.IDLE,
+                )
+            }
+            val restoreAvailability = facts.actionAvailability.forAction(PdshActionKey.SESSION_RESTORE)
+            ArchivedSessionsPage(
+                state = ArchivedSessionsPageState.from(
+                    sessions = archivedRows,
+                    nowMs = System.currentTimeMillis(),
+                    zone = java.time.ZoneId.systemDefault(),
+                    waiting = facts.sessionsWaiting,
+                    failure = facts.sessionsFailure,
+                ),
+                onBack = onBack,
+                onRestore = if (restoreAvailability is PdshActionAvailability.Available) { row ->
+                    facts.actionAvailability.dispatch(
+                        PdshActionKey.SESSION_RESTORE,
+                        PdshUiHostCommand.SessionRestore(row.id, StateRequestId("ui.settings.restore.${java.util.UUID.randomUUID()}")),
+                    )
+                } else null,
+            )
+        }
+        PdshMeLocalOverlay.ABOUT -> AboutSurface(facts = facts, onBack = onBack, backLevel = backLevel)
+        PdshMeLocalOverlay.REMOTE_CONNECTIONS -> {
+            com.phonedsh.ui.page.RemoteConnectionsSettingsPage(
+                languageId = settings.preferences.language?.id,
+                onNavigate = { destination -> PdshSettingsRows.targetOf(destination)?.let(onNavigate) },
+                onBack = onBack,
+            )
+        }
+        PdshMeLocalOverlay.GENERAL_DISPLAY -> {
+            var showDevTools by remember { mutableStateOf(false) }
+            RouteBackLevel(backLevel, showDevTools) { showDevTools = false }
+            if (showDevTools) {
+                DeveloperToolsSurface(
+                    facts = facts,
+                    onBack = { showDevTools = false },
+                    backLevel = backLevel,
+                    onAction = onHostAction,
+                    actionAvailability = facts.actionAvailability,
+                )
+            } else {
+                com.phonedsh.ui.page.GeneralDisplaySettingsPage(
+                    state = settingsState,
+                    onNavigate = { destination ->
+                        if (destination == SettingsDestination.DEV_TOOLS) {
+                            showDevTools = true
+                        } else {
+                            PdshSettingsRows.targetOf(destination)?.let(onNavigate)
+                        }
+                    },
+                    onToggleBackgroundKeepAlive = { value ->
+                        onSettingsWrite(SettingsWrite.BackgroundKeepAlive(value))
+                    },
+                    onSelectBusyEnterMode = { mode -> onSettingsWrite(SettingsWrite.BusyEnter(mode)) },
+                    onSelectPreference = onPreferenceWrite,
+                    onSelectFontFamily = onSelectFontFamily,
+                    onToggleDeveloperTools = onToggleDeveloperTools,
+                    backLevel = backLevel,
+                    onBack = onBack,
+                )
+            }
+        }
+        PdshMeLocalOverlay.ENGINE_RUNTIME -> {
+            com.phonedsh.ui.page.EngineRuntimeSettingsPage(
+                state = settingsState,
+                onNavigate = { destination -> PdshSettingsRows.targetOf(destination)?.let(onNavigate) },
+                onRestartEngine = { onHostAction(PdshHostAction.RestartRuntime) },
+                onBack = onBack,
+            )
+        }
+        PdshMeLocalOverlay.ABOUT_HUB -> {
+            var showAboutDetail by remember { mutableStateOf(false) }
+            RouteBackLevel(backLevel, showAboutDetail) { showAboutDetail = false }
+            if (showAboutDetail) {
+                AboutSurface(
+                    facts = facts,
+                    onBack = { showAboutDetail = false },
+                    backLevel = backLevel,
+                )
+            } else {
+                com.phonedsh.ui.page.AboutHubSettingsPage(
+                    state = settingsState,
+                    onOpenAboutDetail = { showAboutDetail = true },
+                    licenseEntries = licenseEntries,
+                    backLevel = backLevel,
+                    onBack = onBack,
+                )
+            }
+        }
+        PdshMeLocalOverlay.PERMISSION_DEFAULTS -> {
+            PermissionDefaultsPage(
+                state = PermissionDefaultsState.from(
+                    selected = settings.defaultPermissionTier,
+                    languageId = settings.preferences.language?.id,
+                    availableTiers = settings.defaultPermissionAvailableTiers,
+                    lockedOptions = settings.lockedPermissionOptions,
+                    writable = settings.defaultPermissionWritable,
+                    busy = settings.defaultPermissionBusy,
+                    failure = settings.defaultPermissionFailure,
+                    readOnlyReason = settings.defaultPermissionReadOnlyReason,
+                    startupLocked = settings.defaultPermissionStartupLocked,
+                ),
+                onSelect = if (settings.defaultPermissionWritable) {
+                    { tier -> onSettingsWrite(SettingsWrite.DefaultPermissionTier(tier)) }
+                } else null,
+                onBack = onBack,
+            )
+        }
+    }
+}
+
 @Composable
 private fun SettingsRoute(
     mode: SettingsPageMode,
@@ -1934,16 +2331,22 @@ private fun SettingsRoute(
     agentPresetActions: AgentPresetActions = AgentPresetActions(),
     /** 已连接的电脑's trailing value; `null` keeps the row's honest 未知. */
     connectedComputerValue: String? = null,
+    showTabBack: Boolean = false,
+    currentWorkspaceIsBot: Boolean? = null,
+    onSwitchWorkspaceMode: (() -> Unit)? = null,
+    onSelectWorkspaceMode: ((HomeTab) -> Unit)? = null,
 ) {
     // 新会话默认权限 is the settings sheet's own child page in the baseline, so it
     // is a local page swap here, not a route the stack owns.
     var permissionDefaults by remember { mutableStateOf(false) }
     var archivedSessions by remember { mutableStateOf(false) }
+    var planAOverlay by remember { mutableStateOf<PdshMeLocalOverlay?>(null) }
     // …which means the gesture had nothing to pop but the sheet: back from the child
     // page closed the whole settings sheet. One level means the child page.
-    RouteBackLevel(backLevel, permissionDefaults || archivedSessions) {
+    RouteBackLevel(backLevel, permissionDefaults || archivedSessions || planAOverlay != null) {
         permissionDefaults = false
         archivedSessions = false
+        planAOverlay = null
     }
     // L55: 关于 and 开发者工具 are the sheet's other two sub-surfaces. They are page
     // swaps for the same reason as 新会话默认权限 — the baseline renders both inside
@@ -1961,7 +2364,21 @@ private fun SettingsRoute(
     // The mirrored index reads `settings`, appendix included: the facts are one
     // value, and the host fills the platform rows where it measures them.
     val settings = facts.settings
-    if (archivedSessions) {
+    val activePlanAOverlay = planAOverlay
+    if (activePlanAOverlay != null) {
+        PdshMeLocalOverlayScreen(
+            overlay = activePlanAOverlay,
+            facts = facts,
+            onBack = { planAOverlay = null },
+            backLevel = backLevel,
+            onNavigate = onNavigate,
+            onHostAction = onHostAction,
+            onSettingsWrite = onSettingsWrite,
+            onPreferenceWrite = onPreferenceWrite,
+            onSelectFontFamily = onSelectFontFamily,
+            onToggleDeveloperTools = onToggleDeveloperTools,
+        )
+    } else if (archivedSessions) {
         val archivedRows = facts.sessions?.filter { it.archived == true }?.map { session ->
             SessionListing(
                 id = session.id,
@@ -2038,6 +2455,10 @@ private fun SettingsRoute(
                     SettingsDestination.PERMISSION_DEFAULTS -> permissionDefaults = true
                     SettingsDestination.ABOUT -> surface = SettingsSurface.ABOUT
                     SettingsDestination.DEV_TOOLS -> surface = SettingsSurface.DEV_TOOLS
+                    SettingsDestination.REMOTE_CONNECTIONS -> planAOverlay = PdshMeLocalOverlay.REMOTE_CONNECTIONS
+                    SettingsDestination.GENERAL_DISPLAY -> planAOverlay = PdshMeLocalOverlay.GENERAL_DISPLAY
+                    SettingsDestination.ENGINE_RUNTIME -> planAOverlay = PdshMeLocalOverlay.ENGINE_RUNTIME
+                    SettingsDestination.ABOUT_HUB -> planAOverlay = PdshMeLocalOverlay.ABOUT_HUB
                     else -> PdshSettingsRows.targetOf(destination)?.let(onNavigate)
                 }
             },
@@ -2054,6 +2475,10 @@ private fun SettingsRoute(
             onOpenArchivedSessions = { archivedSessions = true },
             onOpenConnectedComputer = { onNavigate(PdshRoute.ConnectedComputer) },
             connectedComputerValue = connectedComputerValue,
+            showTabBack = showTabBack,
+            currentWorkspaceIsBot = currentWorkspaceIsBot,
+            onSwitchWorkspaceMode = onSwitchWorkspaceMode,
+            onSelectWorkspaceMode = onSelectWorkspaceMode,
             onSelectDefaultPermission = { tier -> onSettingsWrite(SettingsWrite.DefaultPermissionTier(tier)) },
             onToggleDeveloperTools = onToggleDeveloperTools,
             onBack = onBack,
@@ -2223,6 +2648,7 @@ private fun BluetoothRoute(
     facts: PdshNavFacts,
     onBack: () -> Unit,
     onHostAction: (PdshHostAction) -> Unit,
+    backLevel: PdshBackLevel? = null,
 ) {
     androidx.compose.runtime.DisposableEffect(Unit) {
         onHostAction(PdshHostAction.BluetoothPageVisible(true))
@@ -2238,6 +2664,7 @@ private fun BluetoothRoute(
         onGrantAlert = { id, on -> onHostAction(PdshHostAction.BluetoothGrant(id, alert = on)) },
         onRead = { id, profile -> onHostAction(PdshHostAction.BluetoothRead(id, profile)) },
         onAlert = { id, level -> onHostAction(PdshHostAction.BluetoothAlert(id, level)) },
+        backLevel = backLevel,
     )
 }
 

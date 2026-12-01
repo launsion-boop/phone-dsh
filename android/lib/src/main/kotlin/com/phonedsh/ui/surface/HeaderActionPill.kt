@@ -47,6 +47,10 @@ public fun PdshHeaderActionPill(
     modifier: Modifier = Modifier,
     deviceTestTag: String? = null,
     menuTestTag: String? = null,
+    leadingIcon: PdshIcon = PdshIcon.DEVICE_RADIO,
+    trailingIcon: PdshIcon = PdshIcon.CHAT_MORE,
+    leadingContentDescription: String? = null,
+    showOnlineDot: Boolean = hasOnlineDevices,
     deviceIconSize: Dp = 17.dp,
     menuIconSize: Dp = 17.dp,
     deviceDotSize: Dp = 8.dp,
@@ -58,6 +62,11 @@ public fun PdshHeaderActionPill(
     val tokens = LocalUiTokens.current
     val capsuleShape = RoundedCornerShape(percent = 50)
     val shadowColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity)
+    val resolvedLeadingDescription = leadingContentDescription ?: if (hasOnlineDevices) {
+        "连接设备，有在线设备"
+    } else {
+        "连接设备"
+    }
 
     // The outer Row's uniform capsule `.clip(capsuleShape)` clips both 46x44 halves'
     // outer semicircle corners (including their 6% PdshPressIndication overlays) while
@@ -85,22 +94,18 @@ public fun PdshHeaderActionPill(
                 .fillMaxHeight()
                 .clickable(role = Role.Button, onClick = onDeviceClick)
                 .semantics {
-                    contentDescription = if (hasOnlineDevices) {
-                        "连接设备，有在线设备"
-                    } else {
-                        "连接设备"
-                    }
+                    contentDescription = resolvedLeadingDescription
                 }
                 .then(if (deviceTestTag != null) Modifier.testTag(deviceTestTag) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             PdshIconView(
-                icon = PdshIcon.DEVICE_RADIO,
+                icon = leadingIcon,
                 size = deviceIconSize,
                 tint = tokens.colors.primaryButton,
                 contentDescription = null,
             )
-            if (hasOnlineDevices) {
+            if (showOnlineDot) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -126,7 +131,7 @@ public fun PdshHeaderActionPill(
                 contentAlignment = Alignment.Center,
             ) {
                 PdshIconView(
-                    icon = PdshIcon.CHAT_MORE,
+                    icon = trailingIcon,
                     size = menuIconSize,
                     tint = tokens.colors.primaryButton,
                     contentDescription = null,

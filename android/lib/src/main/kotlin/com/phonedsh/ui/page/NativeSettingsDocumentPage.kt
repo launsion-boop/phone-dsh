@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.UiStrings
@@ -335,15 +336,23 @@ private fun SettingsDocumentBarAction(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalUiTokens.current
-    BasicText(
-        text = label,
-        style = settingsLabelStyle().copy(color = tokens.colors.accent),
-        maxLines = 1,
+    Box(
         modifier = modifier
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                this.text = androidx.compose.ui.text.AnnotatedString(label)
+            }
             .padding(tokens.spacing.iconText),
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        PdshIconView(
+            icon = PdshIcon.CHECK,
+            size = com.phonedsh.ui.HomeMetrics.composerIcon,
+            tint = tokens.colors.accent,
+            contentDescription = null,
+        )
+    }
 }
 
 /** The baseline's `square.and.arrow.up`, drawn as its nearest text glyph. */

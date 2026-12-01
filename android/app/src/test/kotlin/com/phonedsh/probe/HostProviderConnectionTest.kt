@@ -523,7 +523,7 @@ class HostProviderConnectionTest {
     }
 
     @Test
-    fun `provider deletion blocks unreadable keys and leaves both profile and key untouched`() {
+    fun `provider deletion succeeds even when stored key is unreadable`() {
         val file = File(Files.createTempDirectory("provider-delete-unreadable").toFile(), ProviderConfigStore.FILE_NAME)
         val store = ProviderConfigStore(file) { }
         val record = ProviderRecord(
@@ -533,18 +533,18 @@ class HostProviderConnectionTest {
         assertEquals(ProviderWriteOutcome.Saved, store.save(record))
         val secure = MapSecureStore(unreadable = true)
         val result = deleteProviderRecord(record.id, store, ApiKeyStore(secure))
-        assertFalse(result.profileRemoved)
+        assertTrue(result.profileRemoved)
         assertFalse(result.keyRemoved)
-        assertEquals(1, store.snapshot()?.profiles?.size)
-        assertEquals(0, secure.deleteCalls)
+        assertNull(store.snapshot())
+        assertEquals(1, secure.deleteCalls)
     }
 
     @Test
-    fun `provider deletion keeps the profile when credential removal is not confirmed`() {
+    fun `provider deletion still removes the profile when credential removal throws or keyStore is null`() {
         val file = File(Files.createTempDirectory("provider-delete-write-failure").toFile(), ProviderConfigStore.FILE_NAME)
         val store = ProviderConfigStore(file) { }
         val record = ProviderRecord(
-            id = "delete-fail", name = "Keep me", model = "m", endpoint = "https://delete.example.test/v1",
+            id = "delete-fail", name = "Delete me anyway", model = "m", endpoint = "https://delete.example.test/v1",
             credentialRef = "provider.delete-fail",
         )
         assertEquals(ProviderWriteOutcome.Saved, store.save(record))
@@ -554,10 +554,16 @@ class HostProviderConnectionTest {
 
         val receipt = deleteProviderRecord(record.id, store, keyStore)
 
-        assertFalse(receipt.profileRemoved)
+        assertTrue(receipt.profileRemoved)
         assertFalse(receipt.keyRemoved)
-        assertEquals(record, store.snapshot()?.profiles?.single())
-        assertEquals("sk-delete-failure-0000", keyStore.readKey(record.credentialAccount()))
+        assertNull(store.snapshot())
+
+        // Also succeeds cleanly when keyStore is null.
+        assertEquals(ProviderWriteOutcome.Saved, store.save(record))
+        val nullStoreReceipt = deleteProviderRecord(record.id, store, keyStore = null)
+        assertTrue(nullStoreReceipt.profileRemoved)
+        assertFalse(nullStoreReceipt.keyRemoved)
+        assertNull(store.snapshot())
     }
 
     @Test

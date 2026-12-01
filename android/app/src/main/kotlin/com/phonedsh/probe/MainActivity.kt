@@ -302,6 +302,7 @@ class MainActivity : ComponentActivity() {
         })
         // targetSdk 35 enforces edge-to-edge; consume the insets in ProbeScreen.
         enableEdgeToEdge()
+        requestHighestRefreshRate()
         setContent {
             val state by engine.state.collectAsState()
             val hostState by engine.hostState.collectAsState()
@@ -516,6 +517,33 @@ class MainActivity : ComponentActivity() {
         }
         Log.i(TAG, "PHONE_PERMISSION_SETTINGS capability=${capability.id} action=${intent.action}")
         startActivity(intent)
+    }
+
+    /**
+     * Requests the highest native refresh rate (e.g. 120Hz / 144Hz) matching the
+     * current physical display resolution so MIUI/OEM dynamic refresh-rate policies
+     * do not drop back to 60Hz during spring settle animations (BUG-AND-750).
+     */
+    private fun requestHighestRefreshRate() {
+        val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        } ?: return
+        val currentMode = activeDisplay.mode ?: return
+        val bestMode = activeDisplay.supportedModes
+            .filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }
+            .maxByOrNull { it.refreshRate }
+            ?: return
+        if (window.attributes.preferredDisplayModeId != bestMode.modeId) {
+            window.attributes = window.attributes.apply {
+                preferredDisplayModeId = bestMode.modeId
+            }
+        }
     }
 
     private companion object {

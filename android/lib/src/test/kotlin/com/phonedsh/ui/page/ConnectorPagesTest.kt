@@ -249,4 +249,24 @@ class ConnectorPagesTest {
         assertEquals("MCP continues using theme textPrimary", darkTokens.colors.textPrimary, DiscoverConnector.MCP.resolvedTint(true, darkTokens.colors.textPrimary))
         assertEquals("brand color connectors stay unchanged in dark mode", DiscoverConnector.GMAIL.tint, DiscoverConnector.GMAIL.resolvedTint(true, darkTokens.colors.textPrimary))
     }
+
+    @Test
+    fun `discover connectors open target page directly without intermediate modal sheet`() {
+        val opened = mutableListOf<DiscoverConnector>()
+        compose.setContent {
+            PdshTheme {
+                ConnectorsPage(
+                    onOpen = { opened += it },
+                    onOpenPluginsTools = {},
+                    languageId = "zh",
+                )
+            }
+        }
+        DiscoverConnector.entries.forEach { connector ->
+            compose.onNodeWithTag(ConnectorsPageTags.ROW_PREFIX + connector.name.lowercase()).performClick()
+            compose.onNodeWithTag(ConnectorsPageTags.SHEET).assertDoesNotExist()
+            compose.onNodeWithTag(ConnectorsPageTags.SHEET_ACTION).assertDoesNotExist()
+        }
+        assertEquals(DiscoverConnector.entries.toList(), opened)
+    }
 }

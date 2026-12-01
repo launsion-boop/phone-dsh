@@ -178,6 +178,10 @@ public class BotDomainVolatileContextProvider(
 ) : BotVolatileContextProviding {
     public companion object {
         public const val DEFAULT_PERSONA: String = "你的名字是大肥鱼。用户问起名字时如实回答。"
+        public const val DEFAULT_GENERAL_ASSISTANT_DESCRIPTION_ZH: String =
+            "你是用户的个人通用助手，负责日常对话、查资料、整理文件与执行任务；不要把其他队友或硬件设备的能力当成你自己的。"
+        public const val DEFAULT_GENERAL_ASSISTANT_DESCRIPTION_EN: String =
+            "You are the user's general personal assistant for everyday chat, research, organizing files, and running tasks; do not claim other teammates' identities or dedicated hardware capabilities as your own."
         public const val BOT_DESCRIPTION_LIMIT: Int = 300
         public const val TEAMMATES_LIMIT: Int = 999
         public const val TEAMMATE_DESCRIPTION_LIMIT: Int = 200
@@ -213,12 +217,20 @@ public class BotDomainVolatileContextProvider(
             }
         }
 
-        public fun personaBlock(persona: String, description: String?): String {
+        public fun personaBlock(persona: String, description: String?, language: String = "zh"): String {
             val trimmed = persona.trim()
             if (description == null) return trimmed
             val detail = BotMCPScalars.prefix(description.trim(), BOT_DESCRIPTION_LIMIT)
-            if (detail.isEmpty()) return trimmed
-            return if (trimmed.isEmpty()) detail else "$trimmed\n\n$detail"
+            if (detail.isNotEmpty()) {
+                return if (trimmed.isEmpty()) detail else "$trimmed\n\n$detail"
+            }
+            if (trimmed.isEmpty()) return ""
+            val fallback = if (language == "en") {
+                DEFAULT_GENERAL_ASSISTANT_DESCRIPTION_EN
+            } else {
+                DEFAULT_GENERAL_ASSISTANT_DESCRIPTION_ZH
+            }
+            return "$trimmed\n\n$fallback"
         }
 
         public fun sanitizedField(value: String, limit: Int): String {
@@ -256,7 +268,12 @@ public class BotDomainVolatileContextProvider(
                     }
                 }
             if (lines.isEmpty()) return ""
-            val start = "<teammates>\n"
+            val boundary = if (zh) {
+                "以下仅是其他队友的身份与职责，并非本助手的名字、身份或专属硬件能力；如需他们协助再通过队友消息转交。\n"
+            } else {
+                "The entries below are OTHER teammates only—NOT your own name, identity, or dedicated hardware capabilities; message them when their help is needed.\n"
+            }
+            val start = "<teammates>\n$boundary"
             val end = "</teammates>"
             val builder = StringBuilder(start)
             var used = BotMCPScalars.length(start) + BotMCPScalars.length(end)
@@ -307,7 +324,7 @@ public class BotDomainVolatileContextProvider(
         val variantText = (variant?.invoke(sessionId, kind) ?: variantFor(kind, language)).trim()
         val basePersona = persona?.invoke(botId, sessionId, kind) ?: DEFAULT_PERSONA
         val description = botDescription?.invoke(botId)
-        val personaText = personaBlock(basePersona, description)
+        val personaText = personaBlock(basePersona, description, language)
         val memoryText = memory.promptBlock(botId, language).trim()
         val automationStatus = try {
             routines.automationStatus(botId, now(), language)

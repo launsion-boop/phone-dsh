@@ -128,6 +128,8 @@ public enum class PdshIcon(
     MINUS("minus"),
     CIRCLE_OUTLINE("circle"),
     CIRCLE_HALF("circle.inset.filled"),
+    /** Discover / connectors compass entry (`HomeTabBar.swift:29`, `safari`, BUG-AND-730). */
+    COMPASS("safari"),
 }
 
 private data class IconPath(val data: String, val filled: Boolean = false, val width: Float = 1.6f)
@@ -464,6 +466,10 @@ public object PdshIcons {
         PdshIcon.CIRCLE_HALF to listOf(
             IconPath("M12 4.2a7.8 7.8 0 1 0 0 15.6a7.8 7.8 0 0 0 0 -15.6Z", width = 1.6f),
             IconPath("M12 8.2a3.8 3.8 0 1 0 0 7.6a3.8 3.8 0 0 0 0 -7.6Z", filled = true),
+        ),
+        PdshIcon.COMPASS to listOf(
+            IconPath("M12 3.2a8.8 8.8 0 1 0 0 17.6a8.8 8.8 0 0 0 0 -17.6Z", width = 1.7f),
+            IconPath("M15.8 8.2L13.6 13.6L8.2 15.8L10.4 10.4Z", width = 1.5f),
         ),
     )
 }

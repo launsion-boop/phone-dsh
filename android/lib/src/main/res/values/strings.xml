@@ -100,6 +100,7 @@
     <string name="pdsh_pc_fingerprint_footer">This fingerprint identifies your phone. Scanning the QR code or entering the pairing code confirms pairing directly.</string>
 
     <!-- Settings & Me Tab -->
+    <string name="pdsh_brand_name">DSH Bot</string>
     <string name="pdsh_settings_title">Settings</string>
     <string name="pdsh_settings_setup_required">Setup required</string>
     <string name="pdsh_settings_model_setup_required">Model setup required</string>
@@ -111,7 +112,7 @@
     <string name="pdsh_settings_system">System</string>
     <string name="pdsh_settings_appearance_light">Light</string>
     <string name="pdsh_settings_appearance_dark">Dark</string>
-    <string name="pdsh_settings_about_app">About Phone DSH</string>
+    <string name="pdsh_settings_about_app">About DSH Bot</string>
     <string name="pdsh_settings_version">Version</string>
     <string name="pdsh_settings_build">Build</string>
     <string name="pdsh_settings_licenses">Open-source licenses</string>
@@ -121,6 +122,49 @@
     <string name="pdsh_settings_notifications">Notifications</string>
     <string name="pdsh_settings_battery">Battery optimization exemption</string>
     <string name="pdsh_settings_predictive_back">Predictive back</string>
+    <string name="pdsh_settings_group_models_agents">Models &amp; agents</string>
+    <string name="pdsh_settings_group_devices_connections">Devices &amp; connections</string>
+    <string name="pdsh_settings_group_automation_data">Automation &amp; data</string>
+    <string name="pdsh_settings_group_permissions_security">Permissions &amp; security</string>
+    <string name="pdsh_settings_group_general_about">General &amp; about</string>
+    <string name="pdsh_settings_row_tono_account">Tono account</string>
+    <string name="pdsh_settings_tono_signed_out">Signed out</string>
+    <string name="pdsh_settings_tono_signed_in">Signed in</string>
+    <string name="pdsh_settings_tono_phone_tail">…%1$s</string>
+    <string name="pdsh_settings_row_agent_presets">Agent presets</string>
+    <string name="pdsh_settings_row_plugins_tools">Plugins &amp; tools</string>
+    <string name="pdsh_settings_row_devices">Devices</string>
+    <string name="pdsh_settings_value_bluetooth">Bluetooth</string>
+    <string name="pdsh_settings_row_remote_connections">Remote &amp; extended</string>
+    <string name="pdsh_settings_remote_summary">MCP · SSH · GitHub · ADB</string>
+    <string name="pdsh_settings_remote_section_protocols">Protocols &amp; hosts</string>
+    <string name="pdsh_settings_remote_section_bridges">Development &amp; bridges</string>
+    <string name="pdsh_settings_row_mcp">MCP &amp; LAN devices</string>
+    <string name="pdsh_settings_row_ssh">SSH hosts</string>
+    <string name="pdsh_settings_row_github_agent">GitHub Agent</string>
+    <string name="pdsh_settings_row_android_adb">Android ADB</string>
+    <string name="pdsh_settings_row_schedules">Scheduled tasks</string>
+    <string name="pdsh_settings_row_folders">Folders</string>
+    <string name="pdsh_settings_row_archived_sessions">Archived sessions</string>
+    <string name="pdsh_settings_row_permission_defaults">Default permission for new chats</string>
+    <string name="pdsh_settings_row_network">Network access</string>
+    <string name="pdsh_settings_row_general_display">General &amp; display</string>
+    <string name="pdsh_settings_general_section_ui">Interface &amp; language</string>
+    <string name="pdsh_settings_general_section_conversation">Conversation experience</string>
+    <string name="pdsh_settings_row_appearance">Appearance</string>
+    <string name="pdsh_settings_row_language">Language</string>
+    <string name="pdsh_settings_row_font_size">Font size</string>
+    <string name="pdsh_settings_row_work_details">Work process</string>
+    <string name="pdsh_settings_row_shortcuts">Keyboard shortcuts</string>
+    <string name="pdsh_settings_row_engine_runtime">Engine &amp; runtime</string>
+    <string name="pdsh_settings_row_engine_status">Engine status</string>
+    <string name="pdsh_settings_row_runtime_details">Runtime details</string>
+    <string name="pdsh_settings_row_restart_engine">Restart engine</string>
+    <string name="pdsh_settings_row_developer_tools">Developer tools</string>
+    <string name="pdsh_settings_engine_reset_footer">Use this when the engine stopped responding or failed to restart.</string>
+    <string name="pdsh_settings_tier_view_only">Read only</string>
+    <string name="pdsh_settings_tier_workspace_write">Workspace write</string>
+    <string name="pdsh_settings_tier_full_access">Full access</string>
 
     <!-- Model Provider Settings -->
     <string name="pdsh_provider_title">Model providers</string>

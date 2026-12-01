@@ -317,7 +317,7 @@ internal data class ProviderDeleteReceipt(
     val message: String,
 )
 
-/** Deletes only after a readable key and a confirmed key-store removal. */
+/** Deletes the persisted profile from [ProviderConfigStore] and clears its stored key best-effort. */
 internal fun deleteProviderRecord(
     id: String,
     store: ProviderConfigStore?,
@@ -326,17 +326,11 @@ internal fun deleteProviderRecord(
     if (store == null) return ProviderDeleteReceipt(false, false, "本宿主没有安装模型服务存储，本次未删除")
     val record = store.snapshot()?.profiles?.firstOrNull { it.id == id }
         ?: return ProviderDeleteReceipt(false, false, "只能删除本机保存的模型服务；启动配置的服务不能删除")
-    if (keyStore == null) {
-        return ProviderDeleteReceipt(false, false, "无法读取此设备的密钥，不能删除服务或密钥。请解锁设备后重新载入页面再试。")
-    }
     val account = record.credentialAccount()
-    if (keyStore.read(account) is ApiKeyState.Unreadable) {
-        return ProviderDeleteReceipt(false, false, "无法读取此设备的密钥，不能删除服务或密钥。请解锁设备后重新载入页面再试。")
-    }
-    try {
-        keyStore.clear(account)
-    } catch (_: Exception) {
-        return ProviderDeleteReceipt(false, false, "密钥删除没有确认；模型服务未删除，请重试")
+    val keyRemoved = if (keyStore == null) {
+        false
+    } else {
+        runCatching { keyStore.clear(account) }.isSuccess
     }
     // Removing one of several profiles writes the remaining document, so the
     // store reports Saved; it reports Deleted only when the last row went away.
@@ -344,7 +338,12 @@ internal fun deleteProviderRecord(
     // variant, decides whether the profile is really gone.
     when (store.delete(id)) {
         ProviderWriteOutcome.Saved, ProviderWriteOutcome.Deleted -> Unit
-        else -> return ProviderDeleteReceipt(false, true, "密钥已删除；模型服务配置未删除，请刷新后重试")
+        else -> return ProviderDeleteReceipt(
+            false,
+            keyRemoved,
+            if (keyRemoved) "密钥已删除；模型服务配置未删除，请刷新后重试"
+            else "模型服务配置未删除，请刷新后重试",
+        )
     }
     val profileRemains = when (val readback = store.read()) {
         is ProviderStoreRead.Stored -> readback.snapshot.profiles.any { it.id == id }
@@ -352,9 +351,19 @@ internal fun deleteProviderRecord(
         ProviderStoreRead.Unreadable -> true
     }
     if (profileRemains) {
-        return ProviderDeleteReceipt(false, true, "密钥已删除；模型服务配置删除结果无法确认，请刷新后检查")
+        return ProviderDeleteReceipt(
+            false,
+            keyRemoved,
+            if (keyRemoved) "密钥已删除；模型服务配置删除结果无法确认，请刷新后检查"
+            else "模型服务配置删除结果无法确认，请刷新后检查",
+        )
     }
-    return ProviderDeleteReceipt(true, true, "已删除本机保存的模型服务与密钥")
+    val message = if (keyRemoved) {
+        "已删除本机保存的模型服务与密钥"
+    } else {
+        "已删除本机保存的模型服务"
+    }
+    return ProviderDeleteReceipt(true, keyRemoved, message)
 }
 
 internal suspend fun getProviderModels(

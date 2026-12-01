@@ -143,6 +143,8 @@ class BotChatPageTest {
         harness: Harness,
         onDrawer: () -> Unit = {},
         onInfo: () -> Unit = {},
+        onConnectDevice: () -> Unit = {},
+        onOpenSettings: () -> Unit = {},
     ) {
         val model = harness.model
         compose.setContent {
@@ -164,7 +166,8 @@ class BotChatPageTest {
                         onTick = { model.tick() },
                         onInteraction = model::noteInteraction,
                         onOpenInfo = onInfo,
-                        onConnectDevice = {},
+                        onConnectDevice = onConnectDevice,
+                        onOpenSettings = onOpenSettings,
                         onAttach = {},
                         onRemoveAttachment = model::removeDraftAttachment,
                         onDismissAttachmentNotice = model::dismissAttachmentNotice,
@@ -463,12 +466,26 @@ class BotChatPageTest {
     }
 
     @Test
-    fun `the header menu carries the following and attention summary`() {
+    fun `the header trailing gear opens settings directly and leading radio opens discover`() {
         val harness = harness("question")
-        show(harness)
-        compose.onNodeWithTag(BotChatTags.HEADER_MENU).performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("跟进中 0 · 需要你处理 1").assertIsDisplayed()
+        var settingsOpens = 0
+        var discoverOpens = 0
+        show(
+            harness,
+            onConnectDevice = { discoverOpens += 1 },
+            onOpenSettings = { settingsOpens += 1 },
+        )
+        compose.onNodeWithTag(BotChatTags.CONNECT_DEVICE)
+            .assertContentDescriptionEquals("发现")
+            .performClick()
+        compose.onNodeWithTag(BotChatTags.HEADER_MENU)
+            .assertContentDescriptionEquals("设置")
+            .performClick()
+        compose.runOnIdle {
+            assertEquals(1, discoverOpens)
+            assertEquals(1, settingsOpens)
+        }
+        compose.onNodeWithText("跟进中 0 · 需要你处理 1").assertDoesNotExist()
     }
 
     @Test
@@ -626,5 +643,14 @@ class BotChatPageTest {
             "activity bubble sits inside the bottom-leading band above composer, not under top header",
             bubbleBounds.top >= idleBottomChrome.top,
         )
+    }
+
+    @Test
+    fun `top-right leading header action opens Discover with Discover content description`() {
+        val harness = harness("empty")
+        show(harness)
+        compose.onNodeWithTag(BotChatTags.CONNECT_DEVICE)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("发现")
     }
 }

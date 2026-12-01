@@ -39,7 +39,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,6 +103,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.phonedsh.bot.fish.BotFishLifecycle
 import com.phonedsh.bot.profile.BotFishAppearance
 import com.phonedsh.bot.profile.BotFishColor
@@ -177,6 +182,7 @@ public fun BotDrawer(
     isOpen: Boolean = true,
     error: String? = null,
     persistent: Boolean = false,
+    recessed: Boolean = false,
     handleBack: Boolean = true,
     onClose: () -> Unit = { onIntent(BotDrawerIntent.Close) },
 ) {
@@ -251,6 +257,36 @@ public fun BotDrawer(
         )
     }
 
+    if (recessed) {
+        Box(modifier = modifier.fillMaxSize()) {
+            BotDrawerPanel(
+                entries = entries,
+                selection = selection,
+                now = now,
+                error = error,
+                actionError = actionError,
+                fish = fish,
+                onIntent = onIntent,
+                onClose = onClose,
+                recessed = true,
+                onOpenAdd = {
+                    actionError = null
+                    showingAdd = true
+                },
+                onClearActionError = { actionError = null },
+                onMenuAction = ::choose,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(0.dp),
+            )
+            com.phonedsh.ui.nav.PdshModalOverlaySlot(
+                visible = showingAdd || renameEntry != null || deleteEntry != null || showingManage,
+            ) {
+                renderDialogs()
+            }
+        }
+        return
+    }
+
     if (persistent) {
         Box(modifier = modifier.fillMaxHeight().width(drawer.width)) {
             BotDrawerPanel(
@@ -262,21 +298,21 @@ public fun BotDrawer(
                 fish = fish,
                 onIntent = onIntent,
                 onClose = {},
+                recessed = false,
                 onOpenAdd = {
                     actionError = null
                     showingAdd = true
-                },
-                onOpenManage = {
-                    actionError = null
-                    showingManage = true
-                    onIntent(BotDrawerIntent.Manage)
                 },
                 onClearActionError = { actionError = null },
                 onMenuAction = ::choose,
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(0.dp),
             )
-            renderDialogs()
+            com.phonedsh.ui.nav.PdshModalOverlaySlot(
+                visible = showingAdd || renameEntry != null || deleteEntry != null || showingManage,
+            ) {
+                renderDialogs()
+            }
         }
         return
     }
@@ -304,14 +340,10 @@ public fun BotDrawer(
             fish = fish,
             onIntent = onIntent,
             onClose = requestClose,
+            recessed = false,
             onOpenAdd = {
                 actionError = null
                 showingAdd = true
-            },
-            onOpenManage = {
-                actionError = null
-                showingManage = true
-                onIntent(BotDrawerIntent.Manage)
             },
             onClearActionError = { actionError = null },
             onMenuAction = ::choose,
@@ -392,8 +424,8 @@ private fun BotDrawerPanel(
     fish: BotFishSlot,
     onIntent: (BotDrawerIntent) -> Unit,
     onClose: () -> Unit,
+    recessed: Boolean,
     onOpenAdd: () -> Unit,
-    onOpenManage: () -> Unit,
     onClearActionError: () -> Unit,
     onMenuAction: (BotRosterEntry, ContextMenuItem) -> Unit,
     modifier: Modifier,
@@ -401,8 +433,11 @@ private fun BotDrawerPanel(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
     val lastBot = entries.size <= 1
     val visibleEntries = remember(entries) { BotRosterOrdering.visibleEntries(entries) }
+    val hiddenEntries = remember(entries) { BotRosterOrdering.ordered(entries).filter { it.isHidden } }
+    var hiddenExpanded by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
     Column(
@@ -417,52 +452,60 @@ private fun BotDrawerPanel(
             }
             .testTag(BotDrawerTags.PANEL),
     ) {
+        // Recessed left-aligned header: `Bot` on left, elevated circular `+` on right,
+        // no `<` back button (dshbot-nav-prototype.html `.sub-nav`, BUG-AND-736).
+        // Header geometry matches HomeDrawer pixel-for-pixel so Bot | DSH switching has 0px jump (BUG-AND-752).
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+                .heightIn(min = 36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = BotUiStrings.DRAWER_TITLE,
+                style = type.body.copy(
+                    fontSize = 21.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.colors.textPrimary,
+                ),
+                maxLines = 1,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(tokens.colors.surface, CircleShape)
+                    .border(0.5.dp, tokens.colors.borderList, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                PdshIconButton(
+                    onClick = onOpenAdd,
+                    size = 36.dp,
+                    contentDescription = pdshLocalize(BotUiStrings.DRAWER_ADD),
+                    modifier = Modifier.testTag(BotDrawerTags.ADD),
+                ) {
+                    PdshIconView(
+                        PdshIcon.PLUS,
+                        18.dp,
+                        tokens.colors.textPrimary,
+                        null,
+                    )
+                }
+            }
+        }
         Column(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
                 .padding(
-                    top = BotDrawerMetrics.CHROME_INSET,
-                    bottom = drawerNavigationBarInset() + BotDrawerMetrics.CHROME_INSET,
+                    top = 4.dp,
+                    bottom = drawerNavigationBarInset() + 24.dp,
                 ),
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(BotDrawerMetrics.HEADER_HEIGHT)
-                    .padding(
-                        start = BotDrawerMetrics.CHROME_INSET,
-                        end = BotDrawerMetrics.HEADER_TRAILING_INSET,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    text = BotUiStrings.DRAWER_TITLE,
-                    style = type.body.copy(
-                        fontSize = BotDrawerMetrics.TITLE_SIZE,
-                        fontWeight = FontWeight.SemiBold,
-                        color = tokens.colors.textPrimary,
-                    ),
-                    modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.weight(1f))
-                PdshIconButton(
-                    onClick = onOpenManage,
-                    size = BotDrawerMetrics.HEADER_ACTION,
-                    contentDescription = pdshLocalize(BotUiStrings.DRAWER_MANAGE),
-                    modifier = Modifier.testTag(BotDrawerTags.MANAGE),
-                ) {
-                    PdshIconView(
-                        PdshIcon.MORE,
-                        BotDrawerMetrics.MANAGE_ICON,
-                        tokens.colors.textSecondary,
-                        null,
-                    )
-                }
-            }
-
-            BotAddPill(onClick = onOpenAdd)
 
             val message = error ?: actionError
             if (message != null) {
@@ -483,18 +526,20 @@ private fun BotDrawerPanel(
                 verticalArrangement = Arrangement.spacedBy(BotDrawerMetrics.ROW_GAP),
             ) {
                 visibleEntries.forEach { entry ->
-                    BotDrawerRow(
-                        entry = entry,
-                        selected = selection == entry.id,
-                        lastBot = lastBot,
-                        now = now,
-                        fish = fish,
-                        onClick = {
-                            onIntent(BotDrawerIntent.Select(entry.id))
-                            onClose()
-                        },
-                        onMenuAction = { onMenuAction(entry, it) },
-                    )
+                    key(entry.id) {
+                        BotDrawerRow(
+                            entry = entry,
+                            selected = selection == entry.id,
+                            lastBot = lastBot,
+                            now = now,
+                            fish = fish,
+                            onClick = {
+                                onIntent(BotDrawerIntent.Select(entry.id))
+                                onClose()
+                            },
+                            onMenuAction = { onMenuAction(entry, it) },
+                        )
+                    }
                 }
             }
 
@@ -510,6 +555,72 @@ private fun BotDrawerPanel(
                         .padding(top = BotDrawerMetrics.CHROME_INSET)
                         .testTag(BotDrawerTags.EMPTY),
                 )
+            }
+
+            if (hiddenEntries.isNotEmpty()) {
+                val hiddenLabel = if (isEnglish) {
+                    "Hidden (${hiddenEntries.size})"
+                } else {
+                    "已隐藏（${hiddenEntries.size}）"
+                }
+                val toggleShape = RoundedCornerShape(BotDrawerMetrics.ROW_RADIUS)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = BotDrawerMetrics.ROW_LIST_INSET,
+                            end = BotDrawerMetrics.ROW_LIST_INSET,
+                            top = BotDrawerMetrics.CHROME_INSET,
+                        )
+                        .height(40.dp)
+                        .clip(toggleShape)
+                        .clickable(role = Role.Button) { hiddenExpanded = !hiddenExpanded }
+                        .padding(horizontal = BotDrawerMetrics.ROW_INNER_INSET)
+                        .testTag(BotDrawerTags.HIDDEN_TOGGLE),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        text = hiddenLabel,
+                        style = type.caption.copy(
+                            fontSize = BotDrawerMetrics.CAPTION_SIZE,
+                            fontWeight = FontWeight.Medium,
+                            color = tokens.colors.textSecondary,
+                        ),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    PdshIconView(
+                        icon = if (hiddenExpanded) PdshIcon.CHEVRON_UP else PdshIcon.CHEVRON_DOWN,
+                        size = 13.dp,
+                        tint = tokens.colors.textPlaceholder,
+                        contentDescription = null,
+                    )
+                }
+                if (hiddenExpanded) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = BotDrawerMetrics.ROW_LIST_INSET)
+                            .padding(top = BotDrawerMetrics.ROW_GAP),
+                        verticalArrangement = Arrangement.spacedBy(BotDrawerMetrics.ROW_GAP),
+                    ) {
+                        hiddenEntries.forEach { entry ->
+                            key(entry.id) {
+                                BotDrawerRow(
+                                    entry = entry,
+                                    selected = selection == entry.id,
+                                    lastBot = lastBot,
+                                    now = now,
+                                    fish = fish,
+                                    onClick = {
+                                        onIntent(BotDrawerIntent.Select(entry.id))
+                                        onClose()
+                                    },
+                                    onMenuAction = { onMenuAction(entry, it) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -648,7 +759,15 @@ private fun BotDrawerRow(
                 .fillMaxWidth()
                 .height(BotDrawerMetrics.ROW_HEIGHT)
                 .clip(rowShape)
-                .background(if (selected) tokens.colors.userBubble else Color.Transparent)
+                .then(
+                    if (selected) {
+                        Modifier
+                            .background(tokens.colors.surface, rowShape)
+                            .border(0.5.dp, tokens.colors.borderList, rowShape)
+                    } else {
+                        Modifier
+                    },
+                )
                 .rowPressed(interaction, shape = rowShape)
                 .padding(horizontal = BotDrawerMetrics.ROW_INNER_INSET)
                 .semantics {
@@ -926,84 +1045,121 @@ private fun BotAddDialog(
     var error by remember { mutableStateOf<String?>(null) }
     val appearance = BotFishAppearance(color, hairstyle, autoColor = false, autoHairstyle = false)
     val valid = BotNameValidation.isValid(name)
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
-    BotDialogOverlay(
-        tag = BotDrawerTags.ADD_PANEL,
-        title = BotDrawerCopy.ADD_TITLE,
-        onDismiss = onDismiss,
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.42f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Box(
-            Modifier.fillMaxWidth().testTag(BotDrawerTags.ADD_PREVIEW),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 480.dp)
+                .clip(sheetShape)
+                .background(tokens.colors.surface, sheetShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                )
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .testTag(BotDrawerTags.ADD_PANEL),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            fish(BotFishLifecycle.IDLE, appearance, false, BotDrawerMetrics.ADD_PREVIEW, true, Modifier)
-        }
-        BasicText(
-            text = BotDrawerCopy.NAME_SECTION,
-            style = type.secondary.copy(color = tokens.colors.textSecondary),
-        )
-        BotNameField(
-            value = name,
-            onValueChange = { name = BotNameValidation.capped(it) },
-            placeholder = BotDrawerCopy.NAME_PLACEHOLDER,
-            tag = BotDrawerTags.ADD_NAME,
-            clearTag = BotDrawerTags.ADD_NAME_CLEAR,
-            clearLabel = BotDrawerCopy.CLEAR_NAME,
-        )
-        BotAppearancePicker(
-            appearance = appearance,
-            onIntent = { intent ->
-                when (intent) {
-                    is BotAppearanceIntent.SelectColor -> color = intent.color
-                    is BotAppearanceIntent.SelectHairstyle -> hairstyle = intent.hairstyle
-                    is BotAppearanceIntent.Rename -> Unit
-                }
-            },
-            fish = fish,
-            identifierPrefix = BotAppearanceTags.ADD_PREFIX,
-            showsPreview = false,
-        )
-        if (error != null) {
-            BasicText(
-                text = error.orEmpty(),
-                style = type.caption.copy(color = tokens.colors.danger),
-                modifier = Modifier
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-                    .testTag(BotDrawerTags.ADD_ERROR),
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicText(
-                text = UiStrings.CANCEL,
-                style = type.secondary.copy(color = tokens.colors.textSecondary),
-                modifier = Modifier
-                    .clickable(role = Role.Button, onClick = onDismiss)
-                    .semantics { contentDescription = UiStrings.CANCEL }
-                    .testTag(BotDrawerTags.ADD_CANCEL)
-                    .padding(BotDrawerMetrics.ROW_VERTICAL_PADDING),
-            )
-            BasicText(
-                text = BotUiStrings.DRAWER_CREATE,
-                style = type.secondary.copy(
-                    color = if (valid) tokens.colors.primaryButton else tokens.colors.textTertiary,
-                ),
-                modifier = Modifier
-                    .clickable(enabled = valid, role = Role.Button, onClick = {
+            Box(Modifier.fillMaxWidth()) {
+                com.phonedsh.ui.surface.SettingsNavAction(
+                    text = UiStrings.CANCEL,
+                    onClick = onDismiss,
+                    tag = BotDrawerTags.ADD_CANCEL,
+                    description = UiStrings.CANCEL,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+                BasicText(
+                    text = BotDrawerCopy.ADD_TITLE,
+                    style = type.headline.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = tokens.colors.textPrimary,
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .semantics { heading() },
+                )
+                com.phonedsh.ui.surface.SettingsNavAction(
+                    text = UiStrings.SAVE,
+                    onClick = {
                         val problem = BotNameValidation.problem(name)
                         if (problem != null) {
                             error = problem
-                            return@clickable
+                            return@SettingsNavAction
                         }
                         onCreate(BotNameValidation.trimmed(name), color, hairstyle)
-                    })
-                    .semantics { contentDescription = BotUiStrings.DRAWER_CREATE }
-                    .testTag(BotDrawerTags.ADD_CREATE)
-                    .padding(BotDrawerMetrics.ROW_VERTICAL_PADDING),
-            )
+                    },
+                    tag = BotDrawerTags.ADD_CREATE,
+                    description = BotUiStrings.DRAWER_CREATE,
+                    enabled = valid,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .testTag(BotDrawerTags.ADD_PREVIEW),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    fish(BotFishLifecycle.IDLE, appearance, false, 76.dp, true, Modifier)
+                }
+                BasicText(
+                    text = BotDrawerCopy.NAME_SECTION,
+                    style = type.secondary.copy(color = tokens.colors.textSecondary),
+                )
+                BotNameField(
+                    value = name,
+                    onValueChange = { name = BotNameValidation.capped(it) },
+                    placeholder = BotDrawerCopy.NAME_PLACEHOLDER,
+                    tag = BotDrawerTags.ADD_NAME,
+                    clearTag = BotDrawerTags.ADD_NAME_CLEAR,
+                    clearLabel = BotDrawerCopy.CLEAR_NAME,
+                )
+                BotAppearancePicker(
+                    appearance = appearance,
+                    onIntent = { intent ->
+                        when (intent) {
+                            is BotAppearanceIntent.SelectColor -> color = intent.color
+                            is BotAppearanceIntent.SelectHairstyle -> hairstyle = intent.hairstyle
+                            is BotAppearanceIntent.Rename -> Unit
+                        }
+                    },
+                    fish = fish,
+                    identifierPrefix = BotAppearanceTags.ADD_PREFIX,
+                    showsPreview = false,
+                )
+                if (error != null) {
+                    BasicText(
+                        text = error.orEmpty(),
+                        style = type.caption.copy(color = tokens.colors.danger),
+                        modifier = Modifier
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .testTag(BotDrawerTags.ADD_ERROR),
+                    )
+                }
+            }
         }
     }
 }

@@ -96,13 +96,6 @@ public fun ConversationSettingsPage(
                             dividerBelow = false,
                         )
                     }
-                    SettingsFootnoteRow(
-                        text = native(
-                            UiStrings.WORK_DETAILS_QUEUE_FOOTER,
-                            UiStrings.WORK_DETAILS_QUEUE_FOOTER_EN,
-                        ),
-                        modifier = Modifier.testTag(CONVERSATION_SETTINGS_NOTE_TAG),
-                    )
                 }
             }
         }

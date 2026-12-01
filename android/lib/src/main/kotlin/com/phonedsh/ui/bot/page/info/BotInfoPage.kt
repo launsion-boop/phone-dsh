@@ -19,11 +19,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -66,6 +71,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.phonedsh.bot.fish.BotFishLifecycle
 import com.phonedsh.bot.profile.BotFishAppearance
 import com.phonedsh.ui.UiStrings
@@ -82,6 +88,8 @@ import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.page.PageFrame
 import com.phonedsh.ui.page.SessionSectionLabel
+import com.phonedsh.ui.surface.SettingsChevron
+import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.PdshDialog
@@ -232,6 +240,7 @@ private fun BotInfoRoot(
                     Modifier.size(BotInfoMetrics.ACTION)
                         .clip(CircleShape)
                         .background(tokens.colors.surface, CircleShape)
+                        .border(0.5.dp, tokens.colors.borderList, CircleShape)
                         .clickable(role = Role.Button, onClick = onRefresh)
                         .semantics { contentDescription = BotInfoCopy.REFRESH },
                     contentAlignment = Alignment.Center,
@@ -245,6 +254,9 @@ private fun BotInfoRoot(
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(BotInfoTags.LIST),
+            contentPadding = PaddingValues(
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(BotInfoMetrics.HEADER_GAP),
         ) {
             item(key = "header") {
@@ -318,18 +330,24 @@ private fun BotInfoRoot(
             if (onDelete != null) {
                 item(key = "delete") {
                     SessionSectionLabel(BotInfoCopy.DANGER_SECTION)
-                    BasicText(
-                        text = BotInfoCopy.DELETE_BOT,
-                        style = type.secondary.copy(color = tokens.colors.danger),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button, onClick = { confirmDelete = true })
-                            .padding(
-                                horizontal = tokens.geometry.pageOuterMarginH,
-                                vertical = tokens.spacing.iconText,
-                            )
-                            .testTag(BotInfoTags.DELETE),
-                    )
+                    SettingsGroupCard {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable(role = Role.Button, onClick = { confirmDelete = true })
+                                    .padding(horizontal = tokens.geometry.pageOuterMarginH)
+                                    .testTag(BotInfoTags.DELETE),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                BasicText(
+                                    text = BotInfoCopy.DELETE_BOT,
+                                    style = type.homeBody.copy(color = tokens.colors.danger),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -375,14 +393,14 @@ private fun BotInfoHeader(
             BotFishLifecycle.IDLE,
             appearance,
             isMainBot,
-            BotInfoMetrics.HEADER_FISH,
+            80.dp,
             true,
             Modifier.testTag(BotInfoTags.HEADER_FISH),
         )
         BasicText(
             text = botName,
             style = type.headline.copy(
-                fontSize = BotInfoMetrics.HEADER_NAME_SIZE,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = tokens.colors.textPrimary,
             ),
@@ -413,52 +431,62 @@ private fun BotInfoNameSection(
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     SessionSectionLabel(BotInfoCopy.NAME_SECTION)
-    com.phonedsh.ui.surface.SettingsGroupCard {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = type.homeBody.copy(color = tokens.colors.textPrimary),
-            cursorBrush = SolidColor(tokens.colors.primaryButton),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(tokens.geometry.pageOuterMarginH)
-                .semantics { contentDescription = BotInfoCopy.NAME_PLACEHOLDER }
-                .testTag(BotInfoTags.NAME),
-            decorationBox = { inner ->
-                Box {
-                    if (value.isEmpty()) {
-                        BasicText(
-                            text = BotInfoCopy.NAME_PLACEHOLDER,
-                            style = type.homeBody.copy(color = tokens.colors.textPlaceholder),
-                        )
+    SettingsGroupCard {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = type.homeBody.copy(color = tokens.colors.textPrimary),
+                cursorBrush = SolidColor(tokens.colors.primaryButton),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = 12.dp)
+                    .semantics { contentDescription = BotInfoCopy.NAME_PLACEHOLDER }
+                    .testTag(BotInfoTags.NAME),
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty()) {
+                            BasicText(
+                                text = BotInfoCopy.NAME_PLACEHOLDER,
+                                style = type.homeBody.copy(color = tokens.colors.textPlaceholder),
+                            )
+                        }
+                        inner()
                     }
-                    inner()
-                }
-            },
-        )
-        if (showSave) {
-            BasicText(
-                text = BotInfoCopy.SAVE_NAME,
-                style = type.secondary.copy(
-                    color = tokens.colors.primaryButton,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                modifier = Modifier
-                    .clickable(role = Role.Button, onClick = onSave)
-                    .semantics { contentDescription = BotInfoCopy.SAVE_NAME }
-                    .testTag(BotInfoTags.RENAME)
-                    .padding(vertical = tokens.spacing.iconText),
+                },
             )
-        }
-        if (error != null) {
-            BasicText(
-                text = error,
-                style = type.caption.copy(color = tokens.colors.danger),
-                modifier = Modifier
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-                    .testTag(BotInfoTags.RENAME_ERROR),
-            )
+            if (showSave) {
+                BasicText(
+                    text = BotInfoCopy.SAVE_NAME,
+                    style = type.secondary.copy(
+                        color = tokens.colors.primaryButton,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    modifier = Modifier
+                        .clickable(role = Role.Button, onClick = onSave)
+                        .semantics { contentDescription = BotInfoCopy.SAVE_NAME }
+                        .testTag(BotInfoTags.RENAME)
+                        .padding(
+                            horizontal = tokens.geometry.pageOuterMarginH,
+                            vertical = tokens.spacing.iconText,
+                        ),
+                )
+            }
+            if (error != null) {
+                BasicText(
+                    text = error,
+                    style = type.caption.copy(color = tokens.colors.danger),
+                    modifier = Modifier
+                        .padding(
+                            start = tokens.geometry.pageOuterMarginH,
+                            end = tokens.geometry.pageOuterMarginH,
+                            bottom = 8.dp,
+                        )
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag(BotInfoTags.RENAME_ERROR),
+                )
+            }
         }
     }
 }
@@ -467,65 +495,84 @@ private fun BotInfoNameSection(
 private fun BotInfoPresenceSection(presence: com.phonedsh.ui.bot.state.RoutinePresence?) {
     val tokens = LocalUiTokens.current
     SessionSectionLabel(BotInfoCopy.PRESENCE_SECTION)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = tokens.geometry.pageOuterMarginH)
-            .testTag(BotInfoTags.PRESENCE),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
-    ) {
-        if (presence == null) {
-            BasicText(
-                text = BotUiStrings.INFO_READFAILED,
-                style = LocalUiType.current.secondary.copy(color = tokens.colors.danger),
-                modifier = Modifier.testTag(BotInfoTags.PRESENCE_LEVEL),
-            )
-            return@Column
-        }
-        BotInfoValueRow(
-            label = BotInfoCopy.PRESENCE_LEVEL,
-            value = when (presence.level) {
-                com.phonedsh.ui.bot.state.RoutinePresenceLevel.FOREGROUND ->
-                    BotInfoCopy.PRESENCE_LEVEL_FOREGROUND
-                com.phonedsh.ui.bot.state.RoutinePresenceLevel.BACKGROUND_KEEP_ALIVE ->
-                    BotInfoCopy.PRESENCE_LEVEL_BACKGROUND
-                com.phonedsh.ui.bot.state.RoutinePresenceLevel.SCHEDULED_NOTIFICATION ->
-                    BotInfoCopy.PRESENCE_LEVEL_SCHEDULED
-            },
-            tag = BotInfoTags.PRESENCE_LEVEL,
-        )
-        BotInfoValueRow(
-            label = BotInfoCopy.PRESENCE_NOTIFICATIONS,
-            value = "${presence.scheduledNotificationCount} 条",
-            tag = BotInfoTags.PRESENCE_NOTIFICATIONS,
-        )
-        if (presence.deferred.isEmpty()) {
-            BasicText(
-                text = BotInfoCopy.PRESENCE_NONE_DEFERRED,
-                style = LocalUiType.current.caption.copy(color = tokens.colors.textSecondary),
-            )
-        } else {
-            presence.deferred.forEach { deferred ->
-                Column(
+    SettingsGroupCard {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = 6.dp)
+                .testTag(BotInfoTags.PRESENCE),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+        ) {
+            if (presence == null) {
+                BasicText(
+                    text = BotUiStrings.INFO_READFAILED,
+                    style = LocalUiType.current.secondary.copy(color = tokens.colors.danger),
+                    modifier = Modifier.padding(vertical = 6.dp).testTag(BotInfoTags.PRESENCE_LEVEL),
+                )
+                return@Column
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 42.dp)
+                    .padding(vertical = 4.dp)
+                    .testTag(BotInfoTags.PRESENCE_LEVEL),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BasicText(
+                    text = BotInfoCopy.PRESENCE_LEVEL,
+                    style = LocalUiType.current.homeBody.copy(color = tokens.colors.textPrimary),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                Box(
                     Modifier
-                        .fillMaxWidth()
-                        .testTag(BotInfoTags.presenceDeferred(deferred.routineId)),
-                ) {
-                    BasicText(
-                        text = deferred.title,
-                        style = LocalUiType.current.secondary.copy(
-                            color = tokens.colors.textPrimary,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    )
-                    BasicText(
-                        text = BotInfoCopy.format(
-                            BotInfoCopy.PRESENCE_DEFERRED_FROM,
-                            "from" to BotInfoFormat.dateTime(deferred.scheduledFor),
-                            "until" to BotInfoFormat.dateTime(deferred.deferredUntil),
-                        ),
-                        style = LocalUiType.current.caption.copy(color = tokens.colors.textSecondary),
-                    )
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF34C759)),
+                )
+                BasicText(
+                    text = when (presence.level) {
+                        com.phonedsh.ui.bot.state.RoutinePresenceLevel.FOREGROUND ->
+                            BotInfoCopy.PRESENCE_LEVEL_FOREGROUND
+                        com.phonedsh.ui.bot.state.RoutinePresenceLevel.BACKGROUND_KEEP_ALIVE ->
+                            BotInfoCopy.PRESENCE_LEVEL_BACKGROUND
+                        com.phonedsh.ui.bot.state.RoutinePresenceLevel.SCHEDULED_NOTIFICATION ->
+                            BotInfoCopy.PRESENCE_LEVEL_SCHEDULED
+                    },
+                    style = LocalUiType.current.homeBody.copy(color = tokens.colors.textSecondary),
+                )
+            }
+            BotInfoValueRow(
+                label = BotInfoCopy.PRESENCE_NOTIFICATIONS,
+                value = if (presence.scheduledNotificationCount == 0) "暂无" else "${presence.scheduledNotificationCount} 条",
+                tag = BotInfoTags.PRESENCE_NOTIFICATIONS,
+            )
+            if (presence.deferred.isNotEmpty()) {
+                presence.deferred.forEach { deferred ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .testTag(BotInfoTags.presenceDeferred(deferred.routineId)),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        BasicText(
+                            text = deferred.title,
+                            style = LocalUiType.current.secondary.copy(
+                                color = tokens.colors.textPrimary,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
+                        BasicText(
+                            text = BotInfoCopy.format(
+                                BotInfoCopy.PRESENCE_DEFERRED_FROM,
+                                "from" to BotInfoFormat.dateTime(deferred.scheduledFor),
+                                "until" to BotInfoFormat.dateTime(deferred.deferredUntil),
+                            ),
+                            style = LocalUiType.current.caption.copy(color = tokens.colors.textSecondary),
+                        )
+                    }
                 }
             }
         }
@@ -544,41 +591,83 @@ private fun BotInfoDisruptionSection(
     var editingQuietStart by remember { mutableStateOf(false) }
     var editingQuietEnd by remember { mutableStateOf(false) }
     SessionSectionLabel(BotInfoCopy.DISRUPTION_SECTION)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = tokens.geometry.pageOuterMarginH),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+    SettingsGroupCard {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            BasicText(
-                text = BotInfoCopy.DND,
-                style = type.homeBody.copy(color = tokens.colors.textPrimary),
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = settings.dnd,
-                onCheckedChange = {
-                    onIntent(BotInfoIntent.SaveProactiveSettings(settings.copy(dnd = it)))
-                },
-                modifier = Modifier.testTag(BotInfoTags.DND),
-            )
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    text = BotInfoCopy.DND,
+                    style = type.homeBody.copy(color = tokens.colors.textPrimary),
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                )
+                Switch(
+                    checked = settings.dnd,
+                    onCheckedChange = {
+                        onIntent(BotInfoIntent.SaveProactiveSettings(settings.copy(dnd = it)))
+                    },
+                    modifier = Modifier.testTag(BotInfoTags.DND),
+                )
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BasicText(
+                    text = "安静时段",
+                    style = type.homeBody.copy(color = tokens.colors.textPrimary),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(tokens.colors.userBubble)
+                        .clickable(role = Role.Button) { editingQuietStart = true }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "${BotInfoCopy.QUIET_START} ${settings.quietStart}"
+                            role = Role.Button
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag(BotInfoTags.QUIET_START),
+                ) {
+                    BasicText(
+                        text = settings.quietStart,
+                        style = type.homeBody.copy(color = tokens.colors.textPrimary),
+                    )
+                }
+                BasicText(
+                    text = "–",
+                    style = type.homeBody.copy(color = tokens.colors.textSecondary),
+                )
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(tokens.colors.userBubble)
+                        .clickable(role = Role.Button) { editingQuietEnd = true }
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "${BotInfoCopy.QUIET_END} ${settings.quietEnd}"
+                            role = Role.Button
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag(BotInfoTags.QUIET_END),
+                ) {
+                    BasicText(
+                        text = settings.quietEnd,
+                        style = type.homeBody.copy(color = tokens.colors.textPrimary),
+                    )
+                }
+            }
         }
-        BotInfoTimeRow(
-            label = BotInfoCopy.QUIET_START,
-            value = settings.quietStart,
-            tag = BotInfoTags.QUIET_START,
-            onClick = { editingQuietStart = true },
-        )
-        BotInfoTimeRow(
-            label = BotInfoCopy.QUIET_END,
-            value = settings.quietEnd,
-            tag = BotInfoTags.QUIET_END,
-            onClick = { editingQuietEnd = true },
-        )
     }
     if (editingQuietStart) {
         BotInfoTimePickerDialog(
@@ -690,47 +779,49 @@ private fun BotInfoDataSection(
     onOpen: (BotInfoRoute) -> Unit,
 ) {
     SessionSectionLabel(BotInfoCopy.DATA_SECTION)
-    Column(Modifier.fillMaxWidth()) {
-        BotInfoEntryRow(
-            title = BotInfoCopy.DATA_MEMORY,
-            icon = BotInfoEntryIcon.BRAIN,
-            section = "memory",
-            loadState = state.memoryState,
-            count = state.snapshot?.memories?.size ?: 0,
-            tag = BotInfoTags.DATA_MEMORY,
-            onClick = { onOpen(BotInfoRoute.MEMORY) },
-        )
-        BotInfoEntryRow(
-            title = BotInfoCopy.DATA_ROUTINES,
-            icon = BotInfoEntryIcon.REPEAT,
-            section = "routines",
-            loadState = state.routinesState,
-            count = state.snapshot?.routines?.size ?: 0,
-            tag = BotInfoTags.DATA_ROUTINES,
-            onClick = { onOpen(BotInfoRoute.ROUTINES) },
-        )
-        BotInfoEntryRow(
-            title = BotInfoCopy.DATA_APPROVALS,
-            icon = BotInfoEntryIcon.CHECKMARK_SHIELD,
-            section = "approvals",
-            loadState = state.approvalsState,
-            count = state.snapshot?.approvals?.size ?: 0,
-            tag = BotInfoTags.DATA_APPROVALS,
-            onClick = { onOpen(BotInfoRoute.APPROVALS) },
-        )
-        BotInfoEntryRow(
-            title = BotInfoCopy.DATA_GRANTS,
-            icon = BotInfoEntryIcon.KEY,
-            section = "grants",
-            // iOS uses `model.approvalsState` for the grant entry as well
-            // (`BotInfoPage.swift:645-649`).
-            loadState = state.approvalsState,
-            count = state.snapshot?.grants?.count {
-                it.scope != "once"
-            } ?: 0,
-            tag = BotInfoTags.DATA_GRANTS,
-            onClick = { onOpen(BotInfoRoute.GRANTS) },
-        )
+    SettingsGroupCard {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            BotInfoEntryRow(
+                title = BotInfoCopy.DATA_MEMORY,
+                icon = BotInfoEntryIcon.BRAIN,
+                section = "memory",
+                loadState = state.memoryState,
+                count = state.snapshot?.memories?.size ?: 0,
+                tag = BotInfoTags.DATA_MEMORY,
+                onClick = { onOpen(BotInfoRoute.MEMORY) },
+            )
+            BotInfoEntryRow(
+                title = BotInfoCopy.DATA_ROUTINES,
+                icon = BotInfoEntryIcon.REPEAT,
+                section = "routines",
+                loadState = state.routinesState,
+                count = state.snapshot?.routines?.size ?: 0,
+                tag = BotInfoTags.DATA_ROUTINES,
+                onClick = { onOpen(BotInfoRoute.ROUTINES) },
+            )
+            BotInfoEntryRow(
+                title = BotInfoCopy.DATA_APPROVALS,
+                icon = BotInfoEntryIcon.CHECKMARK_SHIELD,
+                section = "approvals",
+                loadState = state.approvalsState,
+                count = state.snapshot?.approvals?.size ?: 0,
+                tag = BotInfoTags.DATA_APPROVALS,
+                onClick = { onOpen(BotInfoRoute.APPROVALS) },
+            )
+            BotInfoEntryRow(
+                title = BotInfoCopy.DATA_GRANTS,
+                icon = BotInfoEntryIcon.KEY,
+                section = "grants",
+                // iOS uses `model.approvalsState` for the grant entry as well
+                // (`BotInfoPage.swift:645-649`).
+                loadState = state.approvalsState,
+                count = state.snapshot?.grants?.count {
+                    it.scope != "once"
+                } ?: 0,
+                tag = BotInfoTags.DATA_GRANTS,
+                onClick = { onOpen(BotInfoRoute.GRANTS) },
+            )
+        }
     }
 }
 
@@ -812,6 +903,7 @@ private fun BotInfoEntryRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = "$title，$statusText"
@@ -840,7 +932,7 @@ private fun BotInfoEntryRow(
         BasicText(
             text = title,
             style = type.homeBody.copy(color = tokens.colors.textPrimary),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
         when (loadState) {
             BotInfoLoadState.Loading -> CircularProgressIndicator(
@@ -867,6 +959,7 @@ private fun BotInfoEntryRow(
                 modifier = Modifier.testTag(BotInfoTags.entryState(section, "count")),
             )
         }
+        SettingsChevron(tint = tokens.colors.textPlaceholder)
     }
 }
 
@@ -877,15 +970,16 @@ internal fun BotInfoValueRow(label: String, value: String, tag: String) {
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 42.dp)
             .semantics(mergeDescendants = true) { contentDescription = "$label $value" }
-            .padding(vertical = tokens.spacing.iconText)
+            .padding(vertical = 4.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(
             text = label,
             style = type.homeBody.copy(color = tokens.colors.textPrimary),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
         )
         BasicText(
             text = value,

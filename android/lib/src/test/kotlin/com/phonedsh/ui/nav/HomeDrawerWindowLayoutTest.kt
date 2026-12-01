@@ -50,5 +50,6 @@ class HomeDrawerWindowLayoutTest {
         assertEquals("open panel must start at top of host viewport", 0f, panel.top.value, 0.5f)
         assertEquals("panel and scrim must share full viewport height", scrim.bottom.value, panel.bottom.value, 0.5f)
         assertTrue("scrim strip sits strictly to the right of the panel", scrim.left.value >= panel.right.value - 0.5f)
+        compose.onNodeWithTag(HomeDrawerTags.CLOSE).assertDoesNotExist()
     }
 }

@@ -100,6 +100,7 @@
     <string name="pdsh_pc_fingerprint_footer">本机指纹用于核对这台手机；扫码或手动码本身就是配对确认，电脑不会再要求输入指纹。</string>
 
     <!-- Settings & Me Tab -->
+    <string name="pdsh_brand_name">DSH Bot</string>
     <string name="pdsh_settings_title">设置</string>
     <string name="pdsh_settings_setup_required">需要设置</string>
     <string name="pdsh_settings_model_setup_required">待配置模型服务</string>
@@ -111,7 +112,7 @@
     <string name="pdsh_settings_system">跟随系统</string>
     <string name="pdsh_settings_appearance_light">浅色</string>
     <string name="pdsh_settings_appearance_dark">深色</string>
-    <string name="pdsh_settings_about_app">关于 Phone DSH</string>
+    <string name="pdsh_settings_about_app">关于 DSH Bot</string>
     <string name="pdsh_settings_version">版本</string>
     <string name="pdsh_settings_build">构建</string>
     <string name="pdsh_settings_licenses">开源许可</string>
@@ -121,6 +122,49 @@
     <string name="pdsh_settings_notifications">通知</string>
     <string name="pdsh_settings_battery">电池优化豁免</string>
     <string name="pdsh_settings_predictive_back">预测返回</string>
+    <string name="pdsh_settings_group_models_agents">模型与智能体</string>
+    <string name="pdsh_settings_group_devices_connections">设备与连接</string>
+    <string name="pdsh_settings_group_automation_data">自动化与数据</string>
+    <string name="pdsh_settings_group_permissions_security">权限与安全</string>
+    <string name="pdsh_settings_group_general_about">通用与关于</string>
+    <string name="pdsh_settings_row_tono_account">Tono 账号</string>
+    <string name="pdsh_settings_tono_signed_out">未登录</string>
+    <string name="pdsh_settings_tono_signed_in">已登录</string>
+    <string name="pdsh_settings_tono_phone_tail">尾号 %1$s</string>
+    <string name="pdsh_settings_row_agent_presets">Agent 预设</string>
+    <string name="pdsh_settings_row_plugins_tools">插件与工具</string>
+    <string name="pdsh_settings_row_devices">设备连接</string>
+    <string name="pdsh_settings_value_bluetooth">蓝牙</string>
+    <string name="pdsh_settings_row_remote_connections">远程与扩展连接</string>
+    <string name="pdsh_settings_remote_summary">MCP · SSH · GitHub · ADB</string>
+    <string name="pdsh_settings_remote_section_protocols">协议与主机</string>
+    <string name="pdsh_settings_remote_section_bridges">开发与跨端桥接</string>
+    <string name="pdsh_settings_row_mcp">MCP 与局域网设备</string>
+    <string name="pdsh_settings_row_ssh">SSH 主机</string>
+    <string name="pdsh_settings_row_github_agent">GitHub Agent</string>
+    <string name="pdsh_settings_row_android_adb">Android ADB</string>
+    <string name="pdsh_settings_row_schedules">定时任务</string>
+    <string name="pdsh_settings_row_folders">文件夹</string>
+    <string name="pdsh_settings_row_archived_sessions">已归档会话</string>
+    <string name="pdsh_settings_row_permission_defaults">新会话默认权限</string>
+    <string name="pdsh_settings_row_network">网络访问</string>
+    <string name="pdsh_settings_row_general_display">通用与显示</string>
+    <string name="pdsh_settings_general_section_ui">界面与语言</string>
+    <string name="pdsh_settings_general_section_conversation">对话体验</string>
+    <string name="pdsh_settings_row_appearance">外观</string>
+    <string name="pdsh_settings_row_language">语言</string>
+    <string name="pdsh_settings_row_font_size">字号</string>
+    <string name="pdsh_settings_row_work_details">工作过程</string>
+    <string name="pdsh_settings_row_shortcuts">快捷键</string>
+    <string name="pdsh_settings_row_engine_runtime">引擎与运行状态</string>
+    <string name="pdsh_settings_row_engine_status">引擎状态</string>
+    <string name="pdsh_settings_row_runtime_details">运行状态</string>
+    <string name="pdsh_settings_row_restart_engine">重新启动引擎</string>
+    <string name="pdsh_settings_row_developer_tools">开发者工具</string>
+    <string name="pdsh_settings_engine_reset_footer">仅在引擎无响应或重启失败时使用。</string>
+    <string name="pdsh_settings_tier_view_only">仅查看</string>
+    <string name="pdsh_settings_tier_workspace_write">可写工作区</string>
+    <string name="pdsh_settings_tier_full_access">完全权限</string>
 
     <!-- Model Provider Settings -->
     <string name="pdsh_provider_title">模型服务</string>

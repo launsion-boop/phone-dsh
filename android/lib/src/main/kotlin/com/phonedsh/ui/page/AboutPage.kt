@@ -259,7 +259,7 @@ public fun AboutPage(
                                 .testTag("pdsh.about.brand-logo"),
                         )
                         BasicText(
-                            text = "Phone DSH",
+                            text = com.phonedsh.ui.i18n.pdshString(R.string.pdsh_brand_name),
                             style = type.pageTitle.copy(
                                 fontSize = HomeMetrics.NAV_TITLE_SIZE_PT.sp,
                                 fontWeight = FontWeight.SemiBold,

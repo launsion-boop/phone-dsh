@@ -2,9 +2,9 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!--
   English default string resources for :app (paired with values-zh-rCN/strings.xml).
-  `android:label` stays literal "Phone DSH" in AndroidManifest.xml.
 -->
 <resources>
+    <string name="app_name">DSH Bot</string>
     <string name="pdsh_signing_notice_debug">Debug signing, not for release</string>
     <string name="pdsh_signing_notice_release">Release signing, releasable</string>
     <string name="pdsh_ubuntu_approval_title_real">Allow local Ubuntu environment?</string>

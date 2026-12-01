@@ -449,10 +449,16 @@ public fun SettingsNavAction(
     enabled: Boolean = true,
 ) {
     val tokens = LocalUiTokens.current
-    val isBackChevron = text == BACK_GLYPH
-    val localizedText = if (isBackChevron) text else pdshLocalize(text)
+    val resolvedIcon: PdshIcon? = when (text) {
+        BACK_GLYPH -> PdshIcon.CHEVRON_LEFT
+        SETTINGS_CLOSE_GLYPH, UiStrings.CANCEL, "Cancel" -> PdshIcon.CLOSE
+        UiStrings.SAVE, "Save", UiStrings.SETTINGS_DONE, UiStrings.SETTINGS_DONE_EN -> PdshIcon.CHECK
+        else -> null
+    }
+    val localizedText = if (text == BACK_GLYPH || text == SETTINGS_CLOSE_GLYPH) text else pdshLocalize(text)
     val localizedDesc = pdshLocalize(description)
     val shape = androidx.compose.foundation.shape.CircleShape
+    val iconTint = if (enabled) tokens.colors.textPrimary else tokens.colors.textTertiary
     Box(
         modifier = modifier
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
@@ -462,19 +468,19 @@ public fun SettingsNavAction(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = localizedDesc
-                if (isBackChevron) {
-                    this.text = AnnotatedString(BACK_GLYPH)
+                if (resolvedIcon != null) {
+                    this.text = AnnotatedString(localizedText)
                 }
             }
             .heightIn(min = 40.dp).widthIn(min = 40.dp)
-            .padding(horizontal = tokens.spacing.iconText),
+            .padding(horizontal = if (resolvedIcon != null) 0.dp else tokens.spacing.iconText),
         contentAlignment = Alignment.Center,
     ) {
-        if (isBackChevron) {
-            PdshIconView(PdshIcon.CHEVRON_LEFT, 18.dp, tokens.colors.textPrimary, null)
+        if (resolvedIcon != null) {
+            PdshIconView(resolvedIcon, 18.dp, iconTint, null)
         } else {
             BasicText(text = localizedText, style = LocalUiType.current.pageTitle.copy(
-                color = if (enabled) tokens.colors.textPrimary else tokens.colors.textTertiary))
+                color = iconTint))
         }
     }
 }

@@ -181,7 +181,6 @@ import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.PdshAlertDialog
 import com.phonedsh.ui.theme.PdshDropdownMenu
-import com.phonedsh.ui.theme.PdshMenuDivider
 import com.phonedsh.ui.theme.pdshMenuItemColors
 import com.phonedsh.ui.theme.generated.UiTokenNames
 import kotlinx.coroutines.delay
@@ -281,6 +280,7 @@ public fun ChatPage(
     onOpenRunStatus: () -> Unit = {},
     onOpenDeviceConnections: () -> Unit = {},
     onOpenSessionSettings: () -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null,
     onStartEngine: () -> Unit = {},
     onRestartEngine: () -> Unit = {},
     onConfigureProvider: (() -> Unit)? = null,
@@ -426,6 +426,7 @@ public fun ChatPage(
                     onOpenRunStatus = onOpenRunStatus,
                     onOpenDeviceConnections = onOpenDeviceConnections,
                     hasOnlineDevices = state.hasOnlineDevices,
+                    onOpenSettings = onOpenSettings,
                     onExportTranscript = onExportTranscript,
                     onOpenArtifacts = onOpenArtifacts,
                     onOpenWorkbench = onOpenWorkbench,
@@ -597,10 +598,13 @@ private fun RenameSessionOverlay(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val dialogShape = RoundedCornerShape(tokens.radius.card)
+    val fieldShape = RoundedCornerShape(tokens.radius.card)
     var draft by remember(title) { mutableStateOf(title) }
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .testTag(UiPageTags.CHAT_RENAME_OVERLAY),
         contentAlignment = Alignment.Center,
     ) {
@@ -617,7 +621,9 @@ private fun RenameSessionOverlay(
             modifier = Modifier
                 .padding(horizontal = tokens.geometry.pageOuterMarginH)
                 .fillMaxWidth()
-                .background(tokens.colors.input, RoundedCornerShape(tokens.radius.card))
+                .clip(dialogShape)
+                .background(tokens.colors.surface, dialogShape)
+                .border(tokens.stroke.hairline, tokens.colors.borderLight, dialogShape)
                 .semantics { contentDescription = UiStrings.RENAME_DIALOG_TITLE }
                 .padding(tokens.geometry.cardPadding),
             verticalArrangement = Arrangement.spacedBy(tokens.geometry.bannerGap),
@@ -630,17 +636,28 @@ private fun RenameSessionOverlay(
             BasicTextField(
                 value = draft,
                 onValueChange = { draft = it },
-                textStyle = type.secondary.copy(color = tokens.colors.primary),
+                textStyle = type.body.copy(color = tokens.colors.primary),
                 cursorBrush = SolidColor(tokens.colors.accent),
+                singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(UiPageTags.CHAT_RENAME_FIELD),
                 decorationBox = { inner ->
-                    Box {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(fieldShape)
+                            .background(tokens.colors.input, fieldShape)
+                            .border(tokens.stroke.hairline, tokens.colors.borderLight, fieldShape)
+                            .padding(
+                                horizontal = ChatMetrics.BACK_TO_LATEST_PADDING_H_PT.dp,
+                                vertical = ChatMetrics.BACK_TO_LATEST_PADDING_V_PT.dp,
+                            ),
+                    ) {
                         if (draft.isEmpty()) {
                             BasicText(
                                 text = pdshLocalize(UiStrings.RENAME_FIELD),
-                                style = type.secondary.copy(color = tokens.colors.tertiary),
+                                style = type.body.copy(color = tokens.colors.tertiary),
                             )
                         }
                         inner()
@@ -772,6 +789,7 @@ private fun ChatHeader(
     onOpenRunStatus: () -> Unit,
     onOpenDeviceConnections: () -> Unit,
     hasOnlineDevices: Boolean?,
+    onOpenSettings: (() -> Unit)? = null,
     onExportTranscript: () -> Unit,
     onOpenSessionSettings: () -> Unit,
     onOpenArtifacts: (() -> Unit)? = null,
@@ -787,7 +805,6 @@ private fun ChatHeader(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    var menuOpen by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier.fillMaxWidth().statusBarsPadding()
@@ -822,74 +839,16 @@ private fun ChatHeader(
         PdshHeaderActionPill(
             hasOnlineDevices = hasOnlineDevices == true,
             onDeviceClick = onOpenDeviceConnections,
-            onMenuClick = { menuOpen = true },
+            onMenuClick = { onOpenSettings?.invoke() },
             deviceTestTag = CHAT_HEADER_DEVICE_TAG,
             menuTestTag = UiPageTags.CHAT_HEADER_MENU,
+            trailingIcon = PdshIcon.CHAT_MORE,
+            menuContentDescription = pdshText("设置", "Settings"),
             deviceIconSize = ChatMetrics.CHAT_DEVICE_ICON_SIZE_PT.dp,
             menuIconSize = ChatMetrics.CHAT_HEADER_MORE_ICON_PT.dp,
             deviceDotSize = ChatMetrics.CHAT_DEVICE_STATUS_DOT_PT.dp,
             deviceDotInset = ChatMetrics.CHAT_DEVICE_STATUS_INSET_PT.dp,
             deviceDotBorder = ChatMetrics.CHAT_DEVICE_STATUS_BORDER_PT.dp,
-            menuContent = {
-                PdshDropdownMenu(
-                    expanded = menuOpen, onDismissRequest = { menuOpen = false },
-                    modifier = Modifier.widthIn(min = 232.dp),
-                ) {
-                    val itemColors = pdshMenuItemColors(tokens)
-                    val english = pdshIsEnglish()
-                    val subagentRows = subagents
-                    if (subagentRows != null && subagentRows.isNotEmpty() && onOpenSubagentCatalog != null) {
-                        DropdownMenuItem(
-                            text = { Text(if (english) "Subagents (${subagentRows.size})" else "子智能体（${subagentRows.size}）") },
-                            leadingIcon = { PdshIconView(PdshIcon.PEOPLE, 18.dp, tokens.colors.textPrimary, null) },
-                            colors = itemColors,
-                            onClick = { menuOpen = false; onOpenSubagentCatalog() },
-                        )
-                    }
-                    val jobRows = jobs
-                    if (jobRows != null && jobRows.isNotEmpty() && onOpenJobs != null) {
-                        DropdownMenuItem(
-                            text = { Text(if (english) "Background jobs (${jobRows.size})" else "${UiStrings.CHAT_JOBS_TITLE}（${jobRows.size}）") },
-                            leadingIcon = { PdshIconView(PdshIcon.LIST, 18.dp, tokens.colors.textPrimary, null) },
-                            colors = itemColors,
-                            onClick = { menuOpen = false; onOpenJobs() },
-                        )
-                    }
-                    val scheduleRows = schedules
-                    if (scheduleRows != null && scheduleRows.isNotEmpty() && onOpenSchedules != null) {
-                        DropdownMenuItem(
-                            text = { Text(if (english) "Scheduled tasks (${scheduleRows.size})" else "${UiStrings.CHAT_SCHEDULES_TITLE}（${scheduleRows.size}）") },
-                            leadingIcon = { PdshIconView(PdshIcon.CALENDAR_CLOCK, 18.dp, tokens.colors.textPrimary, null) },
-                            colors = itemColors,
-                            onClick = { menuOpen = false; onOpenSchedules() },
-                        )
-                    }
-                    onOpenArtifacts?.let { action -> DropdownMenuItem(text = { Text(pdshLocalize(UiStrings.HEADER_ARTIFACTS)) }, leadingIcon = { PdshIconView(PdshIcon.BOX, 18.dp, tokens.colors.textPrimary, null) }, colors = itemColors, onClick = { menuOpen = false; action() }) }
-                    onOpenWorkbench?.let { action -> DropdownMenuItem(text = { Text(pdshLocalize(UiStrings.HEADER_WORKBENCH)) }, leadingIcon = { PdshIconView(PdshIcon.FOLDER, 18.dp, tokens.colors.textPrimary, null) }, colors = itemColors, onClick = { menuOpen = false; action() }) }
-                    DropdownMenuItem(text = { Text(pdshLocalize(UiStrings.HEADER_EXPORT)) }, leadingIcon = { PdshIconView(PdshIcon.SHARE, 18.dp, tokens.colors.textPrimary, null) }, colors = itemColors, onClick = { menuOpen = false; onExportTranscript() })
-                    DropdownMenuItem(text = { Text(pdshLocalize(UiStrings.HEADER_RUN_STATUS)) }, leadingIcon = { PdshIconView(PdshIcon.WAVEFORM, 18.dp, tokens.colors.textPrimary, null) }, colors = itemColors, onClick = { menuOpen = false; onOpenRunStatus() })
-                    DropdownMenuItem(text = { Text(pdshLocalize(UiStrings.HEADER_SESSION_SETTINGS)) }, leadingIcon = { PdshIconView(PdshIcon.PUZZLE, 18.dp, tokens.colors.textPrimary, null) }, colors = itemColors, onClick = { menuOpen = false; onOpenSessionSettings() })
-                    PdshMenuDivider()
-                    agentPreset?.let { preset ->
-                        DropdownMenuItem(text = { Text(if (english) "Agent preset: $preset" else "Agent 预设：$preset") }, colors = itemColors, onClick = {}, enabled = false)
-                    }
-                    CollapseTiming.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.chatMenuLabel()) },
-                            colors = itemColors,
-                            onClick = {
-                                onSetCollapseTiming?.invoke(option)
-                                menuOpen = false
-                            },
-                            enabled = onSetCollapseTiming != null,
-                            leadingIcon = if (collapseTiming == option) {
-                                { PdshIconView(PdshIcon.CHECK, ChatMetrics.CHAT_HEADER_MORE_ICON_PT.dp, tokens.colors.textPrimary, "当前选择") }
-                            } else null,
-                            modifier = Modifier.testTag(collapseTimingTag(option)),
-                        )
-                    }
-                }
-            },
         )
     }
 }
@@ -964,13 +923,23 @@ private fun TopFailureBanner(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val bannerShape = RoundedCornerShape(tokens.radius.card)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(
+                horizontal = HomeMetrics.chromeInset,
+                vertical = tokens.spacing.badgeInsetV,
+            )
+            .clip(bannerShape)
+            .background(tokens.colors.warning.copy(alpha = WARNING_WASH_ALPHA), bannerShape)
+            .border(tokens.stroke.hairline, tokens.colors.warning.copy(alpha = WARNING_BORDER_ALPHA), bannerShape)
             .testTag(UiTags.FAIL_LOUD_BANNER)
             .padding(
-                horizontal = ChatMetrics.FAILURE_BANNER_INSET_H_PT.dp,
-                vertical = ChatMetrics.FAILURE_BANNER_INSET_V_PT.dp,
+                start = ChatMetrics.FAILURE_BANNER_GAP_PT.dp,
+                end = ChatMetrics.FAILURE_BANNER_INSET_H_PT.dp,
+                top = ChatMetrics.FAILURE_BANNER_INSET_V_PT.dp,
+                bottom = ChatMetrics.FAILURE_BANNER_INSET_V_PT.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ChatMetrics.FAILURE_BANNER_GAP_PT.dp),
@@ -1010,7 +979,7 @@ private fun TopFailureBanner(
         ) {
             PdshIconView(
                 icon = PdshIcon.CLOSE,
-                size = 14.dp,
+                size = ChatMetrics.TODO_DOCK_GLYPH_PT.dp,
                 tint = tokens.colors.secondary,
                 contentDescription = null,
             )
@@ -1916,10 +1885,22 @@ private fun ChatTranscript(
         var previousSizes: Map<Int, Int>? = null
         var previousViewportHeight: Int? = null
         snapshotFlow {
-            val info = listState.layoutInfo
-            info.visibleItemsInfo.associate { it.index to it.size } to
-                (info.viewportEndOffset - info.viewportStartOffset - info.beforeContentPadding - info.afterContentPadding)
-        }.collect { (currentSizes, viewportHeight) ->
+            // Skip per-frame visible-item map allocations while the user is
+            // actively flinging or scrolled away at 120Hz (BUG-AND-751).
+            if (listState.isScrollInProgress || scrolledAway || autoScrolling) {
+                null
+            } else {
+                val info = listState.layoutInfo
+                info.visibleItemsInfo.associate { it.index to it.size } to
+                    (info.viewportEndOffset - info.viewportStartOffset - info.beforeContentPadding - info.afterContentPadding)
+            }
+        }.collect { snapshot ->
+            if (snapshot == null) {
+                previousSizes = null
+                previousViewportHeight = null
+                return@collect
+            }
+            val (currentSizes, viewportHeight) = snapshot
             val previous = previousSizes
             val previousViewport = previousViewportHeight
             previousSizes = currentSizes
@@ -2042,8 +2023,14 @@ private fun ChatTranscript(
                 // put the first row directly under the header.
                 verticalArrangement = Arrangement.Bottom,
             ) {
-                item(key = CHROME_ITEM) { TranscriptChrome(state = state, historyScheduled = historyScheduled) }
-                itemsIndexed(items = state.rows, key = { _, row -> row.id }) { index, row ->
+                item(key = CHROME_ITEM, contentType = "transcript-chrome") {
+                    TranscriptChrome(state = state, historyScheduled = historyScheduled)
+                }
+                itemsIndexed(
+                    items = state.rows,
+                    key = { _, row -> row.id },
+                    contentType = { _, row -> row::class },
+                ) { index, row ->
                     val gap = rowGap(previous = state.rows.getOrNull(index - 1), current = row)
                     Box(modifier = if (gap == null) Modifier else Modifier.padding(top = gap)) {
                         Column {
@@ -2439,9 +2426,27 @@ private fun ReadyState() {
             .testTag(UiPageTags.CHAT_EMPTY_READY),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(ChatMetrics.ABOUT_BRANDING_LOGO_SIZE_PT.dp)
+                    .clip(CircleShape)
+                    .background(tokens.colors.surface, CircleShape)
+                    .border(tokens.stroke.hairline, tokens.colors.borderLight, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                PdshIconView(
+                    icon = PdshIcon.TERMINAL,
+                    size = HomeMetrics.navIcon,
+                    tint = tokens.colors.secondary,
+                    contentDescription = null,
+                )
+            }
             BasicText(
-                text = UiStrings.READY_TITLE,
+                text = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_brand_name),
                 style = type.headline.copy(color = tokens.colors.secondary),
                 maxLines = 1,
             )
@@ -2728,15 +2733,9 @@ private fun ComposerDock(
                 )
             }
         } else Composer(
-                // The dock is floored at the iOS-measured collapsed composer height
-                // (94 pt since commit `86a39aac`; `ChatMetrics.COMPOSER_HEIGHT_PT`
-                // carries the commit reference, not a guess). The card's own padding
-                // stack already draws more than this, so the floor pins the page's
-                // number against a collapse rather than adding space today. The outer
-                // *bottom* margin the same commit took from 8 to 0 is applied by the
-                // Composer surface itself (the source-owned zero bottom margin), not
-                // by this page, so it stays a separate follow-up.
-                modifier = Modifier.heightIn(min = ChatMetrics.composerHeight),
+                // Let `Composer` own its collapsed (52dp) vs expanded (104dp) card height
+                // so the idle DSH composer aligns 0px with `BotComposer` above the nav bar
+                // without a 30dp dead gap below the card (BUG-AND-751).
                 text = composer.draft,
                 onTextChange = onDraftChange,
                 placeholder = composer.placeholder,
@@ -2753,6 +2752,7 @@ private fun ComposerDock(
                 contextPressure = state.contextPressure,
                 contextBreakdown = state.contextBreakdown,
                 statsMode = state.composerStatsMode,
+                hasAttachments = composer.attachments.isNotEmpty(),
                 outerTopInset = if (hasDockRows) Dp(0f) else null,
                 onTruncated = { truncated = true },
                 onMenuKey = ::handleSlashKey,
@@ -2763,6 +2763,17 @@ private fun ComposerDock(
                         slashCommands.getOrNull(slashHighlight)?.let { chooseCommand(it.name) }
                         true
                     }
+                },
+                collapsedLeading = {
+                    ComposerAddMenuButton(
+                        enabled = composer.enabled,
+                        availability = availability,
+                        onSpeakRecentReply = onSpeakRecentReply,
+                        onDraftChange = onDraftChange,
+                        onAddImages = onAddImages,
+                        onAddFiles = onAddFiles,
+                        compact = true,
+                    )
                 },
                 controls = {
                     ComposerControls(
@@ -3611,6 +3622,96 @@ private fun ReferenceMenuView(
  * model, followed by the action cluster in the same constrained row.
  */
 @Composable
+private fun ComposerAddMenuButton(
+    enabled: Boolean,
+    availability: ComposerAvailability,
+    onSpeakRecentReply: (() -> Unit)?,
+    onDraftChange: (String) -> Unit,
+    onAddImages: () -> Unit,
+    onAddFiles: () -> Unit,
+    compact: Boolean = false,
+) {
+    val tokens = LocalUiTokens.current
+    var addOpen by remember { mutableStateOf(false) }
+    val buttonModifier = if (compact) {
+        Modifier
+            .size(HomeMetrics.sendButton)
+            .testTag(UiPageTags.COMPOSER_ADD)
+    } else {
+        Modifier
+            .size(width = ChatMetrics.COMPOSER_CONTROL_MIN_WIDTH_PT.dp, height = ChatMetrics.COMPOSER_CONTROL_ROW_HEIGHT_PT.dp)
+            .testTag(UiPageTags.COMPOSER_ADD)
+    }
+    val iconSize = if (compact) {
+        ChatMetrics.DISCLOSURE_CATEGORY_ICON_PT.dp
+    } else {
+        HomeMetrics.COMPOSER_ICON_PT.dp
+    }
+    Box {
+        PdshIconButton(
+            onClick = { addOpen = true },
+            enabled = enabled,
+            shape = RoundedCornerShape(percent = 50),
+            contentDescription = pdshLocalize(UiStrings.COMPOSER_ADD_MENU),
+            modifier = buttonModifier,
+        ) {
+            PdshIconView(PdshIcon.PLUS, iconSize, tokens.colors.primaryButton, null)
+        }
+        PdshDropdownMenu(
+            expanded = addOpen, onDismissRequest = { addOpen = false },
+        ) {
+            val itemColors = pdshMenuItemColors(tokens)
+            val menuIconSize = ChatMetrics.CHAT_HEADER_MORE_ICON_PT.dp
+            if (availability.addFiles) DropdownMenuItem(
+                text = { Text(pdshLocalize(UiStrings.COMPOSER_ADD_FILE)) },
+                leadingIcon = { PdshIconView(PdshIcon.DOC_PLUS, menuIconSize, tokens.colors.textPrimary, null) },
+                colors = itemColors,
+                onClick = { addOpen = false; onAddFiles() },
+            )
+            if (availability.supportsSpeech) DropdownMenuItem(
+                text = { Text(pdshText("朗读最近回复", "Read last reply aloud")) },
+                leadingIcon = {
+                    PdshIconView(
+                        PdshIcon.SPEAKER,
+                        menuIconSize,
+                        if (availability.speakRecentReply && onSpeakRecentReply != null) tokens.colors.textPrimary else tokens.colors.textTertiary,
+                        null,
+                    )
+                },
+                colors = itemColors,
+                enabled = availability.speakRecentReply && onSpeakRecentReply != null,
+                onClick = { addOpen = false; onSpeakRecentReply?.invoke() },
+            )
+            if (availability.addImages) DropdownMenuItem(
+                text = { Text(pdshLocalize(UiStrings.COMPOSER_ADD_IMAGE)) },
+                leadingIcon = { PdshIconView(PdshIcon.PHOTO, menuIconSize, tokens.colors.textPrimary, null) },
+                colors = itemColors,
+                onClick = { addOpen = false; onAddImages() },
+            )
+            DropdownMenuItem(
+                text = { Text(pdshLocalize(UiStrings.COMPOSER_ADD_REFERENCE)) },
+                leadingIcon = { PdshIconView(PdshIcon.AT, menuIconSize, tokens.colors.textPrimary, null) },
+                colors = itemColors,
+                onClick = {
+                    addOpen = false
+                    onPickReferenceTrigger(onDraftChange)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(pdshLocalize(UiStrings.COMPOSER_ADD_COMMAND)) },
+                leadingIcon = { PdshIconView(PdshIcon.SLASH_SQUARE, menuIconSize, tokens.colors.textPrimary, null) },
+                colors = itemColors,
+                onClick = {
+                    addOpen = false
+                    // iOS: a leading `/` opens the command menu in place.
+                    onPickSlashTrigger(onDraftChange)
+                },
+            )
+        }
+    }
+}
+
+@Composable
 private fun ComposerControls(
     state: ChatScreenState,
     availability: ComposerAvailability,
@@ -3622,74 +3723,18 @@ private fun ComposerControls(
     onRetryAccessModes: () -> Unit = {},
     onSelectModel: (String, String?) -> Unit,
 ) {
-    val tokens = LocalUiTokens.current
     val composer = state.composer
-    var addOpen by remember { mutableStateOf(false) }
     ComposerToolbar(
         add = {
-        Box {
-            PdshIconButton(
-                onClick = { addOpen = true },
+            ComposerAddMenuButton(
                 enabled = composer.enabled,
-                shape = RoundedCornerShape(percent = 50),
-                contentDescription = pdshLocalize(UiStrings.COMPOSER_ADD_MENU),
-                modifier = Modifier
-                    .size(width = ChatMetrics.COMPOSER_CONTROL_MIN_WIDTH_PT.dp, height = ChatMetrics.COMPOSER_CONTROL_ROW_HEIGHT_PT.dp)
-                    .testTag(UiPageTags.COMPOSER_ADD),
-            ) {
-                PdshIconView(PdshIcon.PLUS, HomeMetrics.COMPOSER_ICON_PT.dp, tokens.colors.primaryButton, null)
-            }
-            PdshDropdownMenu(
-                expanded = addOpen, onDismissRequest = { addOpen = false },
-            ) {
-                val itemColors = pdshMenuItemColors(tokens)
-                if (availability.addFiles) DropdownMenuItem(
-                    text = { Text(pdshLocalize(UiStrings.COMPOSER_ADD_FILE)) },
-                    leadingIcon = { PdshIconView(PdshIcon.DOC_PLUS, 18.dp, tokens.colors.textPrimary, null) },
-                    colors = itemColors,
-                    onClick = { addOpen = false; onAddFiles() },
-                )
-                if (availability.supportsSpeech) DropdownMenuItem(
-                    text = { Text(pdshText("朗读最近回复", "Read last reply aloud")) },
-                    leadingIcon = {
-                        PdshIconView(
-                            PdshIcon.SPEAKER,
-                            18.dp,
-                            if (availability.speakRecentReply && onSpeakRecentReply != null) tokens.colors.textPrimary else tokens.colors.textTertiary,
-                            null,
-                        )
-                    },
-                    colors = itemColors,
-                    enabled = availability.speakRecentReply && onSpeakRecentReply != null,
-                    onClick = { addOpen = false; onSpeakRecentReply?.invoke() },
-                )
-                if (availability.addImages) DropdownMenuItem(
-                    text = { Text(pdshLocalize(UiStrings.COMPOSER_ADD_IMAGE)) },
-                    leadingIcon = { PdshIconView(PdshIcon.PHOTO, 18.dp, tokens.colors.textPrimary, null) },
-                    colors = itemColors,
-                    onClick = { addOpen = false; onAddImages() },
-                )
-                DropdownMenuItem(
-                    text = { Text(pdshLocalize(UiStrings.COMPOSER_ADD_REFERENCE)) },
-                    leadingIcon = { PdshIconView(PdshIcon.AT, 18.dp, tokens.colors.textPrimary, null) },
-                    colors = itemColors,
-                    onClick = {
-                        addOpen = false
-                        onPickReferenceTrigger(onDraftChange)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(pdshLocalize(UiStrings.COMPOSER_ADD_COMMAND)) },
-                    leadingIcon = { PdshIconView(PdshIcon.SLASH_SQUARE, 18.dp, tokens.colors.textPrimary, null) },
-                    colors = itemColors,
-                    onClick = {
-                        addOpen = false
-                        // iOS: a leading `/` opens the command menu in place.
-                        onPickSlashTrigger(onDraftChange)
-                    },
-                )
-            }
-        }
+                availability = availability,
+                onSpeakRecentReply = onSpeakRecentReply,
+                onDraftChange = onDraftChange,
+                onAddImages = onAddImages,
+                onAddFiles = onAddFiles,
+                compact = false,
+            )
         },
         access = {
             AccessModeMenuButton(
@@ -4105,6 +4150,8 @@ private const val ANSWER_KEY: String = "answer"
 
 /** iOS `errorBanner`'s wash behind a transcript failure (an 8% warning layer). */
 private const val WARNING_WASH_ALPHA: Float = 0.08f
+/** iOS `errorBanner`'s hairline border opacity (`ChatPage.swift:1400`). */
+private const val WARNING_BORDER_ALPHA: Float = 0.22f
 
 /** iOS `composerControls`' 调用指令: a bare `/` opens the command menu in place. */
 private fun onPickSlashTrigger(onDraftChange: (String) -> Unit) {
@@ -4403,7 +4450,11 @@ public fun NativeJobListSheet(
                     .testTag(UiPageTags.CHAT_JOBS_SHEET_LIST),
                 contentPadding = PaddingValues(vertical = tokens.geometry.cardOuterMarginV),
             ) {
-                itemsIndexed(items = state.rows, key = { _, row -> row.id }) { index, row ->
+                itemsIndexed(
+                    items = state.rows,
+                    key = { _, row -> row.id },
+                    contentType = { _, _ -> "chat-job-row" },
+                ) { index, row ->
                     if (index > 0) SessionHairline()
                     ChatJobRowView(row)
                 }
@@ -4461,7 +4512,11 @@ public fun NativeScheduleListSheet(
                     .testTag(UiPageTags.CHAT_SCHEDULES_SHEET_LIST),
                 contentPadding = PaddingValues(vertical = tokens.geometry.cardOuterMarginV),
             ) {
-                itemsIndexed(items = state.rows, key = { _, row -> row.id }) { index, row ->
+                itemsIndexed(
+                    items = state.rows,
+                    key = { _, row -> row.id },
+                    contentType = { _, _ -> "chat-schedule-row" },
+                ) { index, row ->
                     if (index > 0) SessionHairline()
                     ChatScheduleRowView(row)
                 }

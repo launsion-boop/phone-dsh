@@ -99,6 +99,7 @@ public fun PdshSlideDrawerOverlay(
     scrimTag: String,
     modifier: Modifier = Modifier,
     minPageStrip: Dp = HomeMetrics.NAV_BUTTON_PT.dp,
+    fullWidth: Boolean = false,
     handleBack: Boolean = true,
     startClosed: Boolean = true,
     onOpening: () -> Unit = {},
@@ -112,11 +113,67 @@ public fun PdshSlideDrawerOverlay(
 ) {
     val tokens = LocalUiTokens.current
     val drawer = tokens.drawer
-    val panelShape = RoundedCornerShape(
-        topEnd = drawer.panelTrailingRadius,
-        bottomEnd = drawer.panelTrailingRadius,
-    )
-    val closedOffset = drawer.closedOffset.value
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .semantics {
+                this.paneTitle = paneTitle
+                isTraversalGroup = true
+            },
+    ) {
+        val panelWidth = if (fullWidth) maxWidth else minOf(drawer.width, (maxWidth - minPageStrip).coerceAtLeast(0.dp))
+        val panelShape = if (fullWidth) {
+            RoundedCornerShape(0.dp)
+        } else {
+            RoundedCornerShape(
+                topEnd = drawer.panelTrailingRadius,
+                bottomEnd = drawer.panelTrailingRadius,
+            )
+        }
+        val closedOffset = if (fullWidth) -panelWidth.value else drawer.closedOffset.value
+
+        PdshSlideDrawerOverlayContent(
+            isOpen = isOpen,
+            onClose = onClose,
+            scrimTag = scrimTag,
+            maxWidth = maxWidth,
+            panelWidth = panelWidth,
+            panelShape = panelShape,
+            closedOffset = closedOffset,
+            fullWidth = fullWidth,
+            handleBack = handleBack,
+            startClosed = startClosed,
+            onOpening = onOpening,
+            onClosing = onClosing,
+            overlayContent = overlayContent,
+            panelContent = panelContent,
+        )
+    }
+}
+
+@Composable
+private fun PdshSlideDrawerOverlayContent(
+    isOpen: Boolean,
+    onClose: () -> Unit,
+    scrimTag: String,
+    maxWidth: Dp,
+    panelWidth: Dp,
+    panelShape: Shape,
+    closedOffset: Float,
+    fullWidth: Boolean,
+    handleBack: Boolean,
+    startClosed: Boolean,
+    onOpening: () -> Unit,
+    onClosing: () -> Unit,
+    overlayContent: @Composable BoxScope.(requestClose: () -> Unit) -> Unit,
+    panelContent: @Composable (
+        panelModifier: Modifier,
+        panelShape: Shape,
+        requestClose: () -> Unit,
+    ) -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val drawer = tokens.drawer
     var visible by remember { mutableStateOf(isOpen) }
     var panelOffset by remember {
         mutableFloatStateOf(if (startClosed) closedOffset else if (isOpen) 0f else closedOffset)
@@ -204,67 +261,28 @@ public fun PdshSlideDrawerOverlay(
         }
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .semantics {
-                this.paneTitle = paneTitle
-                isTraversalGroup = true
-            },
-    ) {
-        val panelWidth = minOf(drawer.width, (maxWidth - minPageStrip).coerceAtLeast(0.dp))
-        val visiblePanelRight = (panelWidth + panelOffset.dp).coerceIn(0.dp, maxWidth)
-        val scrimHitWidth = (maxWidth - visiblePanelRight).coerceAtLeast(0.dp)
+    val visiblePanelRight = (panelWidth + panelOffset.dp).coerceIn(0.dp, maxWidth)
+    val scrimHitWidth = (maxWidth - visiblePanelRight).coerceAtLeast(0.dp)
+    val scrimAlpha = if (fullWidth) {
+        (1f + panelOffset / panelWidth.value.coerceAtLeast(1f)).coerceIn(0f, 1f) * drawer.scrimMaxOpacity
+    } else {
+        DrawerGesture.scrimAlpha(panelOffset)
+    }
 
-        Box(Modifier.fillMaxSize()) {
-            // Full-viewport visual scrim behind the panel (covers rounded corners & edge-to-edge area).
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = DrawerGesture.scrimAlpha(panelOffset))),
-            )
-            // Uncovered scrim strip to the right of the panel: handles tap & drag-to-close
-            // without ever overlapping the panel hit area.
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .fillMaxHeight()
-                    .width(scrimHitWidth)
-                    .pointerInput(drawer) {
-                        pdshDrawerDrag(
-                            dragMinimumDistance = drawer.dragMinimumDistance,
-                            initialOffset = { panelOffset },
-                            onOffset = {
-                                if (!closing && !dismissedLocally) {
-                                    motionJob?.cancel()
-                                    panelOffset = it
-                                }
-                            },
-                            onRelease = { dx, velocity ->
-                                if (!closing && !dismissedLocally) {
-                                    when (DrawerGesture.release(dx, velocity)) {
-                                        DrawerRelease.Close -> requestClose()
-                                        DrawerRelease.Settle -> settleBack()
-                                    }
-                                }
-                            },
-                            onTap = ::requestClose,
-                        )
-                    }
-                    .semantics {
-                        contentDescription = "关闭抽屉"
-                        role = Role.Button
-                        onClick(label = "关闭抽屉") { requestClose(); true }
-                    }
-                    .testTag(scrimTag),
-            )
-            val panelModifier = Modifier
-                .align(Alignment.TopStart)
-                .width(panelWidth)
+    Box(Modifier.fillMaxSize()) {
+        // Full-viewport visual scrim behind the panel (visible while sliding/dragging).
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha)),
+        )
+        // Uncovered scrim strip to the right of the panel: handles tap & drag-to-close
+        // without ever overlapping the panel hit area.
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
                 .fillMaxHeight()
-                .offset { IntOffset(panelOffset.dp.roundToPx(), 0) }
-                .pdshDrawerShadow(tokens.shadow, panelShape)
-                .pdshDrawerClipToShape(panelShape)
+                .width(scrimHitWidth)
                 .pointerInput(drawer) {
                     pdshDrawerDrag(
                         dragMinimumDistance = drawer.dragMinimumDistance,
@@ -283,11 +301,45 @@ public fun PdshSlideDrawerOverlay(
                                 }
                             }
                         },
+                        onTap = ::requestClose,
                     )
                 }
-            panelContent(panelModifier, panelShape, ::requestClose)
-            overlayContent(::requestClose)
-        }
+                .semantics {
+                    contentDescription = "关闭抽屉"
+                    role = Role.Button
+                    onClick(label = "关闭抽屉") { requestClose(); true }
+                }
+                .testTag(scrimTag),
+        )
+        val panelModifier = Modifier
+            .align(Alignment.TopStart)
+            .width(panelWidth)
+            .fillMaxHeight()
+            .offset { IntOffset(panelOffset.dp.roundToPx(), 0) }
+            .then(if (!fullWidth) Modifier.pdshDrawerShadow(tokens.shadow, panelShape) else Modifier)
+            .pdshDrawerClipToShape(panelShape)
+            .pointerInput(drawer) {
+                pdshDrawerDrag(
+                    dragMinimumDistance = drawer.dragMinimumDistance,
+                    initialOffset = { panelOffset },
+                    onOffset = {
+                        if (!closing && !dismissedLocally) {
+                            motionJob?.cancel()
+                            panelOffset = it
+                        }
+                    },
+                    onRelease = { dx, velocity ->
+                        if (!closing && !dismissedLocally) {
+                            when (DrawerGesture.release(dx, velocity)) {
+                                DrawerRelease.Close -> requestClose()
+                                DrawerRelease.Settle -> settleBack()
+                            }
+                        }
+                    },
+                )
+            }
+        panelContent(panelModifier, panelShape, ::requestClose)
+        overlayContent(::requestClose)
     }
 }
 

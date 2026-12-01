@@ -159,9 +159,6 @@ public fun GitHubAgentSettingsPage(
                     )
                 }
             }
-            item(key = "token.footer") {
-                SettingsFootnoteRow(text = UiStrings.GITHUB_AGENT_TOKEN_FOOTER)
-            }
             item(key = "writes.toggle") {
                 Row(
                     modifier = Modifier
@@ -189,9 +186,6 @@ public fun GitHubAgentSettingsPage(
                     )
                     SettingsSwitch(checked = allowWrites)
                 }
-            }
-            item(key = "writes.footer") {
-                SettingsFootnoteRow(text = UiStrings.GITHUB_AGENT_ALLOW_WRITES_FOOTER)
             }
             item(key = "restart.action") {
                 InfoRow(

@@ -202,7 +202,7 @@ public fun AndroidADBSettingsPage(
             if (!facts.scanning && facts.candidates.isEmpty()) {
                 item(key = "discover.empty") {
                     SettingsFootnoteRow(
-                        text = "尚未发现电视。确认电视和这台手机连接同一 Wi-Fi，并在电视上开启网络调试；也可以手动添加地址。",
+                        text = "尚未发现电视",
                         modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SCAN_EMPTY),
                     )
                 }
@@ -218,12 +218,6 @@ public fun AndroidADBSettingsPage(
                         onCancelConnection = onCancelConnection,
                     )
                 }
-            }
-            item(key = "discover.footer") {
-                SettingsFootnoteRow(
-                    text = "只扫描这台手机当前 Wi-Fi 的局域网。开放端口只说明“像电视”，不代表已授权；连接后需要在电视上确认调试授权，" +
-                        "等待授权时请保持此页打开。手动添加仍在下方可用。",
-                )
             }
             item(key = "manual.header") {
                 SettingsSectionLabel("手动添加（高级）", tag = UiPageTags.ANDROID_ADB_MANUAL_SECTION)
@@ -270,13 +264,6 @@ public fun AndroidADBSettingsPage(
                     onClick = onCancel,
                 )
             }
-            item(key = "footer") {
-                SettingsFootnoteRow(
-                    text = "可直接告诉模型“连接 Android 地址和端口”，由模型启用控制并保存连接，无需手动填写。保存后立即生效。" +
-                        "模型可控制屏幕、查询和管理应用、安装或卸载 APK、读取日志和执行 Android shell。" +
-                        "首次连接请解锁 Android，并允许这台手机的调试密钥。",
-                )
-            }
             if (facts.status.isNotEmpty()) {
                 item(key = "status.header") { SettingsSectionLabel("连接状态") }
                 item(key = "status.body") {
@@ -291,33 +278,6 @@ public fun AndroidADBSettingsPage(
                             .padding(horizontal = LocalUiTokens.current.geometry.pageOuterMarginH),
                     )
                 }
-            }
-            item(key = "prepare.header") { SettingsSectionLabel("连接准备") }
-            item(key = "prepare.lan") { SettingsBodyRow(text = "两台手机连接同一局域网，在 Android 上开启开发者选项和 USB 调试。") }
-            item(key = "prepare.tcpip") {
-                SettingsBodyRow(
-                    text = "当前支持 TCP/IP ADB。首次可用电脑通过 USB 执行 adb tcpip 5555，再填入 Android 的 IP 地址。" +
-                        "部分设备可直接开启网络 ADB；设备重启后可能需要重新开启。",
-                )
-            }
-            item(key = "prepare.tls") {
-                SettingsBodyRow(text = "Android 11+「无线调试」里的六位配对码和 TLS 端口暂不支持。这里填写 TCP/IP ADB 端口，通常为 5555。")
-            }
-            item(key = "prepare.ascii") {
-                SettingsBodyRow(text = "文本输入支持可打印 ASCII。中文等 Unicode 输入需要 Android 输入法支持，当前会明确报错。")
-            }
-            item(key = "apps.header") { SettingsSectionLabel("应用与 APK") }
-            item(key = "apps.say") {
-                SettingsBodyRow(text = "可以说：列出 Android 上的第三方应用；查看某个应用的版本和权限；安装工作区里的 APK；卸载指定包名的应用。")
-            }
-            item(key = "apps.limits") {
-                SettingsBodyRow(text = "支持工作区或 Android 本机上的单个 APK。工作区安装上限 128 MiB；暂不支持 AAB、XAPK、APKS 和拆分 APK 组合。")
-            }
-            item(key = "apps.scope") {
-                SettingsBodyRow(text = "卸载应用和删除下载的 APK 文件是两种操作。应用管理默认作用于 Android 当前用户；清除应用数据会删除登录状态和本地数据。")
-            }
-            item(key = "apps.transfer") {
-                SettingsFootnoteRow(text = "这台手机暂不支持 Worker 中的 adb push / adb pull 文件传输；请用 APK 安装或 Android shell 完成。")
             }
         }
     }

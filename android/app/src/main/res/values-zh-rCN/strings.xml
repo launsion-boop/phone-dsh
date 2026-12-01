@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MIT -->
 <resources>
+    <string name="app_name">DSH Bot</string>
     <string name="pdsh_signing_notice_debug">调试签名，不可发布</string>
     <string name="pdsh_signing_notice_release">正式签名，可发布</string>
     <string name="pdsh_ubuntu_approval_title_real">允许使用真实本地 Ubuntu 环境？</string>

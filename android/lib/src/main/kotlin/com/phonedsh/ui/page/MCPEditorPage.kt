@@ -819,11 +819,6 @@ public fun MCPEditorPage(
                         modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_AUTH_SECTION),
                     )
                 }
-                if (state.headers.isEmpty()) {
-                    item(key = "auth.empty") {
-                        SettingsSubPageFootnote(text = UiStrings.MCP_AUTH_FOOTER)
-                    }
-                }
                 items(
                     count = state.headers.size,
                     key = { index -> "auth.row.$index" },
@@ -844,11 +839,6 @@ public fun MCPEditorPage(
                         tone = SessionActionTone.ACCENT,
                         modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_ADD_HEADER),
                     )
-                }
-                if (state.headers.isNotEmpty()) {
-                    item(key = "auth.footer") {
-                        SettingsSubPageFootnote(text = UiStrings.MCP_AUTH_FOOTER)
-                    }
                 }
                 if (state.submitted && state.errors.isNotEmpty()) {
                     item(key = "errors.summary") {
@@ -927,9 +917,6 @@ public fun MCPEditorPage(
                                     vertical = tokens.spacing.badgeInsetV,
                                 ),
                         )
-                    }
-                    item(key = "delete.hint") {
-                        SettingsSubPageFootnote(text = UiStrings.MCP_DELETE_HINT)
                     }
                 }
             }

@@ -3,6 +3,9 @@
 package com.phonedsh.ui.nav
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -33,11 +37,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -154,6 +160,7 @@ public fun HomeDrawer(
     onRetryPc: () -> Unit = {},
     onOpenPcSession: ((String) -> Unit)? = null,
     onOpenConnectedComputer: (() -> Unit)? = null,
+    recessed: Boolean = false,
 ) {
     // The drawer follows the app's theme directly inside the host window
     // (no secondary Dialog window), inheriting edge-to-edge WindowInsets,
@@ -278,207 +285,219 @@ public fun HomeDrawer(
         }
     }
 
-    CompositionLocalProvider(LocalUiTokens provides tokens) {
-        PdshSlideDrawerOverlay(
-            isOpen = isOpen,
-            onClose = onClose,
-            paneTitle = if (isEnglish) "Session drawer" else "会话抽屉",
-            scrimTag = HomeDrawerTags.SCRIM,
-            modifier = modifier,
-            minPageStrip = HomeMetrics.NAV_BUTTON_PT.dp,
-            handleBack = handleBack,
-            startClosed = true,
-            onOpening = {
-                operationEpoch++
-                dismissedLocally = false
-                keyboardController?.hide()
-            },
-            onClosing = {
-                operationEpoch++
-                dismissedLocally = true
-                pendingArchiveIds = emptySet()
-                toast = false
-            },
-            overlayContent = { _ ->
-                if (toast) {
-                    LaunchedEffect(toast, operationEpoch) {
-                        val epoch = operationEpoch
-                        delay(2200)
-                        if (isOpen && !dismissedLocally && epoch == operationEpoch) toast = false
-                    }
-                    Text(
-                        if (isEnglish) "Archived. Find it in Me › Archived sessions" else "已归档，可在 我的 › 已归档会话 里找回",
-                        Modifier.align(Alignment.TopCenter)
-                            .padding(top = 16.dp).background(tokens.colors.surface, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
-                        style = type.caption.copy(color = tokens.colors.textSecondary),
-                    )
-                }
-                if (dialog != null) {
-                    val editorTitle = when (dialog) {
-                        "create-folder" -> if (isEnglish) "New folder" else "新建文件夹"
-                        "rename-folder" -> if (isEnglish) "Rename folder" else "重命名文件夹"
-                        "delete-folder" -> if (isEnglish) "Delete folder?" else "删除文件夹？"
-                        else -> if (isEnglish) "Rename" else "编辑名称"
-                    }
-                    val dialogCardShape = RoundedCornerShape(20.dp)
-                    Box(
-                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))
+    val renderOverlayContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
+        if (toast) {
+            LaunchedEffect(toast, operationEpoch) {
+                val epoch = operationEpoch
+                delay(2200)
+                if (isOpen && !dismissedLocally && epoch == operationEpoch) toast = false
+            }
+            Text(
+                if (isEnglish) "Archived. Find it in Me › Archived sessions" else "已归档，可在 我的 › 已归档会话 里找回",
+                Modifier.align(Alignment.TopCenter)
+                    .padding(top = 16.dp).background(tokens.colors.surface, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+                style = type.caption.copy(color = tokens.colors.textSecondary),
+            )
+        }
+        if (dialog != null) {
+            val editorTitle = when (dialog) {
+                "create-folder" -> if (isEnglish) "New folder" else "新建文件夹"
+                "rename-folder" -> if (isEnglish) "Rename folder" else "重命名文件夹"
+                "delete-folder" -> if (isEnglish) "Delete folder?" else "删除文件夹？"
+                else -> if (isEnglish) "Rename" else "编辑名称"
+            }
+            val dialogCardShape = RoundedCornerShape(20.dp)
+            val dialogBody: @Composable () -> Unit = {
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = { dialog = null },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        Modifier.widthIn(max = 360.dp).padding(24.dp)
+                            .clip(dialogCardShape)
+                            .background(tokens.colors.surface, dialogCardShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 role = Role.Button,
-                                onClick = { dialog = null },
-                            ),
-                        contentAlignment = Alignment.Center,
+                                onClick = {},
+                            )
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Column(
-                            Modifier.widthIn(max = 360.dp).padding(24.dp)
-                                .clip(dialogCardShape)
-                                .background(tokens.colors.surface, dialogCardShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClick = {},
-                                )
-                                .padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Text(editorTitle, style = type.headline.copy(color = tokens.colors.textPrimary))
-                            if (dialog == "delete-folder") {
-                                Text(
-                                    if (isEnglish) "Sessions inside will be kept and moved out of this folder." else "里面的会话会留着，只是不再放在这个文件夹里。",
-                                    style = type.secondary.copy(color = tokens.colors.textSecondary),
-                                )
-                            } else {
-                                TextField(value = draft, onValueChange = { draft = it }, singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().testTag(HomeDrawerTags.EDITOR),
-                                    label = {
-                                        Text(
-                                            if (dialog == "rename-session") {
-                                                if (isEnglish) "Session name" else "会话名称"
-                                            } else {
-                                                if (isEnglish) "Folder name" else "文件夹名称"
-                                            },
-                                        )
-                                    })
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { dialog = null }) { Text(if (isEnglish) "Cancel" else "取消") }
-                                TextButton(onClick = {
-                                    val value = draft.trim()
-                                    val requestId = StateRequestId("ui.drawer.${UUID.randomUUID()}")
-                                    val command = when (dialog) {
-                                        "create-folder" -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.WorkspaceFolderCreate(it, requestId) }
-                                        "rename-folder" -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.WorkspaceFolderRename(targetId, it, requestId) }
-                                        "delete-folder" -> PdshUiHostCommand.WorkspaceFolderDelete(targetId, requestId)
-                                        else -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.SessionRename(targetId, it, requestId) }
-                                    }
-                                    dialog = null
-                                    command?.let(::submitMutation)
-                                }, enabled = onMutation != null && (dialog == "delete-folder" || draft.trim().isNotEmpty())) {
+                        Text(editorTitle, style = type.headline.copy(color = tokens.colors.textPrimary))
+                        if (dialog == "delete-folder") {
+                            Text(
+                                if (isEnglish) "Sessions inside will be kept and moved out of this folder." else "里面的会话会留着，只是不再放在这个文件夹里。",
+                                style = type.secondary.copy(color = tokens.colors.textSecondary),
+                            )
+                        } else {
+                            TextField(value = draft, onValueChange = { draft = it }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag(HomeDrawerTags.EDITOR),
+                                label = {
                                     Text(
-                                        when (dialog) {
-                                            "create-folder" -> if (isEnglish) "Create" else "创建"
-                                            "delete-folder" -> if (isEnglish) "Delete" else "删除"
-                                            else -> if (isEnglish) "Save" else "保存"
+                                        if (dialog == "rename-session") {
+                                            if (isEnglish) "Session name" else "会话名称"
+                                        } else {
+                                            if (isEnglish) "Folder name" else "文件夹名称"
                                         },
                                     )
+                                })
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { dialog = null }) { Text(if (isEnglish) "Cancel" else "取消") }
+                            TextButton(onClick = {
+                                val value = draft.trim()
+                                val requestId = StateRequestId("ui.drawer.${UUID.randomUUID()}")
+                                val command = when (dialog) {
+                                    "create-folder" -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.WorkspaceFolderCreate(it, requestId) }
+                                    "rename-folder" -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.WorkspaceFolderRename(targetId, it, requestId) }
+                                    "delete-folder" -> PdshUiHostCommand.WorkspaceFolderDelete(targetId, requestId)
+                                    else -> value.takeIf(String::isNotEmpty)?.let { PdshUiHostCommand.SessionRename(targetId, it, requestId) }
                                 }
+                                dialog = null
+                                command?.let(::submitMutation)
+                            }, enabled = onMutation != null && (dialog == "delete-folder" || draft.trim().isNotEmpty())) {
+                                Text(
+                                    when (dialog) {
+                                        "create-folder" -> if (isEnglish) "Create" else "创建"
+                                        "delete-folder" -> if (isEnglish) "Delete" else "删除"
+                                        else -> if (isEnglish) "Save" else "保存"
+                                    },
+                                )
                             }
                         }
                     }
                 }
-            },
-        ) { panelModifier, _, dismissDrawer ->
-            fun createSessionInFolder(folderId: String) {
-                val create = onCreateSessionInFolder ?: return
-                if (folderId.isBlank() || folderId.startsWith("__")) return
-                coroutineScope.launch {
-                    try {
-                        if (isOpen && !dismissedLocally && create(folderId)) dismissDrawer()
-                        else operationFailure = "未能在此文件夹中新建会话，请刷新后重试"
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        operationFailure = failure.message?.takeIf(String::isNotBlank)
-                            ?: "未能在此文件夹中新建会话，请刷新后重试"
-                    }
+            }
+            if (recessed) {
+                com.phonedsh.ui.theme.PdshDialog(onDismissRequest = { dialog = null }) {
+                    dialogBody()
+                }
+            } else {
+                dialogBody()
+            }
+        }
+    }
+
+    val renderPanel: @Composable (Modifier, () -> Unit) -> Unit = { panelModifier, dismissDrawer ->
+        fun createSessionInFolder(folderId: String) {
+            val create = onCreateSessionInFolder ?: return
+            if (folderId.isBlank() || folderId.startsWith("__")) return
+            coroutineScope.launch {
+                try {
+                    if (isOpen && !dismissedLocally && create(folderId)) dismissDrawer()
+                    else operationFailure = "未能在此文件夹中新建会话，请刷新后重试"
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    operationFailure = failure.message?.takeIf(String::isNotBlank)
+                        ?: "未能在此文件夹中新建会话，请刷新后重试"
                 }
             }
+        }
 
-            Column(
-                panelModifier
-                    .background(tokens.colors.page)
-                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-                    .focusGroup().testTag(HomeDrawerTags.PANEL),
+        Column(
+            panelModifier
+                .background(tokens.colors.page)
+                .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                .focusGroup().testTag(HomeDrawerTags.PANEL),
+        ) {
+            // Left-aligned title (`会话` / `Sessions`), no `<` back button (dshbot-nav-prototype.html, BUG-AND-736).
+            // Header geometry (16dp H, 12dp V, 36dp minHeight, 21sp/26sp Bold BasicText, 36dp circle + 18dp icon)
+            // matches BotDrawer pixel-for-pixel so Bot | DSH switching produces 0px jump (BUG-AND-752).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+                    .heightIn(min = 36.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                BasicText(
+                    text = if (isEnglish) "Sessions" else "会话",
+                    style = type.body.copy(
+                        fontSize = 21.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.colors.textPrimary,
+                    ),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                val headerBlockedReason = if (pcDrawer.selected == PcDrawerBackend.PC) {
+                    pcDrawer.newSessionBlockedReason?.let { PdshStrings.localize(it, isEnglish) }
+                } else {
+                    drawerNewSessionBlockedReason(effectiveLanguageId, facts.newSessionBlockedReason)
+                }
+                val headerNewEnabled = onCreateSession != null && headerBlockedReason == null
+                val headerNewLabel = drawerNativeText(effectiveLanguageId, UiStrings.NEW_SESSION, UiStrings.DRAWER_NEW_SESSION_EN)
+                val headerNewInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .focusRequester(initialFocus)
+                        .testTag(HomeDrawerTags.NEW_SESSION)
+                        .semantics { contentDescription = headerNewLabel }
+                        .clip(CircleShape)
+                        .background(
+                            if (headerNewEnabled) tokens.colors.surface
+                            else tokens.colors.surface.copy(alpha = 0.55f),
+                            CircleShape,
+                        )
+                        .border(0.5.dp, tokens.colors.borderList, CircleShape)
+                        .pillPressed(headerNewInteraction, headerNewEnabled)
+                        .clickable(
+                            interactionSource = headerNewInteraction,
+                            indication = null,
+                            enabled = headerNewEnabled,
+                            role = Role.Button,
+                            onClick = {
+                                val create = onCreateSession
+                                if (create != null) {
+                                    coroutineScope.launch {
+                                        if (isOpen && !dismissedLocally && create()) dismissDrawer()
+                                    }
+                                }
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PdshIconView(
+                        PdshIcon.PLUS,
+                        18.dp,
+                        if (headerNewEnabled) tokens.colors.textPrimary else tokens.colors.textPlaceholder,
+                        null,
+                    )
+                }
+            }
             Column(
                 Modifier.weight(1f).fillMaxWidth()
                     .verticalScroll(state.scrollState)
                     .testTag(HomeDrawerTags.SCROLL)
-                    // PR #60 removed the pinned 设置 bar (`HomeDrawer.swift:45`): settings
-                    // is the 我的 tab now, so the list itself clears the home indicator.
-                    .padding(top = HomeMetrics.NAV_TOP_PT.dp,
-                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp),
+                    .padding(
+                        top = 4.dp,
+                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
+                    ),
             ) {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    val blockedReason = if (pcDrawer.selected == PcDrawerBackend.PC) {
-                        pcDrawer.newSessionBlockedReason?.let { PdshStrings.localize(it, isEnglish) }
-                    } else {
-                        drawerNewSessionBlockedReason(effectiveLanguageId, facts.newSessionBlockedReason)
-                    }
-                    val enabled = onCreateSession != null && blockedReason == null
-                    val newSessionLabel = drawerNativeText(effectiveLanguageId, UiStrings.NEW_SESSION, UiStrings.DRAWER_NEW_SESSION_EN)
-                    val newSessionInteraction = remember { MutableInteractionSource() }
-                    val newSessionShape = RoundedCornerShape(26.dp)
-                    Box(
-                        Modifier.fillMaxWidth().height(52.dp)
-                            .focusRequester(initialFocus)
-                            .testTag(HomeDrawerTags.NEW_SESSION)
-                            .semantics { contentDescription = newSessionLabel }
-                            .clip(newSessionShape)
-                            .background(
-                                if (enabled) tokens.colors.surface
-                                else tokens.colors.surface.copy(alpha = 0.55f),
-                                newSessionShape,
-                            )
-                            .border(0.5.dp, tokens.colors.borderList, newSessionShape)
-                            // §6: the pill paints its own 0.06 overlay; Material
-                            // Button's ripple and elevation must not run here.
-                            .pillPressed(newSessionInteraction, enabled)
-                            .clickable(
-                                interactionSource = newSessionInteraction,
-                                indication = null,
-                                enabled = enabled,
-                                role = Role.Button,
-                                onClick = {
-                                    val create = onCreateSession
-                                    if (create != null) {
-                                        coroutineScope.launch {
-                                            if (isOpen && !dismissedLocally && create()) dismissDrawer()
-                                        }
-                                    }
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            PdshIconView(PdshIcon.NEW_CHAT_PLUS, 20.dp,
-                                if (enabled) tokens.colors.textPrimary else tokens.colors.textPlaceholder, null)
-                            Spacer(Modifier.width(10.dp))
-                            Text(newSessionLabel, style = type.body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium))
-                        }
-                    }
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 6.dp).height(DRAWER_NEW_SESSION_REASON_HEIGHT),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        NewSessionReasonLine(
-                            reason = blockedReason,
-                            style = type.caption.copy(fontSize = 13.sp, color = tokens.colors.textSecondary),
-                        )
-                    }
+                val blockedReason = if (pcDrawer.selected == PcDrawerBackend.PC) {
+                    pcDrawer.newSessionBlockedReason?.let { PdshStrings.localize(it, isEnglish) }
+                } else {
+                    drawerNewSessionBlockedReason(effectiveLanguageId, facts.newSessionBlockedReason)
+                }
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(DRAWER_NEW_SESSION_REASON_HEIGHT),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    NewSessionReasonLine(
+                        reason = blockedReason,
+                        style = type.caption.copy(fontSize = 13.sp, color = tokens.colors.textSecondary),
+                    )
                 }
                 // pclink-pacing: 手机 | PC sits below the 新会话 pill
                 // (`HomeDrawer.swift:44-48`). The selection is persisted by the
@@ -492,20 +511,89 @@ public fun HomeDrawer(
                     onOpenConnectedComputer = onOpenConnectedComputer,
                     modifier = Modifier.padding(top = 10.dp, bottom = 10.dp),
                     segment = {
-                        PcSegmentButton(
-                            label = if (isEnglish) "Phone" else UiStrings.PC_BACKEND_PHONE,
-                            selected = pcDrawer.selected == PcDrawerBackend.PHONE,
-                            onClick = { onSelectPcBackend(PcDrawerBackend.PHONE) },
-                            modifier = Modifier.weight(1f),
-                            tagKey = UiStrings.PC_BACKEND_PHONE,
-                        )
-                        PcSegmentButton(
-                            label = UiStrings.PC_BACKEND_PC,
-                            selected = pcDrawer.selected == PcDrawerBackend.PC,
-                            onClick = { onSelectPcBackend(PcDrawerBackend.PC) },
-                            modifier = Modifier.weight(1f),
-                            tagKey = UiStrings.PC_BACKEND_PC,
-                        )
+                        val segmentShape = RoundedCornerShape(percent = 50)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(34.dp)) {
+                            val halfWidth = maxWidth / 2
+                            val indicatorOffsetState = animateDpAsState(
+                                targetValue = if (pcDrawer.selected == PcDrawerBackend.PHONE) 0.dp else halfWidth,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = 700f,
+                                ),
+                                label = "homeDrawerPcSegmentIndicator",
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(halfWidth)
+                                    .fillMaxHeight()
+                                    .graphicsLayer {
+                                        translationX = indicatorOffsetState.value.toPx()
+                                    }
+                                    .clip(segmentShape)
+                                    .background(tokens.colors.surface, segmentShape)
+                                    .border(0.5.dp, tokens.colors.borderList, segmentShape),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val phoneSelected = pcDrawer.selected == PcDrawerBackend.PHONE
+                                val pcSelected = pcDrawer.selected == PcDrawerBackend.PC
+                                val phoneInteraction = remember { MutableInteractionSource() }
+                                val pcInteraction = remember { MutableInteractionSource() }
+                                val selectedDesc = if (isEnglish) "Selected" else "已选择"
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(segmentShape)
+                                        .pillPressed(phoneInteraction)
+                                        .clickable(
+                                            interactionSource = phoneInteraction,
+                                            indication = null,
+                                            role = Role.Button,
+                                            onClick = { onSelectPcBackend(PcDrawerBackend.PHONE) },
+                                        )
+                                        .testTag(PcDrawerTags.BACKEND_PREFIX + UiStrings.PC_BACKEND_PHONE)
+                                        .semantics { stateDescription = if (phoneSelected) selectedDesc else "" },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    BasicText(
+                                        text = if (isEnglish) "Phone" else UiStrings.PC_BACKEND_PHONE,
+                                        style = type.homeBody.copy(
+                                            fontSize = 15.sp,
+                                            fontWeight = if (phoneSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (phoneSelected) tokens.colors.textPrimary else tokens.colors.textSecondary,
+                                        ),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(segmentShape)
+                                        .pillPressed(pcInteraction)
+                                        .clickable(
+                                            interactionSource = pcInteraction,
+                                            indication = null,
+                                            role = Role.Button,
+                                            onClick = { onSelectPcBackend(PcDrawerBackend.PC) },
+                                        )
+                                        .testTag(PcDrawerTags.BACKEND_PREFIX + UiStrings.PC_BACKEND_PC)
+                                        .semantics { stateDescription = if (pcSelected) selectedDesc else "" },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    BasicText(
+                                        text = UiStrings.PC_BACKEND_PC,
+                                        style = type.homeBody.copy(
+                                            fontSize = 15.sp,
+                                            fontWeight = if (pcSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (pcSelected) tokens.colors.textPrimary else tokens.colors.textSecondary,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                     },
                 )
                 Spacer(Modifier.height(16.dp))
@@ -570,36 +658,80 @@ public fun HomeDrawer(
                             activeSessionId = facts.activeSessionId, isEnglish = isEnglish)
                     }
                     folders.orEmpty().forEach { folder ->
-                        // The iOS drawer renders unassigned rows inside a known
-                        // default folder, but ownership remains unassigned in the
-                        // host store and is not rewritten by this presentation.
-                        val sessions = homeDrawerSessionsInHeldOrder(
-                            if (folder === defaultFolder || folder.id == defaultFolder?.id) {
-                                folder.sessions + (loose ?: emptyList())
-                            } else folder.sessions,
-                            sessionRank,
-                        )
-                        val folderIndex = (folders.orEmpty().indexOfFirst { it.id == folder.id } + 1).coerceAtLeast(1)
-                        val folderTitle = if (folder.isDefault) {
-                            workspaceTitle(folder.title, folderIndex, effectiveLanguageId)
-                        } else {
-                            folder.title.ifBlank { if (isEnglish) "Folder" else "文件夹" }
+                        key(folder.id) {
+                            // The iOS drawer renders unassigned rows inside a known
+                            // default folder, but ownership remains unassigned in the
+                            // host store and is not rewritten by this presentation.
+                            val sessions = homeDrawerSessionsInHeldOrder(
+                                if (folder === defaultFolder || folder.id == defaultFolder?.id) {
+                                    folder.sessions + (loose ?: emptyList())
+                                } else folder.sessions,
+                                sessionRank,
+                            )
+                            val folderIndex = (folders.orEmpty().indexOfFirst { it.id == folder.id } + 1).coerceAtLeast(1)
+                            val folderTitle = if (folder.isDefault) {
+                                workspaceTitle(folder.title, folderIndex, effectiveLanguageId)
+                            } else {
+                                folder.title.ifBlank { if (isEnglish) "Folder" else "文件夹" }
+                            }
+                            FolderGroup(folder.id, folderTitle, sessions, state,
+                                onOpenSession, canRenameSession = onMutation != null, onArchiveSession, pendingArchiveIds,
+                                archiveFailureById, ::archiveSession,
+                                canRenameFolder = DRAWER_FOLDERS_ENABLED && onMutation != null,
+                                canDeleteFolder = DRAWER_FOLDERS_ENABLED && onMutation != null && !folder.isDefault,
+                                onNewSessionInFolder = onCreateSessionInFolder?.let { { folderId -> createSessionInFolder(folderId) } },
+                                emptyMessage = emptySessionsLabel,
+                                onRequestRename = { id, name -> targetId = id; draft = name; dialog = "rename-folder" },
+                                onRequestDelete = { id -> targetId = id; dialog = "delete-folder" },
+                                onRequestRenameSession = { id, name -> targetId = id; draft = name; dialog = "rename-session" },
+                                activeSessionId = facts.activeSessionId, isEnglish = isEnglish)
                         }
-                        FolderGroup(folder.id, folderTitle, sessions, state,
-                            onOpenSession, canRenameSession = onMutation != null, onArchiveSession, pendingArchiveIds,
-                            archiveFailureById, ::archiveSession,
-                            canRenameFolder = DRAWER_FOLDERS_ENABLED && onMutation != null,
-                            canDeleteFolder = DRAWER_FOLDERS_ENABLED && onMutation != null && !folder.isDefault,
-                            onNewSessionInFolder = onCreateSessionInFolder?.let { { folderId -> createSessionInFolder(folderId) } },
-                            emptyMessage = emptySessionsLabel,
-                            onRequestRename = { id, name -> targetId = id; draft = name; dialog = "rename-folder" },
-                            onRequestDelete = { id -> targetId = id; dialog = "delete-folder" },
-                            onRequestRenameSession = { id, name -> targetId = id; draft = name; dialog = "rename-session" },
-                            activeSessionId = facts.activeSessionId, isEnglish = isEnglish)
                     }
                 }
             }
         }
+    }
+
+    CompositionLocalProvider(LocalUiTokens provides tokens) {
+        if (recessed) {
+            LaunchedEffect(isOpen) {
+                if (isOpen) {
+                    operationEpoch++
+                    dismissedLocally = false
+                    keyboardController?.hide()
+                }
+            }
+            Box(modifier = modifier.fillMaxSize()) {
+                renderPanel(Modifier.fillMaxSize(), onClose)
+                PdshModalOverlaySlot(visible = dialog != null || toast) {
+                    renderOverlayContent()
+                }
+            }
+        } else {
+            PdshSlideDrawerOverlay(
+                isOpen = isOpen,
+                onClose = onClose,
+                paneTitle = if (isEnglish) "Session drawer" else "会话抽屉",
+                scrimTag = HomeDrawerTags.SCRIM,
+                modifier = modifier,
+                minPageStrip = HomeMetrics.NAV_BUTTON_PT.dp,
+                handleBack = handleBack,
+                startClosed = true,
+                onOpening = {
+                    operationEpoch++
+                    dismissedLocally = false
+                    keyboardController?.hide()
+                },
+                onClosing = {
+                    operationEpoch++
+                    dismissedLocally = true
+                    pendingArchiveIds = emptySet()
+                    toast = false
+                },
+                overlayContent = { _ -> renderOverlayContent() },
+            ) { panelModifier, _, dismissDrawer ->
+                renderPanel(panelModifier, dismissDrawer)
+            }
         }
     }
 }
@@ -618,6 +750,8 @@ private const val DRAWER_NEW_SESSION_REASON_FADE_MS = 150
 public object HomeDrawerTags {
     public const val PANEL = "home.drawer.panel"
     public const val SCRIM = "home.drawer.scrim"
+    public const val CLOSE = "home.drawer.close"
+    public const val ME_FOOTER = "home.drawer.me"
     public const val NEW_SESSION = "home.drawer.new-session"
     public const val NEW_SESSION_REASON = "home.drawer.new-session.reason"
     public const val CREATE_FOLDER = "home.drawer.create-folder"
@@ -764,62 +898,64 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                         )
                     }
                     sessions.forEach { session ->
-                        val pendingArchive = session.id in pendingArchiveIds
-                        val sessionInteraction = remember(session.id) { MutableInteractionSource() }
-                        val sessionTag = HomeDrawerTags.SESSION_PREFIX + session.id
-                        val sessionShape = RoundedCornerShape(SessionsMetrics.DRAWER_CARD_RADIUS_PT.dp)
-                        PdshContextMenu(
-                            surfaceId = DRAWER_SESSION_SURFACE,
-                            state = ContextMenuRowState.unconditional,
-                            onAction = { item ->
-                                when (homeDrawerSessionMenuAction(item)) {
-                                    HomeDrawerSessionMenuAction.Rename ->
-                                        if (canRenameSession) onRequestRenameSession(session.id, session.title.orEmpty())
-                                    HomeDrawerSessionMenuAction.Archive ->
-                                        if (onArchive != null && !pendingArchive) onArchiveRequest(session.id)
-                                    null -> Unit
-                                }
-                            },
-                            interactionSource = sessionInteraction,
-                            modifier = Modifier.fillMaxWidth().height(SessionsMetrics.SESSION_ROW_HEIGHT_PT.dp)
-                                .background(
-                                    if (session.id == activeSessionId) tokens.colors.userBubble else Color.Transparent,
-                                    sessionShape,
-                                )
-                                .rowPressed(sessionInteraction, enabled = onOpen != null, shape = sessionShape)
-                                .semantics {
-                                    contentDescription = session.title?.takeIf { it.isNotBlank() }?.let { PdshStrings.localize(it, isEnglish) }
+                        key(session.id) {
+                            val pendingArchive = session.id in pendingArchiveIds
+                            val sessionInteraction = remember(session.id) { MutableInteractionSource() }
+                            val sessionTag = HomeDrawerTags.SESSION_PREFIX + session.id
+                            val sessionShape = RoundedCornerShape(SessionsMetrics.DRAWER_CARD_RADIUS_PT.dp)
+                            PdshContextMenu(
+                                surfaceId = DRAWER_SESSION_SURFACE,
+                                state = ContextMenuRowState.unconditional,
+                                onAction = { item ->
+                                    when (homeDrawerSessionMenuAction(item)) {
+                                        HomeDrawerSessionMenuAction.Rename ->
+                                            if (canRenameSession) onRequestRenameSession(session.id, session.title.orEmpty())
+                                        HomeDrawerSessionMenuAction.Archive ->
+                                            if (onArchive != null && !pendingArchive) onArchiveRequest(session.id)
+                                        null -> Unit
+                                    }
+                                },
+                                interactionSource = sessionInteraction,
+                                modifier = Modifier.fillMaxWidth().height(SessionsMetrics.SESSION_ROW_HEIGHT_PT.dp)
+                                    .background(
+                                        if (session.id == activeSessionId) tokens.colors.userBubble else Color.Transparent,
+                                        sessionShape,
+                                    )
+                                    .rowPressed(sessionInteraction, enabled = onOpen != null, shape = sessionShape)
+                                    .semantics {
+                                        contentDescription = session.title?.takeIf { it.isNotBlank() }?.let { PdshStrings.localize(it, isEnglish) }
+                                            ?: if (isEnglish) "New Session" else "新会话"
+                                        stateDescription = when {
+                                            pendingArchive -> if (isEnglish) "Archiving" else "正在归档"
+                                            onOpen == null -> if (isEnglish) "Unavailable" else "不可用"
+                                            else -> ""
+                                        }
+                                    }
+                                    .testTag(sessionTag),
+                                onClick = onOpen?.let { open -> { open(session.id) } },
+                            ) {
+                                Row(
+                                    Modifier.fillMaxSize().padding(start = 42.dp, end = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    val displaySessionTitle = session.title?.takeIf { it.isNotBlank() }?.let { PdshStrings.localize(it, isEnglish) }
                                         ?: if (isEnglish) "New Session" else "新会话"
-                                    stateDescription = when {
-                                        pendingArchive -> if (isEnglish) "Archiving" else "正在归档"
-                                        onOpen == null -> if (isEnglish) "Unavailable" else "不可用"
-                                        else -> ""
+                                    Text(displaySessionTitle, Modifier.weight(1f), style = type.body.copy(color = tokens.colors.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    // A running spinner and a relative time have different widths;
+                                    // reserving one trailing slot keeps the title from reflowing
+                                    // when a row starts or finishes a turn.
+                                    Box(Modifier.width(64.dp), contentAlignment = Alignment.CenterEnd) {
+                                        if (pendingArchive) CircularProgressIndicator(Modifier.size(14.dp).testTag(HomeDrawerTags.ARCHIVE_PENDING_PREFIX + session.id), strokeWidth = 1.5.dp)
+                                        else if (session.running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp)
+                                        else session.relativeTime?.let { Text(PdshStrings.localize(it, isEnglish), style = type.caption.copy(color = tokens.colors.textPlaceholder), maxLines = 1) }
                                     }
                                 }
-                                .testTag(sessionTag),
-                            onClick = onOpen?.let { open -> { open(session.id) } },
-                        ) {
-                            Row(
-                                Modifier.fillMaxSize().padding(start = 42.dp, end = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                val displaySessionTitle = session.title?.takeIf { it.isNotBlank() }?.let { PdshStrings.localize(it, isEnglish) }
-                                    ?: if (isEnglish) "New Session" else "新会话"
-                                Text(displaySessionTitle, Modifier.weight(1f), style = type.body.copy(color = tokens.colors.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                // A running spinner and a relative time have different widths;
-                                // reserving one trailing slot keeps the title from reflowing
-                                // when a row starts or finishes a turn.
-                                Box(Modifier.width(64.dp), contentAlignment = Alignment.CenterEnd) {
-                                    if (pendingArchive) CircularProgressIndicator(Modifier.size(14.dp).testTag(HomeDrawerTags.ARCHIVE_PENDING_PREFIX + session.id), strokeWidth = 1.5.dp)
-                                    else if (session.running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp)
-                                    else session.relativeTime?.let { Text(PdshStrings.localize(it, isEnglish), style = type.caption.copy(color = tokens.colors.textPlaceholder), maxLines = 1) }
-                                }
                             }
-                        }
-                        archiveFailureById[session.id]?.let { reason ->
-                            Text(PdshStrings.localize(reason, isEnglish), Modifier.padding(start = 42.dp, end = 12.dp, bottom = 4.dp)
-                                .testTag(HomeDrawerTags.ARCHIVE_FAILURE_PREFIX + session.id),
-                                style = type.caption.copy(color = tokens.colors.danger))
+                            archiveFailureById[session.id]?.let { reason ->
+                                Text(PdshStrings.localize(reason, isEnglish), Modifier.padding(start = 42.dp, end = 12.dp, bottom = 4.dp)
+                                    .testTag(HomeDrawerTags.ARCHIVE_FAILURE_PREFIX + session.id),
+                                    style = type.caption.copy(color = tokens.colors.danger))
+                            }
                         }
                     }
                 }
