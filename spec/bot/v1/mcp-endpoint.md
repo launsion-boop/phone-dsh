@@ -635,7 +635,7 @@ Request body (`BotMCPHandler.swift:164-187`):
 - The effect set is derived by the App from the registered tool and arguments, not from the body:
   `BotVolatileContext` yields no effect; `bash` uses the frozen destructive-command patterns;
   `write`/`edit` use directory-granular file effects inside/outside the Bot workspace; other tools
-  use `BotToolEffectClassifier`. A read/UI/auto effect yields no card; a write/ask or unknown effect
+  use `BotToolEffectClassifier`. A UI or auto effect yields no card; an ask or unknown effect
   yields one (`BotMCPRuntime.swift:1973-1998`; `BotToolEffects.swift:56-225`).
 - Expected scope is `"until"` when the effect set is non-empty and at least one effect has
   `known:true`; it is `"session"` when every effect has `known:false`. An `alwaysScope` of `"none"`

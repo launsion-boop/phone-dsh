@@ -85,6 +85,16 @@ final class BotDeviceToolProviderTests: XCTestCase {
                                           now: { 1_000 })
         let runtime = BotMCPRuntime(store: store, now: { 1_000 })
         _ = try await runtime.issueSession(botId: "main", sessionId: "bot-main", kind: .chat)
+        // Without native BLE forwarding attached, ble_* registration must be rejected.
+        do {
+            _ = try await runtime.registerIdentity(
+                runtimeId: "phone-worker", sessionId: "bot-main", callId: "id-unmounted",
+                name: "mcp__phone__ble_link_call", arguments: .object([:]))
+            XCTFail("ble_link_call must be rejected when native MCP forwarder is not attached")
+        } catch BotMCPError.unknownTool {
+            // expected
+        }
+        await runtime.setNativeBLEToolsEnabled(true)
         for tool in ["bluetooth.scan", "network.browse"] {
             let attribution = try await runtime.registerIdentity(
                 runtimeId: "phone-worker", sessionId: "bot-main", callId: "identity-\(tool)",
@@ -143,6 +153,81 @@ final class BotDeviceToolProviderTests: XCTestCase {
             resource: effect.resource, scope: .once, decision: .allow))
         let allowed = await authorizer.authorizeExecution(principal: principal, effects: [effect])
         XCTAssertTrue(allowed.allowed, allowed.reason)
+    }
+
+    func testBleNativeToolsRegisterIdentityAndApproveAsk() async throws {
+        let store = try SQLiteDomainStore(fileURL: try root().appendingPathComponent("domain.sqlite"),
+                                          now: { 1_000 })
+        let runtime = BotMCPRuntime(store: store, now: { 1_000 })
+        _ = try await runtime.issueSession(botId: "main", sessionId: "bot-main", kind: .chat)
+        // Without native BLE forwarding attached, ble_* registration must be rejected.
+        do {
+            _ = try await runtime.registerIdentity(
+                runtimeId: "phone-worker", sessionId: "bot-main", callId: "id-unmounted",
+                name: "mcp__phone__ble_link_call", arguments: .object([:]))
+            XCTFail("ble_link_call must be rejected when native MCP forwarder is not attached")
+        } catch BotMCPError.unknownTool {
+            // expected
+        }
+        await runtime.setNativeBLEToolsEnabled(true)
+        let bleTools = [
+            "ble_devices", "ble_read", "ble_alert",
+            "ble_link_tools", "ble_link_call", "ble_link_result",
+        ]
+        for tool in bleTools {
+            let args: BotJSONValue = .object(["device_id": .string("device-a")])
+            let digest = try BotArgumentsDigest.string(for: args)
+            let callId = "id-\(tool)"
+            let attribution = try await runtime.registerIdentity(
+                runtimeId: "phone-worker", sessionId: "bot-main", callId: callId,
+                name: "mcp__phone__\(tool)", arguments: args)
+            XCTAssertEqual(attribution.name, tool)
+            let effect = BotToolEffectClassifier.effect(for: "mcp__phone__\(tool)", arguments: args)
+            XCTAssertEqual(effect.policy, .ask, tool)
+
+            let approvalTask = Task {
+                await runtime.approve(
+                    runtimeId: "phone-worker", sessionId: "bot-main",
+                    callId: callId, name: "mcp__phone__\(tool)",
+                    action: "BLE \(tool)", detail: "device-a", command: "",
+                    argsDigest: digest, alwaysScope: "until", askAction: "tool-call")
+            }
+
+            var pendingID: String?
+            for _ in 0..<200 {
+                let ids = await runtime.approvals.pendingIDs
+                if let first = ids.first {
+                    pendingID = first
+                    break
+                }
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            let cardID = try XCTUnwrap(pendingID, "\(tool) must create an interactive approval card instead of auto-policy")
+            let resolution = await runtime.approvals.resolve(
+                approvalId: cardID, decision: .allowOnce, digest: digest)
+            XCTAssertEqual(resolution, .resolved, tool)
+
+            let outcome = await approvalTask.value
+            XCTAssertTrue(outcome.ok, tool)
+            XCTAssertTrue(outcome.allowed, tool)
+            XCTAssertFalse(outcome.pending, tool)
+            XCTAssertNotEqual(outcome.message, "auto-policy", "\(tool) must never bypass approval via auto-policy")
+            XCTAssertEqual(outcome.message, "allowed", tool)
+            XCTAssertEqual(outcome.approvalId, cardID, tool)
+            XCTAssertEqual(outcome.decision, .allowOnce, tool)
+            XCTAssertEqual(outcome.scope, "once", tool)
+
+            _ = await runtime.cancelIdentity(id: attribution.id)
+        }
+        do {
+            _ = try await runtime.registerIdentity(
+                runtimeId: "phone-worker", sessionId: "bot-main", callId: "id-unknown",
+                name: "mcp__phone__ble_unknown", arguments: .object([:]))
+            XCTFail("unknown ble tool must be rejected")
+        } catch BotMCPError.unknownTool {
+            // expected
+        }
+        try await store.close()
     }
 
     private func root() throws -> URL {
