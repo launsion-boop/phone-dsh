@@ -587,9 +587,11 @@ enum BotActivityReducer {
                      objectKeys: ["file_path", "path", "filePath"],
                      pathKeys: ["file_path", "path", "filePath"]),
         "write": Rule(category: .writing, label: "在写文件",
+                      intentKeys: ["activity"],
                       objectKeys: ["file_path", "path", "filePath"],
                       pathKeys: ["file_path", "path", "filePath"]),
         "edit": Rule(category: .writing, label: "在改文件",
+                     intentKeys: ["activity"],
                      objectKeys: ["file_path", "path", "filePath"],
                      pathKeys: ["file_path", "path", "filePath"]),
         "str_replace_editor": Rule(category: .writing, label: "在改文件",
@@ -654,7 +656,7 @@ enum BotActivityReducer {
                                objectKeys: ["name"], allowsPublicText: false),
     ]
     private static let exactActivityToolNames: Set<String> = [
-        "read", "glob", "grep", "web_search", "web_fetch",
+        "read", "glob", "grep", "web_search", "web_fetch", "write", "edit",
     ]
 
     private static let unknownRule = Rule(category: .generic, label: "等待操作结果")
@@ -783,7 +785,7 @@ enum BotActivityReducer {
                          publicText: String?) -> Resolution {
         let rule = Self.rule(for: toolName)
         for key in rule.intentKeys {
-            // v3.3: `activity` is declared only on the five exact native
+            // v3.7: `activity` is declared only on the seven exact native
             // tools. A namespaced business tool such as mcp__other__read must
             // not supply display intent through the same bare rule.
             if key == "activity" && !Self.exactActivityToolNames.contains(toolName) { continue }

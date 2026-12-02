@@ -250,7 +250,7 @@ final class BotActivityLineTests: XCTestCase {
 
     // MARK: - Shimmer sweep
 
-    /// The glint is a pure function of time: −1 → 1 across one 1.6s period,
+    /// The glint is a pure function of time: −1 → 1 across one 2.2s period,
     /// wrapping on both ends of the reference interval. Keeping it here means
     /// the view only applies it to a mask offset and the logic-only targets
     /// can check it without a renderer.
@@ -258,14 +258,21 @@ final class BotActivityLineTests: XCTestCase {
         func phase(_ seconds: TimeInterval) -> CGFloat {
             BotActivitySweep.phase(at: Date(timeIntervalSinceReferenceDate: seconds))
         }
-        XCTAssertEqual(BotActivitySweep.period, 1.6, accuracy: 0.0001)
+        func comet(_ seconds: TimeInterval) -> CGFloat {
+            BotActivitySweep.cometOffsetMultiplier(at: Date(timeIntervalSinceReferenceDate: seconds))
+        }
+        XCTAssertEqual(BotActivitySweep.period, 2.2, accuracy: 0.0001)
         XCTAssertEqual(phase(0), -1, accuracy: 0.0001)
         XCTAssertEqual(phase(BotActivitySweep.period * 0.25), -0.5, accuracy: 0.0001)
         XCTAssertEqual(phase(BotActivitySweep.period * 0.5), 0, accuracy: 0.0001)
         XCTAssertEqual(phase(BotActivitySweep.period * 0.75), 0.5, accuracy: 0.0001)
         XCTAssertEqual(phase(BotActivitySweep.period), -1, accuracy: 0.0001)
         XCTAssertEqual(phase(-BotActivitySweep.period * 0.5), 0, accuracy: 0.0001)
-        for step in 0...32 {
+        XCTAssertEqual(comet(0), -1.5, accuracy: 0.0001)
+        XCTAssertEqual(comet(BotActivitySweep.period * 0.5), -0.5, accuracy: 0.0001)
+        XCTAssertEqual(comet(BotActivitySweep.period - 0.0001), 0.5, accuracy: 0.001)
+        XCTAssertEqual(comet(BotActivitySweep.period), -1.5, accuracy: 0.0001)
+        for step in 0...44 {
             let value = phase(Double(step) * 0.05)
             XCTAssertGreaterThanOrEqual(value, -1)
             XCTAssertLessThanOrEqual(value, 1)
@@ -1048,6 +1055,69 @@ final class BotActivityLineTests: XCTestCase {
         XCTAssertNil(presence.line)
         XCTAssertFalse(presence.lineIsProblem)
         XCTAssertFalse(presence.showsActivityBubble)
+    }
+
+    func testWriteAndEditActivityParameterDrivesTaskSentenceWithoutNamespacedLeak() {
+        for tool in ["write", "edit"] {
+            let turn = sessionEvent("turn/start", seq: 1, time: 1_000)
+            let call = sessionEvent("tool/call", seq: 2, time: 1_200, data: [
+                "callId": .string("call-\(tool)"),
+                "name": .string(tool),
+                "arguments": .string(
+                    "{\"file_path\":\"/dsh/workspace/docs/design.md\",\"activity\":\"撰写架构设计\"}"),
+            ])
+            let resolved = presentation([turn, call], now: 1_300)
+            XCTAssertEqual(resolved.activity?.status, .toolRunning, tool)
+            XCTAssertEqual(resolved.activity?.category, .writing, tool)
+            XCTAssertEqual(resolved.activity?.detail, "撰写架构设计", tool)
+        }
+
+        let namespacedWrite = BotActivityReducer.sentence(
+            toolName: "mcp__other__write",
+            arguments: [
+                "file_path": .string("/dsh/workspace/docs/design.md"),
+                "activity": .string("不应该采用这里"),
+            ],
+            publicText: nil)
+        XCTAssertEqual(namespacedWrite.category, .writing)
+        XCTAssertEqual(namespacedWrite.text, "在写文件 · design.md")
+    }
+
+    func testBubblePlaceholderSuppressionPreservesConcreteTaskAndApprovalPhrases() {
+        let placeholders: [(String, BotActivityCategory)] = [
+            ("等待响应", .thinking),
+            ("思考中", .thinking),
+            ("正在思考…", .thinking),
+            ("整理思绪…", .thinking),
+            ("准备下一步…", .thinking),
+            ("正在回复", .replying),
+            ("正在回复…", .replying),
+            ("组织语言…", .replying),
+            ("写回复中…", .replying),
+            ("正在输入…", .replying),
+        ]
+        for (phrase, category) in placeholders {
+            XCTAssertEqual(
+                BotActivityPhrases.bubbleDisplayText(for: phrase, category: category, problem: false),
+                "", "expected '\(phrase)' to be suppressed")
+            XCTAssertEqual(
+                BotActivityPhrases.bubbleDisplayText(
+                    for: "\(phrase) · 3 分钟", category: category, problem: false),
+                "", "expected '\(phrase) · 3 分钟' to be suppressed")
+        }
+
+        XCTAssertEqual(
+            BotActivityPhrases.bubbleDisplayText(
+                for: "撰写架构设计 · 2 分钟", category: .writing, problem: false),
+            "撰写架构设计 · 2 分钟")
+        XCTAssertEqual(
+            BotActivityPhrases.bubbleDisplayText(
+                for: "等你确认", category: .waiting, problem: false),
+            "等你确认")
+        XCTAssertEqual(
+            BotActivityPhrases.bubbleDisplayText(
+                for: "等待响应", category: .generic, problem: true),
+            "等待响应")
     }
 
     private func activity(_ detail: String, category: BotActivityCategory,

@@ -2,11 +2,11 @@
 # Bot activity sources (short-progress v3)
 
 Pinned DSH: `66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db` (`0.2.2-rc.1`). This document records
-where the iOS activity bubble gets its sentence. The Bot wrapper adds only model-facing activity to five read/search tools, stripped
-before execution. It adds no event, wire field, database or model request; sources use the existing `tool/call` event
+where the Bot activity bubble gets its sentence on iOS and Android. The Bot wrapper adds only model-facing `activity` to seven read/write/edit/search tools, stripped
+before execution (and stripped before `/identity/register` and `/approval` digest calculation on `write`/`edit`). It adds no event, wire field, database or model request; sources use the existing `tool/call` event
 (`data.name`, `data.arguments`) or in the main model's public assistant text.
 
-> Current generation contract: `activity-evidence-v3.6`. Target about 10 characters;
+> Current generation contract: `activity-evidence-v3.7`. Prefer 4–8 characters, target about 10 characters;
 > maximum 19 including spaces, digits, punctuation and any result. Use a short task
 > object and meaningful progress; no full-text/expandable view.
 
@@ -47,7 +47,7 @@ sentence from an earlier source.
 
 The native schemas are in the pinned DSH checkout under `packages/`; the phone MCP schemas
 are in `Sources/PhoneDSHBot/MCP/BotToolCatalog.swift`. `bash` and `Task` carry required or
-recommended free text; the five read/search tools carry a model-facing required `activity`
+recommended free text; the seven read/write/edit/search tools carry a model-facing required `activity`
 field in the Bot-scope wrapper, then their real object argument as fallback; job and todo
 have no useful object and use a label only.
 
@@ -55,8 +55,8 @@ have no useful object and use a label only.
 | --- | --- | --- |
 | `bash` | `description` (required); Bot model description only | intent as-is; fallback `正在运行命令`; never the command text. The Bot wrapper changes only the parameter prose (user language, task object/progress, known result); args/execute/required stay original |
 | `read` | required `activity`; then `file_path` | `activity` as-is; fallback `在翻文件 · <basename>` (`packages/fs/tool-fs/src/read.ts:78-87`) |
-| `write` | `file_path` | `在写文件 · <basename>` (`packages/fs/tool-fs/src/write.ts:74-86`) |
-| `edit` | `file_path` | `在改文件 · <basename>` (`packages/fs/tool-fs/src/edit.ts:86-97`) |
+| `write` | required `activity`; then `file_path` | `activity` as-is; stripped before `/identity/register`, `/approval` and handler; fallback `在写文件 · <basename>` (`packages/fs/tool-fs/src/write.ts:74-86`) |
+| `edit` | required `activity`; then `file_path` | `activity` as-is; stripped before `/identity/register`, `/approval` and handler; fallback `在改文件 · <basename>` (`packages/fs/tool-fs/src/edit.ts:86-97`) |
 | `str_replace_editor` | `path` | `在改文件 · <basename>`; `command` is not the object and must not create a second verb mapping (`packages/fs/tool-str-replace-editor/src/index.ts:430-470`) |
 | `glob` | required `activity`; then `pattern`, optional `path` | `activity` as-is; fallback `在找文件 · <pattern>` (`packages/fs/tool-fs-search/src/glob.ts:322-334`) |
 | `grep` | required `activity`; then `pattern`, optional `path`/`include` | `activity` as-is; fallback `在搜内容 · <pattern>` + ` · <basename>` when present (`packages/fs/tool-fs-search/src/grep.ts:287-300`) |
@@ -136,8 +136,8 @@ display object.
 ## What the prompt must say
 
 The system prompts in both languages must teach the model to fill the declared required
-`activity` on `read`/`glob`/`grep`/`web_search`/`web_fetch`, and to use `bash.description`
-and `Task.task_title`, in the user's current language for one short progress sentence: about
+`activity` on `read`/`write`/`edit`/`glob`/`grep`/`web_search`/`web_fetch`, and to use `bash.description`
+and `Task.task_title`, in the user's current language for one short progress phrase: prefer 4–8 characters, about
 10 characters, at most 19 including any result, spaces, digits and punctuation, made of
 action + this task's short object
 (basename, host, `#PR`, title, person or meeting). The next sentence must carry the real
@@ -145,7 +145,7 @@ result. Full paths, long URLs, whole commands, JSON, raw long answers and techni
 parameters stay off the line; credentials and internal ids are not allowed. Keep
 `等待响应` as the no-evidence state, and state that the client uses real events and that no
 extra status tool, summary model or extra request exists; the only added model-facing field
-is the five-tool `activity` declared by the wrapper, which is stripped before the handler.
+is the seven-tool `activity` declared by the wrapper, which is stripped before identity/approval digesting and before the handler.
 The final answer
 stays brief; at a meaningful progress, result or direction-change node the same main model
 may write the one short progress sentence, without command-by-command narration or a

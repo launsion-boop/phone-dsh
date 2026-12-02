@@ -5,7 +5,7 @@ import { scopeChainOf, scopeOf } from '@deepseek-ai/dsh-scope'
 import { botOwnedSessions } from './bot-sessions.ts'
 
 /**
- * Bot-only activity metadata for the read/search tools. The phone-bot preset
+ * Bot-only activity metadata for the read/write/edit/search tools. The phone-bot preset
  * registers its own tool-fs/tool-fs-search/tool-web definitions in the preset
  * scope; an Agent is a child scope. This is a global row: on agent/created it
  * installs the shadow in the Agent's own scope, wrapping the current Bot-scope
@@ -14,7 +14,7 @@ import { botOwnedSessions } from './bot-sessions.ts'
  * source re-registration updates the held source instead of re-registering the
  * shadow.
  */
-const TOOL_NAMES = ['read', 'glob', 'grep', 'web_search', 'web_fetch'] as const
+const TOOL_NAMES = ['read', 'write', 'edit', 'glob', 'grep', 'web_search', 'web_fetch'] as const
 const BASH_TOOL = 'bash' as const
 type ToolName = typeof TOOL_NAMES[number]
 type ShadowName = ToolName | typeof BASH_TOOL
@@ -25,15 +25,15 @@ type ScopeKey = object
 
 const WRAPPED = Symbol('phone-dsh.activity-intent')
 const ACTIVITY_DESCRIPTION =
-  '本次调用的公开进展，一句用户当前语言的话：当前任务对象 + 当前进展'
-  + '（约 10 个字，最多 19 个字符，含空格、数字和标点，带结果也不例外）。如果前面已有真实工具结果，'
+  '本次调用的公开进展，一句用户当前语言的简短动宾短语：当前任务对象 + 当前进展'
+  + '（优先 4~8 字，约 10 个字，最多 19 个字符，含空格、数字和标点，带结果也不例外；遇超长型号或术语时抽成上位概念，如「查东京天气」「搜索芯片性能数据」）。如果前面已有真实工具结果，'
   + '先简述该结果，再写当前动作；没有真实结果不要编造。不要写命令摘要、完整路径、'
   + '长 URL、凭证或内部 id。宿主执行前会删除此字段。'
 
 const BASH_DESCRIPTION =
-  '用用户当前语言写这次 bash 调用为何服务当前任务：当前任务对象 + 当前进展，约 10 个字，最多 19 个字符（含空格、数字和标点，带结果也不例外）。'
+  '用用户当前语言写这次 bash 调用为何服务当前任务：当前任务对象 + 当前进展，优先 4~8 字动宾短语，约 10 个字，最多 19 个字符（含空格、数字和标点，带结果也不例外）。'
   + '如果前面已有真实工具结果，先简述该结果再写当前动作；没有真实结果不要编造。'
-  + '例如「定位 #174 的合并资料」「3 个文件冲突，逐个核对」。'
+  + '例如「核对 #174 合并资料」「3 个文件冲突，逐个核对」。'
   + '不要写 List workspace、列出目录、完整路径、URL、凭证或命令摘要。'
 
 interface SourceState {

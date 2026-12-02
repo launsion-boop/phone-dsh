@@ -395,13 +395,13 @@ enum BotActivityPhrases {
     }
 }
 
-/// The one sweeping glint shared by every activity surface: −1 → 1 every 1.6 s,
-/// so the 40–60% band crosses the words once per period. It lives beside the
-/// timing machine (and not in a view file) so the pure phase can be checked by
-/// the logic-only test targets; `BotActivityShimmerText` applies it to a mask
+/// The one sweeping glint shared by every activity surface: −1 → 1 every 2.2 s,
+/// matching the calm asymmetric comet wave (`0% / 25% / 60% / 75% / 100%`).
+/// It lives beside the timing machine so the pure phase can be checked by the
+/// logic-only test targets; `BotActivityShimmerText` applies it to a mask
 /// offset only, never to layout.
 enum BotActivitySweep {
-    static let period: TimeInterval = 1.6
+    static let period: TimeInterval = 2.2
 
     static func phase(at date: Date = Date()) -> CGFloat {
         let seconds = date.timeIntervalSinceReferenceDate
@@ -550,5 +550,81 @@ struct BotActivityLineState: Equatable {
         if now < startedAt + minuteMillis { return startedAt + minuteMillis }
         let minutes = (now - startedAt) / minuteMillis
         return startedAt + (minutes + 1) * minuteMillis
+    }
+}
+
+// MARK: - Bottom activity bubble presentation helpers (kept below line 554 so
+// all spec/ui/v1/bot source anchors keep their exact baseline line numbers)
+
+extension BotActivityPhrases {
+    /// Generic waiting/thinking/replying placeholders that suppress the text
+    /// bubble in the bottom activity row so only the 4-frame animated 大肥鱼
+    /// shows when no concrete task phrase, approval, or error notice exists.
+    static let suppressedBubblePlaceholders: Set<String> = [
+        "等待响应", "等待响应…", "等待响应...",
+        "等待模型响应", "等待模型响应…", "等待模型响应...",
+        "思考中", "思考中…", "思考中...",
+        "正在思考", "正在思考…", "正在思考...",
+        "整理思绪", "整理思绪…", "整理思绪...",
+        "准备下一步", "准备下一步…", "准备下一步...",
+        "正在回复", "正在回复…", "正在回复...",
+        "组织语言", "组织语言…", "组织语言...",
+        "写回复中", "写回复中…", "写回复中...",
+        "正在输入", "正在输入…", "正在输入...",
+        "Thinking", "Thinking…", "Thinking...",
+        "Replying", "Replying…", "Replying...",
+        "Typing", "Typing…", "Typing...",
+    ]
+
+    /// Split a trailing ` · N 分钟` duration suffix from the main phrase so
+    /// the UI can render the timer in static tabular digits without shimmer or
+    /// ellipsis truncation.
+    static func splitDurationSuffix(_ text: String) -> (body: String, suffix: String?) {
+        guard let range = text.range(of: " · ", options: .backwards) else {
+            return (text, nil)
+        }
+        let tail = String(text[range.lowerBound...])
+        let afterDot = text[range.upperBound...]
+        guard afterDot.hasSuffix(" 分钟"),
+              afterDot.dropLast(3).allSatisfy(\.isNumber),
+              !afterDot.dropLast(3).isEmpty else {
+            return (text, nil)
+        }
+        return (String(text[..<range.lowerBound]), tail)
+    }
+
+    static func shouldSuppressActivityBubble(text: String,
+                                             category: BotActivityCategory? = nil,
+                                             problem: Bool = false) -> Bool {
+        if problem { return false }
+        let body = splitDurationSuffix(text).body
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if body.isEmpty { return true }
+        if suppressedBubblePlaceholders.contains(body) { return true }
+        if category == .thinking || category == .replying {
+            let stripped = body.trimmingCharacters(in: CharacterSet(charactersIn: ".…"))
+            if suppressedBubblePlaceholders.contains(stripped) { return true }
+        }
+        return false
+    }
+
+    /// Resolve the text shown inside `BotActivityBubble`. Error notices
+    /// (`problem == true`) always render verbatim; during normal active phases,
+    /// empty or generic waiting/thinking/replying placeholders resolve to `""`
+    /// so the bubble hides and only the animated 大肥鱼 remains visible.
+    static func bubbleDisplayText(for text: String,
+                                  category: BotActivityCategory? = nil,
+                                  problem: Bool) -> String {
+        shouldSuppressActivityBubble(text: text, category: category, problem: problem) ? "" : text
+    }
+}
+
+extension BotActivitySweep {
+    /// Seamless comet offset multiplier `(-1.5 + 2.0 * u)` (`phase - 0.5`) for
+    /// a `2 * W` gradient band whose active stops lie inside `[0.25, 0.75]`.
+    /// At both `u = 0` (`-1.5 * W`) and `u = 1` (`+0.5 * W`), the active band
+    /// sits strictly outside `[0, W]`, guaranteeing zero wrap jump.
+    static func cometOffsetMultiplier(at date: Date = Date()) -> CGFloat {
+        phase(at: date) - 0.5
     }
 }

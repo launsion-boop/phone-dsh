@@ -64,7 +64,17 @@ public object BotChatMetrics {
     public const val EMPTY_VERTICAL_PAD_PT: Float = 24f
     public const val EMPTY_TEXT_MAX_WIDTH_PT: Float = 300f
 
-    // ---- activity line (`BotActivityLine.swift:26-43`, bot-chat.md §4) -----
+    // ---- activity bubble (`BotActivityBubble.swift:24-150`, BUG-AND-717) ---
+    public const val ACTIVITY_BUBBLE_HEIGHT_PT: Float = 38f
+    public const val ACTIVITY_BUBBLE_FONT_PT: Float = 15f
+    public const val ACTIVITY_BUBBLE_LINE_PT: Float = 22f
+    public const val ACTIVITY_BUBBLE_PAD_H_PT: Float = 12f
+    public const val ACTIVITY_BUBBLE_CORNER_PT: Float = 18f
+    public const val ACTIVITY_BUBBLE_TAIL_CORNER_PT: Float = 5f
+    public const val ACTIVITY_BUBBLE_TOP_PAD_PT: Float = 4f
+    public const val ACTIVITY_BUBBLE_MAX_WIDTH_RATIO: Float = 0.94f
+    public const val ACTIVITY_BUBBLE_FADE_MS: Int = 200
+    public const val ACTIVITY_BUBBLE_SWAP_MS: Int = 220
     public const val ACTIVITY_SIZE_PT: Float = 13f
     public const val ACTIVITY_LINE_PT: Float = 18f
     public const val ACTIVITY_HORIZONTAL_PAD_PT: Float = 24f
@@ -76,7 +86,7 @@ public object BotChatMetrics {
     public const val ACTIVITY_FADE_SHARE: Float = 0.55f
     public const val ACTIVITY_SWAP_OFFSET_PT: Float = 3f
     public const val ACTIVITY_SWAP_BLUR_PT: Float = 2f
-    public const val ACTIVITY_SHIMMER_MS: Int = 1_600
+    public const val ACTIVITY_SHIMMER_MS: Int = 2_200
     public const val ACTIVITY_SWAP_RESPONSE: Float = 0.42f
     public const val ACTIVITY_SWAP_DAMPING: Float = 0.90f
     public const val ACTIVITY_BREATH_MS: Int = 1_400
