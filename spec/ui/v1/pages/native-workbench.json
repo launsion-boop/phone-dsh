@@ -9,7 +9,7 @@
   "source": {
     "file": "NativeWorkbenchPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeWorkbenchPage.swift",
-    "lines": 43,
+    "lines": 45,
     "structLine": 6,
     "renderedFrom": [
       "body"
@@ -43,8 +43,8 @@
   ],
   "actions": [
     {
-      "id": "完成",
-      "label": "完成",
+      "id": "button-35",
+      "label": null,
       "labelExpr": null,
       "kind": "button",
       "trigger": "toolbar",
@@ -53,8 +53,8 @@
       "destination": null,
       "condition": null,
       "provenance": "NativeWorkbenchPage.swift:35",
-      "anchor": "Button(\"完成\") { onClose?(); dismiss() }",
-      "extraction": "syntax"
+      "anchor": "Button { onClose?(); dismiss() } label: {",
+      "extraction": "manual"
     },
     {
       "id": "工作区",

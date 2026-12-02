@@ -691,6 +691,22 @@ public enum PCLinkDrawerPolicy {
         case .offline: return PCLinkWorkspaceText.cachedOffline(capturedAt: capturedAt)
         }
     }
+
+    /// Whether the cached-list strip in the drawer offers a manual「重试」action.
+    /// True only when the PC segment is `.offline` with cached rows visible
+    /// (when `pcRowCount == 0`, `PCDrawerStateView` renders its own card retry
+    /// button; while `.connecting`, a dial is already in flight).
+    public static func showsCachedListRetry(phase: PCDrawerPhase,
+                                            pcRowCount: Int) -> Bool {
+        phase == .offline && pcRowCount > 0
+    }
+
+    /// Whether the chat header PC status strip offers a manual「重试」action.
+    /// True only once presence has settled into `.offline` (never while
+    /// `.reconnecting` or `.online`).
+    public static func showsStatusStripRetry(presence: PCWorkspacePresence) -> Bool {
+        presence.reachability == .offline
+    }
 }
 
 // MARK: - Drawer list state (pclink-pacing)

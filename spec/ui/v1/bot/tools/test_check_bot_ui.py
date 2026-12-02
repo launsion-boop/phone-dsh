@@ -30,9 +30,9 @@ class BotUICheckerTests(unittest.TestCase):
 
     def test_bad_string_anchor_is_rejected(self):
         with self.assertRaises(checker.CheckError):
-            checker.check_anchor("BotChatModel.swift", 487, "not on that line", "test")
+            checker.check_anchor("BotChatModel.swift", 519, "not on that line", "test")
         # The real anchor still resolves.
-        checker.check_anchor("BotChatModel.swift", 487, "已关闭", "test")
+        checker.check_anchor("BotChatModel.swift", 519, "已关闭", "test")
 
     def test_bad_source_expression_is_rejected(self):
         with self.assertRaises(checker.CheckError):

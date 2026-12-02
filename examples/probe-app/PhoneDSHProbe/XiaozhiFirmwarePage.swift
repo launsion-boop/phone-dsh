@@ -569,8 +569,8 @@ struct XiaozhiFirmwarePage: View {
     var body: some View {
         List {
             Section {
-                Text(NativeText("把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台 iPhone。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台 iPhone 上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
-                                "Point the OTA URL of a board running the xiaozhi firmware (78/xiaozhi-esp32) at this iPhone. The board's update check goes through the phone, which forwards it to the official server. A Bot can then export and edit the sources, build on this iPhone, and flash over Wi-Fi after you approve. DEBUG builds only."))
+                Text(NativeText("把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台手机。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台手机上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
+                                "Point the OTA URL of a board running the xiaozhi firmware (78/xiaozhi-esp32) at this phone. The board's update check goes through the phone, which forwards it to the official server. A Bot can then export and edit the sources, build on this phone, and flash over Wi-Fi after you approve. DEBUG builds only."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             relaySection

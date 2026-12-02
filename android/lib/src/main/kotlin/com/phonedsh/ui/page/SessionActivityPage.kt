@@ -50,9 +50,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.disclosure.PdshDisclosure
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.generated.UiTokenNames
@@ -753,11 +756,30 @@ public fun SessionActivityPage(
                                 }
                                 if (section.pending) {
                                     item(key = "plan.pending") {
-                                        BodyLine(
-                                            text = PENDING_GLYPH + " " + UiStrings.ACTIVITY_PLAN_PENDING,
-                                            tag = UiPageTags.ACTIVITY_PLAN_PENDING,
-                                            tone = BodyTone.PRIMARY,
-                                        )
+                                        val tokens = LocalUiTokens.current
+                                        val type = LocalUiType.current
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag(UiPageTags.ACTIVITY_PLAN_PENDING)
+                                                .padding(
+                                                    horizontal = tokens.geometry.pageOuterMarginH,
+                                                    vertical = tokens.spacing.iconText,
+                                                ),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+                                        ) {
+                                            PdshIconView(
+                                                icon = PdshIcon.CLOCK,
+                                                size = com.phonedsh.ui.HomeMetrics.PROCESS_SIZE_PT.dp,
+                                                tint = tokens.colors.primary,
+                                                contentDescription = null,
+                                            )
+                                            BasicText(
+                                                text = UiStrings.ACTIVITY_PLAN_PENDING,
+                                                style = type.body.copy(color = tokens.colors.primary),
+                                            )
+                                        }
                                     }
                                 }
                             } else {
@@ -1027,11 +1049,16 @@ private fun TodoRow(row: TodoRowView) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
-        BasicText(
-            text = row.icon,
-            style = type.body.copy(
-                color = if (row.completed) tokens.colors.success else tokens.colors.secondary,
-            ),
+        val statusIcon = when (row.icon) {
+            DONE_GLYPH -> PdshIcon.CHECK
+            RUNNING_GLYPH -> PdshIcon.CIRCLE_HALF
+            else -> PdshIcon.CIRCLE_OUTLINE
+        }
+        PdshIconView(
+            icon = statusIcon,
+            size = com.phonedsh.ui.HomeMetrics.chromeInset,
+            tint = if (row.completed) tokens.colors.success else tokens.colors.secondary,
+            contentDescription = null,
         )
         BasicText(
             text = row.title,

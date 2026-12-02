@@ -38,6 +38,88 @@ import PhoneDSHAgentCore
             || lower.hasPrefix("phoneagent")
             || lower.hasPrefix("tonolink")
     }
+    /// Default primary-list visibility for the Bluetooth devices page: active
+    /// connections, devices with known GATT/Link capabilities, and our own
+    /// `PDSH*` / `PhoneAgent*` / `TonoLink*` boards are shown directly.
+    public nonisolated static func isDefaultVisible(_ device: Device) -> Bool {
+        device.state != "未连接"
+            || !device.profiles.isEmpty
+            || !device.linkTools.isEmpty
+            || isPriorityBoardName(device.name)
+    }
+    /// Matches a BLE device against a whitespace-tokenized case-insensitive
+    /// search query across device name, peripheral UUID, Link ID, and status.
+    public nonisolated static func matchesSearch(_ device: Device, query: String) -> Bool {
+        let tokens = query
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+            .map { $0.lowercased() }
+        guard !tokens.isEmpty else { return true }
+        let haystacks = [
+            device.name.lowercased(),
+            device.id.uuidString.lowercased(),
+            device.linkIdentity.lowercased(),
+            device.linkDeviceID.lowercased(),
+            device.state.lowercased(),
+            device.linkState.lowercased(),
+        ]
+        return tokens.allSatisfy { token in
+            haystacks.contains { $0.contains(token) }
+        }
+    }
+    public struct DisplayPartition: Sendable {
+        /// Connected, connecting, closing, or quarantined devices shown at the top.
+        public let myDevices: [Device]
+        /// Unconnected priority boards (`PhoneAgent-*`/`TonoLink`/`PDSH*`) and
+        /// capability-bearing devices (or all matched unconnected devices while searching).
+        public let discovered: [Device]
+        /// Collapsed nearby unconnected devices with no known capability (empty while searching).
+        public let other: [Device]
+        public let isSearching: Bool
+        public var visible: [Device] { myDevices + discovered }
+        public var isEmpty: Bool { myDevices.isEmpty && discovered.isEmpty && other.isEmpty }
+    }
+    /// Partitions and prioritizes discovered BLE devices for the two-level
+    /// Bluetooth page. When `query` is non-empty, matches across all sections
+    /// (including collapsed nearby devices) are surfaced directly without hiding.
+    public nonisolated static func partitionForDisplay(_ devices: [Device], query: String) -> DisplayPartition {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            let myDevices = devices
+                .filter { $0.state != "未连接" }
+                .sorted(by: compareDisplayOrder)
+            let discovered = devices
+                .filter { $0.state == "未连接" && isDefaultVisible($0) }
+                .sorted(by: compareDisplayOrder)
+            let other = devices
+                .filter { $0.state == "未连接" && !isDefaultVisible($0) }
+                .sorted { rssiSortValue($0.rssi) > rssiSortValue($1.rssi) }
+            return DisplayPartition(myDevices: myDevices, discovered: discovered, other: other, isSearching: false)
+        }
+        let matched = devices.filter { matchesSearch($0, query: trimmed) }
+        let myDevices = matched
+            .filter { $0.state != "未连接" }
+            .sorted(by: compareDisplayOrder)
+        let discovered = matched
+            .filter { $0.state == "未连接" }
+            .sorted(by: compareDisplayOrder)
+        return DisplayPartition(myDevices: myDevices, discovered: discovered, other: [], isSearching: true)
+    }
+    private nonisolated static func compareDisplayOrder(_ lhs: Device, _ rhs: Device) -> Bool {
+        let leftRank = displayRank(lhs)
+        let rightRank = displayRank(rhs)
+        if leftRank != rightRank { return leftRank < rightRank }
+        let leftRSSI = rssiSortValue(lhs.rssi)
+        let rightRSSI = rssiSortValue(rhs.rssi)
+        if leftRSSI != rightRSSI { return leftRSSI > rightRSSI }
+        return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+    }
+    private nonisolated static func displayRank(_ device: Device) -> Int {
+        if device.state != "未连接" { return 0 }
+        if isPriorityBoardName(device.name) { return 1 }
+        if !device.profiles.isEmpty || !device.linkTools.isEmpty { return 2 }
+        return 3
+    }
     private nonisolated static func rssiSortValue(_ rssi: Int) -> Int {
         (rssi == 0 || rssi == 127) ? Int.min : rssi
     }

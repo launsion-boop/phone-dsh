@@ -330,6 +330,7 @@ val generateUiTokens = tasks.register("generateUiTokens") {
             "notMainBot" to "NOT_MAIN_BOT",
             "notLastBot" to "NOT_LAST_BOT",
             "lastBot" to "LAST_BOT",
+            "hasSavedProfile" to "HAS_SAVED_PROFILE",
         )
         val stackScopeNames = linkedMapOf("perTab" to "PER_TAB")
         val rootBackNames = linkedMapOf("exit" to "EXIT")
@@ -467,7 +468,7 @@ val generateUiTokens = tasks.register("generateUiTokens") {
         dpFamily("radius", radius, radiusMap)
         dpFamily("stroke", stroke, strokeMap)
 
-        val knownMotionCurves = setOf("linear", "easeOut", "easeInOut")
+        val knownMotionCurves = setOf("linear", "easeOut", "easeInOut", "shellOpen", "shellClose")
         motion.forEach { (key, raw) ->
             val entry = raw as Map<String, Any?>
             val token = nameConst("motion", key)
@@ -610,7 +611,6 @@ val generateUiTokens = tasks.register("generateUiTokens") {
                 "        background = ${tokenRef("interaction.sheet.background", sheetSpec["background"], "colors")},\n" +
                 "        backgroundClear = TokenColorLiteral.${enumParam("interaction.sheet.backgroundClear", sheetSpec["backgroundClear"], "color", colorLiteralNames)},\n" +
                 "        cornerRadiusDefault = ${measuredExpression("interaction.sheet.cornerRadiusDefault", sheetSpec["cornerRadiusDefault"])},\n" +
-                "        cornerRadiusConnector = ${floatValue("interaction.sheet.cornerRadiusConnector", sheetSpec["cornerRadiusConnector"], "pt")}f.dp,\n" +
                 "        cornerRadiusCatalog = ${floatValue("interaction.sheet.cornerRadiusCatalog", sheetSpec["cornerRadiusCatalog"], "pt")}f.dp,\n" +
                 "        presentMotion = ${measuredExpression("interaction.sheet.presentMotion", sheetSpec["presentMotion"])},\n" +
                 "        dismissMotion = ${measuredExpression("interaction.sheet.dismissMotion", sheetSpec["dismissMotion"])},\n" +
@@ -809,7 +809,7 @@ val generateUiTokens = tasks.register("generateUiTokens") {
         out.append("    public val grabberVisible: TokenGrabberVisibility,\n    public val grabberHidden: TokenGrabberVisibility,\n")
         out.append("    public val background: TokenColor,\n    public val backgroundClear: TokenColorLiteral,\n")
         out.append("    public val cornerRadiusDefault: Measured<Dp>,\n")
-        out.append("    public val cornerRadiusConnector: Dp,\n    public val cornerRadiusCatalog: Dp,\n")
+        out.append("    public val cornerRadiusCatalog: Dp,\n")
         out.append("    public val presentMotion: Measured<TokenMotion>,\n    public val dismissMotion: Measured<TokenMotion>,\n)\n\n")
 
         out.append("/** One long-press menu row; `whenCondition` is evaluated against the row state. */\n")

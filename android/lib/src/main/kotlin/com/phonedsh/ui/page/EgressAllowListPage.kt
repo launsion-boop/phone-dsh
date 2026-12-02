@@ -513,7 +513,10 @@ private fun EgressContent(
         modifier = Modifier
             .fillMaxSize()
             .testTag(UiPageTags.EGRESS_LIST),
-        contentPadding = PaddingValues(top = if (state.showsSavedList) 50.dp else 0.dp, bottom = 20.dp),
+        contentPadding = PaddingValues(
+            top = if (state.showsSavedList) com.phonedsh.ui.HomeMetrics.homePrimaryButtonHeight else com.phonedsh.ui.HomeMetrics.BUBBLE_TOP_TRAILING_RADIUS_PT.dp,
+            bottom = com.phonedsh.ui.HomeMetrics.contentInset,
+        ),
         verticalArrangement = Arrangement.Top,
     ) {
         // `NativeShell.swift:465`-`:471`: the untitled first section is the
@@ -672,7 +675,8 @@ private fun AllowAllBlock(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(tokens.colors.surface, RoundedCornerShape(SettingsCardRadius))
-                .heightIn(min = 78.dp).padding(horizontal = 16.dp)
+                .heightIn(min = com.phonedsh.ui.HomeMetrics.composerOpenMinHeight * 3 / 4)
+                .padding(horizontal = tokens.geometry.pageOuterMarginH)
                 .semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
@@ -761,16 +765,17 @@ private fun EgressRuleRow(
     ) {
         if (savedList) {
             val radius = SettingsCardRadius
+            val zeroDp = com.phonedsh.ui.HomeMetrics.BUBBLE_TOP_TRAILING_RADIUS_PT.dp
             val shape = RoundedCornerShape(
-                topStart = if (first) radius else 0.dp, topEnd = if (first) radius else 0.dp,
-                bottomStart = if (last) radius else 0.dp, bottomEnd = if (last) radius else 0.dp,
+                topStart = if (first) radius else zeroDp, topEnd = if (first) radius else zeroDp,
+                bottomStart = if (last) radius else zeroDp, bottomEnd = if (last) radius else zeroDp,
             )
             Column(Modifier.fillMaxWidth().padding(horizontal = SettingsCardMargin).background(tokens.colors.surface, shape)) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(horizontal = 16.dp),
+                Box(Modifier.fillMaxWidth().heightIn(min = com.phonedsh.ui.HomeMetrics.composerOpenMinHeight * 3 / 4).padding(horizontal = tokens.geometry.pageOuterMarginH),
                     contentAlignment = Alignment.CenterStart) {
                     BasicText(rule.form, style = LocalUiType.current.body.copy(color = tokens.colors.textPrimary))
                 }
-                if (!last) SettingsHairline(Modifier.padding(horizontal = 16.dp))
+                if (!last) SettingsHairline(Modifier.padding(horizontal = tokens.geometry.pageOuterMarginH))
             }
         } else SettingsFormRow(
             title = rule.form,
@@ -1038,16 +1043,15 @@ internal object EgressAllowListTokens {
     val refs: List<String> = listOf(
         "colors.accent",
         "colors.border",
-        "colors.borderLight",
         "colors.input",
-        "colors.switchOn",
         "colors.primary",
         "colors.secondary",
+        "colors.surface",
         "colors.tertiary",
+        "colors.textPrimary",
         "colors.warning",
         "geometry.cardPadding",
         "geometry.pageOuterMarginH",
-        "geometry.pageRowMinHeight",
         "radius.card",
         "spacing.badgeInsetV",
         "spacing.codeToolbar",

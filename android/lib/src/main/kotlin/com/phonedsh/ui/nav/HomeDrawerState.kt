@@ -80,9 +80,9 @@ internal fun homeDrawerSessionsInHeldOrder(
     if (rank.isEmpty()) sessions
     else sessions.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
 
-/** Drawer copy follows the same explicit language id as the settings pages. */
+/** Drawer copy follows the unified app locale resolver. */
 internal fun drawerNativeText(languageId: String?, chinese: String, english: String): String =
-    if (languageId == null) chinese else UiStrings.settingsNativeText(languageId, chinese, english)
+    if (com.phonedsh.ui.i18n.pdshIsEnglishForLanguage(languageId)) english else chinese
 
 /** The host default folder's display name, numbered from the second one. */
 internal fun drawerDefaultFolderTitle(languageId: String?, index: Int = 1): String {

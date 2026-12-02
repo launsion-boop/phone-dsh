@@ -1645,16 +1645,6 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     val channel: StateFlow<ChannelStatus> = engine.channel
 
     /**
-     * Cold-start Bot initialization state (distinguishes async startup from
-     * permanent unavailability).
-     */
-    internal enum class BotPlatformStatus {
-        LOADING,
-        READY,
-        UNAVAILABLE,
-    }
-
-    /**
      * The Bot runtime composition (P25 store, memory/routines, authz and MCP
      * listener). Construction is lazy and failure is honest: the rest of the
      * App keeps working and the log names the reason.
@@ -1930,6 +1920,9 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             handshake = handshake,
             turn = turn,
             preferences = preferenceStore.snapshot(),
+            launch = _runtimeSnapshot.value.launchConfig,
+            appliedLaunch = _appliedRuntimeSnapshot.value.launchConfig,
+            phoneCapabilityEnabled = uiCoordinator.state.value.phoneCapabilityEnabled,
         )
         return measured.copy(settings = measured.settings.copy(engineLifecycle = nativeEngineLifecycle()))
     }
@@ -3488,12 +3481,79 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     internal val automation: StateFlow<com.phonedsh.ui.page.AutomationFacts> get() = hostAutomation.facts
     internal val workerReady get() = host.ready
 
+    private val phoneCapabilityToggleStore: PhoneCapabilityToggleStore by lazy {
+        PhoneCapabilityToggleStore.create(getApplication())
+    }
+
+    private val hostMcpController: HostMcpController by lazy {
+        HostMcpController(
+            callRpc = { endpoint, args -> DshTurnClient(host.channel, ::logTurn).call(endpoint, args) },
+            isEngineReady = { state.value is EngineHostState.Running && host.ready.value },
+            scope = viewModelScope,
+        )
+    }
+
+    /** Single reactive UI-operation coordinator replacing HostShell's local mutable state & dual bus. */
+    internal val uiCoordinator: HostUiStateCoordinator by lazy {
+        HostUiStateCoordinator(
+            scope = viewModelScope,
+            chatStore = chatStore,
+            mcpController = hostMcpController,
+            capabilityToggleStore = phoneCapabilityToggleStore,
+            onRuntimeConfigReload = { forceReload -> reloadRuntimeConfig(forceReload = forceReload) },
+            isPendingConfigRestart = { pendingConfigRestart.value },
+        )
+    }
+
     internal fun refreshAutomation() = hostAutomation.refresh()
 
     /** Refreshes both schedules and live session projection for SessionJobs / SessionSchedules sheets. */
     internal fun refreshSessionActivity() {
         hostAutomation.refresh()
         refreshChatSession(full = true)
+    }
+
+    /** Builds a token-free diagnostics report input from the host's live readings. */
+    internal fun diagnosticsInput(
+        engineState: EngineState,
+        hostStateValue: com.phonedsh.controller.HostState,
+        turnState: AppTurnState,
+        mcpServerCount: Int?,
+        workspaceFolderCount: Int?,
+        sessionCount: Int?,
+    ): HostDiagnosticsInput {
+        val readings = hostReadings()
+        val launch = _runtimeSnapshot.value.launchConfig
+        val engineLabel = when (engineState) {
+            EngineHostState.Stopped -> "已停止"
+            EngineHostState.Starting -> "启动中"
+            EngineHostState.Recovering -> "恢复中"
+            is EngineHostState.Running -> "运行中"
+            is EngineHostState.Failed -> "启动失败"
+        }
+        val lastErr = (engineState as? EngineHostState.Failed)?.reason
+            ?: (turnState as? AppTurnState.Failed)?.reason
+            ?: readings.hostFailure?.let { "${it.code}: ${it.detail}" }
+        return HostDiagnosticsInput(
+            appVersion = BuildConfig.VERSION_NAME,
+            buildNumber = BuildConfig.VERSION_CODE.toString(),
+            environment = BuildConfig.SIGNING_NOTICE,
+            device = androidDeviceSummary(),
+            androidSdkInt = android.os.Build.VERSION.SDK_INT,
+            engineStateLabel = engineLabel,
+            hostStateLabel = hostStateValue.name,
+            workerReady = host.ready.value,
+            webViewProvider = readings.webViewProvider,
+            webViewVersion = readings.webViewVersion,
+            webViewVerdict = readings.webViewKernel?.verdict?.name,
+            activeProviderLabel = ProviderConfigStore.active()?.current()?.name?.takeIf(String::isNotBlank)
+                ?: launch.modelName,
+            providerConfigured = launch.isConfiguredForTraffic(),
+            mcpServerCount = mcpServerCount,
+            workspaceFolderCount = workspaceFolderCount,
+            sessionCount = sessionCount,
+            lastError = lastErr,
+        )
     }
     internal fun handleAutomationAction(action: com.phonedsh.ui.nav.PdshHostAction): Boolean {
         when (action) {

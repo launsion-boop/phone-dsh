@@ -347,6 +347,85 @@ class ChatSurfaceTest {
     }
 
     @Test
+    fun `settled assistant message with reasoning emits thinking pill before bubble and renders in chat screen`() {
+        val event = project(
+            """{"type":"assistant/message","seq":6,"data":{"turn":1,"message":{"content":[
+                 {"type":"reasoning","text":"step 1\n\n**Final check**\ndetails"},
+                 {"type":"text","text":"Final answer"}]}}}""",
+        )
+        val nodes = chatNodesOf("chat-1", "t1", event, 1)
+        assertEquals(2, nodes.size)
+        val thinking = nodes[0]
+        val bubble = nodes[1]
+        assertEquals(com.phonedsh.ui.projection.UiStateKind.THINKING_PILL, thinking.kind)
+        assertEquals(com.phonedsh.ui.projection.UiStateSurface.THINKING_PILL, thinking.surface)
+        assertEquals("session/chat-1/turn/t1-turn-0001/event/6/thinking", thinking.nodeID)
+        assertEquals("Final check", thinking.text)
+        assertEquals(false, (thinking.props["streaming"] as JsonBool).value)
+        assertEquals("step 1\n\n**Final check**\ndetails", thinking.props.string("fullReasoning"))
+        assertEquals(false, (thinking.props["fullReasoningTruncated"] as JsonBool).value)
+        assertEquals(com.phonedsh.ui.projection.UiStateKind.BUBBLE, bubble.kind)
+        assertEquals("Final answer", bubble.text)
+
+        val live = ChatUiState(
+            chatId = "chat-1",
+            turnToken = "t1",
+            running = true,
+            activeTurnNodeId = "t1-turn-0001",
+            reasoningStreaming = "step 1",
+        )
+        val settled = live.applyChatEvent("chat-1", event, 1).copy(running = false, activeTurnNodeId = null)
+        assertEquals("", settled.reasoningStreaming)
+        assertEquals(nodes, settled.nodes)
+        assertEquals(settled.nodes, settled.applyChatEvent("chat-1", event, 1).nodes)
+
+        val screen = chatScreenState(
+            ui = settled,
+            engineStarted = true,
+            providerNeedsKey = false,
+            canSend = true,
+        )
+        val turnProcess = screen.rows.filterIsInstance<ChatRow.TurnProcess>().single()
+        val thinkingRows = turnProcess.entries.flatMap { entry ->
+            when (entry) {
+                is ChatRow.Thinking -> listOf(entry)
+                is ChatRow.ProcessGroup -> entry.entries.filterIsInstance<ChatRow.Thinking>()
+                else -> emptyList()
+            }
+        }
+        assertEquals(1, thinkingRows.size)
+        assertEquals("Final check", thinkingRows.single().summary)
+        assertEquals("step 1\n\n**Final check**\ndetails", thinkingRows.single().fullReasoning)
+        assertFalse(thinkingRows.single().streaming)
+        assertEquals("Final answer", turnProcess.closingAssistant?.text)
+    }
+
+    @Test
+    fun `reasoning-only assistant message before tool call preserves thinking pill`() {
+        val event = project(
+            """{"type":"assistant/message","seq":7,"data":{"turn":1,"message":{"content":[
+                 {"type":"reasoning","text":"need to inspect workspace first"}]}}}""",
+        )
+        val nodes = chatNodesOf("chat-1", "t1", event, 1)
+        assertEquals(1, nodes.size)
+        assertEquals(com.phonedsh.ui.projection.UiStateKind.THINKING_PILL, nodes.single().kind)
+        assertEquals("need to inspect workspace first", nodes.single().props.string("fullReasoning"))
+
+        val history = projectSubagentHistory(
+            chatId = "chat-1",
+            rawEvents = listOf(
+                JsonValue.parse(
+                    """{"type":"assistant/message","seq":7,"data":{"turn":1,"message":{"content":[
+                         {"type":"reasoning","text":"need to inspect workspace first"}]}}}""",
+                ) as JsonObject,
+            ),
+        )
+        assertNull(history.unsupportedReason)
+        assertEquals(1, history.nodes.size)
+        assertEquals(com.phonedsh.ui.projection.UiStateKind.THINKING_PILL, history.nodes.single().kind)
+    }
+
+    @Test
     fun `the tool result keeps the first line only`() {
         val event = project(
             """{"type":"tool/result","seq":2,"data":{"turn":1,"callId":"c","isError":false,

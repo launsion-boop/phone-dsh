@@ -30,6 +30,7 @@ final class TonoLinkLEDDeviceUITests: XCTestCase {
     func testConnectOnceThenChatSwitchesLED() throws {
         openBluetoothDevices()
         connectBoardIfNeeded()
+        openBoardDetailIfNeeded()
 
         // Default trust: the Link tool is allowed with no tap.
         let grant = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ble-device-link-light.set-")).firstMatch
@@ -76,9 +77,17 @@ final class TonoLinkLEDDeviceUITests: XCTestCase {
         if connect.waitForExistence(timeout: 3) { connect.tap() }
     }
 
+    /// Opens the Level 2 detail page once the board moves into「我的设备」.
+    private func openBoardDetailIfNeeded() {
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "ble-device-row-")).firstMatch
+        if row.waitForExistence(timeout: 15) { row.tap() }
+    }
+
     private func goBackToChat() {
-        let back = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier == 'BackButton'", ["返回", "Back", "发现"])).firstMatch
-        if back.waitForExistence(timeout: 5) { back.tap() }
+        for _ in 0..<2 {
+            let back = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier == 'BackButton'", ["返回", "Back", "发现", "蓝牙设备"])).firstMatch
+            if back.waitForExistence(timeout: 3) { back.tap() }
+        }
         let dsh = app.buttons["DSH"]
         XCTAssertTrue(dsh.waitForExistence(timeout: 10))
         dsh.tap()

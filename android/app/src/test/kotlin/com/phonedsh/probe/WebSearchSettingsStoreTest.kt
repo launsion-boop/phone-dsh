@@ -324,4 +324,116 @@ class WebSearchSettingsStoreTest {
         assertNull("other actions are not web-search writes", handleWebSearchAction(PdshHostAction.RefreshWebSearch, store))
         assertFalse(requireNotNull(handleWebSearchAction(PdshHostAction.ClearWebSearchKey, null)).changed)
     }
+
+    // ---------------------------------------------------------------- GAP-44 atomic address + key replace
+
+    @Test
+    fun atomicReplaceChangesAddressAndKeyUsingOppositeSlotWithoutLeaking() {
+        configured()
+        val secondBase = "https://search-v2.example.com/v1/web"
+        val secondKey = "sk-search-v2-NOT-A-REAL-KEY-9900"
+        val thirdBase = "https://search-v3.example.com/v1/web"
+        val thirdKey = "sk-search-v3-NOT-A-REAL-KEY-5544"
+
+        // Rotate ACCOUNT -> ALT_ACCOUNT with scheme-less draft ("search-v2.example.com/v1/web").
+        val res1 = store.commitAddressAndKey("  search-v2.example.com/v1/web  ", secondKey, expectedBase = base)
+        assertTrue(res1.changed)
+        assertFalse(requireNotNull(res1.message).contains(secondKey))
+        assertEquals(WebSearchSettingsRead.Stored(WebSearchSettings(WebSearchSettingsMode.SEARCH_API, secondBase)), store.read())
+        assertEquals(secondKey, store.readKey())
+        assertEquals(setOf(WebSearchSettingsStore.ALT_ACCOUNT), secure.values.keys)
+        assertFalse(file.readText().contains(secondKey))
+
+        // Rotate ALT_ACCOUNT -> ACCOUNT back again; old ALT_ACCOUNT is reclaimed and v1 doc omits credentialRef.
+        val res2 = store.commitAddressAndKey(thirdBase, thirdKey, expectedBase = secondBase)
+        assertTrue(res2.changed)
+        assertEquals(WebSearchSettingsRead.Stored(WebSearchSettings(WebSearchSettingsMode.SEARCH_API, thirdBase)), store.read())
+        assertEquals(thirdKey, store.readKey())
+        assertEquals(setOf(WebSearchSettingsStore.ACCOUNT), secure.values.keys)
+        assertFalse(file.readText().contains("credentialRef"))
+
+        // Same-address key rotation also succeeds without losing the address.
+        val rotatedSameKey = "sk-search-v3-ROTATED-KEY-1122"
+        val res3 = handleWebSearchAction(
+            action = PdshHostAction.CommitWebSearchKey(rotatedSameKey),
+            store = store,
+            expectedBase = thirdBase,
+            pendingAddress = thirdBase,
+        )
+        assertTrue(requireNotNull(res3).changed)
+        assertEquals(rotatedSameKey, store.readKey())
+        assertEquals(thirdBase, webSearchSavedBase(store))
+    }
+
+    @Test
+    fun atomicReplaceInvalidAddressOrKeyOrStaleBaseNeverPollutesOldSecret() {
+        configured()
+        val newKey = "sk-new-NEVER-BIND-TO-OLD-8899"
+
+        // Invalid address (query param, /search suffix, blank) MUST leave old base and old key untouched.
+        for (badAddr in listOf("", "   ", "https://bad.example.com/?q=1", "https://bad.example.com/search", "http://bad.example.com/v1")) {
+            val res = store.commitAddressAndKey(badAddr, newKey, expectedBase = base)
+            assertFalse("badAddr=$badAddr must be rejected", res.changed)
+            assertEquals(searchKey, store.readKey())
+            assertEquals(WebSearchSettingsRead.Stored(WebSearchSettings(WebSearchSettingsMode.SEARCH_API, base)), store.read())
+            assertEquals(setOf(WebSearchSettingsStore.ACCOUNT), secure.values.keys)
+        }
+
+        // Invalid key (too short or non-ASCII) MUST leave old base and old key untouched.
+        for (badKey in listOf("", "short", "sk-invalid-\u0007-control-key")) {
+            val res = store.commitAddressAndKey("https://new.example.com/v1/web", badKey, expectedBase = base)
+            assertFalse("badKey=$badKey must be rejected", res.changed)
+            assertEquals(searchKey, store.readKey())
+            assertEquals(WebSearchSettingsRead.Stored(WebSearchSettings(WebSearchSettingsMode.SEARCH_API, base)), store.read())
+        }
+
+        // Stale or null expectedBase MUST fail closed with zero mutation.
+        assertFalse(store.commitAddressAndKey("https://new.example.com/v1/web", newKey, expectedBase = null).changed)
+        assertFalse(store.commitAddressAndKey("https://new.example.com/v1/web", newKey, expectedBase = "https://stale.example.com/v1").changed)
+        assertEquals(searchKey, store.readKey())
+        assertEquals(WebSearchSettingsRead.Stored(WebSearchSettings(WebSearchSettingsMode.SEARCH_API, base)), store.read())
+
+        // Unreadable existing key MUST NOT be overwritten.
+        secure.failRead = true
+        assertFalse(store.commitAddressAndKey("https://new.example.com/v1/web", newKey, expectedBase = base).changed)
+        secure.failRead = false
+        assertEquals(searchKey, store.readKey())
+    }
+
+    @Test
+    fun atomicReplaceRollsBackTargetSlotOnDocumentWriteFailureAndGuardedRemove() {
+        configured()
+        // Make parent directory read-only so writing `.tmp` fails during atomic replace.
+        val parentDir = requireNotNull(file.parentFile)
+        assertTrue(parentDir.setWritable(false))
+        try {
+            val res = store.commitAddressAndKey("https://new.example.com/v1/web", "sk-rollback-TEST-KEY-4455", expectedBase = base)
+            assertFalse(res.changed)
+            // Old address and old key MUST remain intact; ALT_ACCOUNT MUST have been rolled back!
+            assertEquals(searchKey, store.readKey())
+            assertEquals(WebSearchSettingsRead.Stored(WebSearchSettings(WebSearchSettingsMode.SEARCH_API, base)), store.read())
+            assertEquals(setOf(WebSearchSettingsStore.ACCOUNT), secure.values.keys)
+        } finally {
+            parentDir.setWritable(true)
+        }
+
+        // Absent document with surviving key in ALT_ACCOUNT must still block address-only commitAddress.
+        assertTrue(store.commitAddressAndKey("https://v2.example.com/v1/web", "sk-v2-SURVIVING-KEY-1234", expectedBase = base).changed)
+        assertTrue(file.delete()) // simulate reset leaving ALT_ACCOUNT behind
+        assertEquals(WebSearchSettingsRead.Absent, store.read())
+        assertFalse(store.commitAddress("https://hijack.example.com/v1/web").changed)
+        assertEquals(WebSearchSettingsRead.Absent, store.read())
+
+        // remove() MUST refuse to delete the document if clearing either key slot throws.
+        val store2 = WebSearchSettingsStore(directory.resolve("guarded-remove.json").toFile(), keys, log = {})
+        assertTrue(store2.commitAddressAndKey("https://v3.example.com/v1/web", "sk-v3-GUARD-KEY-6789", expectedBase = "").changed)
+        secure.failDelete = true
+        val failedRemove = store2.remove()
+        assertFalse(failedRemove.changed)
+        assertTrue(directory.resolve("guarded-remove.json").toFile().isFile)
+        secure.failDelete = false
+        assertTrue(store2.remove().changed)
+        assertEquals(WebSearchSettingsRead.Absent, store2.read())
+        assertTrue(secure.values.isEmpty())
+    }
 }

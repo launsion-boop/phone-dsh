@@ -83,6 +83,85 @@ public struct TonoLinkPoint: Codable, Equatable, Sendable {
     public init(_ x: Double, _ y: Double) { self.x = x; self.y = y }
 }
 
+/// Pure hardware-readiness evaluation for the TonoLink「手机控制」section.
+/// Kept in `PhoneDSHBLE` so dynamic transitions (unmirrored → mirrored,
+/// USB unplugged → plugged, HID detached → attached) are directly unit-tested.
+public struct TonoLinkPhoneControlSnapshot: Equatable, Sendable {
+    public var usbReachable: Bool
+    public var hidInputMode: Bool
+    public var hidKeyboardReady: Bool
+    public var hidAbsoluteReady: Bool
+    public var mirrorActive: Bool
+    public var mirrorRouteLearned: Bool
+    public var screenReceivingFreshFrames: Bool
+
+    public init(usbReachable: Bool,
+                hidInputMode: Bool = false,
+                hidKeyboardReady: Bool = false,
+                hidAbsoluteReady: Bool = false,
+                mirrorActive: Bool = false,
+                mirrorRouteLearned: Bool = false,
+                screenReceivingFreshFrames: Bool = false) {
+        self.usbReachable = usbReachable
+        self.hidInputMode = hidInputMode
+        self.hidKeyboardReady = hidKeyboardReady
+        self.hidAbsoluteReady = hidAbsoluteReady
+        self.mirrorActive = mirrorActive
+        self.mirrorRouteLearned = mirrorRouteLearned
+        self.screenReceivingFreshFrames = screenReceivingFreshFrames
+    }
+
+    public init(phoneStatus: [String: Any]?,
+                mirrorRouteLearned: Bool,
+                screenStats: TonoLinkScreenStats? = nil,
+                freshFrameWindowMs: Int = 5_000) {
+        guard let status = phoneStatus else {
+            self.init(usbReachable: false, mirrorRouteLearned: mirrorRouteLearned)
+            return
+        }
+        let hid = status["hid"] as? [String: Any]
+        let airplay = status["airplay"] as? [String: Any]
+        let freshFrame = screenStats.map { stats in
+            stats.connected
+                && stats.decodedFrames > 0
+                && (stats.lastDecodedAgeMs ?? Int.max) < freshFrameWindowMs
+        } ?? false
+        self.init(
+            usbReachable: true,
+            hidInputMode: hid?["input_mode"] as? Bool == true,
+            hidKeyboardReady: hid?["keyboard"] as? Bool == true,
+            hidAbsoluteReady: hid?["absolute"] as? Bool == true,
+            mirrorActive: airplay?["mirror_active"] as? Bool == true,
+            mirrorRouteLearned: mirrorRouteLearned,
+            screenReceivingFreshFrames: freshFrame
+        )
+    }
+
+    public var isMirrorReady: Bool {
+        mirrorActive || mirrorRouteLearned || screenReceivingFreshFrames
+    }
+
+    /// Human-readable blockers shown in「手机控制」; empty means「手机控制：就绪」.
+    public var problems: [String] {
+        guard usbReachable else {
+            return ["连不上板子的 USB：确认板子插在手机上，并在 设置 → 触控 ID 与密码 → 锁定时允许访问 里打开「配件」"]
+        }
+        var found: [String] = []
+        // The keyboard and pointer are hidden between tasks on purpose (the phone gets its own
+        // keyboard back) and attached again when a task starts: `input_mode` false is the idle
+        // state, not a fault. Only a visible HID service that iOS has not subscribed to is one.
+        if hidInputMode, !hidKeyboardReady || !hidAbsoluteReady {
+            found.append("板子的键盘鼠标还没接上：在 设置 → 蓝牙 里连接 PhoneAgent")
+        }
+        if !isMirrorReady {
+            found.append("还没有投屏过：在控制中心 → 屏幕镜像里选一次 TonoLink USB，之后会自动投屏")
+        }
+        return found
+    }
+
+    public var isReady: Bool { problems.isEmpty }
+}
+
 @MainActor public final class TonoLinkPhoneHands {
     private let http: TonoLinkHTTP
     public var layout: TonoLinkPhoneLayout

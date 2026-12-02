@@ -26,8 +26,8 @@
   },
   "android": {
     "screen": "XiaozhiFirmwarePage",
-    "file": null,
-    "match": "missing"
+    "file": "android/lib/src/main/kotlin/com/phonedsh/ui/page/XiaozhiFirmwarePage.kt",
+    "match": "composable"
   },
   "sections": [
     {
@@ -41,8 +41,8 @@
       "collection": null,
       "rows": [
         {
-          "id": "把使用小智固件-78-xiaozhi-esp32-的板子的-ota-地址指向这台-iphone-板子检查更新时先经过手机-手机转发给官方服务器-之后-bot-可以导出并修改源码-在这台-iphone-上编译-经你批准后通过-wi-fi-刷入-仅-debug-构建",
-          "label": "把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台 iPhone。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台 iPhone 上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
+          "id": "把使用小智固件-78-xiaozhi-esp32-的板子的-ota-地址指向这台手机-板子检查更新时先经过手机-手机转发给官方服务器-之后-bot-可以导出并修改源码-在这台手机上编译-经你批准后通过-wi-fi-刷入-仅-debug-构建",
+          "label": "把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台手机。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台手机上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
           "labelExpr": null,
           "kind": "text",
           "value": null,
@@ -52,7 +52,7 @@
           "writes": false,
           "condition": null,
           "provenance": "XiaozhiFirmwarePage.swift:572",
-          "anchor": "Text(NativeText(\"把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台 iPhone。板子检查更新时先经过手机，手机",
+          "anchor": "Text(NativeText(\"把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台手机。板子检查更新时先经过手机，手机转发给官方",
           "extraction": "syntax"
         }
       ],
@@ -61,7 +61,7 @@
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
-        "label": "把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台 iPhone。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台 iPhone 上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
+        "label": "把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台手机。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台手机上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
         "provenance": "XiaozhiFirmwarePage.swift:572"
       }
     },

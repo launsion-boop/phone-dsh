@@ -133,12 +133,6 @@ public fun SSHSettingsPage(
                         onClick = { onOpenEditor(null) },
                     )
                 }
-                item(key = "footer") {
-                    SettingsFootnoteRow(
-                        text = "聊天中使用 ssh 别名 命令，或 scp 本地文件 别名:远程路径。密码和私钥以 Android Keystore 密钥加密保存在本机。" +
-                            "命令执行和文件传输由手机直接连接服务器。",
-                    )
-                }
                 if (!facts.available) {
                     item(key = "unavailable") { SettingsBodyRow(text = "本宿主未接入 SSH，无法添加或使用连接。") }
                 }

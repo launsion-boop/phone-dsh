@@ -162,8 +162,11 @@ public object BotDrawerCopy {
 public object BotDrawerTags {
     public const val PANEL: String = "bot.drawer.panel"
     public const val SCRIM: String = "bot.drawer.scrim"
+    public const val CLOSE: String = "bot.drawer.close"
     public const val MANAGE: String = "bot.drawer.manage"
     public const val ADD: String = "bot.drawer.add"
+    public const val ME_FOOTER: String = "bot.drawer.me.footer"
+    public const val HIDDEN_TOGGLE: String = "bot.drawer.hidden.toggle"
     public const val EMPTY: String = "bot.drawer.empty"
     public const val ERROR: String = "bot.drawer.error"
     public const val RETRY: String = "bot.drawer.retry"

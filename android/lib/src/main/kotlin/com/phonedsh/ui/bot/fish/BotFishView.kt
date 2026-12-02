@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.bot.fish
 
+import android.content.res.AssetManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +30,36 @@ import com.phonedsh.bot.fish.BotFishLifecycle
 import com.phonedsh.bot.profile.BotFishAppearance
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
+
+/**
+ * Ambient pause signal matching iOS `@Environment(\.botFishPaused)` (BUG-AND-748).
+ * When `true`, [BotFishView] draws one static frame and exits its `withFrameNanos`
+ * loop so background drawers and mid-swipe transitions trigger zero bitmap uploads.
+ */
+public val LocalBotFishPaused: ProvidableCompositionLocal<Boolean> =
+    compositionLocalOf { false }
+
+/**
+ * Recomposition-free frame-skip gate (BUG-AND-750).
+ * Checked inside [BotFishView]'s `withFrameNanos` loop so transient drag/spring
+ * motion can pause bitmap uploads without toggling a CompositionLocal value.
+ */
+public val LocalBotFishShouldSkipFrame: ProvidableCompositionLocal<() -> Boolean> =
+    compositionLocalOf { { false } }
+
+private object BotFishRendererCache {
+    private var cachedAssets: AssetManager? = null
+    private var cachedRenderer: BotFishRenderer? = null
+
+    fun get(assets: AssetManager): BotFishRenderer {
+        val current = cachedRenderer
+        if (current != null && cachedAssets === assets) return current
+        return BotFishRenderer(assets).also {
+            cachedAssets = assets
+            cachedRenderer = it
+        }
+    }
+}
 
 /**
  * The Compose BotFish view. Its frozen inputs mirror the iOS façade in
@@ -55,8 +88,11 @@ public fun BotFishView(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val renderer = remember(context.assets) { BotFishRenderer(context.assets) }
+    val appAssets = context.applicationContext?.assets ?: context.assets
+    val renderer = remember(appAssets) { BotFishRendererCache.get(appAssets) }
     val engine = remember { BotFishEngine() }
+    val effectivePaused = paused || LocalBotFishPaused.current
+    val shouldSkipFrame = LocalBotFishShouldSkipFrame.current
     var frame by remember { mutableStateOf<BotFishFrame?>(null) }
     var layers by remember { mutableStateOf<BotFishLayers?>(null) }
 
@@ -64,7 +100,7 @@ public fun BotFishView(
     val displayScale = density.density.toDouble()
 
     LaunchedEffect(
-        paused, lifecycle, appearance, crowned, size, still, reducedMotion,
+        effectivePaused, lifecycle, appearance, crowned, size, still, reducedMotion,
         reaction?.id, motionProfile, workStyle, displayScale,
     ) {
         fun drawFrame(deltaMs: Double) {
@@ -92,7 +128,7 @@ public fun BotFishView(
             )
         }
 
-        if (paused || still || reducedMotion) {
+        if (effectivePaused || still || reducedMotion) {
             // One frozen frame. The next recomposition only replaces it when
             // an input above changes, so a paused avatar schedules nothing.
             engine.resetClock()
@@ -106,6 +142,7 @@ public fun BotFishView(
         var lastDrawNanos = 0L
         while (isActive) {
             withFrameNanos { now ->
+                if (shouldSkipFrame()) return@withFrameNanos
                 if (lastDrawNanos == 0L || now - lastDrawNanos >= intervalNanos) {
                     val deltaMs = if (lastDrawNanos == 0L) {
                         0.0

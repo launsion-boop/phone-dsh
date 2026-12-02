@@ -674,6 +674,17 @@ public fun MCPEditorPage(
         onBack = onBack,
         rootTag = UiPageTags.MCP_EDITOR_ROOT,
         modifier = modifier,
+        actions = {
+            if (!state.isUnknown) {
+                com.phonedsh.ui.surface.SettingsNavIconAction(
+                    icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                    onClick = { onSubmit(state.draft) },
+                    a11yLabel = if (state.isNew) UiStrings.MCP_SAVE_CONNECT else UiStrings.MCP_SAVE_RECONNECT,
+                    tag = UiPageTags.MCP_EDITOR_SAVE,
+                    enabled = state.canSubmit,
+                )
+            }
+        },
     ) {
         if (state.isUnknown) {
             EmptyHint(
@@ -819,11 +830,6 @@ public fun MCPEditorPage(
                         modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_AUTH_SECTION),
                     )
                 }
-                if (state.headers.isEmpty()) {
-                    item(key = "auth.empty") {
-                        SettingsSubPageFootnote(text = UiStrings.MCP_AUTH_FOOTER)
-                    }
-                }
                 items(
                     count = state.headers.size,
                     key = { index -> "auth.row.$index" },
@@ -844,11 +850,6 @@ public fun MCPEditorPage(
                         tone = SessionActionTone.ACCENT,
                         modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_ADD_HEADER),
                     )
-                }
-                if (state.headers.isNotEmpty()) {
-                    item(key = "auth.footer") {
-                        SettingsSubPageFootnote(text = UiStrings.MCP_AUTH_FOOTER)
-                    }
                 }
                 if (state.submitted && state.errors.isNotEmpty()) {
                     item(key = "errors.summary") {
@@ -874,25 +875,6 @@ public fun MCPEditorPage(
                     item(key = "save.handoff") {
                         SettingsSubPageFootnote(text = UiStrings.MCP_EDITOR_HANDOFF_HINT)
                     }
-                }
-                // The untitled save/delete block (`:238`): save first, then the
-                // destructive verb, exactly as the baseline orders them.
-                item(key = "save") {
-                    if (state.isNew) SessionTextAction(
-                        label = UiStrings.MCP_SAVE_CONNECT,
-                        onClick = { onSubmit(state.draft) },
-                        tone = SessionActionTone.ACCENT,
-                        enabled = state.canSubmit,
-                        modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_SAVE),
-                        description = UiStrings.MCP_SAVE_CONNECT,
-                    ) else SessionTextAction(
-                        label = UiStrings.MCP_SAVE_RECONNECT,
-                        onClick = { onSubmit(state.draft) },
-                        tone = SessionActionTone.ACCENT,
-                        enabled = state.canSubmit,
-                        modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_SAVE),
-                        description = UiStrings.MCP_SAVE_RECONNECT,
-                    )
                 }
                 if (state.canDelete) {
                     item(key = "delete") {
@@ -927,9 +909,6 @@ public fun MCPEditorPage(
                                     vertical = tokens.spacing.badgeInsetV,
                                 ),
                         )
-                    }
-                    item(key = "delete.hint") {
-                        SettingsSubPageFootnote(text = UiStrings.MCP_DELETE_HINT)
                     }
                 }
             }

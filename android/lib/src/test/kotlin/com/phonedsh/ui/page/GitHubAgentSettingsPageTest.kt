@@ -83,8 +83,11 @@ class GitHubAgentSettingsPageTest {
                 )
             }
         }
-        val row = UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "githubAgent"
-        compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(hasTestTag(row))
+        val hubRow = UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.remoteConnections"
+        compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(hasTestTag(hubRow))
+        compose.onNodeWithTag(hubRow).performClick()
+        val row = UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "remote.githubAgent"
+        compose.onNodeWithTag(SettingsSubPageTags.REMOTE_CONNECTIONS_LIST).performScrollToNode(hasTestTag(row))
         compose.onNodeWithTag(row).performClick()
         assertEquals(SettingsDestination.GITHUB_AGENT, navigated)
     }
@@ -97,10 +100,10 @@ class GitHubAgentSettingsPageTest {
         compose.onNodeWithText(UiStrings.GITHUB_AGENT_TOKEN_PLACEHOLDER).assertExists()
         compose.onNodeWithText(UiStrings.GITHUB_AGENT_TOKEN_SAVE).assertExists()
         compose.onNodeWithText(UiStrings.GITHUB_AGENT_TOKEN_DELETE).assertExists()
-        compose.onNodeWithText(UiStrings.GITHUB_AGENT_TOKEN_FOOTER).assertExists()
+        compose.onNodeWithText(UiStrings.GITHUB_AGENT_TOKEN_FOOTER).assertDoesNotExist()
         scrollTo(UiPageTags.GITHUB_AGENT_ALLOW_WRITES)
         compose.onNodeWithText(UiStrings.GITHUB_AGENT_ALLOW_WRITES).assertExists()
-        compose.onNodeWithText(UiStrings.GITHUB_AGENT_ALLOW_WRITES_FOOTER).assertExists()
+        compose.onNodeWithText(UiStrings.GITHUB_AGENT_ALLOW_WRITES_FOOTER).assertDoesNotExist()
         scrollTo(UiPageTags.GITHUB_AGENT_RESTART)
         compose.onNodeWithText(UiStrings.GITHUB_AGENT_RESTART).assertExists()
     }

@@ -605,6 +605,29 @@ class LocalizedLabelResolutionTests(unittest.TestCase):
             'UiStrings.settingsNativeText(locale, state.title, "Title")', {},
         ))
 
+    def test_pdsh_localize_and_pdsh_text_keep_chinese_contract_label(self):
+        self.assertEqual(("取消", False), check.resolve_kotlin_expr(
+            'pdshLocalize(UiStrings.CANCEL)', {"CANCEL": "取消"},
+        ))
+        self.assertEqual(("取消", False), check.resolve_kotlin_expr(
+            'pdshLocalize(UiStrings.CANCEL, languageId)', {"CANCEL": "取消"},
+        ))
+        self.assertEqual(("连接信息", False), check.resolve_kotlin_expr(
+            'pdshText("连接信息", "Connection")', {},
+        ))
+        self.assertEqual(("连接信息", False), check.resolve_kotlin_expr(
+            'pdshText("连接信息", "Connection", languageId)', {},
+        ))
+        self.assertEqual((None, True), check.resolve_kotlin_expr(
+            'pdshLocalize(state.label)', {},
+        ))
+
+    def test_local_t_forwarder_requires_verified_declaration(self):
+        self.assertEqual((None, True), check.resolve_kotlin_expr('t("已连接", "Connected")', {}))
+        self.assertEqual(("已连接", False), check.resolve_kotlin_expr(
+            't("已连接", "Connected")', {}, {"__t_text_forwarder__": True},
+        ))
+
 
 class QualifiedObjectConstantTests(unittest.TestCase):
     SOURCE = '''package com.phonedsh.ui.page

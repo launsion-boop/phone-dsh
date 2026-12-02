@@ -209,7 +209,7 @@ class BotChatModelTest {
         assertEquals(BotApprovalDecision.DENY, harness.driver.performed.first().decision)
         assertEquals(0, chat.state.value.pendingApprovalCount)
         assertEquals(
-            "已略过，视为拒绝",
+            "已略过",
             chat.state.value.settlements.getValue("approval-auto-next").title,
         )
     }
@@ -324,5 +324,74 @@ class BotChatModelTest {
         assertEquals(0, state.rows.size)
         assertEquals(0, state.needsAttentionCount)
         assertNotNull(state.context)
+    }
+
+    @Test
+    fun `missing provider blocks send while preserving draft and attachments, then auto-clears and sends once configured`() {
+        val driver = FixtureBotChatDriver.fromJson(fixtures, "empty")
+        var prompt: BotModelProviderPrompt? = BotModelProviderPrompt.MISSING_PROVIDER
+        val chat = BotChatModel(
+            context = BotUiContext(botID = "main", botName = "主 Bot"),
+            driver = driver,
+            clock = { now },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            modelProviderPromptProvider = { prompt },
+        )
+        chat.start()
+
+        // No passive banner before the user actually tries to send.
+        assertNull(chat.state.value.modelProviderPrompt)
+
+        val attachment = com.phonedsh.bot.attachments.BotAttachment("spec.md", "/tmp/spec.md", 12, "text/markdown", "file")
+        chat.setDraft("帮我整理一下今天待办")
+        assertTrue(chat.addDraftAttachment(attachment))
+
+        // Attempt to send while provider is missing: blocked, draft & attachments preserved, 0 local rows.
+        chat.send()
+        assertEquals(BotModelProviderPrompt.MISSING_PROVIDER, chat.state.value.modelProviderPrompt)
+        assertEquals("帮我整理一下今天待办", chat.state.value.draft)
+        assertEquals(1, chat.state.value.draftAttachments.size)
+        assertTrue(chat.state.value.rows.isEmpty())
+        assertTrue(driver.performed.isEmpty())
+
+        // Checklist send is also gated without marking the checklist as sending.
+        chat.sendChecklist(rowID = "chk-1", done = 1, total = 2, message = "已完成 1/2")
+        assertNull(chat.state.value.checklistProgress["chk-1"])
+        assertTrue(driver.performed.isEmpty())
+
+        // Once the user configures a provider, refreshing clears the prompt automatically.
+        prompt = null
+        chat.refreshModelProviderPrompt()
+        assertNull(chat.state.value.modelProviderPrompt)
+        assertEquals("帮我整理一下今天待办", chat.state.value.draft)
+
+        // Subsequent send succeeds with the preserved draft and attachment.
+        chat.send()
+        assertEquals("", chat.state.value.draft)
+        assertTrue(chat.state.value.draftAttachments.isEmpty())
+        assertEquals(1, driver.performed.size)
+        assertEquals(BotUserActionKind.CHAT, driver.performed.single().kind)
+        assertEquals("帮我整理一下今天待办", driver.performed.single().text)
+        chat.close()
+    }
+
+    @Test
+    fun `dismissModelProviderPrompt clears the prompt while keeping the draft`() {
+        val driver = FixtureBotChatDriver.fromJson(fixtures, "empty")
+        val chat = BotChatModel(
+            context = BotUiContext(botID = "main", botName = "主 Bot"),
+            driver = driver,
+            clock = { now },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            modelProviderPromptProvider = { BotModelProviderPrompt.MISSING_API_KEY },
+        )
+        chat.setDraft("保留我的草稿")
+        chat.send()
+        assertEquals(BotModelProviderPrompt.MISSING_API_KEY, chat.state.value.modelProviderPrompt)
+        chat.dismissModelProviderPrompt()
+        assertNull(chat.state.value.modelProviderPrompt)
+        assertEquals("保留我的草稿", chat.state.value.draft)
+        assertTrue(driver.performed.isEmpty())
+        chat.close()
     }
 }

@@ -32,8 +32,10 @@ struct NativeWorkbenchPage: View {
                     .frame(width: 180)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { onClose?(); dismiss() }
-                        .fontWeight(.semibold)
+                    Button { onClose?(); dismiss() } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
                 }
             }
         }

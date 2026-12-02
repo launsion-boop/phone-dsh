@@ -97,4 +97,25 @@ final class ModelProviderReadinessTests: XCTestCase {
         XCTAssertFalse(TonoAccountState.signedOut(notice: nil).isSignedIn)
         XCTAssertFalse(TonoAccountState.signedOut(notice: .sessionEnded).isSignedIn)
     }
+
+    func testBotSendPromptCoversMissingProviderKeyAndCloudSignIn() {
+        XCTAssertEqual(
+            ModelProviderReadiness.sendPrompt(profileBaseURL: nil, keyStatus: nil, signedIn: false),
+            .missingProvider)
+        XCTAssertEqual(
+            ModelProviderReadiness.sendPrompt(profileBaseURL: other, keyStatus: .missing, signedIn: true),
+            .missingAPIKey)
+        XCTAssertEqual(
+            ModelProviderReadiness.sendPrompt(profileBaseURL: other, keyStatus: .unreadable, signedIn: false),
+            .unreadableAPIKey)
+        XCTAssertEqual(
+            ModelProviderReadiness.sendPrompt(profileBaseURL: cloud, keyStatus: .missing, signedIn: false),
+            .cloudSignInOrProvider)
+        XCTAssertNil(
+            ModelProviderReadiness.sendPrompt(profileBaseURL: cloud, keyStatus: .missing, signedIn: true),
+            "signed-in cloud profile needs no prompt")
+        XCTAssertNil(
+            ModelProviderReadiness.sendPrompt(profileBaseURL: other, keyStatus: .present, signedIn: false),
+            "custom profile with stored key needs no prompt")
+    }
 }

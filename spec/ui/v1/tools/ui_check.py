@@ -588,17 +588,18 @@ def check_provenance_sources(root: Path, document) -> tuple:
             raise CheckError(f"shadows.{role}: stale source {source!r}")
         cited = lines[line_number - 1]
         match = re.search(
-            r"shadow\(color: \.black\.opacity\((?:[^()]*\?\s*)?([0-9.]+)(?:\s*:\s*[0-9.]+)?\), "
+            r"shadow\(color: \.black\.opacity\((?:\((?:[^()]*\?\s*)?([0-9.]+)(?:\s*:\s*[0-9.]+)?\)\s*\*\s*\w+|(?:[^()]*\?\s*)?([0-9.]+)(?:\s*:\s*[0-9.]+)?)\), "
             r"radius: ([0-9.]+)(?:, x: (-?[0-9.]+))?(?:, y: (-?[0-9.]+))?\)",
             cited,
         )
-        if match is None or (match.group(3) is None and match.group(4) is None):
+        if match is None or (match.group(4) is None and match.group(5) is None):
             raise CheckError(f"shadows.{role}: source {source!r} no longer holds a shadow literal")
-        source_x = float(match.group(3)) if match.group(3) is not None else 0.0
-        source_y = float(match.group(4)) if match.group(4) is not None else 0.0
+        source_opacity = float(match.group(1) if match.group(1) is not None else match.group(2))
+        source_x = float(match.group(4)) if match.group(4) is not None else 0.0
+        source_y = float(match.group(5)) if match.group(5) is not None else 0.0
         source_values = {
-            "opacity": float(match.group(1)),
-            "radius": float(match.group(2)),
+            "opacity": source_opacity,
+            "radius": float(match.group(3)),
             "x": source_x,
             "y": source_y,
         }
@@ -1183,7 +1184,6 @@ INTERACTION_KEYS = {
         "background",
         "backgroundClear",
         "cornerRadiusDefault",
-        "cornerRadiusConnector",
         "cornerRadiusCatalog",
         "presentMotion",
         "dismissMotion",
@@ -1632,7 +1632,7 @@ def _check_context_menu_tables(root: Path, menu: dict, probe_present: bool) -> N
         raise CheckError("interaction.contextMenu.preview value must be 'system'")
     seen = set()
     total = 0
-    for surface in _check_rows(menu.get("surfaces"), "interaction.contextMenu.surfaces", 11, 11):
+    for surface in _check_rows(menu.get("surfaces"), "interaction.contextMenu.surfaces", 13, 13):
         ident = _unique_id(surface, "interaction.contextMenu.surfaces", seen)
         where = f"interaction.contextMenu.surfaces[{ident}]"
         _check_row_keys(surface, where, ("id", "source", "expect", "items"))

@@ -175,14 +175,14 @@ public fun NativeDeviceConnectionPage(
         rootTag = UiPageTags.DEVICE_ROOT,
         modifier = modifier,
         actions = {
-            SessionTextAction(
-                label = UiStrings.DEVICE_DONE,
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
                 onClick = onDone,
-                tone = SessionActionTone.ACCENT,
+                a11yLabel = UiStrings.DEVICE_DONE,
             )
         },
     ) {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(modifier = Modifier.fillMaxSize().testTag(UiPageTags.DEVICE_LIST)) {
             if (state.failure != null) {
                 item(key = "failure") {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -469,13 +469,13 @@ internal object DeviceConnectionPageTokens {
         "colors.textPrimary",
         "colors.textSecondary",
         "colors.textTertiary",
-        "geometry.cardOuterMarginV",
         "geometry.statusDotDiameter",
         "spacing.badgeInsetV",
         "spacing.iconText",
         "stroke.hairline",
         "typography.body",
         "typography.listItem",
+        "typography.navTitle",
     )
 }
 

@@ -7,42 +7,42 @@
     {
       "id": "settlement.dismissed",
       "value": "已关闭",
-      "source": "BotChatModel.swift:479",
+      "source": "BotChatModel.swift:519",
       "expect": "已关闭",
       "note": "question/steps settled by local dismiss id or durable status dismissed"
     },
     {
       "id": "settlement.selected",
       "value": "已选择：{label}",
-      "source": "BotChatModel.swift:495",
+      "source": "BotChatModel.swift:535",
       "expect": "已选择：",
       "note": "durable answered or accepted action; label resolved from optionID"
     },
     {
       "id": "settlement.sent",
       "value": "已送出",
-      "source": "BotChatModel.swift:495",
+      "source": "BotChatModel.swift:535",
       "expect": "已送出",
       "note": "answered/accepted but the option label cannot be resolved"
     },
     {
       "id": "settlement.skipped",
       "value": "已略过",
-      "source": "BotChatModel.swift:530",
+      "source": "BotChatModel.swift:570",
       "expect": "已略过",
       "note": "muted checklist precedes the latest user text and was never handled"
     },
     {
       "id": "settlement.checklistSent",
       "value": "已发送勾选结果",
-      "source": "BotChatModel.swift:527",
+      "source": "BotChatModel.swift:567",
       "expect": "已发送勾选结果",
       "note": "checklist result accepted"
     },
     {
       "id": "settlement.checklistDetail",
       "value": "{title} · 已完成 {done}/{total}",
-      "source": "BotChatModel.swift:525",
+      "source": "BotChatModel.swift:565",
       "expect": "· 已完成",
       "note": "checklist settled detail"
     },
@@ -95,14 +95,14 @@
     {
       "id": "settlement.approvalDefaultAction",
       "value": "操作",
-      "source": "BotChatModel.swift:541",
+      "source": "BotChatModel.swift:581",
       "expect": "操作",
       "note": "fallback when neither the card nor ask carries an action"
     },
     {
       "id": "settlement.stepsSuggestion",
       "value": "建议下一步",
-      "source": "BotChatModel.swift:505",
+      "source": "BotChatModel.swift:545",
       "expect": "建议下一步",
       "note": "steps prompt detail fallback"
     },
@@ -351,151 +351,151 @@
     {
       "id": "drawer.title",
       "value": "Bot",
-      "source": "BotDrawer.swift:267",
+      "source": "BotDrawer.swift:292",
       "expect": "Text(\"Bot\")"
     },
     {
       "id": "drawer.manage",
       "value": "管理 Bot",
-      "source": "BotDrawer.swift:640",
+      "source": "BotDrawer.swift:700",
       "expect": "管理 Bot"
     },
     {
       "id": "drawer.add",
       "value": "添加 Bot",
-      "source": "BotDrawer.swift:310",
+      "source": "BotDrawer.swift:312",
       "expect": "添加 Bot"
     },
     {
       "id": "drawer.empty",
       "value": "还没有 Bot。点上面的「添加 Bot」创建一个。",
-      "source": "BotDrawer.swift:222",
+      "source": "BotDrawer.swift:243",
       "expect": "还没有 Bot"
     },
     {
       "id": "drawer.pending",
       "value": "{count} 项待审批",
-      "source": "BotDrawer.swift:494",
+      "source": "BotDrawer.swift:549",
       "expect": "项待审批"
     },
     {
       "id": "drawer.state.thinking",
       "value": "思考中",
-      "source": "BotDrawer.swift:503",
+      "source": "BotDrawer.swift:558",
       "expect": "思考中"
     },
     {
       "id": "drawer.state.working",
       "value": "执行工具中",
-      "source": "BotDrawer.swift:504",
+      "source": "BotDrawer.swift:559",
       "expect": "执行工具中"
     },
     {
       "id": "drawer.state.replying",
       "value": "回复中",
-      "source": "BotDrawer.swift:505",
+      "source": "BotDrawer.swift:560",
       "expect": "回复中"
     },
     {
       "id": "drawer.state.alerting",
       "value": "等待确认",
-      "source": "BotDrawer.swift:506",
+      "source": "BotDrawer.swift:561",
       "expect": "等待确认"
     },
     {
       "id": "drawer.state.sleeping",
       "value": "休息中",
-      "source": "BotDrawer.swift:507",
+      "source": "BotDrawer.swift:562",
       "expect": "休息中"
     },
     {
       "id": "drawer.state.running",
       "value": "运行中",
-      "source": "BotDrawer.swift:508",
+      "source": "BotDrawer.swift:563",
       "expect": "运行中"
     },
     {
       "id": "drawer.noMessages",
       "value": "还没有消息",
-      "source": "BotDrawer.swift:515",
+      "source": "BotDrawer.swift:570",
       "expect": "还没有消息"
     },
     {
       "id": "drawer.unread",
       "value": "{count} 条未读",
-      "source": "BotDrawer.swift:546",
+      "source": "BotDrawer.swift:601",
       "expect": "条未读"
     },
     {
       "id": "drawer.unread.overflow",
       "value": "99+",
-      "source": "BotDrawer.swift:540",
+      "source": "BotDrawer.swift:595",
       "expect": "99+"
     },
     {
       "id": "drawer.menu.rename",
-      "value": "改名",
-      "source": "BotDrawer.swift:582",
-      "expect": "改名"
+      "value": "重命名",
+      "source": "BotDrawer.swift:642",
+      "expect": "重命名"
     },
     {
       "id": "drawer.menu.appearance",
-      "value": "外观",
-      "source": "BotDrawer.swift:583",
-      "expect": "外观"
+      "value": "修改外观",
+      "source": "BotDrawer.swift:643",
+      "expect": "修改外观"
     },
     {
       "id": "drawer.menu.setMain",
       "value": "设为主 Bot",
-      "source": "BotDrawer.swift:585",
+      "source": "BotDrawer.swift:645",
       "expect": "设为主 Bot"
     },
     {
       "id": "drawer.menu.hide",
       "value": "隐藏",
-      "source": "BotDrawer.swift:587",
+      "source": "BotDrawer.swift:647",
       "expect": "隐藏"
     },
     {
       "id": "drawer.menu.unhide",
       "value": "取消隐藏",
-      "source": "BotDrawer.swift:587",
+      "source": "BotDrawer.swift:647",
       "expect": "取消隐藏"
     },
     {
       "id": "drawer.menu.delete",
       "value": "删除 Bot",
-      "source": "BotDrawer.swift:594",
+      "source": "BotDrawer.swift:654",
       "expect": "删除 Bot"
     },
     {
       "id": "drawer.menu.lastBot",
       "value": "这是最后一个 Bot，不能删除。",
-      "source": "BotDrawer.swift:592",
+      "source": "BotDrawer.swift:652",
       "expect": "这是最后一个 Bot"
     },
     {
       "id": "drawer.delete.confirm",
       "value": "删除会中止运行、拒绝待审批、撤销授权、归档会话，并清除这个 Bot 的记忆、例行任务和待处理消息，无法撤销。",
-      "source": "BotDrawer.swift:261",
+      "source": "BotDrawer.swift:286",
       "expect": "删除会中止运行"
     },
     {
       "id": "drawer.error.lastBot",
       "value": "这是最后一个 Bot，不能删除。",
-      "source": "BotDrawer.swift:900",
+      "source": "BotDrawer.swift:975",
       "expect": "这是最后一个 Bot"
     },
     {
       "id": "drawer.error.unknownBot",
       "value": "这个 Bot 已经不存在。",
-      "source": "BotDrawer.swift:901",
+      "source": "BotDrawer.swift:976",
       "expect": "这个 Bot 已经不存在"
     },
     {
       "id": "drawer.error.renameFailed",
       "value": "改名失败：{error}",
-      "source": "BotDrawer.swift:372",
+      "source": "BotDrawer.swift:426",
       "expect": "改名失败"
     },
     {
@@ -514,43 +514,43 @@
     {
       "id": "drawer.create",
       "value": "创建",
-      "source": "BotDrawer.swift:868",
+      "source": "BotDrawer.swift:945",
       "expect": "创建"
     },
     {
       "id": "drawer.creating",
       "value": "创建中…",
-      "source": "BotDrawer.swift:868",
+      "source": "BotDrawer.swift:945",
       "expect": "创建中…"
     },
     {
       "id": "chat.drawer.open",
       "value": "打开 Bot 列表",
-      "source": "BotChatPage.swift:184",
+      "source": "BotChatPage.swift:316",
       "expect": "打开 Bot 列表"
     },
     {
       "id": "chat.info.label",
       "value": "Bot 信息",
-      "source": "BotChatPage.swift:220",
+      "source": "BotChatPage.swift:278",
       "expect": "Bot 信息"
     },
     {
       "id": "chat.menu.summary",
       "value": "跟进中 {following} · 需要你处理 {attention}",
-      "source": "BotChatPage.swift:294",
+      "source": "BotChatPage.swift:441",
       "expect": "跟进中"
     },
     {
       "id": "chat.menu.info",
       "value": "Bot 信息与设置",
-      "source": "BotChatPage.swift:296",
+      "source": "BotChatPage.swift:443",
       "expect": "Bot 信息与设置"
     },
     {
       "id": "chat.deeplink.unavailable",
       "value": "这条消息不可用或已过期。",
-      "source": "BotChatModel.swift:1489",
+      "source": "BotChatModel.swift:1556",
       "expect": "这条消息不可用或已过期"
     },
     {
@@ -562,48 +562,48 @@
     {
       "id": "runtime.queuedSend",
       "value": "待发送，引擎就绪后自动发出",
-      "source": "BotChatPage.swift:1360",
+      "source": "BotChatPage.swift:1628",
       "expect": "待发送",
       "note": "durable Bot send written while the engine/Bot unit is absent; the row stays optimistic and the pending-action replay delivers it"
     },
     {
       "id": "runtime.engineNeedsReset",
       "value": "引擎需要重启后才能继续",
-      "source": "BotProductionPage.swift:507",
+      "source": "BotProductionPage.swift:561",
       "expect": "引擎需要重启",
       "note": "terminal engine state on the Bot page; the banner carries the restart action"
     },
     {
       "id": "runtime.engineStopped",
       "value": "引擎已停止；消息会排队，点「启动」后自动发出",
-      "source": "BotProductionPage.swift:509",
+      "source": "BotProductionPage.swift:564",
       "expect": "引擎已停止",
       "note": "explicit user stop; queued sends resume after the start action"
     },
     {
       "id": "runtime.engineStart",
       "value": "启动",
-      "source": "BotProductionPage.swift:510",
+      "source": "BotProductionPage.swift:565",
       "expect": "启动",
       "note": "action label for the stopped-engine banner"
     },
     {
       "id": "realtime.degraded",
       "value": "实时更新中断，正在重连",
-      "source": "BotChatModel.swift:1598",
+      "source": "BotChatModel.swift:1665",
       "expect": "实时更新中断，正在重连",
       "note": "watch/live supervision degraded banner; cleared when the feed recovers"
     },
     {
       "id": "error.historyFailed",
       "value": "历史加载失败：{error}",
-      "source": "BotChatModel.swift:1482",
+      "source": "BotChatModel.swift:1549",
       "expect": "历史加载失败"
     },
     {
       "id": "error.attachmentFailed",
       "value": "附件「{name}」未附加：{reason}",
-      "source": "BotChatModel.swift:667",
+      "source": "BotChatModel.swift:734",
       "expect": "未附加"
     },
     {
@@ -687,115 +687,115 @@
     {
       "id": "info.readFailed",
       "value": "读取失败",
-      "source": "BotInfoPage.swift:911",
+      "source": "BotInfoPage.swift:923",
       "expect": "读取失败"
     },
     {
       "id": "info.memory.readFailed",
       "value": "记忆读取失败：{error}。这不代表没有记忆。",
-      "source": "BotInfoPage.swift:911",
+      "source": "BotInfoPage.swift:923",
       "expect": "记忆读取失败"
     },
     {
       "id": "info.memory.agentRoot",
       "value": "本 Bot 的记忆",
-      "source": "BotInfoPage.swift:943",
+      "source": "BotInfoPage.swift:955",
       "expect": "本 Bot 的记忆"
     },
     {
       "id": "info.memory.userRoot",
       "value": "所有 Bot 共享的记忆",
-      "source": "BotInfoPage.swift:1002",
+      "source": "BotInfoPage.swift:959",
       "expect": "所有 Bot 共享的记忆"
     },
     {
       "id": "info.memory.forget",
       "value": "忘记",
-      "source": "BotInfoPage.swift:985",
+      "source": "BotInfoPage.swift:991",
       "expect": "忘记"
     },
     {
       "id": "info.memory.eraseBot",
       "value": "抹除这个 Bot 的记忆（含全部版本）",
-      "source": "BotInfoPage.swift:1039",
+      "source": "BotInfoPage.swift:1051",
       "expect": "抹除这个 Bot 的记忆"
     },
     {
       "id": "info.memory.eraseShared",
       "value": "抹除所有 Bot 共享的记忆（含全部版本）",
-      "source": "BotInfoPage.swift:1046",
+      "source": "BotInfoPage.swift:1058",
       "expect": "抹除所有 Bot 共享的记忆"
     },
     {
       "id": "info.maintenance.title",
       "value": "后台整理",
-      "source": "BotInfoPage.swift:924",
+      "source": "BotInfoPage.swift:936",
       "expect": "后台整理"
     },
     {
       "id": "info.maintenance.rollback",
       "value": "回滚这次整理",
-      "source": "BotInfoPage.swift:968",
+      "source": "BotInfoPage.swift:980",
       "expect": "回滚这次整理"
     },
     {
       "id": "info.routine.cancel",
       "value": "取消运行",
-      "source": "BotInfoPage.swift:1439",
+      "source": "BotInfoPage.swift:1451",
       "expect": "取消运行"
     },
     {
       "id": "info.reconcile.ack",
       "value": "确认完成",
-      "source": "BotInfoPage.swift:1693",
+      "source": "BotInfoPage.swift:1705",
       "expect": "确认完成"
     },
     {
       "id": "info.reconcile.retry",
       "value": "重试",
-      "source": "BotInfoPage.swift:1696",
+      "source": "BotInfoPage.swift:1708",
       "expect": "重试"
     },
     {
       "id": "info.routine.readFailed",
       "value": "例行任务读取失败：{error}。这不代表没有例行任务。",
-      "source": "BotInfoPage.swift:1400",
+      "source": "BotInfoPage.swift:1412",
       "expect": "例行任务读取失败"
     },
     {
       "id": "info.grant.readFailed",
       "value": "常设授权读取失败：{error}。这不代表没有授权。",
-      "source": "BotInfoPage.swift:1771",
+      "source": "BotInfoPage.swift:1783",
       "expect": "常设授权读取失败"
     },
     {
       "id": "info.approvals.readFailed",
       "value": "审批记录读取失败：{error}。",
-      "source": "BotInfoPage.swift:1955",
+      "source": "BotInfoPage.swift:1987",
       "expect": "审批记录读取失败"
     },
     {
       "id": "glyph.dismissed",
       "value": "xmark.circle",
-      "source": "BotChatModel.swift:479",
+      "source": "BotChatModel.swift:519",
       "expect": "xmark.circle"
     },
     {
       "id": "glyph.accepted",
       "value": "checkmark.circle",
-      "source": "BotChatModel.swift:494",
+      "source": "BotChatModel.swift:534",
       "expect": "checkmark.circle"
     },
     {
       "id": "glyph.approvalAllowed",
       "value": "checkmark.circle.fill",
-      "source": "BotChatModel.swift:556",
+      "source": "BotChatModel.swift:596",
       "expect": "checkmark.circle.fill"
     },
     {
       "id": "glyph.skipped",
       "value": "minus.circle",
-      "source": "BotChatModel.swift:530",
+      "source": "BotChatModel.swift:570",
       "expect": "minus.circle"
     }
   ]

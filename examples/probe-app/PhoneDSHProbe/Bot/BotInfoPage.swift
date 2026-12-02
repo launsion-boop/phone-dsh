@@ -626,39 +626,51 @@ struct BotInfoPage: View {
         NavigationStack(path: $path) {
             List {
                 Section {
-                    VStack(spacing: 12) {
-                        BotFishView(state: .idle, size: 80, appearance: model.appearance,
+                    VStack(spacing: 10) {
+                        BotFishView(state: .idle, size: 82, appearance: model.appearance,
                                     crowned: isMainBot, still: true)
-                        Text(model.botName)
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundStyle(HomeSpec.textPrimary)
-                            .multilineTextAlignment(.center)
+                        HStack(spacing: 6) {
+                            Text(model.botName)
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundStyle(HomeSpec.textPrimary)
+                                .multilineTextAlignment(.center)
+                            if isMainBot {
+                                HomeTag(text: "主 Bot")
+                            }
+                        }
                         Text(displayDescription)
                             .font(.system(size: 14))
                             .foregroundStyle(HomeSpec.textPlaceholder)
                             .multilineTextAlignment(.center)
+                            .lineLimit(2)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                     .listRowBackground(Color.clear)
                 }
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
 
                 #if !PDSH_PROBE_HOSTLESS_TESTS
-                if let botID = model.boundBotID, DeviceBotRegistry.shared.boardName(forBot: botID) != nil {
+                if let botID = model.boundBotID,
+                   DeviceBotRegistry.shared.boardName(forBot: botID) != nil
+                   || DeviceBotRegistry.shared.device(forBot: botID).map({ TonoLinkPhoneControlSection.applies(to: $0.name) }) == true {
                     TonoLinkPhoneControlSection()
+                        .listRowSeparator(.hidden)
+                        .listSectionSeparator(.hidden)
                 } else if let botID = model.boundBotID, let device = DeviceBotRegistry.shared.device(forBot: botID) {
                     Section {
                         NavigationLink {
                             DeviceEntryPage(device: device)
                         } label: {
-                            Label(device.name, systemImage: "dot.radiowaves.left.and.right")
+                            SettingsRowLabel(title: device.name, icon: "dot.radiowaves.left.and.right")
                         }
                         .accessibilityIdentifier("bot.info.device")
                     } header: {
                         Text("设备")
-                    } footer: {
-                        Text(device.linkDeviceID.isEmpty ? "设备没有连接；连上后这个 Bot 就能用它。" : (DeviceAppsPageModel.isDeviceAppTarget(tools: device.linkTools) ? "这个 Bot 负责这台设备。点进去能看到设备上的应用，可以打开、停止或删除。" : "这个 Bot 负责这台设备。点进去是它的设备面板。"))
                     }
+                    .listRowSeparator(.hidden)
+                    .listSectionSeparator(.hidden)
                 }
                 #endif
 
@@ -676,30 +688,15 @@ struct BotInfoPage: View {
                         }
                         .accessibilityIdentifier("bot.info.rename")
                     }
-                } header: {
-                    Text("Bot 名称")
-                }
-
-                Section {
                     BotAppearanceEditor(model: model)
                         .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
                 } header: {
-                    Text("外观")
+                    Text("身份与外观")
                 }
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
 
-                Section {
-                    BotPresenceSection(model: model)
-                } header: {
-                    Text("在场")
-                }
-
-                Section {
-                    BotDisruptionSection(model: model)
-                } header: {
-                    Text("打扰")
-                }
-
-                Section("数据") {
+                Section("能力与记录") {
                     NavigationLink(value: BotInfoSection.memory) {
                         BotInfoEntryLabel(title: "记忆", systemImage: "brain", state: model.memoryState,
                                           count: model.memories.count)
@@ -721,6 +718,15 @@ struct BotInfoPage: View {
                     }
                     .accessibilityIdentifier("bot.info.grants")
                 }
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
+
+                Section("在场与提醒") {
+                    BotPresenceSection(model: model)
+                    BotDisruptionSection(model: model)
+                }
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
 
                 if let error = model.actionError {
                     Section {
@@ -728,6 +734,8 @@ struct BotInfoPage: View {
                             .font(.system(size: 14))
                             .foregroundStyle(BotUIPalette.danger)
                     }
+                    .listRowSeparator(.hidden)
+                    .listSectionSeparator(.hidden)
                 }
 
                 if onDelete != nil {
@@ -749,12 +757,14 @@ struct BotInfoPage: View {
                                 .foregroundStyle(BotUIPalette.danger)
                                 .accessibilityIdentifier("bot.info.delete.error")
                         }
-                    } header: {
-                        Text("危险操作")
                     }
+                    .listRowSeparator(.hidden)
+                    .listSectionSeparator(.hidden)
                 }
             }
             .homeGroupedList()
+            .listSectionSpacing(16)
+            .environment(\.defaultMinListRowHeight, 48)
             .navigationTitle("Bot 信息")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: BotInfoSection.self) { section in
@@ -776,8 +786,10 @@ struct BotInfoPage: View {
                     .accessibilityLabel("刷新")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .fontWeight(.semibold)
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
                 }
             }
             .task {
@@ -1858,49 +1870,55 @@ struct BotPresenceSection: View {
     @ObservedObject var model: BotInfoModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            LabeledContent("当前级别", value: model.presence.level.displayName)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("bot.info.presence.level")
-            if let bridgeStatus = model.bridgeStatus {
-                LabeledContent("连接状态", value: bridgeStatus)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("bot.info.presence.bridge")
-            }
-            // The count is host authority, not a level decoration: a foreground
-            // App can still have routine-due notifications registered, and the
-            // matrix checks this line in the foreground. Show the actual count
-            // even when it is zero (permission denied / DND) instead of hiding
-            // the row; add the earliest registered fire time when one exists.
-            LabeledContent("已登记提醒", value: notificationSummary)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("bot.info.presence.notifications")
-            if model.presence.deferred.isEmpty {
-                Text("没有因安静时段延后的例行任务。")
-                    .botCaptionFont()
+        LabeledContent {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(HomeSpec.success)
+                    .frame(width: 7, height: 7)
+                Text(model.presence.level.displayName)
                     .foregroundStyle(HomeSpec.textSecondary)
-            } else {
-                ForEach(model.presence.deferred) { item in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title)
-                            .botSecondaryFont(weight: .medium)
-                            .foregroundStyle(HomeSpec.textPrimary)
-                        Text("原定 \(BotUIFormat.dateTime(Date(timeIntervalSince1970: TimeInterval(item.scheduledFor) / 1_000)))，延后到 \(BotUIFormat.dateTime(Date(timeIntervalSince1970: TimeInterval(item.deferredUntil) / 1_000)))")
-                            .botCaptionFont()
-                            .foregroundStyle(HomeSpec.textSecondary)
-                    }
-                    .accessibilityIdentifier("bot.info.presence.deferred.\(item.routineId)")
+            }
+        } label: {
+            Text("运行状态")
+                .foregroundStyle(HomeSpec.textPrimary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("bot.info.presence.level")
+
+        if let bridgeStatus = model.bridgeStatus {
+            LabeledContent("连接状态", value: bridgeStatus)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("bot.info.presence.bridge")
+        }
+
+        LabeledContent {
+            Text(notificationSummary)
+                .foregroundStyle(model.presence.scheduledNotificationCount > 0 ? HomeSpec.textSecondary : HomeSpec.textPlaceholder)
+        } label: {
+            Text("待发提醒")
+                .foregroundStyle(HomeSpec.textPrimary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("bot.info.presence.notifications")
+
+        if !model.presence.deferred.isEmpty {
+            ForEach(model.presence.deferred) { item in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .botSecondaryFont(weight: .medium)
+                        .foregroundStyle(HomeSpec.textPrimary)
+                    Text("原定 \(BotUIFormat.dateTime(Date(timeIntervalSince1970: TimeInterval(item.scheduledFor) / 1_000)))，延后到 \(BotUIFormat.dateTime(Date(timeIntervalSince1970: TimeInterval(item.deferredUntil) / 1_000)))")
+                        .botCaptionFont()
+                        .foregroundStyle(HomeSpec.textSecondary)
                 }
+                .accessibilityIdentifier("bot.info.presence.deferred.\(item.routineId)")
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("bot.info.presence")
     }
 
-    /// Host-registered count plus the earliest registered time. The time is
-    /// shown only when the host has one; the count is never inferred from the
-    /// routine list.
+    /// Host-registered count plus the earliest registered time.
     private var notificationSummary: String {
+        guard model.presence.scheduledNotificationCount > 0 else { return "暂无" }
         let count = "\(model.presence.scheduledNotificationCount) 条"
         guard let at = model.presence.nextNotificationAt else { return count }
         let date = Date(timeIntervalSince1970: Double(at) / 1_000)
@@ -1916,20 +1934,34 @@ struct BotDisruptionSection: View {
             get: { model.proactiveSettings.dnd },
             set: { value in Task { await model.setDND(value) } }))
             .accessibilityIdentifier("bot.info.dnd")
-        DatePicker("安静时段开始",
-                   selection: Binding(
-                       get: { model.quietStartDate },
-                       set: { value in Task { await model.setQuietStart(value) } }),
-                   displayedComponents: .hourAndMinute)
-            .environment(\.locale, BotUIFormat.locale)
-            .accessibilityIdentifier("bot.info.quiet.start")
-        DatePicker("安静时段结束",
-                   selection: Binding(
-                       get: { model.quietEndDate },
-                       set: { value in Task { await model.setQuietEnd(value) } }),
-                   displayedComponents: .hourAndMinute)
-            .environment(\.locale, BotUIFormat.locale)
-            .accessibilityIdentifier("bot.info.quiet.end")
+        HStack(spacing: 8) {
+            Text("安静时段")
+                .foregroundStyle(HomeSpec.textPrimary)
+            Spacer(minLength: 8)
+            HStack(spacing: 6) {
+                DatePicker("安静时段开始",
+                           selection: Binding(
+                               get: { model.quietStartDate },
+                               set: { value in Task { await model.setQuietStart(value) } }),
+                           displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+                    .environment(\.locale, BotUIFormat.locale)
+                    .accessibilityLabel("安静时段开始")
+                    .accessibilityIdentifier("bot.info.quiet.start")
+                Text("–")
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .accessibilityHidden(true)
+                DatePicker("安静时段结束",
+                           selection: Binding(
+                               get: { model.quietEndDate },
+                               set: { value in Task { await model.setQuietEnd(value) } }),
+                           displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+                    .environment(\.locale, BotUIFormat.locale)
+                    .accessibilityLabel("安静时段结束")
+                    .accessibilityIdentifier("bot.info.quiet.end")
+            }
+        }
     }
 }
 

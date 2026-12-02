@@ -71,13 +71,17 @@ struct NativeAutomationPage: View {
                     .accessibilityLabel("刷新自动化任务")
             }
             ToolbarItem(placement: .topBarLeading) {
-                Button("新建") { creating = true }
-                    .accessibilityLabel("新建")
-                    .disabled(ChatModel.shared.currentSessionID == nil)
+                Button { creating = true } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("新建")
+                .disabled(ChatModel.shared.currentSessionID == nil)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("完成") { dismiss() }
-                    .fontWeight(.semibold)
+                Button { dismiss() } label: {
+                    Image(systemName: "checkmark")
+                }
+                .accessibilityLabel("完成")
             }
         }
         .refreshable { await management.refreshAutomations() }
@@ -275,11 +279,24 @@ private struct ScheduleEditorPage: View {
         .navigationTitle(schedule == nil ? "新建自动化" : "编辑自动化")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.leadingBarText() }
+            ToolbarItem(placement: .cancellationAction) {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                }
+                .accessibilityLabel("取消")
+            }
             ToolbarItem(placement: .confirmationAction) {
-                Button(saving ? "保存中…" : "保存") { save() }
-                    .disabled(saving || sessionID.isEmpty || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button { save() } label: {
+                    if saving {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "checkmark")
+                    }
+                }
+                .disabled(saving || sessionID.isEmpty || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                          || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(saving ? "保存中" : "保存")
             }
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.phonedsh.ui.UiTags
@@ -63,7 +64,10 @@ class PdshBackLevelTest {
 
     /** Opens the settings sheet's 新会话默认权限 child page. */
     private fun openPermissionDefaults() {
-        compose.onNodeWithTag(UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "permissionDefaults")
+        val tag = UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.permissionDefaults"
+        compose.onNodeWithTag(com.phonedsh.ui.UiTags.SETTINGS_LIST)
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
+        compose.onNodeWithTag(tag)
             .performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
     }

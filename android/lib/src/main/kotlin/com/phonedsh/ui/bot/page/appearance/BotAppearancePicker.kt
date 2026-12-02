@@ -34,6 +34,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -230,6 +232,10 @@ private fun BotColorStrip(
         state = listState,
         modifier = Modifier
             .fillMaxWidth()
+            // Offscreen compositing isolates BlendMode.DstIn so the edge fade
+            // masks only this strip to transparent instead of punching through
+            // to a black hardware framebuffer (BUG-AND-725).
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             // The trailing fade hints that the row continues; the mask spans the
             // row so the part-visible next swatch reaches the card edge
             // (`BotAppearancePicker.swift:63-79`).

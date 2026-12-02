@@ -26,8 +26,6 @@ public object BotUiStrings {
     public const val SETTLEMENT_CHECKLISTSENT: String = "已发送勾选结果"
     /** checklist settled detail */
     public const val SETTLEMENT_CHECKLISTDETAIL: String = "{title} · 已完成 {done}/{total}"
-    /** approval auto-denied by the next send */
-    public const val SETTLEMENT_APPROVALAUTODECLINED: String = "已略过，视为拒绝"
     public const val SETTLEMENT_APPROVALALLOWEDONCE: String = "已允许一次"
     /** status always + scope session */
     public const val SETTLEMENT_APPROVALSESSIONALLOWED: String = "本次对话都允许"
@@ -109,8 +107,8 @@ public object BotUiStrings {
     public const val DRAWER_NOMESSAGES: String = "还没有消息"
     public const val DRAWER_UNREAD: String = "{count} 条未读"
     public const val DRAWER_UNREAD_OVERFLOW: String = "99+"
-    public const val DRAWER_MENU_RENAME: String = "改名"
-    public const val DRAWER_MENU_APPEARANCE: String = "外观"
+    public const val DRAWER_MENU_RENAME: String = "重命名"
+    public const val DRAWER_MENU_APPEARANCE: String = "修改外观"
     public const val DRAWER_MENU_SETMAIN: String = "设为主 Bot"
     public const val DRAWER_MENU_HIDE: String = "隐藏"
     public const val DRAWER_MENU_UNHIDE: String = "取消隐藏"
@@ -131,11 +129,18 @@ public object BotUiStrings {
     public const val CHAT_MENU_INFO: String = "Bot 信息与设置"
     public const val CHAT_DEEPLINK_UNAVAILABLE: String = "这条消息不可用或已过期。"
     public const val ERROR_RUNTIMEUNAVAILABLE: String = "Bot 运行时未连接：动作未执行。"
+    /** durable Bot send written while the engine/Bot unit is absent; the row stays optimistic and the pending-action replay delivers it */
+    public const val RUNTIME_QUEUEDSEND: String = "待发送，引擎就绪后自动发出"
+    /** terminal engine state on the Bot page; the banner carries the restart action */
+    public const val RUNTIME_ENGINENEEDSRESET: String = "引擎需要重启后才能继续"
+    /** explicit user stop; queued sends resume after the start action */
+    public const val RUNTIME_ENGINESTOPPED: String = "引擎已停止；消息会排队，点「启动」后自动发出"
+    /** action label for the stopped-engine banner */
+    public const val RUNTIME_ENGINESTART: String = "启动"
     /** watch/live supervision degraded banner; cleared when the feed recovers */
     public const val REALTIME_DEGRADED: String = "实时更新中断，正在重连"
     public const val ERROR_HISTORYFAILED: String = "历史加载失败：{error}"
     public const val ERROR_ATTACHMENTFAILED: String = "附件「{name}」未附加：{reason}"
-    public const val RUNTIME_CONNECTING: String = "正在连接 Bot…"
     public const val INFO_RENAME_EMPTY: String = "Bot 名不能为空。"
     public const val INFO_RENAME_SYNCFAILED: String = "名字已写入对话，但资料同步失败：{error}"
     public const val INFO_RENAME_FAILED: String = "改名失败：{error}"
@@ -177,7 +182,6 @@ public object BotUiStrings {
         "settlement.skipped" to SETTLEMENT_SKIPPED,
         "settlement.checklistSent" to SETTLEMENT_CHECKLISTSENT,
         "settlement.checklistDetail" to SETTLEMENT_CHECKLISTDETAIL,
-        "settlement.approvalAutoDeclined" to SETTLEMENT_APPROVALAUTODECLINED,
         "settlement.approvalAllowedOnce" to SETTLEMENT_APPROVALALLOWEDONCE,
         "settlement.approvalSessionAllowed" to SETTLEMENT_APPROVALSESSIONALLOWED,
         "settlement.approvalAlways" to SETTLEMENT_APPROVALALWAYS,
@@ -260,10 +264,13 @@ public object BotUiStrings {
         "chat.menu.info" to CHAT_MENU_INFO,
         "chat.deeplink.unavailable" to CHAT_DEEPLINK_UNAVAILABLE,
         "error.runtimeUnavailable" to ERROR_RUNTIMEUNAVAILABLE,
+        "runtime.queuedSend" to RUNTIME_QUEUEDSEND,
+        "runtime.engineNeedsReset" to RUNTIME_ENGINENEEDSRESET,
+        "runtime.engineStopped" to RUNTIME_ENGINESTOPPED,
+        "runtime.engineStart" to RUNTIME_ENGINESTART,
         "realtime.degraded" to REALTIME_DEGRADED,
         "error.historyFailed" to ERROR_HISTORYFAILED,
         "error.attachmentFailed" to ERROR_ATTACHMENTFAILED,
-        "runtime.connecting" to RUNTIME_CONNECTING,
         "info.rename.empty" to INFO_RENAME_EMPTY,
         "info.rename.syncFailed" to INFO_RENAME_SYNCFAILED,
         "info.rename.failed" to INFO_RENAME_FAILED,

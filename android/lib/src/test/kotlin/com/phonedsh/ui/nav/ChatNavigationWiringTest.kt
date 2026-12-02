@@ -68,6 +68,7 @@ class ChatNavigationWiringTest {
         route: PdshRoute,
         facts: PdshNavFacts = PdshNavFacts(),
         chat: ChatScreenState? = null,
+        onNavigate: (PdshRoute) -> Unit = {},
         onPhonePermissionRequest: (PhoneCapability) -> Unit = {},
         onPhonePermissionSettings: (PhoneCapability) -> Unit = {},
         agentPresets: NativeAgentPresetsFacts = NativeAgentPresetsFacts(),
@@ -78,7 +79,7 @@ class ChatNavigationWiringTest {
                 PdshNavHost(
                     nav = PdshNavState(listOf(PdshRoute.Home, route)),
                     facts = facts,
-                    onNavigate = {},
+                    onNavigate = onNavigate,
                     onBack = {},
                     onHome = {},
                     onHostAction = {},
@@ -100,23 +101,13 @@ class ChatNavigationWiringTest {
     )
 
     @Test
-    fun `the chat menu exports through the host action`() {
-        val dispatched = mutableListOf<PdshUiHostCommand>()
-        val facts = PdshNavFacts(
-            actionAvailability = PdshActionAvailabilities(
-                mapOf(
-                    PdshActionKey.EXPORT_TRANSCRIPT to PdshActionAvailability.Available { dispatched += it },
-                ),
-            ),
-        )
-        mount(PdshRoute.Chat, facts = facts, chat = chatState())
+    fun `the chat header trailing gear routes directly to MeTab`() {
+        val navigated = mutableListOf<PdshRoute>()
+        mount(PdshRoute.Chat, chat = chatState(), onNavigate = { navigated += it })
 
         compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText(UiStrings.HEADER_EXPORT).performClick()
 
-        val export = dispatched.single()
-        assertTrue("the export row must dispatch ExportTranscript", export is PdshUiHostCommand.ExportTranscript)
-        assertEquals("chat-1", (export as PdshUiHostCommand.ExportTranscript).sessionId)
+        assertEquals(listOf(PdshRoute.MeTab), navigated)
     }
 
     @Test

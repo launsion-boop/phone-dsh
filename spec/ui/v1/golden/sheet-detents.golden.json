@@ -51,8 +51,8 @@
       "detents": "medium"
     },
     {
-      "id": "connectors",
-      "detents": "mediumLarge"
+      "id": "modelProviderModelEditor",
+      "detents": "medium"
     },
     {
       "id": "workbench",

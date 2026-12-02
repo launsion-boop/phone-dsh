@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
@@ -127,6 +129,7 @@ public fun CodeBlock(
             Box(
                 modifier = Modifier
                     .size(ChatMetrics.CODE_BLOCK_CONTROL_SIZE_PT.dp)
+                    .clip(CircleShape)
                     .clickable(role = Role.Button) { wrapped = !wrapped }
                     .semantics {
                         contentDescription = if (wrapped) {
@@ -147,22 +150,25 @@ public fun CodeBlock(
                 )
             }
             // `Components.swift:177-192`: icon 13 + 11 pt label, min 44 x 28.
+            val copyDesc = com.phonedsh.ui.i18n.pdshLocalize(
+                if (copied) UiStrings.MESSAGE_COPIED else UiStrings.CODE_COPY_ACTION,
+            )
+            val copyLabel = com.phonedsh.ui.i18n.pdshLocalize(
+                if (copied) UiStrings.MESSAGE_COPIED else UiStrings.MESSAGE_COPY,
+            )
             Row(
                 modifier = Modifier
                     .defaultMinSize(
                         minWidth = tokens.spacing.codeCopyMinWidth,
                         minHeight = tokens.spacing.codeWrapButton,
                     )
+                    .clip(RoundedCornerShape(tokens.radius.codeBlock))
                     .clickable(role = Role.Button) {
                         clipboard.setText(AnnotatedString(body))
                         copied = true
                     }
                     .semantics {
-                        contentDescription = if (copied) {
-                            UiStrings.MESSAGE_COPIED
-                        } else {
-                            UiStrings.CODE_COPY_ACTION
-                        }
+                        contentDescription = copyDesc
                     }
                     .testTag(CODE_COPY_TAG),
                 verticalAlignment = Alignment.CenterVertically,
@@ -178,7 +184,7 @@ public fun CodeBlock(
                     contentDescription = null,
                 )
                 BasicText(
-                    text = if (copied) UiStrings.MESSAGE_COPIED else UiStrings.MESSAGE_COPY,
+                    text = copyLabel,
                     style = type.codeAction.copy(color = tokens.colors.secondary),
                 )
             }
@@ -240,11 +246,13 @@ public fun CodeBlock(
         }
         if (isLong) {
             // `Components.swift:209-218`: full-width 32 pt tail, 12 pt label.
-            val expandLabel = if (expanded) {
-                UiStrings.CODE_COLLAPSE
-            } else {
-                UiStrings.CODE_EXPAND_ALL.format(lineCount)
-            }
+            val expandLabel = com.phonedsh.ui.i18n.pdshLocalize(
+                if (expanded) {
+                    UiStrings.CODE_COLLAPSE
+                } else {
+                    UiStrings.CODE_EXPAND_ALL.format(lineCount)
+                },
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

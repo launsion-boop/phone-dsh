@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 //
-// 发现 › QQ 邮箱 / 网易邮箱 / Gmail（应用专用密码） and 发现 › 腾讯文档.
-// Kotlin ends of `MailConnectorPage.swift` and `MCPConnectorPage.swift`. The
-// pages read host-owned facts and emit actions; the host verifies codes,
-// keeps secrets in the Android Keystore-backed store and runs OAuth.
+// 发现 › QQ 邮箱 / 网易邮箱 / Gmail（应用专用密码）.
+// Kotlin end of `MailConnectorPage.swift`. The page reads host-owned facts and
+// emits actions; the host verifies codes and keeps secrets in the Android Keystore-backed store.
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -33,17 +34,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.surface.BACK_GLYPH
 import com.phonedsh.ui.surface.SettingsFootnoteRow
 import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsHairline
+import com.phonedsh.ui.surface.SettingsNavIconAction
 import com.phonedsh.ui.surface.SettingsSectionLabel
+import com.phonedsh.ui.surface.SettingsSectionLabelIndent
 import com.phonedsh.ui.surface.SettingsSubPageFrame
+import com.phonedsh.ui.surface.settingsSectionLabelStyle
 import com.phonedsh.ui.surface.settingsValueStyle
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
-
-// MARK: mail
 
 /** One connected mailbox (address and `MailProvider.id`). */
 @Immutable
@@ -109,6 +112,7 @@ public fun MailConnectorPage(
     languageId: String? = null,
 ) {
     fun t(zh: String, en: String) = UiStrings.settingsNativeText(languageId, zh, en)
+    val tokens = LocalUiTokens.current
     var address by rememberSaveable { mutableStateOf("") }
     var secret by rememberSaveable { mutableStateOf("") }
     var pendingRemoval by rememberSaveable { mutableStateOf<String?>(null) }
@@ -129,12 +133,24 @@ public fun MailConnectorPage(
                 item(key = "connected.list") {
                     SettingsGroupCard {
                         connected.forEachIndexed { index, account ->
-                            InfoRow(
-                                title = account.address,
-                                value = t("断开", "Disconnect"),
-                                tone = PageTone.DEGRADED,
-                                onClick = { pendingRemoval = account.address },
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = tokens.geometry.pageRowMinHeight)
+                                    .padding(horizontal = tokens.geometry.pageOuterMarginH),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicText(
+                                    text = account.address,
+                                    style = LocalUiType.current.body.copy(color = tokens.colors.primary),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SessionTextAction(
+                                    label = t("断开", "Disconnect"),
+                                    onClick = { pendingRemoval = account.address },
+                                    tone = SessionActionTone.DANGER,
+                                )
+                            }
                             if (index != connected.lastIndex) SettingsHairline()
                         }
                     }
@@ -145,26 +161,42 @@ public fun MailConnectorPage(
                 }
             }
             item(key = "form.header") {
-                SettingsSectionLabel(if (connected.isEmpty()) t("连接邮箱", "Connect a mailbox") else t("再添加一个", "Add another"))
+                val formHeader = if (connected.isEmpty()) t("连接邮箱", "Connect a mailbox") else t("再添加一个", "Add another")
+                BasicText(
+                    text = formHeader,
+                    style = settingsSectionLabelStyle().copy(color = tokens.colors.textSecondary),
+                    modifier = Modifier.padding(
+                        start = SettingsSectionLabelIndent,
+                        top = tokens.spacing.cardInset,
+                        bottom = tokens.spacing.badgeInsetV,
+                    ),
+                )
             }
             item(key = "form") {
                 SettingsGroupCard {
-                    FieldRow(address, t("邮箱地址", "Email address"), MailConnectorPageTags.ADDRESS, secret = false) { address = it }
+                    MailFieldRow(address, t("邮箱地址", "Email address"), MailConnectorPageTags.ADDRESS, secret = false) { address = it }
                     SettingsHairline()
-                    FieldRow(secret, MailProviderCopy.secretName(providerId, languageId), MailConnectorPageTags.SECRET, secret = true) { secret = it }
+                    MailFieldRow(secret, MailProviderCopy.secretName(providerId, languageId), MailConnectorPageTags.SECRET, secret = true) { secret = it }
                     SettingsHairline()
-                    InfoRow(
-                        title = if (facts.verifying) t("正在验证…", "Verifying…") else t("连接", "Connect"),
-                        value = null,
-                        enabled = !facts.verifying,
-                        modifier = Modifier.testTag(MailConnectorPageTags.CONNECT),
-                        onClick = { onAction(MailConnectorAction.Add(providerId, address, secret)) },
-                    )
+                    if (facts.verifying) {
+                        InfoRow(
+                            title = t("正在验证…", "Verifying…"),
+                            value = null,
+                            modifier = Modifier.testTag(MailConnectorPageTags.CONNECT),
+                        )
+                    } else {
+                        InfoRow(
+                            title = t("连接", "Connect"),
+                            value = null,
+                            modifier = Modifier.testTag(MailConnectorPageTags.CONNECT),
+                            onClick = { onAction(MailConnectorAction.Add(providerId, address, secret)) },
+                        )
+                    }
                 }
             }
             item(key = "form.footer") { SettingsFootnoteRow(MailProviderCopy.help(providerId, languageId)) }
             facts.error?.let { error ->
-                item(key = "error") { SecondaryLine(error, Modifier.testTag(MailConnectorPageTags.ERROR)) }
+                item(key = "error") { MailSecondaryLine(error, Modifier.testTag(MailConnectorPageTags.ERROR)) }
             }
         }
     }
@@ -178,101 +210,19 @@ public fun MailConnectorPage(
             confirmButton = {
                 TextButton(onClick = { pendingRemoval = null; onAction(MailConnectorAction.Remove(target)) }) { Text(t("断开", "Disconnect")) }
             },
-            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text(t("取消", "Cancel")) } },
+            dismissButton = {
+                SettingsNavIconAction(
+                    icon = PdshIcon.CLOSE,
+                    onClick = { pendingRemoval = null },
+                    a11yLabel = t("取消", "Cancel"),
+                )
+            },
         )
     }
 }
 
-// MARK: hosted MCP connector
-
-public enum class McpConnectorPhase { DISCONNECTED, CONNECTING, CONNECTED, REAUTH }
-
-@Immutable
-public data class McpConnectorFacts(
-    public val phase: McpConnectorPhase = McpConnectorPhase.DISCONNECTED,
-    public val error: String? = null,
-)
-
-public sealed interface McpConnectorAction {
-    public data object Connect : McpConnectorAction
-    public data object Disconnect : McpConnectorAction
-}
-
-public object McpConnectorPageTags {
-    public const val ROOT: String = "pdsh.mcpConnector.root"
-    public const val CONNECT: String = "pdsh.mcpConnector.connect"
-    public const val DISCONNECT: String = "pdsh.mcpConnector.disconnect"
-}
-
 @Composable
-public fun McpConnectorPage(
-    title: String,
-    facts: McpConnectorFacts,
-    onBack: () -> Unit,
-    onAction: (McpConnectorAction) -> Unit,
-    modifier: Modifier = Modifier,
-    languageId: String? = null,
-) {
-    fun t(zh: String, en: String) = UiStrings.settingsNativeText(languageId, zh, en)
-    var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
-    SettingsSubPageFrame(
-        backGlyph = BACK_GLYPH,
-        title = title,
-        onBack = onBack,
-        rootTag = McpConnectorPageTags.ROOT,
-        modifier = modifier,
-    ) {
-        LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Top) {
-            item(key = "header") { SettingsSectionLabel(t("${title}账号", "$title account")) }
-            item(key = "account") {
-                SettingsGroupCard {
-                    when (facts.phase) {
-                        McpConnectorPhase.DISCONNECTED -> InfoRow(
-                            title = t("连接$title", "Connect $title"), value = null,
-                            modifier = Modifier.testTag(McpConnectorPageTags.CONNECT),
-                            onClick = { onAction(McpConnectorAction.Connect) },
-                        )
-                        McpConnectorPhase.CONNECTING -> InfoRow(title = t("正在等待${title}授权…", "Waiting for $title authorization…"), value = null)
-                        McpConnectorPhase.REAUTH -> {
-                            InfoRow(title = t("授权已失效，重新连接", "Authorization expired — reconnect"), value = null,
-                                tone = PageTone.DEGRADED, modifier = Modifier.testTag(McpConnectorPageTags.CONNECT),
-                                onClick = { onAction(McpConnectorAction.Connect) })
-                            SettingsHairline()
-                            InfoRow(title = t("断开连接", "Disconnect"), value = null, tone = PageTone.DEGRADED,
-                                modifier = Modifier.testTag(McpConnectorPageTags.DISCONNECT), onClick = { confirmDisconnect = true })
-                        }
-                        McpConnectorPhase.CONNECTED -> {
-                            InfoRow(title = t("已连接", "Connected"), value = null)
-                            SettingsHairline()
-                            InfoRow(title = t("断开连接", "Disconnect"), value = null, tone = PageTone.DEGRADED,
-                                modifier = Modifier.testTag(McpConnectorPageTags.DISCONNECT), onClick = { confirmDisconnect = true })
-                        }
-                    }
-                }
-            }
-            item(key = "footer") {
-                SettingsFootnoteRow(t("授权在${title}的页面完成。访问令牌只保存在本机的 Android 密钥库里，由本机代为调用，不会进入对话引擎。",
-                    "You authorize on $title's own page. The access token stays in this phone's Android Keystore and the app makes the calls; it never enters the chat engine."))
-            }
-            facts.error?.let { error -> item(key = "error") { SecondaryLine(error) } }
-        }
-    }
-    if (confirmDisconnect) {
-        AlertDialog(
-            onDismissRequest = { confirmDisconnect = false },
-            title = { Text(t("断开$title？", "Disconnect $title?")) },
-            text = { Text(t("将删除本机保存的授权，对话里不再能使用${title}的工具。",
-                "The saved authorization is deleted from this phone and $title tools leave the chat.")) },
-            confirmButton = { TextButton(onClick = { confirmDisconnect = false; onAction(McpConnectorAction.Disconnect) }) { Text(t("断开连接", "Disconnect")) } },
-            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text(t("取消", "Cancel")) } },
-        )
-    }
-}
-
-// MARK: shared rows
-
-@Composable
-private fun FieldRow(value: String, placeholder: String, tag: String, secret: Boolean, onValueChange: (String) -> Unit) {
+private fun MailFieldRow(value: String, placeholder: String, tag: String, secret: Boolean, onValueChange: (String) -> Unit) {
     val tokens = LocalUiTokens.current
     BasicTextField(
         value = value,
@@ -299,7 +249,7 @@ private fun FieldRow(value: String, placeholder: String, tag: String, secret: Bo
 }
 
 @Composable
-private fun SecondaryLine(text: String, modifier: Modifier = Modifier) {
+private fun MailSecondaryLine(text: String, modifier: Modifier = Modifier) {
     val tokens = LocalUiTokens.current
     BasicText(
         text = text,

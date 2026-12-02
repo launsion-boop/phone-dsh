@@ -65,19 +65,41 @@ class SettingsNavigationTest {
     fun `route destinations from all groups dispatch to host`() {
         val opened = mutableListOf<SettingsDestination>()
         show(onNavigate = { opened += it })
-        val rows = listOf(
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "modelProvider" to SettingsDestination.MODEL_PROVIDER,
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "network" to SettingsDestination.EGRESS,
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "mcp" to SettingsDestination.MCP,
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "shortcuts" to SettingsDestination.SHORTCUTS,
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "runtimeDetails" to SettingsDestination.RUNTIME_DETAILS,
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "about" to SettingsDestination.ABOUT,
-        )
-        rows.forEach { (tag, destination) ->
-            scrollTo(tag)
-            compose.onNodeWithTag(tag).performClick()
-            assertEquals(destination, opened.lastOrNull())
-        }
+        val rowPrefix = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX
+
+        scrollTo(rowPrefix + "me.modelProvider")
+        compose.onNodeWithTag(rowPrefix + "me.modelProvider").performClick()
+        assertEquals(SettingsDestination.MODEL_PROVIDER, opened.lastOrNull())
+
+        scrollTo(rowPrefix + "me.network")
+        compose.onNodeWithTag(rowPrefix + "me.network").performClick()
+        assertEquals(SettingsDestination.EGRESS, opened.lastOrNull())
+
+        scrollTo(rowPrefix + "me.remoteConnections")
+        compose.onNodeWithTag(rowPrefix + "me.remoteConnections").performClick()
+        compose.onNodeWithTag(rowPrefix + "remote.mcp").performClick()
+        assertEquals(SettingsDestination.MCP, opened.lastOrNull())
+        compose.onNodeWithTag(SettingsSubPageTags.REMOTE_CONNECTIONS_BACK).performClick()
+
+        scrollTo(rowPrefix + "me.generalDisplay")
+        compose.onNodeWithTag(rowPrefix + "me.generalDisplay").performClick()
+        compose.onNodeWithTag(SettingsSubPageTags.GENERAL_DISPLAY_LIST)
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag(rowPrefix + "general.shortcuts"))
+        compose.onNodeWithTag(rowPrefix + "general.shortcuts").performClick()
+        assertEquals(SettingsDestination.SHORTCUTS, opened.lastOrNull())
+        compose.onNodeWithTag(SettingsSubPageTags.GENERAL_DISPLAY_BACK).performClick()
+
+        scrollTo(rowPrefix + "me.engineRuntime")
+        compose.onNodeWithTag(rowPrefix + "me.engineRuntime").performClick()
+        compose.onNodeWithTag(rowPrefix + "engine.runtimeDetails").performClick()
+        assertEquals(SettingsDestination.RUNTIME_DETAILS, opened.lastOrNull())
+        compose.onNodeWithTag(SettingsSubPageTags.ENGINE_RUNTIME_BACK).performClick()
+
+        scrollTo(rowPrefix + "me.about")
+        compose.onNodeWithTag(rowPrefix + "me.about").performClick()
+        compose.onNodeWithTag(rowPrefix + "about.detail").performClick()
+        assertEquals(SettingsDestination.ABOUT, opened.lastOrNull())
+
         assertEquals(
             listOf(SettingsDestination.MODEL_PROVIDER, SettingsDestination.EGRESS, SettingsDestination.MCP,
                 SettingsDestination.SHORTCUTS, SettingsDestination.RUNTIME_DETAILS, SettingsDestination.ABOUT),
@@ -96,11 +118,11 @@ class SettingsNavigationTest {
             onOpenArchivedSessions = { opened += "archived" },
         )
         listOf(
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "agentPresets" to com.phonedsh.ui.nav.PdshRoute.AgentPresets.toString(),
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "phonePermissions" to com.phonedsh.ui.nav.PdshRoute.PhonePermissions.toString(),
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "pluginsTools" to com.phonedsh.ui.nav.PdshRoute.PluginInventory.toString(),
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "folders" to com.phonedsh.ui.nav.PdshRoute.WorkspaceFolders.toString(),
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "archivedSessions" to "archived",
+            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.agentPresets" to com.phonedsh.ui.nav.PdshRoute.AgentPresets.toString(),
+            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.phonePermissions" to com.phonedsh.ui.nav.PdshRoute.PhonePermissions.toString(),
+            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.pluginsTools" to com.phonedsh.ui.nav.PdshRoute.PluginInventory.toString(),
+            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.folders" to com.phonedsh.ui.nav.PdshRoute.WorkspaceFolders.toString(),
+            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.archivedSessions" to "archived",
         ).forEach { (tag, expected) ->
             scrollTo(tag)
             compose.onNodeWithTag(tag).performClick()
@@ -122,8 +144,8 @@ class SettingsNavigationTest {
     fun `default permission page updates through the explicit host writer`() {
         val selected = mutableListOf<PermissionTier>()
         show(onSelectDefaultPermission = { selected += it })
-        scrollTo(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "permissionDefaults")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "permissionDefaults").performClick()
+        scrollTo(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.permissionDefaults")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.permissionDefaults").performClick()
         compose.onNodeWithTag(PERMISSION_DEFAULTS_OPTION_PREFIX + PermissionTier.FULL_ACCESS.name).performClick()
         assertEquals(listOf(PermissionTier.FULL_ACCESS), selected)
     }

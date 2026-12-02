@@ -523,7 +523,7 @@ class UiCheckTests(unittest.TestCase):
             ".opacity(0.30 * drawerProgress)"
         )
         self.write_tokens(document)
-        self.assert_fails(run_checker(self.root), "stale source 'NativeShell.swift:144'")
+        self.assert_fails(run_checker(self.root), "stale source 'HomeSpec.swift:216'")
 
     def test_drawer_golden_flipped_release_result_fails(self) -> None:
         path, document = self.drawer_golden()
@@ -600,7 +600,7 @@ class UiCheckTests(unittest.TestCase):
     def test_sheet_default_page_detent_must_anchor_on_home_sheet_chrome(self) -> None:
         document = self.tokens()
         row = self._sheet_row(document, "settings")
-        row["source"] = "ChatPage.swift:609"
+        row["source"] = "ChatPage.swift:649"
         row["expect"] = ".presentationDetents([.large])"
         self.write_tokens(document)
         self.assert_fails(run_checker(self.root),
@@ -609,7 +609,7 @@ class UiCheckTests(unittest.TestCase):
     def test_sheet_default_page_detent_rejects_detents_in_its_sheet_body(self) -> None:
         document = self.tokens()
         row = self._sheet_row(document, "settings")
-        row["source"] = "ChatPage.swift:610"
+        row["source"] = "ChatPage.swift:650"
         row["expect"] = ".homeSheetChrome()"
         self.write_tokens(document)
         self.assert_fails(run_checker(self.root),
@@ -618,7 +618,7 @@ class UiCheckTests(unittest.TestCase):
     def test_sheet_non_default_page_detent_must_anchor_on_presentation_detents(self) -> None:
         document = self.tokens()
         row = self._sheet_row(document, "previewShare")
-        row["source"] = "ChatPage.swift:614"
+        row["source"] = "ChatPage.swift:644"
         row["expect"] = ".homeSheetChrome()"
         self.write_tokens(document)
         self.assert_fails(run_checker(self.root),
@@ -644,7 +644,7 @@ class UiCheckTests(unittest.TestCase):
             + '\nstruct ExtraMenu: View { var body: some View { EmptyView().contextMenu { Button("x") {} } } }\n',
             encoding="utf-8",
         )
-        self.assert_fails(run_checker(self.root), "12 .contextMenu site(s) in the probe app but 11")
+        self.assert_fails(run_checker(self.root), "14 .contextMenu site(s) in the probe app but 13")
 
     def test_context_menu_custom_preview_fails(self) -> None:
         chat = self.root / "examples" / "probe-app" / "PhoneDSHProbe" / "ChatPage.swift"

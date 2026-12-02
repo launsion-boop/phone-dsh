@@ -90,6 +90,9 @@ public object ConnectorsMetrics {
     /** About detail line under the row title. Source: `:327` (`VStack(… spacing: 4)`). Page-local. Confidence: exact. */
     public val aboutRowSpacing: Dp get() = 4.dp
 
+    /** Active status dot diameter in Discover rows and hero badge (`ConnectorsPage.swift:622,760`: `width: 7, height: 7`). */
+    public val statusDotSize: Dp get() = 7.dp
+
     /** List bottom clearance above the bottom menu. Approximate: the grouped list's own bottom inset. Page-local. */
     public val listBottom: Dp get() = 24.dp
 }

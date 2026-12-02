@@ -188,6 +188,7 @@ class ComposerSurfaceTest {
                 )
             },
         )
+        compose.onNodeWithTag(UiTags.COMPOSER_FIELD).performClick()
         compose.onNodeWithTag(CONTROLS_TAG).assertIsDisplayed()
     }
 
@@ -208,6 +209,7 @@ class ComposerSurfaceTest {
     @OptIn(ExperimentalTestApi::class)
     fun `open card and primary action meet PR22 minimum geometry`() {
         show(text = "", canSubmit = false)
+        compose.onNodeWithTag(UiTags.COMPOSER_FIELD).performClick()
         val cardBounds = compose.onNodeWithTag(UiTags.COMPOSER).getUnclippedBoundsInRoot()
         val sendBounds = compose.onNodeWithTag(UiTags.COMPOSER_SEND).getUnclippedBoundsInRoot()
         val fieldBounds = compose.onNodeWithTag(UiTags.COMPOSER_FIELD).getUnclippedBoundsInRoot()
@@ -237,6 +239,20 @@ class ComposerSurfaceTest {
         compose.onNodeWithTag(UiTags.COMPOSER_FIELD).assertIsFocused()
         compose.onNodeWithTag(UiTags.COMPOSER_SEND).performClick()
         assertEquals(1, sent)
+    }
+
+    @Test
+    fun `empty stats omits the 22dp placeholder band below the composer card`() {
+        show(text = "", canSubmit = false)
+        val rootBounds = compose.onNodeWithTag(UiTags.COMPOSER).getUnclippedBoundsInRoot()
+        val cardBounds = compose.onNodeWithTag("pdsh.composer.card").getUnclippedBoundsInRoot()
+        val belowCard = (rootBounds.bottom - cardBounds.bottom).value
+        assertEquals(
+            "without stats, composer keeps only the 8dp bottom inset matching BotComposer (BUG-AND-731)",
+            8f,
+            belowCard,
+            1.5f,
+        )
     }
 
     private fun show(

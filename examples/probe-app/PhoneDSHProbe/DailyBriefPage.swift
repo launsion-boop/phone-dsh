@@ -213,8 +213,14 @@ private struct DailyBriefSourceEditor: View {
             .navigationTitle("添加资讯来源")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("取消")
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "添加中…" : "添加") {
+                    Button {
                         saving = true
                         Task {
                             let added = await model.addSource(name: name, urlString: urlString)
@@ -225,8 +231,16 @@ private struct DailyBriefSourceEditor: View {
                                 errorText = model.errorMessage
                             }
                         }
+                    } label: {
+                        if saving {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "checkmark")
+                        }
                     }
                     .disabled(saving || urlString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel(saving ? "添加中" : "添加")
                 }
             }
         }

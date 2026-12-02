@@ -48,7 +48,6 @@ struct WebSearchSettingsPage: View {
                 deleteSection
             }
             restartSection
-            footerSection
         }
         .homeGroupedList()
         .navigationTitle("网页搜索")
@@ -167,9 +166,6 @@ struct WebSearchSettingsPage: View {
             }
         } header: {
             Text("地址")
-        } footer: {
-            Text("照服务商给的那段整段粘过来就行。")
-                .foregroundStyle(SessionsPage.ink)
         }
     }
 
@@ -239,8 +235,6 @@ struct WebSearchSettingsPage: View {
             }
         } header: {
             Text("密钥状态")
-        } footer: {
-            Text("这里只看得到尾巴四位,看不到密钥本身。密钥只存在这台手机上,不进配置、日志和报错。")
         }
     }
 
@@ -251,8 +245,6 @@ struct WebSearchSettingsPage: View {
             } label: {
                 Text("删除这个搜索服务")
             }
-        } footer: {
-            Text("只改这台手机上的设置,不会立刻联网。")
         }
     }
 
@@ -306,16 +298,6 @@ struct WebSearchSettingsPage: View {
     private var restartHint: String {
         guard hostRunning else { return "下次启动本地引擎时才生效。" }
         return "重启本地引擎之后生效;工作文件夹和会话都不变。"
-    }
-
-    private var footerSection: some View {
-        Section {
-            Text("沿用模型服务时，网页搜索和抓取共用官方 DeepSeek 模型密钥。")
-            Text("密钥只存在这台手机上,本地引擎拿到的只是一个占位。")
-            Text("存好或删掉之后要重启本地引擎才生效;重启不会动你的文件夹和会话。")
-        } header: {
-            Text("还要知道")
-        }
     }
 
     // MARK: - 提交

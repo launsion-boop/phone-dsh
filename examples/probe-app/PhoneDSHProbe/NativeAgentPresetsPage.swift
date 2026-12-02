@@ -209,8 +209,11 @@ struct NativeAgentPresetsPage: View {
                     .navigationTitle(model.yamlTitle)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(NativeText("完成", "Done")) { showYAML = false }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button { showYAML = false } label: {
+                                Image(systemName: "checkmark")
+                            }
+                            .accessibilityLabel(NativeText("完成", "Done"))
                         }
                     }
             }

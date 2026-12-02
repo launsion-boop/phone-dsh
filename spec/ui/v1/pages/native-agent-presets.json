@@ -13,7 +13,7 @@
   "source": {
     "file": "NativeAgentPresetsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeAgentPresetsPage.swift",
-    "lines": 220,
+    "lines": 223,
     "structLine": 111,
     "renderedFrom": [
       "body"
@@ -436,8 +436,8 @@
       "extraction": "syntax"
     },
     {
-      "id": "完成",
-      "label": "完成",
+      "id": "button-213",
+      "label": null,
       "labelExpr": null,
       "kind": "button",
       "trigger": "toolbar",
@@ -446,8 +446,8 @@
       "destination": null,
       "condition": null,
       "provenance": "NativeAgentPresetsPage.swift:213",
-      "anchor": "Button(NativeText(\"完成\", \"Done\")) { showYAML = false }",
-      "extraction": "syntax"
+      "anchor": "Button { showYAML = false } label: {",
+      "extraction": "manual"
     }
   ],
   "presentations": [
@@ -461,7 +461,7 @@
       ],
       "span": [
         199,
-        218
+        221
       ],
       "provenance": "NativeAgentPresetsPage.swift:199",
       "anchor": ".sheet(isPresented: $showYAML) {",

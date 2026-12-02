@@ -130,6 +130,8 @@ public sealed interface GmailConnectorAction {
     public data object RetryOpen : GmailConnectorAction
     /** 完成 / dismissing the message sheet. */
     public data object CloseMessage : GmailConnectorAction
+    /** Open the app-password mail connector setup (`GmailConnectorPage.swift:214-218`). */
+    public data object OpenAppPasswordSetup : GmailConnectorAction
 }
 
 /** Test tags of the Gmail page (the baseline's accessibility identifiers). */
@@ -214,6 +216,23 @@ public fun GmailConnectorPage(
             item(key = "account.footer") {
                 SettingsFootnoteRow(
                     text = native("此连接只用于在手机上搜索和阅读邮件。", "This connection lets you search and read mail on this phone."),
+                )
+            }
+            item(key = "appPassword.entry") {
+                SettingsGroupCard {
+                    InfoRow(
+                        title = native("让 DSH 读写 Gmail", "Let DSH read and send Gmail"),
+                        value = null,
+                        onClick = { onAction(GmailConnectorAction.OpenAppPasswordSetup) },
+                    )
+                }
+            }
+            item(key = "appPassword.footer") {
+                SettingsFootnoteRow(
+                    text = native(
+                        "用应用专用密码连接后，对话里的 DSH 可以搜索、阅读和发送邮件，发信前会请你确认。",
+                        "Connect with an app password so DSH can search, read and send mail in chat; it asks before sending.",
+                    ),
                 )
             }
 
@@ -315,7 +334,13 @@ private fun GmailMessagePage(
     SettingsSubPageFrame(
         title = native("邮件正文", "Message"),
         rootTag = GmailConnectorPageTags.MESSAGE,
-        trailing = { SettingsNavAction(text = native("完成", "Done"), onClick = onDone) },
+        trailing = {
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                onClick = onDone,
+                a11yLabel = native("完成", "Done"),
+            )
+        },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             SelectionContainer {
