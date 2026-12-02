@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: MIT -->
 # iOS real Bot activity projection
 
-Status: normative iOS-only refinement, revision `activity-evidence-v3.6` (2026-11-16).
-This revision replaces the long-object policy of v2.3. It is grounded in the
+Status: normative iOS and Android refinement, revision `activity-evidence-v3.7` (2026-12-02).
+This revision replaces the long-object policy of v2.3 and extends the model-declared
+`activity` parameter to `write` and `edit`. It is grounded in the
 `tool/call` and `assistant/message` events the pinned DSH already writes; it adds no wire
-field, no extra model request, no second history, and no new `BotActivity` member. Android
-adaptation remains deferred by the user.
+field, no extra model request, no second history, and no new `BotActivity` member.
 
 The bubble shows a **short, real, task-related progress sentence** for the running turn:
 targeting about 10 characters, with a hard generation maximum of 19 characters
@@ -30,30 +30,29 @@ The projection resolves one sentence for the newest unresolved *visible* call.
    still says why this step serves the task (for example "定位 #174 的合并资料"). It never
    invents a result.
 
-### Model-required per-call activity and bash description (v3.5)
+### Model-required per-call activity and bash description (v3.7)
 
-The five host-native work tools `read`, `glob`, `grep`, `web_search` and `web_fetch`
+The seven host-native work tools `read`, `write`, `edit`, `glob`, `grep`, `web_search` and `web_fetch`
 declare one model-facing required string parameter, `activity`, in the **real Bot-scope
 tool schema**. It is not a prompt-only field and it is not a new wire/event/state field.
-The value is a short, user-language, task-level progress sentence for this call, following
-the same generation bound as the public sentence (about 10 characters, at most 19
+The value is a short, user-language, task-level progress phrase for this call, following
+the same generation bound as the public sentence (preferring 4–8 characters, about 10 characters, at most 19
 including any interim result). It names this task's object/goal and the current step,
-not a command or a directory operation: `核对 #174 的合并资料` or `在给李光浩拟回复草稿`
+not a command or a directory operation: `核对 #174 合并资料`, `撰写架构设计` or `在给李光浩拟回复草稿`
 are valid; `List workspace`, `列出目录`, `定位 notes 资料目录` are not. It never
 fabricates a result.
 
 The Bot-scope shadow copies the original definition, adds `activity` to
-`parameters.properties` with `minLength: 1`, and clones `parameters.required` with
+`parameters.properties` with `minLength: 1` and `maxLength: 19`, and clones `parameters.required` with
 `activity` appended; the original definition, its validator and its required list stay
 untouched. Its `execute` strips `activity` before calling the original handler, so an old
 call without the field still executes the original handler unchanged; old logs/replays
 without it decode with the documented fallback. It preserves the original step admission: `web_search` /
 `web_fetch` keep `ctx.web.searchReady` / `fetchReady(modelSelection.provider)` as their
-`when` condition, so a not-ready web tool is never exposed; `read` / `glob` / `grep` have no
+`when` condition, so a not-ready web tool is never exposed; `read` / `write` / `edit` / `glob` / `grep` have no
 `when`. The existing `tool/call.arguments` therefore retain the
-value for projection, while the read/search handler never receives it. These five tools do
-not pass through the Bot MCP identity/approval roundtrip, so this field is not part of any
-identity or approval digest. No other tool declares it. `bash` keeps its existing
+value for projection, while the underlying handler never receives it. `read`, `glob`, `grep`, `web_search` and `web_fetch` do
+not pass through the Bot MCP identity/approval roundtrip; `write` and `edit` strip `activity` in `dispatchArguments` before `/identity/register` and `/approval` compute `argsDigest` so host and Worker digests agree 100% without `activity`. No other tool declares it. `bash` keeps its existing
 `description` and `Task` its existing `task_title`; this revision does not change their
 schemas or their approval path. The Bot prompt teaches all three forms as task-level,
 user-language progress.
@@ -66,9 +65,9 @@ the original execute/output/schema/required and handler untouched; global/workbe
 the identity/approval digest are unchanged. This is a description-only edit to an existing
 field, not a new field or schema.
 
-Only the exact raw tool names `read`, `glob`, `grep`, `web_search` and `web_fetch` consume
-`activity`; a namespaced business tool such as `mcp__other__read` does not, even though the
-legacy display rule resolves its bare name. Priority for the five tools is `activity`, then
+Only the exact raw tool names `read`, `write`, `edit`, `glob`, `grep`, `web_search` and `web_fetch` consume
+`activity`; a namespaced business tool such as `mcp__other__read` or `mcp__other__write` does not, even though the
+legacy display rule resolves its bare name. Priority for the seven tools is `activity`, then
 the normal same-step public progress, then the short object fallback. The Bot model schema
 requires `activity`; old logs, replayed calls and pre-upgrade clients may omit it and decode
 with the existing public-text/object fallback. Old sessions and clients that do not know the
@@ -207,22 +206,24 @@ the 800 ms latest-wins window and `· N 分钟` suffix. Approval and failure tex
 pending display dwell. The bubble is non-interactive: its reserved band remains
 hit-transparent and no tap target, sheet, expanded view or control is added.
 
-The `activity-ui-v2` refinement uses 16 pt medium text in a 22 pt line box, scaling both
+The `activity-ui-v3` refinement uses 15 pt regular text in a 22 pt line box, scaling both
 with Dynamic Type (callout). The band is `max(38, scaledLineBox + 16)` pt in both visible
 and hidden states. Width hugs the current sentence up to 94% of the content column;
-long text truncates at the tail while the accessibility label retains the short sentence.
-Changes crossfade with at most 3 pt vertical movement over about 220 ms; outgoing text
-does not contribute to layout width. Reduce Motion removes motion; Prefer Cross-Fade
-removes translation. The subdued highlight cannot wash out the readable base text.
-See [the frozen visual contract](../../../../../docs/protocol-changes/PC-20261116-bot-activity-legibility-motion.md).
+long text truncates at the tail while the trailing ` · N 分钟` suffix uses static tabular
+digits without truncation, and the accessibility label retains the sentence.
+Base text uses WCAG AA (`>= 4.5:1`) `textTertiary` during the `2.2 s` seamless asymmetric
+comet sweep (`textPrimary` peak across `(-1.5 + 2.0 * u) * W`) and `textSecondary` when
+static (`!ambient`, `"等你确认"`, inactive page, or Reduce Motion).
+See [PC-20261202-botfish-activity-status](../../../../../docs/protocol-changes/PC-20261202-botfish-activity-status.md).
 The UI does not re-sanitise, rewrite or lengthen `detail`.
 
-Waiting for the first response (`thinking` category) and replying (`replying` category)
-render as three dots in the same bubble, with no visible `等待响应` / `正在回复` text
-or duration suffix. Real operation progress (including reviewing a returned result),
-approval and error sentences remain text. This is presentation only: no empty/typing
-transcript row, new event or model output is created. Dots are static under Reduce Motion
-or on an inactive page; their accessibility label describes the phase.
+Generic waiting/thinking/replying placeholders (`等待响应`, `思考中`, `正在思考…`,
+`整理思绪…`, `准备下一步…`, `正在回复`, `正在回复…`, `组织语言…`, `写回复中…`, `正在输入…`)
+suppress the bottom bubble completely inside the reserved band (no empty bubble, no dots,
+and no loading fish sprite above the composer). Concrete operation progress (including
+reviewing a returned result), approval (`等你确认`), and error sentences render in the
+Bot bubble. This is presentation only: no empty/typing transcript row, new event or model
+output is created.
 
 No transport, persistence, schema or Android change is required. Old persisted rows and
 old clients keep the existing value shape. The shared `activity.schema.json`,

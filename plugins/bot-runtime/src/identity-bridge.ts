@@ -92,10 +92,22 @@ export function argsDigest(value: unknown): string {
   return createHash('sha256').update(canonicalStringify(value ?? {})).digest('hex')
 }
 
-export function dispatchArguments(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {}
+/**
+ * Normalizes tool arguments for `/identity/register` and `/approval`. On the
+ * exact Bot-scoped file tools `write` and `edit`, the display-only `activity`
+ * parameter is stripped before computing `argsDigest` or sending registration
+ * arguments to the host, matching `activity-intent.ts`'s pre-handler stripping
+ * so `/identity/register`, `/approval`, and sandbox-escalation digests agree
+ * 100% without mutating the logged `tool/call` arguments.
+ */
+export function dispatchArguments(value: unknown, toolName?: string): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {}
+  const record = value as Record<string, unknown>
+  if ((toolName === 'write' || toolName === 'edit') && 'activity' in record) {
+    const { activity: _activity, ...rest } = record
+    return rest
+  }
+  return record
 }
 
 export function identityRegisterUrl(env: NodeJS.ProcessEnv = process.env): string {
@@ -549,7 +561,7 @@ export default function dshbotIdentityBridge(ctx: Context, config: IdentityBridg
     if (dispatchChain.getStore() === sessionId) {
       throw new Error('[identity-bridge] re-entrant phone tool call is not allowed')
     }
-    const args = dispatchArguments(exec.arguments)
+    const args = dispatchArguments(exec.arguments, exec.name)
     const digest = argsDigest(args)
     const callId = String(exec.callId ?? '')
     const key = callKey(sessionId, callId)

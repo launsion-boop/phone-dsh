@@ -9,10 +9,13 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope, scopeOf } from '@deepseek-ai/dsh-scope'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import activityIntent, { withActivityParameters, withBashDescriptionParameters } from '../bot-runtime/src/activity-intent.ts'
+import dshbotApprovalGate from '../bot-runtime/src/approval-gate.ts'
 import { botOwnedSessions } from '../bot-runtime/src/bot-sessions.ts'
+import dshbotIdentityBridge, { argsDigest, dispatchArguments } from '../bot-runtime/src/identity-bridge.ts'
+import { BOT_VOLATILE_CONTEXT_TOOL } from '../bot-runtime/src/volatile-mcp.ts'
 import { mountRuntime } from './bot-runtime-test-kit.ts'
 
-const NAMES = ['read', 'glob', 'grep', 'web_search', 'web_fetch'] as const
+const NAMES = ['read', 'write', 'edit', 'glob', 'grep', 'web_search', 'web_fetch'] as const
 
 function probe(name: string, seen: unknown[] = []) {
   return defineTool({
@@ -20,6 +23,8 @@ function probe(name: string, seen: unknown[] = []) {
     description: `probe ${name}`,
     parameters: {
       ...(name === 'read' ? { file_path: { type: 'string', required: true } } : {}),
+      ...(name === 'write' ? { file_path: { type: 'string', required: true }, content: { type: 'string', required: true } } : {}),
+      ...(name === 'edit' ? { file_path: { type: 'string', required: true }, old_string: { type: 'string', required: true }, new_string: { type: 'string', required: true } } : {}),
       ...(name === 'glob' || name === 'grep' ? { pattern: { type: 'string', required: true } } : {}),
       ...(name === 'web_search' ? { queries: { type: 'array', required: true, items: { type: 'string' } } } : {}),
       ...(name === 'web_fetch' ? { url: { type: 'string', required: true } } : {}),
@@ -436,6 +441,216 @@ test('late Bot-scope registration and re-registration update the same shadow', a
     await second!.execute({ file_path: '/b', activity: '对比 #174 与 main 的冲突' }, {} as never)
     assert.deepEqual(secondSeen, [{ file_path: '/b' }])
     assert.deepEqual(firstSeen, [{ file_path: '/a' }])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+test('write and edit receive required activity schema, retain it in tool/call, and strip it before handler execution', async () => {
+  const ctx = await mountRuntime()
+  const writeSeen: unknown[] = []
+  const editSeen: unknown[] = []
+  const globalWriteSeen: unknown[] = []
+  const sink: EventSink = { events: [] }
+  try {
+    ctx.tools.register(probe('write', globalWriteSeen))
+    const presetKey = {}
+    const preset = createScope(ctx, presetKey)
+    await registerInScope(preset, probe('write', writeSeen))
+    await registerInScope(preset, probe('edit', editSeen))
+    await ctx.plugin(activityIntent)
+
+    const id = 'gb-activity-write-edit'
+    botOwnedSessions(ctx).add(id)
+    const session = {
+      id,
+      append(type: string, data: Record<string, unknown>) {
+        sink.events.push({ type, data })
+        return { seq: sink.events.length - 1 }
+      },
+      snapshotEvents() { return sink.events },
+    }
+    const agent = { id, session } as { id: string; session: typeof session; ctx?: Context }
+    const agentScope = createScope(ctx, agent, { parent: presetKey })
+    agent.ctx = agentScope.ctx
+    await ctx.serial('agent/created', { agent: agent as never, source: 'startup' })
+    const scope = scopeOf(agentScope.ctx)
+    assert.ok(scope)
+
+    for (const toolName of ['write', 'edit'] as const) {
+      const schema = schemaFor(ctx.tools.schemas(scope), toolName)
+      assert.equal(schema.properties?.activity?.type, 'string', `${toolName} must declare string activity`)
+      assert.equal(schema.properties?.activity?.minLength, 1)
+      assert.equal(schema.properties?.activity?.maxLength, 19)
+      assert.match(schema.properties?.activity?.description ?? '', /约 10 个字，最多 19 个字符/)
+      assert.equal(schema.required?.includes('activity') ?? false, true, `${toolName} must require activity`)
+      assert.equal(schemaFor(ctx.tools.schemas(scopeOf(preset.ctx)), toolName).properties?.activity, undefined)
+    }
+    assert.equal(schemaFor(ctx.tools.schemas(), 'write').properties?.activity, undefined)
+
+    const result = await ctx.tools.execute({
+      calls: [
+        {
+          type: 'tool-call',
+          id: ToolCallId('activity-write-1'),
+          name: 'write',
+          arguments: JSON.stringify({ file_path: '/dsh/workspace/report.md', content: '# Hi', activity: '起草项目周报' }),
+        },
+        {
+          type: 'tool-call',
+          id: ToolCallId('activity-edit-1'),
+          name: 'edit',
+          arguments: JSON.stringify({
+            file_path: '/dsh/workspace/report.md',
+            old_string: '# Hi',
+            new_string: '# Summary',
+            activity: '修订周报摘要',
+          }),
+        },
+        {
+          type: 'tool-call',
+          id: ToolCallId('activity-write-legacy'),
+          name: 'write',
+          arguments: JSON.stringify({ file_path: '/dsh/workspace/legacy.md', content: 'old' }),
+        },
+      ],
+      signal: new AbortController().signal,
+      agent: agent as never,
+      log: { turn: 1, step: 1 },
+    })
+
+    assert.equal(result.results[0]?.result.isError, false)
+    assert.equal(result.results[1]?.result.isError, false)
+    assert.equal(result.results[2]?.result.isError, false)
+    assert.deepEqual(writeSeen, [
+      { file_path: '/dsh/workspace/report.md', content: '# Hi' },
+      { file_path: '/dsh/workspace/legacy.md', content: 'old' },
+    ])
+    assert.deepEqual(editSeen, [
+      { file_path: '/dsh/workspace/report.md', old_string: '# Hi', new_string: '# Summary' },
+    ])
+    assert.deepEqual(globalWriteSeen, [])
+
+    const calls = sink.events.filter(event => event.type === 'tool/call')
+    assert.equal(calls.length, 3)
+    const writeCall = JSON.parse(String(calls[0]!.data.arguments)) as Record<string, unknown>
+    const editCall = JSON.parse(String(calls[1]!.data.arguments)) as Record<string, unknown>
+    assert.equal(writeCall.activity, '起草项目周报')
+    assert.equal(editCall.activity, '修订周报摘要')
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+test('write and edit strip activity before identity registration and approval digest calculation', async () => {
+  const ctx = await mountRuntime()
+  const writeSeen: unknown[] = []
+  const editSeen: unknown[] = []
+  const registrations: Record<string, unknown>[] = []
+  const approvals: Record<string, unknown>[] = []
+  const sink: EventSink = { events: [] }
+  try {
+    ctx.tools.register(probe(BOT_VOLATILE_CONTEXT_TOOL))
+    const presetKey = {}
+    const preset = createScope(ctx, presetKey)
+    await registerInScope(preset, probe('write', writeSeen))
+    await registerInScope(preset, probe('edit', editSeen))
+    await ctx.plugin(dshbotIdentityBridge, {
+      runtimeId: 'phone-worker',
+      request: async payload => {
+        registrations.push(payload)
+        return { ok: true, id: `reg-${registrations.length}` }
+      },
+      cancel: async () => {},
+    })
+    await ctx.plugin(dshbotApprovalGate, {
+      request: async payload => {
+        approvals.push(payload)
+        return { ok: true, allowed: true }
+      },
+    })
+    await ctx.plugin(activityIntent)
+
+    const id = 'gb-activity-digest'
+    botOwnedSessions(ctx).add(id, 'tok-test')
+    const session = {
+      id,
+      header: { cwd: '/dsh/workspace' },
+      append(type: string, data: Record<string, unknown>) {
+        sink.events.push({ type, data })
+        return { seq: sink.events.length - 1 }
+      },
+      snapshotEvents() { return sink.events },
+    }
+    const agent = { id, session } as { id: string; session: typeof session; ctx?: Context }
+    const agentScope = createScope(ctx, agent, { parent: presetKey })
+    agent.ctx = agentScope.ctx
+    await ctx.serial('agent/created', { agent: agent as never, source: 'startup' })
+
+    const expectedWriteDigest = argsDigest({ file_path: '/tmp/outside/design.md', content: '# Arch' })
+    const expectedEditDigest = argsDigest({
+      file_path: '/tmp/outside/design.md',
+      old_string: '# Arch',
+      new_string: '# Architecture',
+    })
+    assert.deepEqual(
+      dispatchArguments({ file_path: '/tmp/outside/design.md', content: '# Arch', activity: '撰写架构设计' }, 'write'),
+      { file_path: '/tmp/outside/design.md', content: '# Arch' },
+    )
+    assert.deepEqual(
+      dispatchArguments({ command: 'ls', description: '检查目录', activity: 'keep' }, 'bash'),
+      { command: 'ls', description: '检查目录', activity: 'keep' },
+    )
+
+    const result = await ctx.tools.execute({
+      calls: [
+        {
+          type: 'tool-call',
+          id: ToolCallId('digest-write-1'),
+          name: 'write',
+          arguments: JSON.stringify({
+            file_path: '/tmp/outside/design.md',
+            content: '# Arch',
+            activity: '撰写架构设计',
+          }),
+        },
+        {
+          type: 'tool-call',
+          id: ToolCallId('digest-edit-1'),
+          name: 'edit',
+          arguments: JSON.stringify({
+            file_path: '/tmp/outside/design.md',
+            old_string: '# Arch',
+            new_string: '# Architecture',
+            activity: '完善架构章节',
+          }),
+        },
+      ],
+      signal: new AbortController().signal,
+      agent: agent as never,
+      log: { turn: 1, step: 1 },
+    })
+
+    assert.equal(result.results[0]?.result.isError, false)
+    assert.equal(result.results[1]?.result.isError, false)
+    assert.equal(registrations.length, 2)
+    assert.equal(approvals.length, 2)
+    assert.deepEqual(registrations[0]?.arguments, { file_path: '/tmp/outside/design.md', content: '# Arch' })
+    assert.equal(registrations[0]?.argsDigest, expectedWriteDigest)
+    assert.equal(approvals[0]?.argsDigest, expectedWriteDigest)
+    assert.deepEqual(registrations[1]?.arguments, {
+      file_path: '/tmp/outside/design.md',
+      old_string: '# Arch',
+      new_string: '# Architecture',
+    })
+    assert.equal(registrations[1]?.argsDigest, expectedEditDigest)
+    assert.equal(approvals[1]?.argsDigest, expectedEditDigest)
+    assert.deepEqual(writeSeen, [{ file_path: '/tmp/outside/design.md', content: '# Arch' }])
+    assert.deepEqual(editSeen, [{
+      file_path: '/tmp/outside/design.md',
+      old_string: '# Arch',
+      new_string: '# Architecture',
+    }])
   } finally {
     await ctx.fiber.dispose()
   }

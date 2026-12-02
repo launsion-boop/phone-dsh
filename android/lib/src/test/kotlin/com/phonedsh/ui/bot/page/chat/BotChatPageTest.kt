@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -397,12 +398,128 @@ class BotChatPageTest {
         compose.onAllNodes(hasTestTag(BotChatTags.ACTIVITY_LINE)).assertCountEquals(0)
         harness.model.beginTurn("turn-1")
         compose.waitForIdle()
-        compose.onNodeWithTag(BotChatTags.ACTIVITY_LINE).assertContentDescriptionEquals("思考中…")
+        // Generic thinking placeholder is suppressed cleanly: no bubble, no bottom fish.
+        compose.onAllNodes(hasTestTag(BotChatTags.ACTIVITY_LINE)).assertCountEquals(0)
+        compose.onAllNodesWithTag(BotChatTags.ACTIVITY_BUBBLE, useUnmergedTree = true).assertCountEquals(0)
         harness.model.showProblem("实时更新失败：断线")
         harness.model.tick(now + com.phonedsh.ui.bot.state.BotTimers.ACTIVITY_MIN_VISIBLE)
         compose.waitForIdle()
         compose.onNodeWithTag(BotChatTags.ACTIVITY_LINE)
             .assertContentDescriptionEquals("实时更新失败：断线")
+        compose.onAllNodesWithTag(BotChatTags.ACTIVITY_BUBBLE, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun `activity line renders clean bubble without bottom fish when concrete phrase is present`() {
+        compose.setContent {
+            PdshTheme {
+                BotActivityLine(
+                    text = "查东京天气",
+                    quiet = true,
+                    problem = false,
+                    pageActive = true,
+                    category = com.phonedsh.ui.bot.state.BotActivityCategory.SEARCHING,
+                )
+            }
+        }
+        val bubbleBounds = compose.onNodeWithTag(BotChatTags.ACTIVITY_BUBBLE, useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(0f, bubbleBounds.left.value, 1.0f)
+        assertEquals(BotChatMetrics.ACTIVITY_BUBBLE_HEIGHT_PT, (bubbleBounds.bottom - bubbleBounds.top).value, 1.0f)
+        compose.onNodeWithTag(BotChatTags.ACTIVITY_LINE).assertContentDescriptionEquals("查东京天气")
+    }
+
+    @Test
+    fun `generic thinking and replying placeholders suppress bubble completely`() {
+        val placeholders = listOf(
+            "等待响应" to com.phonedsh.ui.bot.state.BotActivityCategory.THINKING,
+            "思考中" to com.phonedsh.ui.bot.state.BotActivityCategory.THINKING,
+            "正在思考…" to com.phonedsh.ui.bot.state.BotActivityCategory.THINKING,
+            "整理思绪…" to com.phonedsh.ui.bot.state.BotActivityCategory.THINKING,
+            "准备下一步…" to com.phonedsh.ui.bot.state.BotActivityCategory.THINKING,
+            "正在回复" to com.phonedsh.ui.bot.state.BotActivityCategory.REPLYING,
+            "正在回复…" to com.phonedsh.ui.bot.state.BotActivityCategory.REPLYING,
+            "组织语言…" to com.phonedsh.ui.bot.state.BotActivityCategory.REPLYING,
+            "写回复中…" to com.phonedsh.ui.bot.state.BotActivityCategory.REPLYING,
+            "正在输入…" to com.phonedsh.ui.bot.state.BotActivityCategory.REPLYING,
+        )
+        for ((text, category) in placeholders) {
+            assertEquals(
+                "expected placeholder '$text' to be suppressed",
+                "",
+                botActivityDisplayText(text = text, category = category, problem = false),
+            )
+            assertEquals(
+                "expected placeholder '$text' with duration suffix to be suppressed",
+                "",
+                botActivityDisplayText(text = "$text · 2 分钟", category = category, problem = false),
+            )
+        }
+        assertEquals(
+            "等你确认",
+            botActivityDisplayText(
+                text = "等你确认",
+                category = com.phonedsh.ui.bot.state.BotActivityCategory.WAITING,
+                problem = false,
+            ),
+        )
+        assertEquals(38f, botActivityBandHeightDp(1.0f), 0.001f)
+        assertEquals(49f, botActivityBandHeightDp(1.5f), 0.001f)
+        assertEquals(-150f, botActivitySweepStartX(0f, 100f), 0.001f)
+        assertEquals(50f, botActivitySweepStartX(1f, 100f), 0.001f)
+    }
+
+    @Test
+    fun `reserved activity band never shifts composer and keeps header fish unpaused`() {
+        val pausedHistory = mutableListOf<Boolean>()
+        val trackingFish: BotFishSlot = { _, _, crowned, size, paused, modifier ->
+            pausedHistory += paused
+            Box(
+                modifier
+                    .size(size)
+                    .testTag(if (crowned) "test.fish.crowned" else "test.fish"),
+            )
+        }
+        val harness = harness("chat")
+        compose.setContent {
+            PdshTheme(darkTheme = false) {
+                WithBotPageActive(true) {
+                    val state by harness.model.state.collectAsState()
+                    BotChatPage(
+                        state = state,
+                        fish = trackingFish,
+                        onDraftChange = harness.model::setDraft,
+                        onSend = harness.model::send,
+                        onStop = harness.model::stop,
+                        onAnswer = harness.model::answer,
+                        onDismiss = harness.model::dismiss,
+                        onApproval = harness.model::decide,
+                        onChecklistProgress = harness.model::noteChecklistProgress,
+                        onChecklistSend = harness.model::sendChecklist,
+                        onLoadHistory = harness.model::loadHistory,
+                        onTick = { harness.model.tick() },
+                        onInteraction = harness.model::noteInteraction,
+                        onOpenInfo = {},
+                        onConnectDevice = {},
+                        onAttach = {},
+                        onRemoveAttachment = harness.model::removeDraftAttachment,
+                        onDismissAttachmentNotice = harness.model::dismissAttachmentNotice,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val idleBandBounds = compose.onNodeWithTag(BotChatTags.ACTIVITY_BAND).getBoundsInRoot()
+        val idleComposerBounds = compose.onNodeWithTag(BotChatTags.COMPOSER_INPUT).getBoundsInRoot()
+        assertEquals(false, pausedHistory.last())
+
+        harness.model.beginTurn("turn-1")
+        compose.waitForIdle()
+        val activeBandBounds = compose.onNodeWithTag(BotChatTags.ACTIVITY_BAND).getBoundsInRoot()
+        val activeComposerBounds = compose.onNodeWithTag(BotChatTags.COMPOSER_INPUT).getBoundsInRoot()
+        assertEquals(false, pausedHistory.last())
+        assertEquals(idleBandBounds.top.value, activeBandBounds.top.value, 0.5f)
+        assertEquals(idleBandBounds.bottom.value, activeBandBounds.bottom.value, 0.5f)
+        assertEquals(idleComposerBounds.top.value, activeComposerBounds.top.value, 0.5f)
     }
 
     @Test

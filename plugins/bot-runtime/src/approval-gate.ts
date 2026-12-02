@@ -348,7 +348,7 @@ export function needsStructuralApproval(name: string): boolean {
 }
 
 function sensitiveRead(exec: { name: string; arguments?: unknown }): boolean {
-  const args = dispatchArguments(exec.arguments)
+  const args = dispatchArguments(exec.arguments, exec.name)
   const bare = exec.name.startsWith(PHONE_TOOL_PREFIX) ? exec.name.slice(PHONE_TOOL_PREFIX.length) : exec.name
   if (bare === 'bash') return SENSITIVE_RE.test(String(args.command ?? ''))
   for (const key of ['file_path', 'path', 'pattern']) {
@@ -477,7 +477,7 @@ export default function dshbotApprovalGate(ctx: Context, config: ApprovalGateCon
     if (!botRuntimeAvailable(ctx, exec)) {
       return { kind: 'deny', reason: BOT_RUNTIME_UNAVAILABLE_REASON }
     }
-    const args = dispatchArguments(exec.arguments)
+    const args = dispatchArguments(exec.arguments, exec.name)
     const workspaceRoot = String(
       (exec.agent as { session?: { header?: { cwd?: unknown } } } | undefined)
         ?.session?.header?.cwd ?? '')

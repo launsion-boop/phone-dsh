@@ -15,7 +15,9 @@ public object BotChatTags {
     public const val TRANSCRIPT: String = "bot.chat.transcript"
     public const val EMPTY: String = "bot.chat.empty"
     public const val HISTORY_LOADER: String = "bot.history.loader"
+    public const val ACTIVITY_BAND: String = "bot.activity.band"
     public const val ACTIVITY_LINE: String = "bot.activity.line"
+    public const val ACTIVITY_BUBBLE: String = "bot.activity.bubble"
     public const val STREAMING_TEXT: String = "bot.streaming.text"
 
     public const val COMPOSER_INPUT: String = "bot.composer.input"
