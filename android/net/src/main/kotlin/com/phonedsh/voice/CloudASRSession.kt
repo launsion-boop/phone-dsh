@@ -13,6 +13,8 @@
 
 package com.phonedsh.voice
 
+import com.phonedsh.account.TonoCloudCreditsSignal
+import com.phonedsh.gateway.TonoCloudResponsePolicy
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -41,6 +43,8 @@ class CloudASRSession(
      * visible instead of leaking.
      */
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    /** Reports HTTP 402 credits depletion once without retry (tono-account.md §11). */
+    private val creditsReporter: (TonoCloudResponsePolicy.CreditsCondition) -> Unit = TonoCloudCreditsSignal::post,
 ) {
     private val mutex = Mutex()
     private val transcript = CloudASRTranscript()
@@ -54,6 +58,8 @@ class CloudASRSession(
     private var deadline: Job? = null
     private var concluded = false
     private var openCalled = false
+    @Volatile
+    private var creditsReported = false
     private val openedAt = System.nanoTime()
 
     /** What the handshake answered when the upgrade did not succeed (401 → tono-account §5). */
@@ -104,6 +110,7 @@ class CloudASRSession(
             throw cancelled
         } catch (failure: Throwable) {
             handshakeStatus = (failure as? CloudVoiceHandshakeException)?.status
+            if (handshakeStatus == 402) reportCreditsDepletedOnce()
             end("closed without a result")
             return
         }
@@ -253,6 +260,7 @@ class CloudASRSession(
             throw cancelled
         } catch (failure: Throwable) {
             handshakeStatus = (failure as? CloudVoiceHandshakeException)?.status
+            if (handshakeStatus == 402) reportCreditsDepletedOnce()
             locked {
                 if (!concluded) {
                     transcript.closed()
@@ -334,6 +342,14 @@ class CloudASRSession(
                 // The peer may already be gone.
             }
         }
+    }
+
+    private fun reportCreditsDepletedOnce() {
+        if (creditsReported) return
+        creditsReported = true
+        // tono-account.md §11: the WebSocket upgrade answered 402 without a
+        // readable JSON body here, so classify via `creditsConditionOf402(null)`.
+        creditsReporter(TonoCloudResponsePolicy.creditsConditionOf402(null))
     }
 
     private fun elapsedMs(): Long = (System.nanoTime() - openedAt) / 1_000_000L

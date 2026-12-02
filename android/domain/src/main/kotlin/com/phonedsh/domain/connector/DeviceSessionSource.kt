@@ -18,6 +18,7 @@
 // already has, which is what makes a replaying test deterministic.
 package com.phonedsh.domain.connector
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,7 +122,13 @@ class DeviceSessionSource(
      *   is what a screenshot or a paged replay wants.
      */
     suspend fun start(scope: CoroutineScope? = null) {
-        if (started) return
+        if (started) {
+            if (scope != null && mutable.value.status == DeviceSessionStatus.READY && pump?.isActive != true) {
+                if (mutable.value.failure != null) publish(failure = null)
+                startPump(scope)
+            }
+            return
+        }
         started = true
         publish(status = DeviceSessionStatus.WAITING, failure = null)
         try {
@@ -129,7 +136,11 @@ class DeviceSessionSource(
             history = history.reset(page, throughSeq = page.records.maxOfOrNull { it.seq })
             lastEventSeq = history.throughSeq
             publish(status = DeviceSessionStatus.READY, failure = null)
+        } catch (cancelled: CancellationException) {
+            started = false
+            throw cancelled
         } catch (t: Throwable) {
+            started = false
             publish(
                 status = DeviceSessionStatus.FAILED,
                 failure = DeviceSessionFailure.Read(t.message ?: DEFAULT_READ_FAILURE),
@@ -169,6 +180,9 @@ class DeviceSessionSource(
             } else {
                 publish(loadingEarlier = false, failure = null)
             }
+        } catch (cancelled: CancellationException) {
+            publish(loadingEarlier = false)
+            throw cancelled
         } catch (t: Throwable) {
             publish(
                 loadingEarlier = false,
@@ -194,6 +208,8 @@ class DeviceSessionSource(
                     live = live.apply(event, sessionId, durable)
                     publish(failure = null)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (t: Throwable) {
                 publish(failure = DeviceSessionFailure.Read(t.message ?: DEFAULT_READ_FAILURE))
             }

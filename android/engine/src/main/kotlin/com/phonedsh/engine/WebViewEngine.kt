@@ -74,6 +74,7 @@ import com.phonedsh.loopback.NativeMcpServing
 import com.phonedsh.platform.EngineHostState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -81,8 +82,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The demo engine: materialized bundle -> loopback origin -> one WebView -> page.
@@ -164,6 +168,11 @@ class WebViewEngine(
      * a provider rather than a value; `null` keeps the native-only env.
      */
     private val botMcpEnvironment: (() -> BotMcpEnvironment?)? = null,
+    /**
+     * Optional single explicit `http(s)://host[:port]` model origin allowed in
+     * CSP `connect-src` and [NavigationPolicy] when `pdsh.model.proxy=false`.
+     */
+    private val directModelOrigin: String? = null,
 ) : DemoEngine {
     private val appContext: Context = context.applicationContext ?: context
     private val lifecycle = EngineLifecycle(logger)
@@ -240,6 +249,7 @@ class WebViewEngine(
         // D14's admission exactly like iOS `routes.admission()`.
         nativeMcp = nativeMcp,
         nativeMcpAdmission = writesAllowed,
+        directModelOrigin = directModelOrigin,
     )
 
     private val mainThread: Looper = requireNotNull(Looper.getMainLooper()) {
@@ -262,7 +272,24 @@ class WebViewEngine(
     // thread: the responder must be safely published, hence @Volatile.
     @Volatile
     private var responder: LoopbackAssetResponder? = null
-    private var startJob: Job? = null
+
+    /**
+     * Serializes `start()`, `stop()`, `restartWorkerForChannelReopen()` and
+     * renderer recovery so an asynchronous `shutdown()` from an earlier `stop()`
+     * can never overlap with or tear down a newer `start()` (BUG-AND-404).
+     */
+    private val coordinator = EngineLifecycleCoordinator(
+        scope = scope,
+        lifecycle = lifecycle,
+        logger = logger,
+        runStart = { generation -> runStart(generation) },
+        shutdown = { shutdown() },
+        // A failed bind is a LoopbackStartException whose own message is only
+        // host:port; report the real SocketException/bind cause that :net
+        // recorded, not the wrapper.
+        startErrorReason = { failure -> OriginFailure.startReason(failure, server.lastFailure()) },
+        recoveryContext = Dispatchers.Main,
+    )
 
     /**
      * The overlay the current page load was given, or null when this composition
@@ -328,58 +355,23 @@ class WebViewEngine(
     // ------------------------------------------------------------- lifecycle
 
     override fun start() {
-        if (!lifecycle.beginStart()) {
+        if (!coordinator.start()) {
             logger.info("start ignored: engine is ${EngineLogText.describe(lifecycle.snapshot())}")
-            return
-        }
-        startJob = scope.launch {
-            try {
-                runStart()
-            } catch (cancelled: CancellationException) {
-                logger.info("start cancelled; releasing the engine")
-                withContext(NonCancellable) { shutdown() }
-                lifecycle.beginStop()
-                throw cancelled
-            } catch (failure: Throwable) {
-                // A failed bind is a LoopbackStartException whose own message is
-                // only host:port; report the real SocketException/bind cause that
-                // :net recorded, not the wrapper.
-                val reason = OriginFailure.startReason(failure, server.lastFailure())
-                logger.error("start failed: $reason")
-                withContext(NonCancellable) { shutdown() }
-                lifecycle.markFailed(reason)
-            }
         }
     }
 
     override fun stop() {
-        val previous = lifecycle.snapshot()
-        if (!lifecycle.beginStop()) {
-            logger.info("stop ignored: engine is already Stopped")
-            return
-        }
-        logger.info("stop requested from ${EngineLogText.describe(previous)}")
-        val running = startJob
-        startJob = null
-        scope.launch {
-            // A start in flight owns the WebView and the origin; let it finish its
-            // cancellation path before the last release runs.
-            running?.let { job ->
-                if (job.isActive) job.cancel()
-                job.join()
-            }
-            shutdown()
-        }
+        coordinator.stop()
     }
 
-    private suspend fun runStart() {
+    private suspend fun runStart(expectedGeneration: Long) {
         assertMainThread("start")
         recoveriesThisRun = 0
         channelTelemetry.resetForStart()
         // A start after Failed/Recovering must not inherit a live WebView (the
         // single-instance assertion would fire) or a bound port.
         shutdown()
-        if (!isStarting()) {
+        if (!isCurrentStart(expectedGeneration)) {
             logger.info("start aborted after cleanup: engine is ${EngineLogText.describe(lifecycle.snapshot())}")
             return
         }
@@ -390,7 +382,7 @@ class WebViewEngine(
                 logger.debug("worker assets: ${progress.describe()}")
             }
         }
-        if (!isStarting()) {
+        if (!isCurrentStart(expectedGeneration)) {
             logger.info("start aborted after materialization")
             return
         }
@@ -407,6 +399,11 @@ class WebViewEngine(
         liveLaunchToken = perStartToken
         val bound = withContext(Dispatchers.IO) { server.start(materialization.directory, perStartToken) }
         endpoint = bound
+        if (!isCurrentStart(expectedGeneration)) {
+            logger.warn("start: stop() won the race after server bind; rolling back")
+            withContext(NonCancellable) { shutdown() }
+            return
+        }
         responder = LoopbackAssetResponder(
             store = WorkerFileStore(materialization.directory),
             port = bound.port,
@@ -414,6 +411,7 @@ class WebViewEngine(
             // The boot overlay is rebuilt per page load and lives outside the
             // version-stamped bundle, so the interceptor answers it from here.
             servedAssets = { listOfNotNull(servedOverlay) },
+            directModelOrigin = directModelOrigin,
         )
         logger.info("start: origin ${EngineLogText.origin(bound)} (endpoint $bound)")
         val mountedProxy = modelProxy
@@ -452,9 +450,9 @@ class WebViewEngine(
         configureWebContentsDebugging()
         val view = createWebView(bound.port)
         webView = view
-        if (!isStarting()) {
+        if (!isCurrentStart(expectedGeneration)) {
             logger.warn("start: stop() won the race before loadUrl; rolling back")
-            shutdown()
+            withContext(NonCancellable) { shutdown() }
             return
         }
 
@@ -463,9 +461,18 @@ class WebViewEngine(
         // recovery and tail replay, and this is the last point before the page
         // load at which the tree can be turned into the overlay.
         if (!prepareBootOverlay()) {
+            if (!isCurrentStart(expectedGeneration)) {
+                withContext(NonCancellable) { shutdown() }
+                return
+            }
             failEngine(
                 "boot overlay: the materialized tree could not be packed; the Worker was not started",
             )
+            withContext(NonCancellable) { shutdown() }
+            return
+        }
+        if (!isCurrentStart(expectedGeneration)) {
+            logger.warn("start: stop() won the race during boot overlay packing; rolling back")
             withContext(NonCancellable) { shutdown() }
             return
         }
@@ -478,9 +485,9 @@ class WebViewEngine(
         val url = launchUrl(bound, perStartToken)
         logger.info("start: loading ${EngineLogText.baseUrl(url)}")
         view.loadUrl(url)
-        if (!lifecycle.markRunning(bound.origin, bound.port)) {
+        if (!isCurrentStart(expectedGeneration) || !lifecycle.markRunning(bound.origin, bound.port)) {
             logger.warn("start: state is ${EngineLogText.describe(lifecycle.snapshot())} after loadUrl; rolling back")
-            shutdown()
+            withContext(NonCancellable) { shutdown() }
             return
         }
         logger.info("start: ${EngineLogText.describe(lifecycle.snapshot())}; capabilities ${capabilities().describe()}")
@@ -601,7 +608,8 @@ class WebViewEngine(
         }
     }
 
-    private fun isStarting(): Boolean = lifecycle.snapshot() == EngineHostState.Starting
+    private fun isCurrentStart(expectedGeneration: Long): Boolean =
+        coordinator.isCurrentGeneration(expectedGeneration) && lifecycle.snapshot() == EngineHostState.Starting
 
     // -------------------------------------------------------------- WebView
 
@@ -839,21 +847,35 @@ class WebViewEngine(
     // -------------------------------------------------------------- clients
 
     private inner class EngineWebViewClient(port: Int) : WebViewClient() {
-        private val policy = NavigationPolicy("http://$LOOPBACK_HOST:$port")
+        private val policy = NavigationPolicy("http://$LOOPBACK_HOST:$port", directModelOrigin)
 
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val url = request.url?.toString()
-            if (policy.isAllowed(url)) return false
-            // §15-3 navigation whitelist: only the engine origin. `file:`,
-            // `content:`, `javascript:`, `data:` and any other host are blocked.
-            logger.warn("navigation blocked (not the engine origin): ${EngineLogText.baseUrl(url ?: "<null>")}")
-            return true
-        }
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+            shouldOverrideEngineNavigation(
+                policy = policy,
+                url = request.url?.toString(),
+                isForMainFrame = request.isForMainFrame,
+                logger = logger,
+            )
 
         override fun shouldInterceptRequest(
             view: WebView,
             request: WebResourceRequest,
-        ): WebResourceResponse? = responder?.respond(request)
+        ): WebResourceResponse? {
+            val url = request.url?.toString()
+            if (policy.isBlocked(url, isForMainFrame = request.isForMainFrame)) {
+                // Default-deny non-loopback subresources (BUG-AND-503): returning
+                // null here would let WebView bypass the host /v1/http gateway
+                // and connect directly to the public internet (even while
+                // `responder` is null during teardown). Main-frame loads also
+                // never match `directModelOrigin`.
+                logger.warn(
+                    "subresource blocked (not the engine origin): " +
+                        EngineLogText.baseUrl(url ?: "<null>"),
+                )
+                return LoopbackAssetResponder.forbiddenResponse()
+            }
+            return responder?.respond(request)
+        }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             logger.info("page started: ${EngineLogText.baseUrl(url ?: "<null>")}")
@@ -924,7 +946,7 @@ class WebViewEngine(
                 // Rebuild on the next main-loop turn: the callback returns first, so
                 // Chromium finishes tearing the dead renderer host down before a new
                 // WebView is constructed.
-                scope.launch(Dispatchers.Main) { rebuildAfterRendererGone() }
+                coordinator.scheduleRecovery { expectedGen -> rebuildAfterRendererGone(expectedGen) }
             }
             return true
         }
@@ -968,9 +990,11 @@ class WebViewEngine(
      * renderer rebuild, so the tree this reload must seed is the current one, not
      * the one the first page load used.
      */
-    private suspend fun rebuildAfterRendererGone() {
+    private suspend fun rebuildAfterRendererGone(expectedGeneration: Long) {
         assertMainThread("renderer recovery")
-        if (lifecycle.snapshot() != EngineHostState.Recovering) {
+        if (!coordinator.isCurrentGeneration(expectedGeneration) ||
+            lifecycle.snapshot() != EngineHostState.Recovering
+        ) {
             logger.info(
                 "recovery cancelled: state is ${EngineLogText.describe(lifecycle.snapshot())}",
             )
@@ -987,8 +1011,17 @@ class WebViewEngine(
             return
         }
         if (!prepareBootOverlay()) {
+            if (!coordinator.isCurrentGeneration(expectedGeneration)) return
             failEngine(
                 "renderer recovery: the boot overlay could not be repacked; no Worker was started",
+            )
+            return
+        }
+        if (!coordinator.isCurrentGeneration(expectedGeneration) ||
+            lifecycle.snapshot() != EngineHostState.Recovering
+        ) {
+            logger.info(
+                "recovery cancelled after overlay pack: state is ${EngineLogText.describe(lifecycle.snapshot())}",
             )
             return
         }
@@ -999,7 +1032,9 @@ class WebViewEngine(
             val url = launchUrl(bound, token)
             logger.info("recovering: reloading ${EngineLogText.baseUrl(url)}")
             view.loadUrl(url)
-            if (!lifecycle.markRunning(bound.origin, bound.port)) {
+            if (!coordinator.isCurrentGeneration(expectedGeneration) ||
+                !lifecycle.markRunning(bound.origin, bound.port)
+            ) {
                 logger.warn(
                     "recovering: state is ${EngineLogText.describe(lifecycle.snapshot())}; " +
                         "destroying the rebuilt WebView",
@@ -1008,8 +1043,12 @@ class WebViewEngine(
             } else {
                 logger.info("recovered: ${EngineLogText.describe(lifecycle.snapshot())}; the page reloads and reopens the channel")
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Throwable) {
-            failEngine("renderer recovery failed: ${OriginFailure.safeReasonOf(failure)}")
+            if (coordinator.isCurrentGeneration(expectedGeneration)) {
+                failEngine("renderer recovery failed: ${OriginFailure.safeReasonOf(failure)}")
+            }
         }
     }
 
@@ -1097,35 +1136,23 @@ class WebViewEngine(
      * even though its caller is gone. The new channel reports itself through
      * [onOrderedChannelOpened] when the page reconnects.
      */
-    private suspend fun restartWorkerForChannelReopen(): Boolean = withContext(NonCancellable) {
+    private suspend fun restartWorkerForChannelReopen(): Boolean {
         logger.warn("channel reopen: restarting the worker (stop + start) to get a fresh origin and page")
-        restartRecoveryPending = true
-        reopenLane.cancel()
-        if (!lifecycle.beginStop()) {
-            logger.warn(
-                "channel reopen: restart skipped, the engine is ${EngineLogText.describe(lifecycle.snapshot())}",
-            )
-            return@withContext false
+        val running = coordinator.restartForChannelReopen(
+            onAccepted = {
+                restartRecoveryPending = true
+                reopenLane.cancel()
+            },
+            onFailure = { reason -> failEngine(reason) },
+        )
+        if (!running) {
+            restartRecoveryPending = false
         }
-        shutdown()
-        if (!lifecycle.beginStart()) {
-            logger.warn("channel reopen: the restart could not start the engine again")
-            return@withContext false
-        }
-        try {
-            runStart()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Throwable) {
-            failEngine("channel reopen restart failed: ${OriginFailure.safeReasonOf(failure)}")
-            return@withContext false
-        }
-        val running = lifecycle.snapshot() is EngineHostState.Running
         logger.info(
             "channel reopen: the worker restarted; engine is " +
                 "${EngineLogText.describe(lifecycle.snapshot())}, waiting for the page's new channel",
         )
-        running
+        return running
     }
 
     private suspend fun reloadPageForChannelReopen(attempt: Int) {
@@ -1133,12 +1160,14 @@ class WebViewEngine(
         // the tree it must see is the one the host's WAL has now, not the one the
         // page that just lost its channel was carrying.
         if (endpoint != null && !prepareBootOverlay()) {
+            if (lifecycle.snapshot() != EngineHostState.Recovering) return
             failEngine(
                 "channel reopen: the boot overlay could not be repacked; the page was not reloaded",
             )
             return
         }
         withContext(Dispatchers.Main.immediate) {
+            if (lifecycle.snapshot() != EngineHostState.Recovering) return@withContext
             val bound = endpoint
             if (bound == null) {
                 failEngine("channel reopen lost the origin")
@@ -1345,4 +1374,240 @@ private class DialogSuppressingChromeClient(private val logger: EngineLogger) : 
     private companion object {
         const val MAX_DIALOG_CHARS = 120
     }
+}
+
+/**
+ * Serializes `start()`, `stop()`, `restartForChannelReopen()` and renderer
+ * recovery for one [WebViewEngine] instance (BUG-AND-404).
+ *
+ * Pure Kotlin (no `android.*`) so back-to-back `stop(); start()`,
+ * `start(); stop(); start()` and `restartForChannelReopen()` racing with an
+ * external `stop()` are verified directly on the JVM.
+ *
+ * Ordering guarantees:
+ *   1. Every operation chains behind the previous `pendingTail` and the most
+ *      recent `lastStopJob` (which is never cancelled) and holds
+ *      [operationMutex] while touching resources, so an earlier `stop()`'s
+ *      `shutdown()` ALWAYS finishes before a later `start()`'s `runStart()`
+ *      begins.
+ *   2. Every `start()` / `stop()` / `restartForChannelReopen()` advances a
+ *      monotonic [generation]. A cancelled or superseded `start()` / restart /
+ *      recovery checks [isCurrentGeneration] before mutating [lifecycle] or
+ *      creating resources, so it can never stop, fail or resurrect a newer
+ *      generation.
+ */
+internal class EngineLifecycleCoordinator(
+    private val scope: CoroutineScope,
+    private val lifecycle: EngineLifecycle,
+    private val logger: EngineLogger,
+    private val runStart: suspend (generation: Long) -> Unit,
+    private val shutdown: suspend () -> Unit,
+    private val startErrorReason: (Throwable) -> String = { OriginFailure.safeReasonOf(it) },
+    private val recoveryContext: CoroutineContext,
+) {
+    private val lock = Any()
+    private val operationMutex = Mutex()
+    private var generation: Long = 0L
+    private var activeJob: Job? = null
+    private var lastStopJob: Job? = null
+    private var pendingTail: Job? = null
+
+    fun isCurrentGeneration(expected: Long): Boolean = synchronized(lock) { generation == expected }
+
+    fun start(): Boolean {
+        val job = synchronized(lock) {
+            if (!lifecycle.beginStart()) return false
+            generation += 1L
+            val myGen = generation
+            val prevTail = pendingTail
+            val prevStop = lastStopJob
+            val created = scope.launch(start = CoroutineStart.LAZY) {
+                withContext(NonCancellable) {
+                    prevStop?.join()
+                    prevTail?.join()
+                }
+                operationMutex.withLock {
+                    if (!isCurrentGeneration(myGen)) return@withLock
+                    try {
+                        runStart(myGen)
+                    } catch (cancelled: CancellationException) {
+                        logger.info("start cancelled; releasing the engine")
+                        withContext(NonCancellable) {
+                            shutdown()
+                            if (isCurrentGeneration(myGen)) {
+                                lifecycle.beginStop()
+                            }
+                        }
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        val reason = startErrorReason(failure)
+                        logger.error("start failed: $reason")
+                        withContext(NonCancellable) {
+                            shutdown()
+                            if (isCurrentGeneration(myGen)) {
+                                lifecycle.markFailed(reason)
+                            }
+                        }
+                    }
+                }
+            }
+            activeJob = created
+            pendingTail = created
+            created
+        }
+        job.start()
+        return true
+    }
+
+    fun stop(): Boolean {
+        var runningToCancel: Job? = null
+        val job = synchronized(lock) {
+            val previous = lifecycle.snapshot()
+            if (!lifecycle.beginStop()) {
+                logger.info("stop ignored: engine is already Stopped")
+                return false
+            }
+            logger.info("stop requested from ${EngineLogText.describe(previous)}")
+            generation += 1L
+            runningToCancel = activeJob
+            activeJob = null
+            val prevTail = pendingTail
+            val prevStop = lastStopJob
+            val created = scope.launch(start = CoroutineStart.LAZY) {
+                withContext(NonCancellable) {
+                    prevStop?.join()
+                    prevTail?.join()
+                    operationMutex.withLock {
+                        shutdown()
+                    }
+                }
+            }
+            lastStopJob = created
+            pendingTail = created
+            created
+        }
+        runningToCancel?.cancel()
+        job.start()
+        return true
+    }
+
+    suspend fun restartForChannelReopen(
+        onAccepted: () -> Unit = {},
+        onFailure: (String) -> Unit,
+    ): Boolean {
+        var runningToCancel: Job? = null
+        var myGen = 0L
+        val job = synchronized(lock) {
+            val current = lifecycle.snapshot()
+            if (current != EngineHostState.Recovering && current !is EngineHostState.Running) {
+                logger.warn(
+                    "channel reopen: restart skipped, the engine is ${EngineLogText.describe(current)}",
+                )
+                return false
+            }
+            if (!lifecycle.beginStop()) {
+                logger.warn(
+                    "channel reopen: restart skipped, the engine is ${EngineLogText.describe(lifecycle.snapshot())}",
+                )
+                return false
+            }
+            if (!lifecycle.beginStart()) {
+                logger.warn("channel reopen: the restart could not start the engine again")
+                return false
+            }
+            generation += 1L
+            myGen = generation
+            runningToCancel = activeJob
+            val prevTail = pendingTail
+            val prevStop = lastStopJob
+            val created = scope.launch(start = CoroutineStart.LAZY) {
+                withContext(NonCancellable) {
+                    prevStop?.join()
+                    prevTail?.join()
+                }
+                operationMutex.withLock {
+                    if (!isCurrentGeneration(myGen)) return@withLock
+                    try {
+                        withContext(NonCancellable) { shutdown() }
+                        if (!isCurrentGeneration(myGen)) return@withLock
+                        runStart(myGen)
+                    } catch (cancelled: CancellationException) {
+                        logger.info("channel reopen restart cancelled; releasing the engine")
+                        withContext(NonCancellable) {
+                            shutdown()
+                            if (isCurrentGeneration(myGen)) {
+                                lifecycle.beginStop()
+                            }
+                        }
+                        throw cancelled
+                    } catch (failure: Throwable) {
+                        val reason = "channel reopen restart failed: ${OriginFailure.safeReasonOf(failure)}"
+                        withContext(NonCancellable) {
+                            shutdown()
+                            if (isCurrentGeneration(myGen)) {
+                                onFailure(reason)
+                            }
+                        }
+                    }
+                }
+            }
+            activeJob = created
+            pendingTail = created
+            created
+        }
+        onAccepted()
+        runningToCancel?.cancel()
+        job.start()
+        withContext(NonCancellable) { job.join() }
+        return isCurrentGeneration(myGen) && lifecycle.snapshot() is EngineHostState.Running
+    }
+
+    fun scheduleRecovery(block: suspend (expectedGeneration: Long) -> Unit) {
+        val job = synchronized(lock) {
+            val expectedGen = generation
+            val prevTail = pendingTail
+            val prevStop = lastStopJob
+            val created = scope.launch(recoveryContext, start = CoroutineStart.LAZY) {
+                withContext(NonCancellable) {
+                    prevStop?.join()
+                    prevTail?.join()
+                }
+                operationMutex.withLock {
+                    if (!isCurrentGeneration(expectedGen)) return@withLock
+                    block(expectedGen)
+                }
+            }
+            activeJob = created
+            pendingTail = created
+            created
+        }
+        job.start()
+    }
+
+    /** Test seam: waits until all currently queued lifecycle operations finish. */
+    internal suspend fun awaitIdle() {
+        val tail = synchronized(lock) { pendingTail }
+        val stop = synchronized(lock) { lastStopJob }
+        stop?.join()
+        tail?.join()
+    }
+}
+
+/**
+ * Pure-Kotlin implementation of `EngineWebViewClient.shouldOverrideUrlLoading`.
+ *
+ * Returns `true` (block navigation) for every target outside the loopback origin,
+ * including `directModelOrigin` on top-level main-frame navigations.
+ */
+internal fun shouldOverrideEngineNavigation(
+    policy: NavigationPolicy,
+    url: String?,
+    isForMainFrame: Boolean,
+    logger: EngineLogger,
+): Boolean {
+    if (!policy.shouldOverrideUrlLoading(url, isForMainFrame = isForMainFrame)) return false
+    // §15-3 navigation whitelist: only the engine origin. `file:`,
+    // `content:`, `javascript:`, `data:`, `directModelOrigin` and any other host are blocked.
+    logger.warn("navigation blocked (not the engine origin): ${EngineLogText.baseUrl(url ?: "<null>")}")
+    return true
 }

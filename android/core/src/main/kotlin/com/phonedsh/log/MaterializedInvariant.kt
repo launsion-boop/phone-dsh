@@ -115,19 +115,22 @@ internal class MaterializedInvariant(
                 // An existing directory is not re-chmodded by §6.1, so a mkdir
                 // record does not prove the mode it names.
                 state.modeProvable = false
+                state.baseMseq = record.mseq
                 state.divergence = null
                 state.unprovable = null
             }
 
             VfsOp.REMOVE -> {
-                // The path is absent in the final state: earlier byte and mode
-                // comparisons no longer describe anything.
-                state.exists = false
-                state.directory = false
-                state.expectedSize = 0L
-                state.modeProvable = false
-                state.divergence = null
-                state.unprovable = null
+                // The path and every descendant beneath it are absent in the
+                // final state: earlier byte and mode comparisons no longer
+                // describe anything, and the remove establishes a new base.
+                markRemoved(state, record.mseq)
+                val prefix = "${body.path}/"
+                for ((path, child) in states) {
+                    if (path.startsWith(prefix)) {
+                        markRemoved(child, record.mseq)
+                    }
+                }
             }
 
             VfsOp.CHMOD -> {
@@ -220,6 +223,16 @@ internal class MaterializedInvariant(
             verified.add(vfsPath)
         }
         return Report(verified, unprovable, divergences)
+    }
+
+    private fun markRemoved(state: PathState, mseq: Long) {
+        state.exists = false
+        state.directory = false
+        state.expectedSize = 0L
+        state.modeProvable = false
+        state.baseMseq = mseq
+        state.divergence = null
+        state.unprovable = null
     }
 
     /** Compares [data] with the copy at [offset]; records the first mismatch. */

@@ -71,13 +71,14 @@ public class BotApprovalCoordinator(
 
     private val authorizer = BotExecutionAuthorizer(grants)
     private val lock = Any()
+    private val restoreLock = Any()
     private val pending = LinkedHashMap<String, Pending>()
     private val decisions = LinkedHashMap<String, BotApprovalResolutionNotice>()
     private val lastDecisionBySession = HashMap<String, BotApprovalResolutionNotice>()
     private val pendingNotices = ArrayList<BotApprovalResolutionNotice>()
     private var resolutionHandler: ((BotApprovalResolutionNotice) -> Unit)? = null
+    @Volatile
     private var restored = eventLog == null
-    private var restoring = false
 
     init {
         require(approvalTimeoutMs > 0) { "approvalTimeoutMs must be positive" }
@@ -642,15 +643,15 @@ public class BotApprovalCoordinator(
     }
 
     private fun ensureRestored() {
-        if (restored || restoring) return
-        val log = eventLog ?: run {
-            restored = true
-            return
-        }
-        restoring = true
-        try {
+        if (restored) return
+        synchronized(restoreLock) {
+            if (restored) return
+            val log = eventLog ?: run {
+                restored = true
+                return
+            }
             val requested = LinkedHashMap<String, Pair<BotAuthzPrincipal?, com.phonedsh.agentcore.JsonObject>>()
-            val decided = HashSet<String>()
+            val decided = LinkedHashMap<String, BotAuthzEvent>()
             var cursor = 0L
             while (true) {
                 val events = try {
@@ -664,7 +665,7 @@ public class BotApprovalCoordinator(
                     val id = BotJson.string(data.members["approvalID"]) ?: continue
                     when (event.type) {
                         "approval.requested" -> requested[id] = event.principal to data
-                        "approval.decided" -> decided += id
+                        "approval.decided" -> decided[id] = event
                     }
                 }
                 val last = events.last().sequence
@@ -672,14 +673,42 @@ public class BotApprovalCoordinator(
                 cursor = last
             }
             synchronized(lock) {
+                for ((id, event) in decided) {
+                    if (decisions.containsKey(id) || pending.containsKey(id)) continue
+                    val members = event.data.members
+                    val status = BotJson.string(members["status"])
+                    val decision = BotJson.string(members["decision"])?.let(BotApprovalDecision::fromWire)
+                    val expired = BotJson.bool(members["expired"]) == true ||
+                        BotJson.bool(members["timedOut"]) == true ||
+                        status == "expired"
+                    val cancelled = BotJson.bool(members["cancelled"]) == true || status == "cancelled"
+                    val allowed = !expired && !cancelled && if (status != null) {
+                        status == "allowed"
+                    } else {
+                        decision == BotApprovalDecision.ALLOW_ONCE || decision == BotApprovalDecision.ALWAYS
+                    }
+                    val principal = principalFrom(event.principal ?: requested[id]?.first)
+                    record(
+                        BotApprovalResolutionNotice(
+                            approvalID = id,
+                            principal = principal,
+                            allowed = allowed,
+                            expired = expired,
+                            cancelled = cancelled,
+                            decision = decision,
+                            decidedAt = event.time,
+                        ),
+                    )
+                }
                 for ((id, pair) in requested) {
-                    if (id in decided || pending.containsKey(id)) continue
+                    if (decided.containsKey(id) || pending.containsKey(id)) continue
                     val (eventPrincipal, data) = pair
                     val persistent = BotJson.bool(data.members["persistent"]) == true
                     if (!persistent) {
+                        val principal = principalFrom(eventPrincipal)
                         writeEvent(
                             "approval.decided",
-                            principalFrom(eventPrincipal),
+                            principal,
                             com.phonedsh.agentcore.JsonObject(
                                 linkedMapOf(
                                     "approvalID" to JsonString(id),
@@ -689,6 +718,16 @@ public class BotApprovalCoordinator(
                                 ),
                             ),
                             eventId = "cancelled:$id",
+                        )
+                        record(
+                            BotApprovalResolutionNotice(
+                                approvalID = id,
+                                principal = principal,
+                                allowed = false,
+                                cancelled = true,
+                                decision = BotApprovalDecision.DENY,
+                                decidedAt = now(),
+                            ),
                         )
                         continue
                     }
@@ -749,8 +788,6 @@ public class BotApprovalCoordinator(
                 }
             }
             restored = true
-        } finally {
-            restoring = false
         }
     }
 

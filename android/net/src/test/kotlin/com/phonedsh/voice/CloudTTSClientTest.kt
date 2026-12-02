@@ -7,6 +7,7 @@ package com.phonedsh.voice
 
 import com.phonedsh.gateway.GatewayJson
 import com.phonedsh.gateway.JsonValue
+import com.phonedsh.gateway.TonoCloudResponsePolicy
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -137,6 +138,81 @@ class CloudTTSClientTest {
         } catch (error: CloudVoiceException) {
             assertNull(error.status)
             assertNull(error.code)
+        }
+    }
+
+    @Test
+    fun http402ReportsClassifiedCreditsConditionOnceWithoutRetry() = runBlocking {
+        val cases = listOf(
+            Triple(
+                TonoCloudResponsePolicy.CREDITS_NOT_CLAIMED,
+                TonoCloudResponsePolicy.CreditsCondition.NOT_CLAIMED,
+                "语音合成失败：需要领取积分或积分不足",
+            ),
+            Triple(
+                TonoCloudResponsePolicy.INSUFFICIENT_CREDITS,
+                TonoCloudResponsePolicy.CreditsCondition.INSUFFICIENT,
+                "语音合成失败：积分已用完",
+            ),
+            Triple(
+                null,
+                TonoCloudResponsePolicy.CreditsCondition.UNSPECIFIED,
+                "语音合成失败：需要领取积分或积分不足",
+            ),
+            Triple(
+                """weird"code\with\escapes""",
+                TonoCloudResponsePolicy.CreditsCondition.UNSPECIFIED,
+                "语音合成失败：需要领取积分或积分不足",
+            ),
+        )
+
+        for ((code, expectedCondition, expectedMessage) in cases) {
+            var attempts = 0
+            val reported = ArrayList<TonoCloudResponsePolicy.CreditsCondition>()
+            val transport = CloudTtsTransport {
+                flow {
+                    attempts += 1
+                    throw CloudVoiceException(402, code, "raw 402")
+                }
+            }
+            val client = CloudTTSClient(
+                credentials = { "tok" },
+                transport = transport,
+                creditsReporter = { reported.add(it) },
+            )
+            try {
+                client.stream("你好").toList()
+                fail("expected 402 CloudVoiceException for code=$code")
+            } catch (error: CloudVoiceException) {
+                assertEquals(402, error.status)
+                assertEquals(code, error.code)
+                assertEquals(expectedMessage, error.message)
+            }
+            assertEquals("must not retry 402", 1, attempts)
+            assertEquals(listOf(expectedCondition), reported)
+        }
+    }
+
+    @Test
+    fun non402ErrorsNeverReportCreditsDepletion() = runBlocking {
+        for (status in listOf(401, 403, 500, 503)) {
+            val reported = ArrayList<TonoCloudResponsePolicy.CreditsCondition>()
+            val transport = FakeTransport(
+                chunks = emptyList(),
+                failure = CloudVoiceException(status, "other_error", "failed $status"),
+            )
+            val client = CloudTTSClient(
+                credentials = { "tok" },
+                transport = transport,
+                creditsReporter = { reported.add(it) },
+            )
+            try {
+                client.stream("你好").toList()
+                fail("expected CloudVoiceException for $status")
+            } catch (error: CloudVoiceException) {
+                assertEquals(status, error.status)
+            }
+            assertTrue("status $status must not trigger 402 credits reporter", reported.isEmpty())
         }
     }
 }

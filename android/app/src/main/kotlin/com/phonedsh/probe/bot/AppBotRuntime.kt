@@ -93,6 +93,7 @@ interface AppBotRoutineService {
     fun catchUpRoutines() {}
     suspend fun scanConnectors() {}
     fun reconcileApprovals() {}
+    fun hasAnyBusyTurn(): Boolean = false
     fun close() {}
 }
 
@@ -144,6 +145,8 @@ private class SchedulerRoutineService(
         }
         refreshApprovals()
     }
+
+    override fun hasAnyBusyTurn(): Boolean = runner.hasAnyBusyTurn()
 
     override fun close() {
         approvals.setResolutionHandler(null)
@@ -252,6 +255,14 @@ class AppBotRuntime internal constructor(
 
     internal fun reconcileApprovals() = routines.reconcileApprovals()
 
+    /** Clears cached Bot session claims & synced model state after a Worker hot-reload (BUG-AND-721). */
+    internal fun onWorkerReloaded() {
+        rosterController?.forgetWorkerAfterErasure()
+    }
+
+    internal fun hasAnyBusyTurn(): Boolean =
+        (rosterController?.hasAnyBusyTurn() == true) || routines.hasAnyBusyTurn()
+
     internal suspend fun deliverAdmission(botId: String, text: String, downstreamId: String): Boolean =
         rosterController?.driverFor(botId)?.deliverAdmission(text, downstreamId) == true
 
@@ -314,8 +325,10 @@ class AppBotRuntime internal constructor(
             materializedSessions: Path? = null,
             erasureWriter: com.phonedsh.log.ClosedSessionRewrite? = null,
             acquireErasurePark: (() -> AutoCloseable)? = null,
+            targetModel: () -> com.phonedsh.bot.session.BotModelSelection? = { null },
+            onAllTurnsIdle: () -> Unit = {},
         ): AppBotRuntime? = runCatching {
-            build(context, transport, logger, clock, nativeMcp, nativeAdmission, routineAvailable, materializedSessions, erasureWriter, acquireErasurePark)
+            build(context, transport, logger, clock, nativeMcp, nativeAdmission, routineAvailable, materializedSessions, erasureWriter, acquireErasurePark, targetModel, onAllTurnsIdle)
         }.onFailure { error ->
             Log.w(
                 ListenerAppBotMcpServer.TAG,
@@ -334,6 +347,8 @@ class AppBotRuntime internal constructor(
             materializedSessions: Path?,
             erasureWriter: com.phonedsh.log.ClosedSessionRewrite?,
             acquireErasurePark: (() -> AutoCloseable)?,
+            targetModel: () -> com.phonedsh.bot.session.BotModelSelection?,
+            onAllTurnsIdle: () -> Unit,
         ): AppBotRuntime {
             val store = BotDomainStore(AndroidBotSqlDriver.open(context))
             val botId = AppBotRoster.DEFAULT_BOT_ID
@@ -376,7 +391,14 @@ class AppBotRuntime internal constructor(
             val attribution = BotAttributionRegistry(clock)
             val approvals = BotApprovalCoordinator(grantStore, approvalLog, clock)
             val routineRunner = AppBotRoutineRunner(
-                BotSessionRuntime(transport, botId = botId, tokens = sessionTokens), approvals,
+                BotSessionRuntime(
+                    transport,
+                    botId = botId,
+                    tokens = sessionTokens,
+                    targetModel = targetModel,
+                    onAllTurnsIdle = onAllTurnsIdle,
+                ),
+                approvals,
             )
             val scheduler = RoutineScheduler(
                 botId = botId,
@@ -487,6 +509,7 @@ class AppBotRuntime internal constructor(
             )
             val listener = BotMcpListener(httpHandler)
             val mcpServer = ListenerAppBotMcpServer(listener, logger)
+            var notifyMessageActivity: (String, Long) -> Unit = { _, _ -> }
             val rosterController = AppBotRosterController(profileStore, clock, preferences) { selectedId ->
                 AppBotChatDriver(
                     store = store,
@@ -498,6 +521,8 @@ class AppBotRuntime internal constructor(
                     materializedSessions = materializedSessions,
                     heldInbox = inboxFor(selectedId),
                     attachmentContext = context.applicationContext,
+                    targetModel = targetModel,
+                    onMessageActivity = { timestampMs -> notifyMessageActivity(selectedId, timestampMs) },
                     resolveApproval = { action ->
                         val id = checkNotNull(action.approvalID)
                         val decision = checkNotNull(BotApprovalDecision.fromWire(checkNotNull(action.decision).wire))
@@ -509,9 +534,11 @@ class AppBotRuntime internal constructor(
                     onTurnBoundary = { id, starting ->
                         if (starting) toolRuntime.beginTurn(id) else toolRuntime.endTurn(id)
                     },
+                    onAllTurnsIdle = onAllTurnsIdle,
                 )
             }
             notifyBotChanged = rosterController::domainChanged
+            notifyMessageActivity = rosterController::recordMessageActivity
             val eraser = if (materializedSessions != null && erasureWriter != null && acquireErasurePark != null) {
                 BotSessionErasure(materializedSessions, store, rosterController, acquireErasurePark, erasureWriter) { identity.workerRestarted() }
             } else null

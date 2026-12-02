@@ -93,6 +93,8 @@ class PclinkE2eSession private constructor(
 ) {
     val sid: String = PclinkBase64Url.encode(sidBytes)
 
+    private val sealLock = Any()
+
     @Volatile
     var phase: PclinkSessionPhase = PclinkSessionPhase.AWAITING_RESP
         private set
@@ -317,7 +319,7 @@ class PclinkE2eSession private constructor(
     }
 
     /** Seals exactly one inner message and allocates the next outbound `seq`. */
-    fun seal(inner: PclinkJson): PclinkJson {
+    fun seal(inner: PclinkJson): PclinkJson = synchronized(sealLock) {
         val activeKeys = keys ?: throw PclinkError.SessionExpired("keys are not installed")
         if (phase == PclinkSessionPhase.CLOSED) {
             throw PclinkError.SessionExpired("session is closed")
@@ -335,7 +337,7 @@ class PclinkE2eSession private constructor(
         if (sentFrames >= thresholds.softFrames || sentBytes >= thresholds.softBytes) {
             needsRekey = true
         }
-        return pclinkObject(
+        pclinkObject(
             "v" to PclinkJson.Integer(1),
             "type" to PclinkJson.Text("e2e"),
             "sid" to PclinkJson.Text(sid),
@@ -462,10 +464,12 @@ class PclinkE2eSession private constructor(
 
     /** Destroys this session's keys and ephemeral private scalar. */
     fun markClosed() {
-        phase = PclinkSessionPhase.CLOSED
-        keys = null
-        ephemeral.privateKey.fill(0)
-        ephemeralPrivateRetained = false
+        synchronized(sealLock) {
+            phase = PclinkSessionPhase.CLOSED
+            keys = null
+            ephemeral.privateKey.fill(0)
+            ephemeralPrivateRetained = false
+        }
     }
 
     override fun toString(): String =

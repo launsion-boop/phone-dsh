@@ -737,6 +737,25 @@ public class BotDSHRemoteRuntime(
             runCatching {
                 persistTask(taskId, "task.updated", "persisted:failed:$taskId")
             }
+            runCatching { appendSettled(taskId, record, current) }
+            if (current.asynchronous && current.parentKind == BotSessionKind.CHAT &&
+                synchronized(lock) { taskStates[taskId]?.generation } == generation
+            ) {
+                val prompt = HiddenWakes.taskSettled(
+                    taskId = taskId,
+                    title = current.title,
+                    status = record.status,
+                    excerpt = record.error.orEmpty(),
+                )
+                runCatching {
+                    transport.runTurn(
+                        sessionId = parentWakeSessionId(current),
+                        kind = BotSessionKind.CHAT,
+                        prompt = prompt,
+                        requestId = BotTurnOrigin.taskSettledRequestId(taskId),
+                    )
+                }
+            }
             return record
         }
     }

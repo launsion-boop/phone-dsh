@@ -35,6 +35,7 @@ import com.phonedsh.gateway.GatewayUrls
 import com.phonedsh.gateway.ModelEndpoint
 import com.phonedsh.gateway.ModelProtocolRoute
 import com.phonedsh.account.TonoCloudCreditsSignal
+import com.phonedsh.account.readBoundedBytes
 import com.phonedsh.gateway.TonoCloudResponsePolicy
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -372,7 +373,7 @@ class LoopbackModelProxy(
      */
     private fun readErrorBody(exchange: Exchange): ByteArray? = try {
         val stream = exchange.connection.errorStream ?: exchange.connection.inputStream
-        stream?.use { it.readNBytes(TonoCloudResponsePolicy.INSPECT_BODY_LIMIT + 1) } ?: ByteArray(0)
+        stream?.use { it.readBoundedBytes(TonoCloudResponsePolicy.INSPECT_BODY_LIMIT + 1) } ?: ByteArray(0)
     } catch (_: Exception) {
         null
     }
