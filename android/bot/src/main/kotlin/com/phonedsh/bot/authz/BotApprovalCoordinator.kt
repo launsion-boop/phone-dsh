@@ -884,9 +884,7 @@ public class BotApprovalCoordinator(
             return BotEgressEffects.fileEffects(name, arguments, workspace)
         }
         val effect = BotToolEffectClassifier.effect(name, arguments)
-        return if (effect.mutability == BotToolMutability.READ || effect.ui ||
-            effect.policy == BotToolPolicy.AUTO
-        ) {
+        return if (effect.ui || effect.policy == BotToolPolicy.AUTO) {
             emptyList()
         } else {
             listOf(effect)

@@ -15,6 +15,14 @@ export const NATIVE_PHONE_TOOL_PREFIX = 'mcp__phone__android_'
 // PR59's native-MCP BLE tools have their own per-connection grant and are
 // forwarded by the Bot server; they are not Bot-owned phone tools.
 export const NATIVE_BLE_TOOL_PREFIX = 'mcp__phone__ble_'
+export const NATIVE_BLE_TOOLS = new Set([
+  'mcp__phone__ble_devices',
+  'mcp__phone__ble_read',
+  'mcp__phone__ble_alert',
+  'mcp__phone__ble_link_tools',
+  'mcp__phone__ble_link_call',
+  'mcp__phone__ble_link_result',
+])
 // The iPhone agent tool is native too (spec/v1/native-mcp.md "iPhone agent tool": the Bot
 // listener forwards it like every other native tool). Its authorization is the native
 // server's: the journal-key receipt written before the phone is touched and the one-task
@@ -107,13 +115,16 @@ export function identityRegisterUrl(env: NodeJS.ProcessEnv = process.env): strin
 }
 
 /**
- * Tools whose identity the App's Bot runtime needs before execution. Native
- * Android, BLE and iPhone-agent tools are served by the App's native MCP handler (which keeps its
- * own authorization and receipts) and non-phone built-ins are not Bot
- * tools, so neither is registered here.
+ * Tools whose identity the App's Bot runtime needs before execution. Native BLE
+ * tools (`mcp__phone__ble_*`) register so the Bot structural approval gate can
+ * prompt the user on top of per-connection BLE grants; native Android and
+ * iPhone-agent tools keep their own host MCP authorization/receipts, and
+ * non-phone built-ins other than `bash`/`write`/`edit`/`read_image` are not Bot
+ * tools, so those are not registered here.
  */
 export function needsIdentityRegistration(name: string): boolean {
   if (name.startsWith(NATIVE_PHONE_TOOL_PREFIX)) return false
+  if (NATIVE_BLE_TOOLS.has(name)) return true
   if (name.startsWith(NATIVE_BLE_TOOL_PREFIX)) return false
   if (name === NATIVE_IPHONE_AGENT_TOOL) return false
   if (name === 'bash' || name === 'write' || name === 'edit') return true

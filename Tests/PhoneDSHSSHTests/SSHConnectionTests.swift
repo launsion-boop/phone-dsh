@@ -7,8 +7,50 @@ import PhoneDSHAgentCore
 final class SSHConnectionTests: XCTestCase {
     func testUntrustedConnectionRefusesBeforeNetworkAccess() async {
         let connection = SSHConnection(host: "127.0.0.1", port: 1, username: "test", trustedHostKey: "")
+        XCTAssertTrue(connection.allowLegacyRSASHA1, "SSHConnection must default allowLegacyRSASHA1 to true")
         do { _ = try await connection.connect(timeout: 1); XCTFail("Untrusted server accepted") }
         catch { XCTAssertTrue(error.localizedDescription.contains("not trusted")) }
+    }
+
+    func testOptInDisableLegacyRSASHA1RefusesRSAKeyBeforeNetworkConnect() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pdsh-ssh-conn-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let rsaPath = dir.appendingPathComponent("id_rsa_2048")
+        let keygen = Process()
+        keygen.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
+        keygen.arguments = ["-q", "-t", "rsa", "-b", "2048", "-f", rsaPath.path, "-N", ""]
+        try keygen.run()
+        keygen.waitUntilExit()
+        XCTAssertEqual(keygen.terminationStatus, 0)
+        let rsaKey = try String(contentsOf: rsaPath, encoding: .utf8)
+
+        let edHostPath = dir.appendingPathComponent("host_ed25519")
+        let hostKeygen = Process()
+        hostKeygen.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
+        hostKeygen.arguments = ["-q", "-t", "ed25519", "-f", edHostPath.path, "-N", ""]
+        try hostKeygen.run()
+        hostKeygen.waitUntilExit()
+        XCTAssertEqual(hostKeygen.terminationStatus, 0)
+        let hostPub = try String(contentsOf: URL(fileURLWithPath: edHostPath.path + ".pub"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let strict = SSHConnection(
+            host: "127.0.0.1",
+            port: 1,
+            username: "test",
+            privateKey: rsaKey,
+            trustedHostKey: hostPub,
+            allowLegacyRSASHA1: false
+        )
+        XCTAssertFalse(strict.allowLegacyRSASHA1)
+        do {
+            _ = try await strict.connect(timeout: 1)
+            XCTFail("Opt-in allowLegacyRSASHA1: false must refuse ssh-rsa")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("disabled"), error.localizedDescription)
+        }
     }
 
     func testStalledHandshakeDeadlineAndCancellation() async throws {

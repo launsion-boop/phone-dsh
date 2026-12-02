@@ -106,21 +106,16 @@ public actor OfficeImageTools {
 
     private static func recognize(image: CGImage, languages: [String]) async throws -> [VNRecognizedTextObservation] {
         try await withCheckedThrowingContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                if let error {
-                    continuation.resume(throwing: OfficeToolError.unavailable("Vision OCR 失败：\(error.localizedDescription)"))
-                } else {
-                    continuation.resume(returning: request.results as? [VNRecognizedTextObservation] ?? [])
-                }
-            }
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-            if #available(iOS 16.0, *) { request.automaticallyDetectsLanguage = languages.isEmpty }
-            if !languages.isEmpty { request.recognitionLanguages = languages }
-            let handler = VNImageRequestHandler(cgImage: image, options: [:])
             DispatchQueue.global(qos: .userInitiated).async {
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = true
+                if #available(iOS 16.0, *) { request.automaticallyDetectsLanguage = languages.isEmpty }
+                if !languages.isEmpty { request.recognitionLanguages = languages }
+                let handler = VNImageRequestHandler(cgImage: image, options: [:])
                 do {
                     try handler.perform([request])
+                    continuation.resume(returning: request.results ?? [])
                 } catch {
                     continuation.resume(throwing: OfficeToolError.unavailable("Vision OCR 失败：\(error.localizedDescription)"))
                 }

@@ -97,26 +97,27 @@ final class NativeMCPDebugRecorder: NativeMCPServing, @unchecked Sendable {
         running = task
         defer { running = nil }
         let folder = Self.runFolder()
+        let activeVisionModel = (try? VenusSettings.shared.resolvedVisionTarget())?.model ?? "default"
         let agent = IPhoneAgent(device: self)
         agent.onStep = { [logger] step in
             logger.info("step \(step.index, privacy: .public) \(step.action, privacy: .public) → \(step.executed, privacy: .public)")
             try? step.screenshot.write(to: folder.appendingPathComponent(String(format: "step%02d.jpg", step.index)))
             Self.append("[\(step.index)] \(String(format: "%.1f", step.modelSeconds))s \(step.action) → \(step.executed)", to: folder)
         }
-        Self.append("task: \(task)", to: folder)
+        Self.append("task: \(task) model=\(activeVisionModel)", to: folder)
         do {
             let result = try await agent.run(task)
             do { try await hands.disableHID() }
             catch { Self.append("hid detach failed: \(error.localizedDescription)", to: folder) }
             Self.append("result: \(result.answer) finished=\(result.finished) steps=\(result.steps.count) \(Int(result.seconds))s", to: folder)
-            lastResult = ["task": task, "answer": result.answer, "finished": result.finished, "steps": result.steps.count,
+            lastResult = ["task": task, "model": activeVisionModel, "answer": result.answer, "finished": result.finished, "steps": result.steps.count,
                           "seconds": Int(result.seconds), "run": folder.lastPathComponent]
             return result
         } catch {
             do { try await hands.disableHID() }
             catch { Self.append("hid detach failed: \(error.localizedDescription)", to: folder) }
             Self.append("error: \(error)", to: folder)
-            lastResult = ["task": task, "error": "\(error)", "run": folder.lastPathComponent]
+            lastResult = ["task": task, "model": activeVisionModel, "error": "\(error)", "run": folder.lastPathComponent]
             throw error
         }
     }
@@ -767,8 +768,12 @@ final class NativeMCPDebugRecorder: NativeMCPServing, @unchecked Sendable {
         case ("GET", "/debug/native-mcp"):
             return .json(200, ["requests": NativeMCPDebugRecorder.current?.snapshot() ?? []])
         case ("GET", "/agent/status"):
-            var status: [String: Any] = ["running": running ?? "", "last": lastResult, "layout": [
-                "assistive_button": [hands.layout.assistiveButton.x, hands.layout.assistiveButton.y]]]
+            let resolvedVision = try? VenusSettings.shared.resolvedVisionTarget()
+            var status: [String: Any] = ["running": running ?? "", "last": lastResult,
+                                         "vision_configured": VenusSettings.shared.hasUsableVisionTarget(),
+                                         "vision_model": resolvedVision?.model ?? "",
+                                         "vision_source": resolvedVision?.sourceMode.rawValue ?? "",
+                                         "layout": ["assistive_button": [hands.layout.assistiveButton.x, hands.layout.assistiveButton.y]]]
             if let data = try? JSONEncoder().encode(screen.currentStats), let stats = try? JSONSerialization.jsonObject(with: data) {
                 status["screen"] = stats
             }

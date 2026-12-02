@@ -317,6 +317,98 @@ class BotApprovalCoordinatorTest {
             grants.all { it.scope == BotGrantScope.ONCE })
     }
 
+    @Test
+    fun bleReadAndSendToolsAllRequireInteractiveApprovalInsteadOfAutoPolicy() {
+        val clock = MutableClock(t0)
+        val store = BotGrantStore(now = { clock.value })
+        val coordinator = BotApprovalCoordinator(
+            grants = store,
+            now = { clock.value },
+            scheduler = ManualApprovalScheduler(clock),
+        )
+        val bleTools = listOf(
+            "ble_devices", "ble_read", "ble_alert",
+            "ble_link_tools", "ble_link_call", "ble_link_result",
+        )
+        val bleArgs = jsonObject("device_id" to JsonString("device-a"))
+        val bleDigest = BotArgumentsDigest.string(bleArgs)
+        val chatPrincipal = principal.copy(sessionId = "gb-chat", kind = BotSessionKind.CHAT)
+
+        for (tool in bleTools) {
+            val callId = "call-$tool"
+            val toolCall = BotResolvedToolCall(
+                sessionId = "gb-chat",
+                callId = callId,
+                botId = "main",
+                principal = chatPrincipal,
+                attribution = BotAttribution(
+                    id = "attr-$tool",
+                    sessionId = "gb-chat",
+                    incarnation = chatPrincipal.incarnation,
+                    callId = callId,
+                    name = tool,
+                    argsDigest = bleDigest,
+                    runtimeId = "phone-worker@0",
+                    createdAt = t0,
+                    expiresAt = t0 + BotAttributionRegistryTtl,
+                ),
+                arguments = bleArgs,
+            )
+            val resolver = object : BotApprovalRegistrationResolver {
+                override fun resolve(
+                    runtimeId: String,
+                    sessionId: String?,
+                    requestedCallId: String,
+                ): BotResolvedToolCall? =
+                    if (runtimeId == "phone-worker@0" && sessionId == "gb-chat" && requestedCallId == callId) {
+                        toolCall
+                    } else {
+                        null
+                    }
+            }
+            val request = BotApprovalRequest(
+                sessionId = "gb-chat",
+                callId = callId,
+                tool = "mcp__phone__$tool",
+                argsDigest = bleDigest,
+                alwaysScope = "until",
+                action = "BLE $tool",
+                detail = "device-a",
+                command = "",
+                effects = null,
+                askAction = "tool-call",
+            )
+            val outcomeRef = AtomicReference<BotApprovalOutcome>()
+            val thread = Thread {
+                outcomeRef.set(coordinator.approve(request, "phone-worker@0", resolver))
+            }
+            thread.isDaemon = true
+            thread.start()
+
+            val deadline = System.nanoTime() + 2_000_000_000
+            var approvalId: String? = null
+            while (System.nanoTime() < deadline) {
+                approvalId = coordinator.pendingIDs().firstOrNull()
+                if (approvalId != null) break
+                Thread.sleep(1)
+            }
+            val id = approvalId ?: error("$tool never entered interactive pending approval")
+            assertEquals(
+                BotApprovalResolution.Resolved,
+                coordinator.resolve(id, BotApprovalDecision.ALLOW_ONCE, bleDigest),
+            )
+            thread.join(2_000)
+            val outcome = outcomeRef.get() ?: error("$tool returned no outcome")
+            assertTrue(tool, outcome.ok)
+            assertTrue(tool, outcome.allowed)
+            assertFalse(tool, outcome.pending)
+            assertEquals(tool, "allowed", outcome.message)
+            assertEquals(tool, id, outcome.approvalId)
+            assertEquals(tool, BotApprovalDecision.ALLOW_ONCE, outcome.decision)
+            assertEquals(tool, "once", outcome.scope)
+        }
+    }
+
     private class StartedApproval(
         val approvalId: String,
         private val thread: Thread,
