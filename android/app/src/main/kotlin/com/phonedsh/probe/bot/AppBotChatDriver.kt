@@ -142,6 +142,9 @@ class AppBotChatDriver(
     materializedSessions: Path? = null,
     private val heldInbox: WakeInbox? = null,
     private val attachmentContext: Context? = null,
+    private val targetModel: () -> com.phonedsh.bot.session.BotModelSelection? = { null },
+    private val onMessageActivity: (Long) -> Unit = {},
+    private val onAllTurnsIdle: () -> Unit = {},
 ) : BotChatDriver, BotDraftImporter, AutoCloseable {
     override suspend fun importDraft(messageID: String, files: List<BotDraftAttachment>) =
         withContext(Dispatchers.IO) {
@@ -193,6 +196,23 @@ class AppBotChatDriver(
         LOCAL_SEQ_BASE,
     )
     private val started = AtomicBoolean(false)
+    @Volatile
+    private var lastReportedMessageAt: Long = 0L
+
+    private fun reportMessageActivity(timestampMs: Long) {
+        if (timestampMs <= 0L) return
+        val shouldNotify = synchronized(lock) {
+            if (timestampMs > lastReportedMessageAt) {
+                lastReportedMessageAt = timestampMs
+                true
+            } else {
+                false
+            }
+        }
+        if (shouldNotify) {
+            runCatching { onMessageActivity(timestampMs) }
+        }
+    }
 
     private val runtime: BotSessionRuntime = BotSessionRuntime(
         transport = transport,
@@ -207,7 +227,11 @@ class AppBotChatDriver(
         },
         onLifecycleEvent = ::onDurableLifecycle,
         seedEvents = seedLifecycle,
+        targetModel = targetModel,
+        onAllTurnsIdle = onAllTurnsIdle,
     )
+
+    internal fun hasAnyBusyTurn(): Boolean = runtime.hasAnyBusyTurn()
 
     private val liveToken: Long = runtime.subscribeLiveFrames(::onRuntimeFrame)
 
@@ -268,6 +292,7 @@ class AppBotChatDriver(
                 )
             }
             if (result is BotActionResult.Accepted) {
+                val messageAt = clock()
                 synchronized(lock) {
                     if (action.kind == BotUserActionKind.CHAT) {
                         addRecordLocked(userRecord(action, result.eventID, nextSeqLocked()))
@@ -275,6 +300,7 @@ class AppBotChatDriver(
                     bumpLocked()
                 }
                 if (action.kind == BotUserActionKind.CHAT) {
+                    reportMessageActivity(messageAt)
                     startChatTurn(action)
                 }
             }
@@ -458,7 +484,10 @@ class AppBotChatDriver(
     private fun adoptPendingRecordsLocked(sessionId: String) {
         if (pendingRecords.isEmpty()) return
         ensureSessionLocked(sessionId)
-        recordsBySession.getOrPut(sessionId) { mutableListOf() }.addAll(pendingRecords)
+        val target = recordsBySession.getOrPut(sessionId) { mutableListOf() }
+        for (pending in pendingRecords) {
+            upsertRecordLocked(target, pending)
+        }
         pendingRecords.clear()
     }
 
@@ -547,6 +576,13 @@ class AppBotChatDriver(
                 mergeRemoteRecordsLocked(sessionId, remote)
                 loadedSessions.add(sessionId)
                 bumpLocked()
+            }
+            val latestRemoteMessageAt = remote
+                .asSequence()
+                .filter { it.type == "user/message" || it.type == "message/user" || it.type == "assistant/message" }
+                .maxOfOrNull { it.time }
+            if (latestRemoteMessageAt != null) {
+                reportMessageActivity(latestRemoteMessageAt)
             }
         }
         return completed
@@ -733,6 +769,11 @@ class AppBotChatDriver(
                     bumpLocked()
                     presentationState.value = currentPresentationLocked()
                 }
+                if (type == "user/message" || type == "message/user" ||
+                    type == "assistant/message" || type == "turn/end"
+                ) {
+                    reportMessageActivity(time)
+                }
                 liveFrames.tryEmit(BotLiveFrame.Event(event))
             }
         }
@@ -851,10 +892,64 @@ class AppBotChatDriver(
     private fun addRecordLocked(record: BotSessionLogRecord) {
         val sessionId = runtime.mainSessionIdentifier()
         if (sessionId == null) {
-            pendingRecords += record
+            upsertRecordLocked(pendingRecords, record)
         } else {
             ensureSessionLocked(sessionId)
-            recordsBySession.getOrPut(sessionId) { mutableListOf() } += record
+            val target = recordsBySession.getOrPut(sessionId) { mutableListOf() }
+            upsertRecordLocked(target, record)
+        }
+    }
+
+    /**
+     * Reconciles a live or optimistic record into [target] without creating duplicate rows
+     * (BUG-AND-722).
+     *
+     * Matches by user-action nonce (for `user/message` / `message/user`), `eventId`, or DSH `seq`.
+     * When a Worker live `user/message` matches an optimistic local row (`seq >= LOCAL_SEQ_BASE`),
+     * keeps the local durable `evt-action-*` [BotSessionLogRecord.eventId] while adopting the
+     * Worker's authoritative `seq`/payload and maintaining chronological `(seq, eventId)` order.
+     */
+    private fun upsertRecordLocked(
+        target: MutableList<BotSessionLogRecord>,
+        record: BotSessionLogRecord,
+    ) {
+        val incomingIsUser = record.type == "user/message" || record.type == "message/user"
+        val incomingNonce = if (incomingIsUser) userMessageNonce(record) else null
+
+        fun matches(existing: BotSessionLogRecord): Boolean {
+            if (incomingNonce != null &&
+                (existing.type == "user/message" || existing.type == "message/user") &&
+                userMessageNonce(existing) == incomingNonce
+            ) {
+                return true
+            }
+            if (record.eventId != null && existing.eventId == record.eventId) return true
+            if (existing.seq == record.seq) return true
+            return false
+        }
+
+        val matchIndex = target.indexOfFirst(::matches)
+        if (matchIndex < 0) {
+            target += record
+        } else {
+            val previous = target[matchIndex]
+            val reconciled = if (previous.seq < LOCAL_SEQ_BASE && record.seq >= LOCAL_SEQ_BASE) {
+                previous.copy(eventId = record.eventId ?: previous.eventId)
+            } else {
+                val preservedEventId = when {
+                    previous.seq >= LOCAL_SEQ_BASE && previous.eventId != null -> previous.eventId
+                    record.eventId != null -> record.eventId
+                    else -> previous.eventId
+                }
+                record.copy(eventId = preservedEventId)
+            }
+            target[matchIndex] = reconciled
+            // Drop any additional stale duplicates matching the same identity.
+            var idx = target.lastIndex
+            while (idx > matchIndex) {
+                if (matches(target[idx])) target.removeAt(idx)
+                idx--
+            }
         }
     }
 

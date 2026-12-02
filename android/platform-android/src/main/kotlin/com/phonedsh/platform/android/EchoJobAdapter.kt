@@ -38,6 +38,7 @@ package com.phonedsh.platform.android
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
 
 /** One running job process, as the adapter needs to see it. */
@@ -89,8 +90,8 @@ fun interface JobLauncher {
  */
 class ShellJobLauncher(
     private val workingDirectory: Path,
-    private val setsid: Path = Path.of("/system/bin/setsid"),
-    private val sh: Path = Path.of("/system/bin/sh"),
+    private val setsid: Path = Paths.get("/system/bin/setsid"),
+    private val sh: Path = Paths.get("/system/bin/sh"),
 ) : JobLauncher {
 
     override fun launch(command: List<String>): JobProcess {

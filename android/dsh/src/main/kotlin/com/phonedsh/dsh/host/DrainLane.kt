@@ -56,7 +56,6 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -127,8 +126,8 @@ internal class DrainLane(
 
     private val lock = Any()
 
-    /** The one drain of the current `Draining` entry. */
-    private var drainJob: Job? = null
+    /** Token of the one drain in flight for the current `Draining` entry; cleared before [onDrained]. */
+    private var activeDrain: Any? = null
 
     /**
      * Arms the drain of one `Running -> Draining` entry.
@@ -140,12 +139,26 @@ internal class DrainLane(
      */
     fun arm(deadlineAtMillis: Long?) {
         val deadline = deadlineAtMillis ?: (clock.monotonicMillis() + DEFAULT_DEADLINE_MILLIS)
+        val token = Any()
         synchronized(lock) {
-            if (drainJob?.isActive == true) {
+            if (activeDrain != null) {
                 logger.debug("drain already armed for this Draining entry; no second close")
                 return
             }
-            drainJob = scope.launch { run(deadline) }
+            activeDrain = token
+        }
+        val launched = try {
+            scope.launch { run(deadline, token) }
+        } catch (failure: Throwable) {
+            synchronized(lock) {
+                if (activeDrain === token) activeDrain = null
+            }
+            throw failure
+        }
+        if (launched.isCompleted) {
+            synchronized(lock) {
+                if (activeDrain === token) activeDrain = null
+            }
         }
     }
 
@@ -157,12 +170,12 @@ internal class DrainLane(
      * only records that the resume is waiting. The facade re-feeds its
      * `scenePhase(active)` when [onDrained] reports.
      *
-     * Returns `false` when no drain is in flight (the caller then arms one, so a
-     * composition that never armed it cannot leave the host parked there).
+     * Returns `false` when no drain is in flight (including once [onDrained]
+     * begins reporting completion).
      */
     fun foregroundReturn(): Boolean {
         synchronized(lock) {
-            if (drainJob?.isActive != true) return false
+            if (activeDrain == null) return false
         }
         logger.info(
             "foreground return while Draining: the drain finishes as soon as the epoch close " +
@@ -172,70 +185,76 @@ internal class DrainLane(
     }
 
     /** `true` while a drain is still in flight (diagnostics and tests). */
-    val isDraining: Boolean get() = synchronized(lock) { drainJob?.isActive == true }
+    val isDraining: Boolean get() = synchronized(lock) { activeDrain != null }
 
-    private suspend fun run(deadlineAtMillis: Long) {
-        val remaining = (deadlineAtMillis - clock.monotonicMillis()).coerceAtLeast(0L)
-        logger.info(
-            "drain: waiting for outstanding VFS_RESYNC answers (deadline in $remaining ms; this " +
-                "row was fed only after the turn-window read said no window is in place)",
-        )
-        // budgets.md §1/§2: the wait includes every issued VFS_RESYNC whose
-        // Worker is still connected. A disconnected Worker is not waited for;
-        // the close below then either succeeds or surfaces the §5.2 failure.
-        val resyncsSettled = waitForResyncs(remaining)
-        val afterWait = (deadlineAtMillis - clock.monotonicMillis()).coerceAtLeast(0L)
-        val timedOutOnResync = !resyncsSettled
-        if (timedOutOnResync) {
-            logger.warn(
-                "drain deadline reached with an outstanding VFS_RESYNC; the close now runs so " +
-                    "wal.md §5.2 can name the unrepaired path and mseq",
+    private suspend fun run(deadlineAtMillis: Long, token: Any) {
+        val drained = try {
+            val remaining = (deadlineAtMillis - clock.monotonicMillis()).coerceAtLeast(0L)
+            logger.info(
+                "drain: waiting for outstanding VFS_RESYNC answers (deadline in $remaining ms; this " +
+                    "row was fed only after the turn-window read said no window is in place)",
             )
-            onDeadlineElapsed()
-        }
-        val wait = if (timedOutOnResync) closeNow() else closeBounded(afterWait)
-        val attempt = (wait as? CloseWait.Closed)?.attempt
-        val reason = when {
-            timedOutOnResync -> {
-                // The deadline ended the wait; the close either surfaced the
-                // failure through the sink or (unexpectedly) succeeded. In both
-                // cases the row's deadline branch is the one recorded.
-                logger.warn("drain: deadline ended the resync wait (close failure=${attempt?.failure})")
-                Reason.DEADLINE
-            }
-            attempt == null -> {
+            // budgets.md §1/§2: the wait includes every issued VFS_RESYNC whose
+            // Worker is still connected. A disconnected Worker is not waited for;
+            // the close below then either succeeds or surfaces the §5.2 failure.
+            val resyncsSettled = waitForResyncs(remaining)
+            val afterWait = (deadlineAtMillis - clock.monotonicMillis()).coerceAtLeast(0L)
+            val timedOutOnResync = !resyncsSettled
+            if (timedOutOnResync) {
                 logger.warn(
-                    "drain deadline reached with the epoch close still running; the wait is " +
-                        "abandoned (the close is not cancelled: a torn epoch is worse)",
+                    "drain deadline reached with an outstanding VFS_RESYNC; the close now runs so " +
+                        "wal.md §5.2 can name the unrepaired path and mseq",
                 )
                 onDeadlineElapsed()
-                Reason.DEADLINE
             }
-            attempt.failure != null -> {
-                // The sink already reported this to the controller as a D14
-                // failure; the drain still stops the worker and reports, and the
-                // machine itself refuses `DrainCompleted` from `Failed`.
-                logger.warn("drain: epoch close failed (${attempt.failure}); the drain still parks")
-                Reason.CLOSE_FAILED
+            val wait = if (timedOutOnResync) closeNow() else closeBounded(afterWait)
+            val attempt = (wait as? CloseWait.Closed)?.attempt
+            val reason = when {
+                timedOutOnResync -> {
+                    // The deadline ended the wait; the close either surfaced the
+                    // failure through the sink or (unexpectedly) succeeded. In both
+                    // cases the row's deadline branch is the one recorded.
+                    logger.warn("drain: deadline ended the resync wait (close failure=${attempt?.failure})")
+                    Reason.DEADLINE
+                }
+                attempt == null -> {
+                    logger.warn(
+                        "drain deadline reached with the epoch close still running; the wait is " +
+                            "abandoned (the close is not cancelled: a torn epoch is worse)",
+                    )
+                    onDeadlineElapsed()
+                    Reason.DEADLINE
+                }
+                attempt.failure != null -> {
+                    // The sink already reported this to the controller as a D14
+                    // failure; the drain still stops the worker and reports, and the
+                    // machine itself refuses `DrainCompleted` from `Failed`.
+                    logger.warn("drain: epoch close failed (${attempt.failure}); the drain still parks")
+                    Reason.CLOSE_FAILED
+                }
+                else -> {
+                    logger.info("drain: epoch closed, durable_upto=${attempt.durableUpto ?: 0}")
+                    Reason.CLOSED
+                }
             }
-            else -> {
-                logger.info("drain: epoch closed, durable_upto=${attempt.durableUpto ?: 0}")
-                Reason.CLOSED
+            // §2's `Draining -> Parked` actions are "close the epoch, fsync, stop the
+            // worker": the close is either done or running behind us (both reported),
+            // and the worker stop is what remains.
+            stopWorker()
+            val stopped = awaitWorkerStopped()
+            if (!stopped) {
+                logger.warn("drain: the worker did not report Stopped inside the bound; parking anyway")
+            }
+            DrainOutcome(
+                reason = reason,
+                durableUpto = attempt?.durableUpto,
+                workerStopped = stopped,
+            )
+        } finally {
+            synchronized(lock) {
+                if (activeDrain === token) activeDrain = null
             }
         }
-        // §2's `Draining -> Parked` actions are "close the epoch, fsync, stop the
-        // worker": the close is either done or running behind us (both reported),
-        // and the worker stop is what remains.
-        stopWorker()
-        val stopped = awaitWorkerStopped()
-        if (!stopped) {
-            logger.warn("drain: the worker did not report Stopped inside the bound; parking anyway")
-        }
-        val drained = DrainOutcome(
-            reason = reason,
-            durableUpto = attempt?.durableUpto,
-            workerStopped = stopped,
-        )
         logger.info(
             "drain done: reason=${drained.reason.wireName}, durable_upto=${drained.durableUpto ?: -1}, " +
                 "worker_stopped=${drained.workerStopped}",

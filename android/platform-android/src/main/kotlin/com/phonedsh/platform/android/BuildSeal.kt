@@ -73,6 +73,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.nio.file.attribute.PosixFilePermission
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -764,7 +765,7 @@ class BuildSeal(
                         ?: throw SealException(SealFailure.MARKER_UNREADABLE, "bad root label")
                     val path = parts.getOrNull(3)
                         ?: throw SealException(SealFailure.MARKER_UNREADABLE, "bad root path")
-                    roots.add(SealMarkerRoot(label, Path.of(path), mode))
+                    roots.add(SealMarkerRoot(label, Paths.get(path), mode))
                 }
                 else -> throw SealException(
                     SealFailure.MARKER_UNREADABLE,

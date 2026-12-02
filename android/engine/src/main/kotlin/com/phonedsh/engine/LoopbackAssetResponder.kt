@@ -35,6 +35,7 @@ package com.phonedsh.engine
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import com.phonedsh.loopback.LoopbackConfiguration
+import com.phonedsh.loopback.normalizeDirectModelOrigin
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.io.IOException
@@ -81,12 +82,49 @@ class LoopbackAssetResponder(
      * directory. The supplier is read on a WebView network thread.
      */
     private val servedAssets: () -> List<ServedAsset> = { emptyList() },
+    /** Optional single explicit `http(s)://host[:port]` model origin when `pdsh.model.proxy=false`. */
+    private val directModelOrigin: String? = null,
 ) {
-    /** A [WebResourceResponse] for a same-origin bundle file, or null to fall through. */
+    private val originPolicy = NavigationPolicy("http://$LOOPBACK_HOST:$port", directModelOrigin)
+
+    /**
+     * Per-origin headers applied to intercepted static responses.
+     *
+     * Dedicated workers (`worker-entry.js`, `tool-worker-python.js`,
+     * `workflow-isolate.js`) loaded over HTTP enforce the CSP on the worker
+     * script response itself rather than inheriting the launch page's header,
+     * so attaching the loopback-only CSP here seals direct external `fetch()`
+     * from inside workers as well (BUG-AND-503).
+     */
+    private val responseHeaders: Map<String, String> = RESPONSE_HEADERS + (
+        "Content-Security-Policy" to contentSecurityPolicyForPort(port, directModelOrigin)
+    )
+
+    /**
+     * A [WebResourceResponse] for a same-origin bundle file, HTTP 403 for any
+     * non-loopback origin (BUG-AND-503), or null to fall through to the local
+     * loopback Ktor origin (or same-origin `blob:` URL).
+     */
     fun respond(request: WebResourceRequest): WebResourceResponse? {
         return try {
-            val url = request.url ?: return null
-            if (url.scheme != "http" || url.host != LOOPBACK_HOST || url.port != port) return null
+            val url = request.url
+            val rawUrl = url?.toString()
+            if (!isAllowedOrigin(rawUrl, isForMainFrame = request.isForMainFrame)) {
+                // In Android WebViewClient, returning null lets WebView hit the
+                // public network directly. Explicitly refuse any non-loopback
+                // origin with 403 so external traffic cannot bypass /v1/http.
+                logger.warn(
+                    "subresource blocked (not the engine origin): " +
+                        EngineLogText.baseUrl(rawUrl ?: "<null>"),
+                )
+                return forbiddenResponse()
+            }
+            if (url == null || url.scheme != "http" || url.host != LOOPBACK_HOST || url.port != port) {
+                // Only `blob:http://127.0.0.1:<port>/...` passes isAllowedOrigin
+                // without being http://127.0.0.1:<port>; let WebView resolve its
+                // own in-memory blob.
+                return null
+            }
             val path = url.path ?: return null
             if (path == "/" || path == "/${WorkerFileStore.INDEX_FILE}") return null
             if (path == LoopbackConfiguration.CHANNEL_PATH) return null
@@ -116,7 +154,7 @@ class LoopbackAssetResponder(
                 null,
                 HttpStatus.OK,
                 "OK",
-                RESPONSE_HEADERS,
+                responseHeaders,
                 stream,
             )
         } catch (missing: IOException) {
@@ -128,6 +166,50 @@ class LoopbackAssetResponder(
             logger.error("bundle asset responder failed: ${EngineLogText.reasonOf(failure)}")
             error(HttpStatus.INTERNAL_ERROR, "asset_responder_failed")
         }
+    }
+
+    /**
+     * Pure-Kotlin origin check for JVM unit tests and [respond]: only this
+     * start's `http://127.0.0.1:<port>` origin, its `blob:` URLs, and (strictly
+     * for non-main-frame subresources) `directModelOrigin` are allowed.
+     */
+    internal fun isAllowedOrigin(url: String?, isForMainFrame: Boolean = false): Boolean =
+        originPolicy.isAllowed(url, isForMainFrame = isForMainFrame)
+
+    /** Pure-Kotlin classification of one subresource request for JVM tests. */
+    internal fun classifyRequest(
+        url: String?,
+        method: String,
+        isForMainFrame: Boolean = false,
+    ): SubresourceDecision {
+        if (!isAllowedOrigin(url, isForMainFrame = isForMainFrame)) return SubresourceDecision.BLOCK_EXTERNAL
+        val nonNullUrl = url ?: return SubresourceDecision.BLOCK_EXTERNAL
+        if (nonNullUrl.startsWith("blob:")) return SubresourceDecision.ALLOW_TO_ORIGIN
+        val originPrefix = "http://$LOOPBACK_HOST:$port"
+        val isLoopbackOrigin = nonNullUrl == originPrefix ||
+            (nonNullUrl.length > originPrefix.length &&
+                nonNullUrl.startsWith(originPrefix) &&
+                nonNullUrl[originPrefix.length] in charArrayOf('/', '?', '#'))
+        if (!isLoopbackOrigin) {
+            // Explicit directModelOrigin (when pdsh.model.proxy=false): pass through to WebView network.
+            return SubresourceDecision.ALLOW_TO_ORIGIN
+        }
+        val path = extractPath(nonNullUrl)
+        if (path == "/" || path == "/${WorkerFileStore.INDEX_FILE}") return SubresourceDecision.ALLOW_TO_ORIGIN
+        if (path == LoopbackConfiguration.CHANNEL_PATH) return SubresourceDecision.ALLOW_TO_ORIGIN
+        if (!isStaticRead(method)) return SubresourceDecision.ALLOW_TO_ORIGIN
+        return if (resolveAsset(path) != null) {
+            SubresourceDecision.SERVE_STATIC
+        } else {
+            SubresourceDecision.ALLOW_TO_ORIGIN
+        }
+    }
+
+    private fun extractPath(sameOriginUrl: String): String {
+        val originPrefix = "http://$LOOPBACK_HOST:$port"
+        val rest = sameOriginUrl.removePrefix(originPrefix)
+        if (rest.isEmpty()) return "/"
+        return rest.substringBefore('?').substringBefore('#').ifEmpty { "/" }
     }
 
     /**
@@ -164,12 +246,15 @@ class LoopbackAssetResponder(
         ByteArrayInputStream("""{"error":"$reason"}""".toByteArray(Charsets.UTF_8)),
     )
 
-    private companion object {
+    internal companion object {
         /** Same host the origin binds; :net never listens on anything else. */
         const val LOOPBACK_HOST = "127.0.0.1"
 
         const val GET_METHOD = "GET"
         const val HEAD_METHOD = "HEAD"
+
+        private val FORBIDDEN_SUBRESOURCE_BODY: ByteArray =
+            """{"error":"egress_blocked"}""".toByteArray(Charsets.UTF_8)
 
         /**
          * Loopback files are per-start; never let the WebView cache one.
@@ -186,11 +271,49 @@ class LoopbackAssetResponder(
             "X-Content-Type-Options" to "nosniff",
             "Cross-Origin-Resource-Policy" to "same-origin",
         )
+
+        /**
+         * HTTP 403 refusal for any subresource request outside this start's
+         * loopback origin (BUG-AND-503).
+         */
+        fun forbiddenResponse(): WebResourceResponse = WebResourceResponse(
+            "application/json",
+            "utf-8",
+            HttpStatus.FORBIDDEN,
+            "Forbidden",
+            RESPONSE_HEADERS,
+            ByteArrayInputStream(FORBIDDEN_SUBRESOURCE_BODY),
+        )
+
+        /** Loopback-only CSP shared with `LoopbackService` for worker scripts. */
+        fun contentSecurityPolicyForPort(port: Int, directModelOrigin: String? = null): String {
+            val authority = "$LOOPBACK_HOST:$port"
+            val extraConnect = normalizeDirectModelOrigin(directModelOrigin)?.let { " $it" }.orEmpty()
+            return "default-src 'self'; " +
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; " +
+                "style-src 'self' 'unsafe-inline'; " +
+                "img-src 'self' data: blob:; " +
+                "font-src 'self' data:; " +
+                "worker-src 'self' blob:; " +
+                "connect-src 'self' http://$authority ws://$authority$extraConnect blob: data:; " +
+                "object-src 'none'; " +
+                "frame-src 'none'; " +
+                "base-uri 'self'; " +
+                "form-action 'self'"
+        }
+    }
+
+    /** Outcome of classifying one `shouldInterceptRequest` call. */
+    internal enum class SubresourceDecision {
+        SERVE_STATIC,
+        ALLOW_TO_ORIGIN,
+        BLOCK_EXTERNAL,
     }
 
     /** HTTP statuses the responder can produce (avoids an OkHttp/HttpURLConnection dep). */
     private object HttpStatus {
         const val OK = 200
+        const val FORBIDDEN = 403
         const val INTERNAL_ERROR = 500
     }
 }

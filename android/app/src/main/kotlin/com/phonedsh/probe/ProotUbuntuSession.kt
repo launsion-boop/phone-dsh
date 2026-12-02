@@ -16,6 +16,7 @@ package com.phonedsh.probe
 import com.phonedsh.controller.ControllerBudgets
 import com.phonedsh.dsh.host.HostLog
 import com.phonedsh.dsh.localexec.HostUbuntuSession
+import com.phonedsh.dsh.localexec.UbuntuJobLane
 import com.phonedsh.dsh.localexec.UbuntuSeal
 import com.phonedsh.platform.Clock
 import com.phonedsh.platform.Durability
@@ -44,6 +45,52 @@ class ProotUbuntuSession(
     available = adapter.available,
     unavailableReason = adapter.unavailableReason,
 ) {
+    private val prootAdapter: ProotUbuntuAdapter = adapter
+    private var orphanSweepDone: Boolean = false
+
+    override suspend fun lane(): UbuntuJobLane {
+        val lane = super.lane()
+        if (!orphanSweepDone) {
+            orphanSweepDone = true
+            cleanupOrphanJobs(lane)
+        }
+        return lane
+    }
+
+    override suspend fun close(): List<String> {
+        orphanSweepDone = false
+        return super.close()
+    }
+
+    /** Returns the installed Ubuntu rootfs version, or `null` if not installed. */
+    fun installedRootfsVersion(): String? = prootAdapter.installedRootfsVersion()
+
+    /**
+     * Sweeps orphan proot job directories while preserving every job that is
+     * still active (non-terminal) or has fetchable artifacts.
+     */
+    suspend fun cleanupOrphanJobs(): Int = cleanupOrphanJobs(lane())
+
+    /**
+     * Safely removes the downloaded Ubuntu rootfs to reclaim storage.
+     *
+     * When [forceStopRunning] is true, closes active lane jobs first and stops
+     * every live proot process before deleting the rootfs.
+     */
+    suspend fun purgeRootfs(forceStopRunning: Boolean = false): Boolean {
+        if (forceStopRunning) {
+            close()
+        }
+        return prootAdapter.purgeRootfs(forceStopRunning = forceStopRunning)
+    }
+
+    private suspend fun cleanupOrphanJobs(lane: UbuntuJobLane): Int {
+        val keep = lane.jobs()
+            .filter { !it.terminal || it.fetchable }
+            .mapTo(HashSet()) { it.jobId }
+        return prootAdapter.cleanupOrphanJobs(keepJobIds = keep)
+    }
+
     companion object {
         /** The backend name every answer from this session carries. */
         const val BACKEND: String = "proot"
