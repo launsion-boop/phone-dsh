@@ -15,12 +15,15 @@ public struct SSHConnection: Sendable {
     public var privateKey: String
     public var passphrase: String
     public var trustedHostKey: String
+    public var allowLegacyRSASHA1: Bool
 
     public init(host: String, port: Int = 22, username: String, password: String = "",
-                privateKey: String = "", passphrase: String = "", trustedHostKey: String) {
+                privateKey: String = "", passphrase: String = "", trustedHostKey: String,
+                allowLegacyRSASHA1: Bool = true) {
         self.host = host; self.port = port; self.username = username
         self.password = password; self.privateKey = privateKey
         self.passphrase = passphrase; self.trustedHostKey = trustedHostKey
+        self.allowLegacyRSASHA1 = allowLegacyRSASHA1
     }
 
     func connect(timeout: TimeInterval) async throws -> SSHClient {
@@ -32,20 +35,20 @@ public struct SSHConnection: Sendable {
         }
         let key = try NIOSSHPublicKey(openSSHPublicKey: trustedHostKey)
         let authentication: @Sendable () -> SSHAuthenticationMethod
+        let resolvedKey: SSHResolvedPrivateKey?
         if privateKey.isEmpty {
             let username = username, password = password
             authentication = { .passwordBased(username: username, password: password) }
+            resolvedKey = nil
         } else {
-            let privateKey = privateKey.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            let decryptionKey = passphrase.isEmpty ? nil : Data(passphrase.utf8)
+            let parsed = try SSHPrivateKeyLoader.load(
+                privateKey,
+                passphrase: passphrase,
+                allowLegacyRSASHA1: allowLegacyRSASHA1
+            )
             let username = username
-            if let key = try? Curve25519.Signing.PrivateKey(sshEd25519: privateKey, decryptionKey: decryptionKey) {
-                authentication = { .ed25519(username: username, privateKey: key) }
-            } else if let key = try? Insecure.RSA.PrivateKey(sshRsa: privateKey, decryptionKey: decryptionKey) {
-                authentication = { .rsa(username: username, privateKey: key) }
-            } else {
-                throw SSHFailure("Invalid OpenSSH Ed25519/RSA private key or passphrase (encrypted keys require AES-128/256-CTR and bcrypt rounds < 18)")
-            }
+            authentication = { parsed.authenticationMethod(username: username) }
+            resolvedKey = parsed
         }
         var settings = SSHClientSettings(host: host, port: port, authenticationMethod: authentication,
                                          hostKeyValidator: .trustedKeys([key]))
@@ -55,12 +58,18 @@ public struct SSHConnection: Sendable {
         } catch let error as SSHClientError {
             switch error {
             case .allAuthenticationOptionsFailed:
+                if let resolvedKey, !resolvedKey.isModern {
+                    throw SSHFailure("SSH RSA key authentication failed. OpenSSH 8.8+/9.x disables legacy ssh-rsa (SHA-1) by default; configure an Ed25519 or ECDSA (P-256/P-384/P-521) key in Settings → SSH.")
+                }
                 throw SSHFailure(privateKey.isEmpty
                     ? "SSH authentication failed: the server rejected the password or requires an authorized key. Check Settings → SSH; do not keep retrying the same credential."
                     : "SSH key authentication failed. Check the username and whether this public key is authorized on the server.")
             case .unsupportedPasswordAuthentication:
                 throw SSHFailure("Server does not allow password authentication. Configure an authorized key in Settings → SSH.")
             case .unsupportedPrivateKeyAuthentication:
+                if let resolvedKey, !resolvedKey.isModern {
+                    throw SSHFailure("Server rejected legacy ssh-rsa (SHA-1) key authentication. Use an Ed25519 or ECDSA (P-256/P-384/P-521) key in Settings → SSH.")
+                }
                 throw SSHFailure("Server does not allow this SSH key authentication method.")
             default: throw error
             }

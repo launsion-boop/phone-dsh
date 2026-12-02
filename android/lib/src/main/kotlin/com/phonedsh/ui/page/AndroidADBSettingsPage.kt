@@ -174,6 +174,15 @@ public fun AndroidADBSettingsPage(
         onBack = onBack,
         rootTag = UiPageTags.ANDROID_ADB_ROOT,
         modifier = modifier,
+        trailing = {
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                onClick = { onSave(draft) },
+                a11yLabel = "保存",
+                tag = UiPageTags.ANDROID_ADB_SAVE,
+                enabled = !busy,
+            )
+        },
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(UiPageTags.ANDROID_ADB_LIST),
@@ -243,15 +252,6 @@ public fun AndroidADBSettingsPage(
             item(key = "port") {
                 AdbTextField(port, "ADB 端口", KeyboardType.Number, UiPageTags.ANDROID_ADB_PORT) { port = it }
             }
-            item(key = "save") {
-                InfoRow(
-                    title = "保存",
-                    value = null,
-                    enabled = !busy,
-                    modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SAVE),
-                    onClick = { onSave(draft) },
-                )
-            }
             item(key = "check") {
                 InfoRow(
                     title = "测试连接",
@@ -291,33 +291,6 @@ public fun AndroidADBSettingsPage(
                             .padding(horizontal = LocalUiTokens.current.geometry.pageOuterMarginH),
                     )
                 }
-            }
-            item(key = "prepare.header") { SettingsSectionLabel("连接准备") }
-            item(key = "prepare.lan") { SettingsBodyRow(text = "两台手机连接同一局域网，在 Android 上开启开发者选项和 USB 调试。") }
-            item(key = "prepare.tcpip") {
-                SettingsBodyRow(
-                    text = "当前支持 TCP/IP ADB。首次可用电脑通过 USB 执行 adb tcpip 5555，再填入 Android 的 IP 地址。" +
-                        "部分设备可直接开启网络 ADB；设备重启后可能需要重新开启。",
-                )
-            }
-            item(key = "prepare.tls") {
-                SettingsBodyRow(text = "Android 11+「无线调试」里的六位配对码和 TLS 端口暂不支持。这里填写 TCP/IP ADB 端口，通常为 5555。")
-            }
-            item(key = "prepare.ascii") {
-                SettingsBodyRow(text = "文本输入支持可打印 ASCII。中文等 Unicode 输入需要 Android 输入法支持，当前会明确报错。")
-            }
-            item(key = "apps.header") { SettingsSectionLabel("应用与 APK") }
-            item(key = "apps.say") {
-                SettingsBodyRow(text = "可以说：列出 Android 上的第三方应用；查看某个应用的版本和权限；安装工作区里的 APK；卸载指定包名的应用。")
-            }
-            item(key = "apps.limits") {
-                SettingsBodyRow(text = "支持工作区或 Android 本机上的单个 APK。工作区安装上限 128 MiB；暂不支持 AAB、XAPK、APKS 和拆分 APK 组合。")
-            }
-            item(key = "apps.scope") {
-                SettingsBodyRow(text = "卸载应用和删除下载的 APK 文件是两种操作。应用管理默认作用于 Android 当前用户；清除应用数据会删除登录状态和本地数据。")
-            }
-            item(key = "apps.transfer") {
-                SettingsFootnoteRow(text = "这台手机暂不支持 Worker 中的 adb push / adb pull 文件传输；请用 APK 安装或 Android shell 完成。")
             }
         }
     }

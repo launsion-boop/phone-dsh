@@ -7,14 +7,14 @@
   "sectionNote": null,
   "title": {
     "text": "工作过程",
-    "provenance": "SettingsPage.swift:546",
+    "provenance": "SettingsPage.swift:747",
     "anchor": ".navigationTitle(NativeText(\"工作过程\", \"Work details\"))"
   },
   "source": {
     "file": "SettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SettingsPage.swift",
-    "lines": 669,
-    "structLine": 503,
+    "lines": 862,
+    "structLine": 707,
     "renderedFrom": [
       "body"
     ],
@@ -47,7 +47,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:509",
+          "provenance": "SettingsPage.swift:713",
           "anchor": "Picker(NativeText(\"显示方式\", \"Show\"), selection: Binding(",
           "extraction": "syntax"
         },
@@ -62,7 +62,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:516",
+          "provenance": "SettingsPage.swift:720",
           "anchor": "Picker(NativeText(\"收起时机\", \"Collapse\"), selection: Binding(",
           "extraction": "syntax"
         },
@@ -77,12 +77,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:521",
+          "provenance": "SettingsPage.swift:725",
           "anchor": "Toggle(NativeText(\"显示代码工作视图\", \"Show code work\"), isOn: Binding(",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:524",
+      "provenance": "SettingsPage.swift:728",
       "anchor": "Text(NativeText(\"工作步骤\", \"Work steps\"))",
       "extraction": "syntax",
       "hasHeader": true
@@ -108,7 +108,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:528",
+          "provenance": "SettingsPage.swift:732",
           "anchor": "Picker(NativeText(\"任务进行中发送\", \"While busy\"), selection: Binding(",
           "extraction": "syntax"
         },
@@ -123,21 +123,15 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:533",
+          "provenance": "SettingsPage.swift:737",
           "anchor": "Picker(NativeText(\"性能与用量\", \"Performance and usage\"), selection: Binding(",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:539",
+      "provenance": "SettingsPage.swift:743",
       "anchor": "Text(NativeText(\"发送与用量\", \"Sending and usage\"))",
       "extraction": "syntax",
-      "hasHeader": true,
-      "footer": {
-        "text": "排队发送会等当前任务结束再处理；引导会把新消息交给正在进行的任务。",
-        "labelExpr": null,
-        "provenance": "SettingsPage.swift:541",
-        "anchor": "Text(NativeText(\"排队发送会等当前任务结束再处理；引导会把新消息交给正在进行的任务。\","
-      }
+      "hasHeader": true
     }
   ],
   "actions": [
@@ -151,7 +145,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:509",
+      "provenance": "SettingsPage.swift:713",
       "anchor": "Picker(NativeText(\"显示方式\", \"Show\"), selection: Binding(",
       "extraction": "syntax",
       "items": [
@@ -178,7 +172,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:516",
+      "provenance": "SettingsPage.swift:720",
       "anchor": "Picker(NativeText(\"收起时机\", \"Collapse\"), selection: Binding(",
       "extraction": "syntax",
       "items": [
@@ -201,7 +195,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:521",
+      "provenance": "SettingsPage.swift:725",
       "anchor": "Toggle(NativeText(\"显示代码工作视图\", \"Show code work\"), isOn: Binding(",
       "extraction": "syntax"
     },
@@ -215,7 +209,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:528",
+      "provenance": "SettingsPage.swift:732",
       "anchor": "Picker(NativeText(\"任务进行中发送\", \"While busy\"), selection: Binding(",
       "extraction": "syntax",
       "items": [
@@ -238,7 +232,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:533",
+      "provenance": "SettingsPage.swift:737",
       "anchor": "Picker(NativeText(\"性能与用量\", \"Performance and usage\"), selection: Binding(",
       "extraction": "syntax",
       "items": [
@@ -262,105 +256,167 @@
         {
           "renders": "工作步骤 | 发送与用量",
           "when": null,
-          "provenance": "SettingsPage.swift:503",
+          "provenance": "SettingsPage.swift:707",
           "anchor": "private struct ConversationSettingsPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
       ],
       "failure": [],
       "unknown": [],
-      "loading": [
-        {
-          "renders": "排队发送会等当前任务结束再处理；引导会把新消息交给正在进行的任务。",
-          "when": null,
-          "provenance": "SettingsPage.swift:541",
-          "anchor": "Text(NativeText(\"排队发送会等当前任务结束再处理；引导会把新消息交给正在进行的任务。\","
-        }
-      ]
+      "loading": []
     },
     "absent": [
       "empty",
       "failure",
-      "unknown"
+      "unknown",
+      "loading"
     ],
     "coverage": {
       "empty": 0,
       "data": 1,
       "failure": 0,
       "unknown": 0,
-      "loading": 1
+      "loading": 0
     }
   },
   "subpages": [
     {
       "name": "SettingsPage",
-      "line": 52,
+      "line": 83,
       "private": false,
       "embedded": false,
       "sections": [
         {
           "title": "模型与智能体",
-          "provenance": "SettingsPage.swift:140"
+          "provenance": "SettingsPage.swift:254"
         },
         {
-          "title": "权限与隐私",
-          "provenance": "SettingsPage.swift:158"
+          "title": "设备与连接",
+          "provenance": "SettingsPage.swift:266"
         },
         {
-          "title": "对话",
-          "provenance": "SettingsPage.swift:186"
+          "title": "自动化与数据",
+          "provenance": "SettingsPage.swift:279"
         },
         {
-          "title": "会话与文件",
-          "provenance": "SettingsPage.swift:213"
+          "title": "权限与安全",
+          "provenance": "SettingsPage.swift:296"
         },
         {
-          "title": "引擎",
-          "provenance": "SettingsPage.swift:223"
+          "title": "通用与关于",
+          "provenance": "SettingsPage.swift:308"
         },
         {
-          "title": "关于",
-          "provenance": "SettingsPage.swift:240"
+          "title": "开发者（仅 DEBUG）",
+          "provenance": "SettingsPage.swift:322"
         }
       ],
-      "provenance": "SettingsPage.swift:52"
+      "provenance": "SettingsPage.swift:83"
     },
     {
-      "name": "FontSizeSettingsPage",
-      "line": 465,
+      "name": "RemoteConnectionsSettingsPage",
+      "line": 493,
       "private": true,
-      "embedded": true,
-      "sections": [],
-      "provenance": "SettingsPage.swift:465"
-    },
-    {
-      "name": "ArchivedSessionsPage",
-      "line": 552,
-      "private": true,
-      "embedded": true,
-      "sections": [],
-      "provenance": "SettingsPage.swift:552"
-    },
-    {
-      "name": "PermissionDefaultsPage",
-      "line": 614,
-      "private": true,
-      "embedded": true,
+      "embedded": false,
       "sections": [
         {
-          "title": "只影响之后新开的会话，当前会话保持不变。",
+          "title": "协议与主机",
+          "provenance": "SettingsPage.swift:496"
+        },
+        {
+          "title": "开发与跨端桥接",
+          "provenance": "SettingsPage.swift:507"
+        }
+      ],
+      "provenance": "SettingsPage.swift:493"
+    },
+    {
+      "name": "GeneralDisplaySettingsPage",
+      "line": 526,
+      "private": true,
+      "embedded": false,
+      "sections": [
+        {
+          "title": "界面与语言",
+          "provenance": "SettingsPage.swift:531"
+        },
+        {
+          "title": "对话体验",
+          "provenance": "SettingsPage.swift:554"
+        }
+      ],
+      "provenance": "SettingsPage.swift:526"
+    },
+    {
+      "name": "EngineRuntimeSettingsPage",
+      "line": 573,
+      "private": true,
+      "embedded": false,
+      "sections": [
+        {
+          "title": "核心引擎",
+          "provenance": "SettingsPage.swift:578"
+        }
+      ],
+      "provenance": "SettingsPage.swift:573"
+    },
+    {
+      "name": "AboutHubSettingsPage",
+      "line": 612,
+      "private": true,
+      "embedded": false,
+      "sections": [
+        {
+          "title": "应用信息",
           "provenance": "SettingsPage.swift:619"
         }
       ],
-      "provenance": "SettingsPage.swift:614"
+      "provenance": "SettingsPage.swift:612"
     },
     {
-      "name": "LicensesPage",
-      "line": 652,
+      "name": "DeveloperFirmwareSettingsPage",
+      "line": 642,
+      "private": true,
+      "embedded": false,
+      "sections": [
+        {
+          "title": "硬件板子工具",
+          "provenance": "SettingsPage.swift:645"
+        }
+      ],
+      "provenance": "SettingsPage.swift:642"
+    },
+    {
+      "name": "FontSizeSettingsPage",
+      "line": 669,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:652"
+      "provenance": "SettingsPage.swift:669"
+    },
+    {
+      "name": "ArchivedSessionsPage",
+      "line": 753,
+      "private": true,
+      "embedded": true,
+      "sections": [],
+      "provenance": "SettingsPage.swift:753"
+    },
+    {
+      "name": "PermissionDefaultsPage",
+      "line": 807,
+      "private": true,
+      "embedded": true,
+      "sections": [],
+      "provenance": "SettingsPage.swift:807"
+    },
+    {
+      "name": "LicensesPage",
+      "line": 845,
+      "private": true,
+      "embedded": true,
+      "sections": [],
+      "provenance": "SettingsPage.swift:845"
     }
   ],
   "unreachable": [],

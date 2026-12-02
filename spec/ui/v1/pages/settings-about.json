@@ -6,15 +6,15 @@
   "sectionModel": "section",
   "sectionNote": "flat List: one version row + one sentence; no group header",
   "title": {
-    "text": "关于",
-    "provenance": "NativeShell.swift:1091",
-    "anchor": ".navigationTitle(\"关于\")"
+    "text": "关于 DSH Bot",
+    "provenance": "NativeShell.swift:1491",
+    "anchor": ".navigationTitle(NativeText(\"关于 DSH Bot\", \"About DSH Bot\"))"
   },
   "source": {
     "file": "NativeShell.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeShell.swift",
-    "lines": 1343,
-    "structLine": 1063,
+    "lines": 1743,
+    "structLine": 1465,
     "renderedFrom": [
       "body"
     ],
@@ -27,7 +27,7 @@
   },
   "sections": [
     {
-      "id": "section-1066",
+      "id": "section-1468",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -37,8 +37,8 @@
       "collection": null,
       "rows": [
         {
-          "id": "phone-dsh",
-          "label": "Phone DSH",
+          "id": "dsh-bot",
+          "label": "DSH Bot",
           "labelExpr": null,
           "kind": "text",
           "value": null,
@@ -47,8 +47,8 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeShell.swift:1073",
-          "anchor": "Text(\"Phone DSH\")",
+          "provenance": "NativeShell.swift:1475",
+          "anchor": "Text(\"DSH Bot\")",
           "extraction": "syntax"
         },
         {
@@ -62,22 +62,22 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeShell.swift:1075",
-          "anchor": "Text(\"运行在手机上的 DeepSeek Harness\")",
+          "provenance": "NativeShell.swift:1477",
+          "anchor": "Text(NativeText(\"运行在手机上的 DeepSeek Harness\", \"DeepSeek Harness on your phone\"))",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeShell.swift:1066",
+      "provenance": "NativeShell.swift:1468",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
-        "label": "Phone DSH",
-        "provenance": "NativeShell.swift:1073"
+        "label": "DSH Bot",
+        "provenance": "NativeShell.swift:1475"
       }
     },
     {
-      "id": "section-1083",
+      "id": "section-1485",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -97,8 +97,8 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeShell.swift:1084",
-          "anchor": "LabeledContent(\"版本\", value: Bundle.main.infoDictionary?[\"CFBundleShortVersionStr",
+          "provenance": "NativeShell.swift:1486",
+          "anchor": "LabeledContent(NativeText(\"版本\", \"Version\"), value: Bundle.main.infoDictionary?[\"",
           "extraction": "syntax"
         },
         {
@@ -112,24 +112,18 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeShell.swift:1085",
-          "anchor": "LabeledContent(\"构建\", value: Bundle.main.infoDictionary?[\"CFBundleVersion\"] as? S",
+          "provenance": "NativeShell.swift:1487",
+          "anchor": "LabeledContent(NativeText(\"构建\", \"Build\"), value: Bundle.main.infoDictionary?[\"CF",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeShell.swift:1083",
+      "provenance": "NativeShell.swift:1485",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "版本",
-        "provenance": "NativeShell.swift:1084"
-      },
-      "footer": {
-        "text": "会话记录和文件都保存在这台手机上。",
-        "labelExpr": null,
-        "provenance": "NativeShell.swift:1087",
-        "anchor": "Text(\"会话记录和文件都保存在这台手机上。\")"
+        "provenance": "NativeShell.swift:1486"
       }
     }
   ],
@@ -142,9 +136,9 @@
       "empty": [],
       "data": [
         {
-          "renders": "untitled section at 1066 | untitled section at 1083",
+          "renders": "untitled section at 1468 | untitled section at 1485",
           "when": null,
-          "provenance": "NativeShell.swift:1063",
+          "provenance": "NativeShell.swift:1465",
           "anchor": "struct SettingsAboutPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -154,14 +148,14 @@
         {
           "renders": "—",
           "when": null,
-          "provenance": "NativeShell.swift:1084",
-          "anchor": "LabeledContent(\"版本\", value: Bundle.main.infoDictionary?[\"CFBundleShortVersionStr"
+          "provenance": "NativeShell.swift:1486",
+          "anchor": "LabeledContent(NativeText(\"版本\", \"Version\"), value: Bundle.main.infoDictionary?[\""
         },
         {
           "renders": "—",
           "when": null,
-          "provenance": "NativeShell.swift:1085",
-          "anchor": "LabeledContent(\"构建\", value: Bundle.main.infoDictionary?[\"CFBundleVersion\"] as? S"
+          "provenance": "NativeShell.swift:1487",
+          "anchor": "LabeledContent(NativeText(\"构建\", \"Build\"), value: Bundle.main.infoDictionary?[\"CF"
         }
       ],
       "loading": []
@@ -182,24 +176,24 @@
   "subpages": [
     {
       "name": "WorkspaceFoldersPage",
-      "line": 473,
+      "line": 881,
       "private": false,
       "embedded": false,
       "sections": [],
-      "provenance": "NativeShell.swift:473"
+      "provenance": "NativeShell.swift:881"
     },
     {
       "name": "EgressAllowListPage",
-      "line": 597,
+      "line": 1001,
       "private": false,
       "embedded": false,
       "sections": [
         {
           "title": "地址",
-          "provenance": "NativeShell.swift:626"
+          "provenance": "NativeShell.swift:1028"
         }
       ],
-      "provenance": "NativeShell.swift:597"
+      "provenance": "NativeShell.swift:1001"
     }
   ],
   "unreachable": [],

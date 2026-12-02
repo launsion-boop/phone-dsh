@@ -102,6 +102,8 @@ class DeviceConnectorPagesTest {
         // The two transport rows and their footer are there either way.
         compose.onNodeWithText(UiStrings.DEVICE_BLUETOOTH_CONNECTOR).assertIsDisplayed()
         compose.onNodeWithText(UiStrings.DEVICE_LOCAL_NETWORK_CONNECTOR).assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.DEVICE_LIST)
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag(UiPageTags.DEVICE_TRANSPORT_FOOTER))
         compose.onNodeWithText(UiStrings.DEVICE_TRANSPORT_FOOTER).assertIsDisplayed()
         assertEquals(
             "both transports read 未提供",

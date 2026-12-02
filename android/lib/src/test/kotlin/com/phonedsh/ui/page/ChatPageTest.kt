@@ -113,76 +113,25 @@ class ChatPageTest {
     }
 
     @Test
-    fun `a stopped engine status is reached from the header menu, not displayed as a header badge`() {
+    fun `a stopped engine status is not displayed as a header badge`() {
         show(ChatScreenState.from(SpecFixtures.projectCase("chat-basic")))
         compose.onNodeWithText(UiStrings.RUN_STATUS_STOPPED).assertDoesNotExist()
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText(UiStrings.HEADER_RUN_STATUS).assertIsDisplayed()
     }
 
     @Test
-    fun `the head menu offers the export and the session settings`() {
-        // ChatPage.swift `Menu { ShareLink…; Button("本会话设置") }`.
-        var exported = 0
-        var settings = 0
+    fun `the trailing header gear opens settings directly without a dropdown menu`() {
+        var settingsOpens = 0
         show(
             state(case = "chat-basic"),
             title = "会话甲",
-            onExportTranscript = { exported += 1 },
-            onOpenSessionSettings = { settings += 1 },
+            onOpenSettings = { settingsOpens += 1 },
         )
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText(UiStrings.HEADER_EXPORT).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.HEADER_SESSION_SETTINGS).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.HEADER_EXPORT).performClick()
-        assertEquals(1, exported)
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText(UiStrings.HEADER_SESSION_SETTINGS).performClick()
-        assertEquals(1, settings)
-    }
-
-    @Test
-    fun `the head menu offers 产物 the right sidebar and the run status`() {
-        // ChatPage.swift:240-286: the session-scoped rows of the ⋯ menu.
-        var artifacts = 0
-        var workbench = 0
-        var runStatus = 0
-        show(
-            state(case = "chat-basic"),
-            title = "会话甲",
-            onOpenArtifacts = { artifacts += 1 },
-            onOpenWorkbench = { workbench += 1 },
-            onOpenRunStatus = { runStatus += 1 },
-        )
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText(UiStrings.HEADER_ARTIFACTS).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.HEADER_WORKBENCH).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.HEADER_RUN_STATUS).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.HEADER_ARTIFACTS).performClick()
-        assertEquals(1, artifacts)
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText(UiStrings.HEADER_WORKBENCH).performClick()
-        assertEquals(1, workbench)
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText(UiStrings.HEADER_RUN_STATUS).performClick()
-        assertEquals(1, runStatus)
-    }
-
-    @Test
-    fun `a session-scoped menu row is absent when the host cannot route it`() {
-        // `null` keeps the row off the menu: nothing that would tap into nowhere.
-        show(state(case = "chat-basic"))
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText(UiStrings.HEADER_ARTIFACTS).assertDoesNotExist()
-        compose.onNodeWithText(UiStrings.HEADER_WORKBENCH).assertDoesNotExist()
-        compose.onNodeWithText(UiStrings.HEADER_RUN_STATUS).assertIsDisplayed()
-    }
-
-    @Test
-    fun `the head menu trigger uses the PR22 accessible name 更多`() {
-        // Current ChatPage.swift uses `.accessibilityLabel("更多")`.
-        show(state(case = "chat-basic"))
-        compose.onNodeWithContentDescription(UiStrings.HEADER_MORE).assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU)
+            .assertContentDescriptionEquals("设置")
+            .performClick()
+        assertEquals(1, settingsOpens)
+        compose.onNodeWithText(UiStrings.HEADER_EXPORT).assertDoesNotExist()
+        compose.onNodeWithText(UiStrings.HEADER_RUN_STATUS).assertDoesNotExist()
     }
 
     @Test
@@ -245,6 +194,7 @@ class ChatPageTest {
         )
         compose.onNodeWithTag(UiPageTags.CHAT_BANNER_ACCESS_MODE).assertDoesNotExist()
         compose.onNodeWithText("读不到权限").assertDoesNotExist()
+        compose.onNodeWithTag(UiTags.COMPOSER_FIELD).performClick()
         compose.onNodeWithTag(UiPageTags.COMPOSER_ACCESS_MODE).performClick()
         assertEquals(1, retried)
     }
@@ -528,7 +478,7 @@ class ChatPageTest {
         assertEquals(ChatEmpty.READY, state.empty)
         show(state)
         compose.onNodeWithTag(UiPageTags.CHAT_EMPTY_READY).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.READY_TITLE).assertIsDisplayed()
+        compose.onNodeWithText("DSH Bot").assertIsDisplayed()
         compose.onNodeWithText(UiStrings.READY_SUBTITLE).assertIsDisplayed()
     }
 
@@ -1076,6 +1026,7 @@ class ChatPageTest {
         // ChatPage.swift `accessModeMenu`: `Section("暂不可用") { Text(error) }`.
         // There is no page banner, so the menu is the only place with the words.
         show(state(case = "chat-basic", accessModeError = "读不到权限"), composerAvailability = ComposerAvailability(selectAccessMode = true))
+        compose.onNodeWithTag(UiTags.COMPOSER_FIELD).performClick()
         compose.onNodeWithTag(UiPageTags.COMPOSER_ACCESS_MODE).performClick()
         compose.onNodeWithText(UiStrings.ACCESS_MODE_UNAVAILABLE).assertIsDisplayed()
         compose.onAllNodesWithText("读不到权限").assertCountEquals(1)
@@ -1095,6 +1046,7 @@ class ChatPageTest {
             ),
             composerAvailability = ComposerAvailability(selectModel = true),
         )
+        compose.onNodeWithTag(UiTags.COMPOSER_FIELD).performClick()
         compose.onNodeWithTag(UiPageTags.COMPOSER_MODEL_MENU).performClick()
         compose.onNodeWithText(UiStrings.MODEL_SECTION_EFFORT).assertIsDisplayed()
         compose.onNodeWithText(UiStrings.MODEL_SECTION_MODEL).assertIsDisplayed()
@@ -1180,6 +1132,7 @@ class ChatPageTest {
         onOpenRunStatus: () -> Unit = {},
         onOpenDeviceConnections: () -> Unit = {},
         onOpenSessionSettings: () -> Unit = {},
+        onOpenSettings: () -> Unit = {},
         onStartEngine: () -> Unit = {},
         startEngineAvailability: PdshActionAvailability<() -> Unit> = PdshActionAvailability.Unavailable(com.phonedsh.ui.nav.PdshUnavailableReason.NOT_IMPLEMENTED),
         onRestartEngine: () -> Unit = {},
@@ -1237,6 +1190,7 @@ class ChatPageTest {
                     onOpenRunStatus = onOpenRunStatus,
                     onOpenDeviceConnections = onOpenDeviceConnections,
                     onOpenSessionSettings = onOpenSessionSettings,
+                    onOpenSettings = onOpenSettings,
                     onStartEngine = onStartEngine,
                     startEngineAvailability = startEngineAvailability,
                     onRestartEngine = onRestartEngine,
@@ -1355,8 +1309,7 @@ class ChatPageTest {
         assertEquals(RunStatus.PARKED, state.runStatus)
         show(state)
         compose.onNodeWithText(UiStrings.RUN_STATUS_PARKED).assertDoesNotExist()
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText(UiStrings.HEADER_RUN_STATUS).assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).assertIsDisplayed()
     }
 }
 

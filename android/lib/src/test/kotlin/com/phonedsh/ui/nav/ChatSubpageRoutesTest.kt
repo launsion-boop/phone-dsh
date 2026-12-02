@@ -235,7 +235,7 @@ class ChatSubpageRoutesTest {
     // ------------------------------------------------------------ the entrance
 
     @Test
-    fun `the chat menu opens both sheets only while the host reported rows`() {
+    fun `the chat header trailing gear routes directly to MeTab without a dropdown menu`() {
         val pushed = mutableListOf<PdshRoute>()
         mount(
             PdshRoute.Chat,
@@ -246,19 +246,9 @@ class ChatSubpageRoutesTest {
             onNavigate = { pushed += it },
         )
         compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        // iOS `ChatPage.swift:247`/`:252`: the label carries the count.
-        compose.onNodeWithText("${UiStrings.CHAT_JOBS_TITLE}（1）").performClick()
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
-        compose.onNodeWithText("${UiStrings.CHAT_SCHEDULES_TITLE}（1）").performClick()
         compose.runOnIdle {
-            assertEquals(listOf(PdshRoute.SessionJobs, PdshRoute.SessionSchedules), pushed)
+            assertEquals(listOf(PdshRoute.MeTab), pushed)
         }
-    }
-
-    @Test
-    fun `with no host read the chat menu offers neither sheet`() {
-        mount(PdshRoute.Chat)
-        compose.onNodeWithTag(UiPageTags.CHAT_HEADER_MENU).performClick()
         compose.onNodeWithText(UiStrings.CHAT_JOBS_TITLE, substring = true).assertDoesNotExist()
         compose.onNodeWithText(UiStrings.CHAT_SCHEDULES_TITLE, substring = true).assertDoesNotExist()
     }

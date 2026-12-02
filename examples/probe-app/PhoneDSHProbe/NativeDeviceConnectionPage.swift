@@ -128,7 +128,10 @@ struct NativeDeviceConnectionPage: View {
         .toolbar {
             if showsDone {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }.fontWeight(.semibold)
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
                 }
             }
         }

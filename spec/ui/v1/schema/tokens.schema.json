@@ -273,7 +273,9 @@
                 "enum": [
                   "linear",
                   "easeOut",
-                  "easeInOut"
+                  "easeInOut",
+                  "shellOpen",
+                  "shellClose"
                 ]
               },
               "repeat": {
@@ -347,7 +349,7 @@
                 },
                 "sheet": {
                     "type": "object",
-                    "required": ["defaultDetents", "mediumFraction", "detentSets", "pageDetents", "grabberVisible", "grabberHidden", "background", "backgroundClear", "cornerRadiusDefault", "cornerRadiusConnector", "cornerRadiusCatalog", "presentMotion", "dismissMotion"],
+                    "required": ["defaultDetents", "mediumFraction", "detentSets", "pageDetents", "grabberVisible", "grabberHidden", "background", "backgroundClear", "cornerRadiusDefault", "cornerRadiusCatalog", "presentMotion", "dismissMotion"],
                     "additionalProperties": false,
                     "properties": {
                         "defaultDetents": {"type": "object", "required": ["value", "unit"], "additionalProperties": false, "properties": {"value": {"type": ["number", "string", "boolean"]}, "unit": {"enum": ["detentSet"]}, "source": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*\\.swift:[0-9]+$"}, "expect": {"type": "string", "minLength": 3, "maxLength": 200}, "valueLiteral": {"type": "string", "minLength": 1, "maxLength": 120}, "needsDeviceMeasure": {"type": "boolean"}, "note": {"type": "string", "maxLength": 300}}},
@@ -383,7 +385,6 @@
                         "background": {"type": "object", "required": ["token"], "additionalProperties": false, "properties": {"token": {"type": "string", "pattern": "^colors\\.[A-Za-z][A-Za-z0-9]*$"}, "note": {"type": "string", "maxLength": 300}, "source": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*\\.swift:[0-9]+$"}, "expect": {"type": "string", "minLength": 3, "maxLength": 200}}},
                         "backgroundClear": {"type": "object", "required": ["value", "unit"], "additionalProperties": false, "properties": {"value": {"type": ["number", "string", "boolean"]}, "unit": {"enum": ["color"]}, "source": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*\\.swift:[0-9]+$"}, "expect": {"type": "string", "minLength": 3, "maxLength": 200}, "valueLiteral": {"type": "string", "minLength": 1, "maxLength": 120}, "needsDeviceMeasure": {"type": "boolean"}, "note": {"type": "string", "maxLength": 300}}},
                         "cornerRadiusDefault": {"type": "object", "required": ["needsDeviceMeasure"], "additionalProperties": false, "properties": {"needsDeviceMeasure": {"const": true}, "unit": {"enum": ["pt"]}, "note": {"type": "string", "maxLength": 300}}},
-                        "cornerRadiusConnector": {"type": "object", "required": ["value", "unit"], "additionalProperties": false, "properties": {"value": {"type": ["number", "string", "boolean"]}, "unit": {"enum": ["pt"]}, "source": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*\\.swift:[0-9]+$"}, "expect": {"type": "string", "minLength": 3, "maxLength": 200}, "valueLiteral": {"type": "string", "minLength": 1, "maxLength": 120}, "needsDeviceMeasure": {"type": "boolean"}, "note": {"type": "string", "maxLength": 300}}},
                         "cornerRadiusCatalog": {"type": "object", "required": ["value", "unit"], "additionalProperties": false, "properties": {"value": {"type": ["number", "string", "boolean"]}, "unit": {"enum": ["pt"]}, "source": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*\\.swift:[0-9]+$"}, "expect": {"type": "string", "minLength": 3, "maxLength": 200}, "valueLiteral": {"type": "string", "minLength": 1, "maxLength": 120}, "needsDeviceMeasure": {"type": "boolean"}, "note": {"type": "string", "maxLength": 300}}},
                         "presentMotion": {"type": "object", "required": ["needsDeviceMeasure"], "additionalProperties": false, "properties": {"needsDeviceMeasure": {"const": true}, "unit": {"enum": ["transition"]}, "note": {"type": "string", "maxLength": 300}}},
                         "dismissMotion": {"type": "object", "required": ["needsDeviceMeasure"], "additionalProperties": false, "properties": {"needsDeviceMeasure": {"const": true}, "unit": {"enum": ["transition"]}, "note": {"type": "string", "maxLength": 300}}}
@@ -395,7 +396,7 @@
                     "additionalProperties": false,
                     "properties": {
                         "preview": {"type": "object", "required": ["value", "unit"], "additionalProperties": false, "properties": {"value": {"type": ["number", "string", "boolean"]}, "unit": {"enum": ["preview"]}, "source": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*\\.swift:[0-9]+$"}, "expect": {"type": "string", "minLength": 3, "maxLength": 200}, "valueLiteral": {"type": "string", "minLength": 1, "maxLength": 120}, "needsDeviceMeasure": {"type": "boolean"}, "note": {"type": "string", "maxLength": 300}}},
-                        "surfaces": {"type": "array", "minItems": 11, "maxItems": 11, "items": {
+                        "surfaces": {"type": "array", "minItems": 13, "maxItems": 13, "items": {
                                 "type": "object",
                                 "required": ["id", "source", "expect", "items"],
                                 "additionalProperties": false,

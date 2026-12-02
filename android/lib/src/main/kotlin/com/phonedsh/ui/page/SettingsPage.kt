@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -53,22 +55,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.style.TextOverflow
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.UiTags
 import com.phonedsh.ui.disclosure.PdshDisclosure
 import com.phonedsh.ui.state.EngineLifecycleFacts
 import com.phonedsh.ui.state.EngineLifecycleStatus
+import com.phonedsh.ui.surface.BACK_GLYPH
 import com.phonedsh.ui.surface.SettingsCardGap
+import com.phonedsh.ui.surface.SettingsChevron
 import com.phonedsh.ui.surface.SettingsChevronSlot
 import com.phonedsh.ui.surface.SettingsFootnoteRow
 import com.phonedsh.ui.surface.SettingsGroupCard
@@ -80,6 +88,7 @@ import com.phonedsh.ui.surface.SettingsListTopInset
 import com.phonedsh.ui.surface.SettingsMenuChevron
 import com.phonedsh.ui.surface.SettingsMenuChevronSlot
 import com.phonedsh.ui.surface.SettingsMenuTrailingInset
+import com.phonedsh.ui.surface.SettingsNavAction
 import com.phonedsh.ui.surface.SettingsNavBar
 import com.phonedsh.ui.surface.SettingsRootFirstSectionHeight
 import com.phonedsh.ui.surface.SettingsRootRowHeight
@@ -273,6 +282,18 @@ public enum class SettingsDestination {
 
     /** 我的 › 设置: every option the 我的 tab leaves out (`SettingsPage.swift:321`). */
     MORE_SETTINGS,
+
+    /** Plan A Level-2 aggregator: 远程与扩展连接 (MCP / SSH / GitHub Agent / Android ADB). */
+    REMOTE_CONNECTIONS,
+
+    /** Plan A Level-2 aggregator: 通用与显示 (外观 / 语言 / 字号 / 工作过程 / 快捷键 / 平台差异). */
+    GENERAL_DISPLAY,
+
+    /** Plan A Level-2 aggregator: 引擎与运行状态 (引擎状态 / 运行状态 / 异常重启). */
+    ENGINE_RUNTIME,
+
+    /** Plan A Level-2 aggregator: 关于 DSH Bot (关于 / 版本 / 开源许可). */
+    ABOUT_HUB,
 }
 
 /**
@@ -434,6 +455,8 @@ public data class SettingsFacts(
     public val buildNumber: String? = null,
     /** Raw package version for About; the index may use a separate signing-qualified label. */
     public val rawVersionName: String? = null,
+    /** Whether to show the keyboard-shortcuts entry; false hides hollow iOS-only rows on Android. */
+    public val showShortcuts: Boolean = true,
 )
 
 /** The web-search page's summary; kept for the host's snapshot, not drawn here. */
@@ -518,6 +541,8 @@ public data class SettingsScreenState(
     public val scheduleCount: Int? = null,
     /** 我的 › Tono 账号's facts (`SettingsPage.swift` `accountLink`); `null` = no session wired. */
     public val tonoAccount: TonoAccountFacts? = null,
+    /** Host visibility flag for the keyboard-shortcuts entry. */
+    public val showShortcuts: Boolean = true,
 ) {
     /** One row by id. */
     public fun row(id: String): SettingsRowView? =
@@ -884,6 +909,7 @@ public data class SettingsScreenState(
                 defaultPermissionReadOnlyReason = facts.defaultPermissionReadOnlyReason,
                 defaultPermissionStartupLocked = facts.defaultPermissionStartupLocked,
                 busyEnterMode = facts.busyEnterMode,
+                showShortcuts = facts.showShortcuts,
             )
         }
 
@@ -1183,6 +1209,16 @@ public fun SettingsPage(
     connectedComputerValue: String? = null,
     /** Opens ConnectedComputer (`SettingsPage.swift:353`); `null` leaves the row read-only. */
     onOpenConnectedComputer: (() -> Unit)? = null,
+    /** Shows a back button in `SettingsPageMode.TAB` when Me is pushed from a drawer (BUG-AND-730). */
+    showTabBack: Boolean = false,
+    /** Current chat mode (`true` = Bot, `false` = DSH) for the Me bottom workspace bar (BUG-AND-735). */
+    currentWorkspaceIsBot: Boolean? = null,
+    /** Legacy toggle callback kept for compatibility; prefer [onSelectWorkspaceMode]. */
+    onSwitchWorkspaceMode: (() -> Unit)? = null,
+    /** Selects `HomeTab.BOT` or `HomeTab.TASKS` directly from the Me bottom bar and exits Me (BUG-AND-735). */
+    onSelectWorkspaceMode: ((com.phonedsh.ui.nav.HomeTab) -> Unit)? = null,
+    /** When `true`, renders the recessed left-aligned title (`我的` / `Me`) with no `<` back button (BUG-AND-736). */
+    recessed: Boolean = false,
 ) {
     // The old tab enum is retained as the deep-link vocabulary used by the host.
     // A non-General incoming tab is still rendered as the requested pushed page.
@@ -1191,6 +1227,7 @@ public fun SettingsPage(
         return
     }
 
+    WithSettingsLocale(state.preferences.language?.id) {
     var page by remember { mutableStateOf(SettingsIndexPage.ROOT) }
     com.phonedsh.ui.nav.RouteBackLevel(backLevel, page != SettingsIndexPage.ROOT) {
         page = SettingsIndexPage.ROOT
@@ -1198,130 +1235,221 @@ public fun SettingsPage(
     val tokens = LocalUiTokens.current
     val preferences = state.preferences
     val lifecycle = state.engineLifecycle
-    val languageId = preferences.language?.id
-    val language = when (languageId) {
+    val languageId = preferences.language?.id ?: com.phonedsh.ui.i18n.LocalAppLocale.current.languageId
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish(languageId)
+    val language = when (preferences.language?.id) {
         "zh" -> UiStrings.SETTINGS_LANGUAGE_ZH
         "en" -> UiStrings.SETTINGS_LANGUAGE_EN
-        "system" -> UiStrings.settingsNativeText(languageId, "跟随系统", "System")
-        else -> UiStrings.settingsNativeText(languageId, UiStrings.SETTINGS_PERMISSION_UNSET, "Not set")
+        "system" -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_system)
+        else -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_not_set)
     }
     val appearance = when (preferences.appearance?.id) {
-        "system" -> UiStrings.settingsNativeText(languageId, "跟随系统", "System")
-        "light" -> UiStrings.settingsNativeText(languageId, "浅色", "Light")
-        "dark" -> UiStrings.settingsNativeText(languageId, "深色", "Dark")
-        else -> UiStrings.settingsNativeText(languageId, UiStrings.SETTINGS_PERMISSION_UNSET, "Not set")
+        "system" -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_system)
+        "light" -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_appearance_light)
+        "dark" -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_appearance_dark)
+        else -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_not_set)
     }
-    val fontSize = preferences.fontSizeConversation?.toString() ?: UiStrings.UNKNOWN
+    val fontSize = preferences.fontSizeConversation?.toString()
+        ?: com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_unknown)
     val providerValue = when {
-        state.providerSetupRequired == true -> "需要设置"
+        state.providerSetupRequired == true -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_setup_required)
         state.modelProviderName != null -> state.modelProviderName
-        else -> UiStrings.UNAVAILABLE
+        else -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_unavailable)
     }
-    val folderValue = state.folderCount?.toString() ?: UiStrings.UNAVAILABLE
+    val folderValue = state.folderCount?.toString()
+        ?: com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_unavailable)
     val archivedValue = when (val count = state.archivedSessionCount) {
-        null -> UiStrings.UNAVAILABLE
+        null -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_unavailable)
         0 -> null
         else -> count.toString()
     }
-    val permissionSummary = state.phonePermissionSummary ?: UiStrings.UNKNOWN
+    val permissionSummary = state.phonePermissionSummary?.let {
+        com.phonedsh.ui.i18n.PdshStrings.localize(it, isEnglish)
+    } ?: com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_unknown)
 
+    val ownsSubpageNavBar = page in setOf(
+        SettingsIndexPage.REMOTE_CONNECTIONS,
+        SettingsIndexPage.GENERAL_DISPLAY,
+        SettingsIndexPage.ENGINE_RUNTIME,
+        SettingsIndexPage.ABOUT_HUB,
+        SettingsIndexPage.DEVELOPER_FIRMWARE,
+    )
     androidx.compose.foundation.layout.Column(
         modifier = modifier
             .fillMaxSize()
             .background(tokens.colors.page)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
-        SettingsNavBar(
-            // `navigationTitle(title)`: 我的 for the tab, 设置 for the sheet and the
-            // pushed page (`SettingsPage.swift:124-129`).
-            title = if (page != SettingsIndexPage.ROOT) page.title(state.preferences.language?.id)
-            else if (mode == SettingsPageMode.TAB) UiStrings.settingsNativeText(
-                state.preferences.language?.id, "我的", "Me",
-            ) else UiStrings.settingsNativeText(
-                state.preferences.language?.id, UiStrings.SETTINGS, UiStrings.SETTINGS_EN,
-            ),
-            // The pushed 设置 page (`.more`) is a NavigationStack push, so its root
-            // has the stack's back; the tab root and the sheet root have none.
-            onBack = if (page == SettingsIndexPage.ROOT && mode == SettingsPageMode.MORE) onBack else null,
-            backTag = UiPageTags.SETTINGS_MORE_BACK,
-            leading = if (page == SettingsIndexPage.ROOT) null else {
-                {
-                    com.phonedsh.ui.icon.PdshIconView(
-                        icon = com.phonedsh.ui.icon.PdshIcon.CHEVRON_LEFT,
-                        size = com.phonedsh.ui.HomeMetrics.composerIcon,
-                        tint = tokens.colors.textPrimary,
-                        contentDescription = UiStrings.settingsNativeText(state.preferences.language?.id, UiStrings.BACK, "Back"),
-                        modifier = Modifier
-                            .clickable(role = Role.Button) { page = SettingsIndexPage.ROOT }
-                            .testTag("pdsh.settings.index.back")
-                            .padding(tokens.spacing.iconText),
-                    )
-                }
-            },
-            // 完成 belongs to the sheet only (`if mode == .sheet`, `SettingsPage.swift:103`).
-            trailing = if (mode == SettingsPageMode.SHEET) {
-                {
-                    // The iOS toolbar keeps its confirmation action on the 20 pt
-                    // content inset; the bar itself is already inside the 16 pt
-                    // chrome inset (`SettingsMetrics.DONE_TRAILING_INSET_PT`).
-                    Box(
-                        modifier = Modifier.padding(
-                            end = com.phonedsh.ui.SettingsMetrics.DONE_TRAILING_INSET_PT.dp -
-                                tokens.geometry.pageOuterMarginH,
-                        ),
-                    ) {
-                        SettingsBarAction(
-                            label = UiStrings.settingsNativeText(state.preferences.language?.id, UiStrings.SETTINGS_DONE, UiStrings.SETTINGS_DONE_EN),
-                            onClick = onBack,
-                            modifier = Modifier.testTag(UiPageTags.SETTINGS_DONE),
+        if (ownsSubpageNavBar) {
+            // Level-2 aggregator composables draw their own SettingsNavBar.
+        } else if (recessed && page == SettingsIndexPage.ROOT && mode == SettingsPageMode.TAB) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.cardInset),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    text = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_tab_me),
+                    style = LocalUiType.current.body.copy(
+                        fontSize = com.phonedsh.ui.HomeMetrics.CONTENT_INSET_PT.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.colors.textPrimary,
+                    ),
+                )
+            }
+        } else {
+            SettingsNavBar(
+                // `navigationTitle(title)`: 我的 for the tab, 设置 for the sheet and the
+                // pushed page (`SettingsPage.swift:124-129`).
+                title = if (page != SettingsIndexPage.ROOT) page.title(languageId)
+                else if (mode == SettingsPageMode.TAB) {
+                    com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_tab_me)
+                } else {
+                    com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_title)
+                },
+                // The pushed 设置 page (`.more`) and drawer-pushed 我的 page (`showTabBack`)
+                // carry a back button; standalone tab/sheet roots have none.
+                onBack = if (page == SettingsIndexPage.ROOT &&
+                    (mode == SettingsPageMode.MORE || (mode == SettingsPageMode.TAB && showTabBack))
+                ) onBack else null,
+                backTag = UiPageTags.SETTINGS_MORE_BACK,
+                leading = if (page == SettingsIndexPage.ROOT) null else {
+                    {
+                        SettingsNavAction(
+                            text = BACK_GLYPH,
+                            onClick = { page = SettingsIndexPage.ROOT },
+                            tag = "pdsh.settings.index.back",
+                            description = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_back),
                         )
                     }
-                }
-            } else null,
-        )
-        when (page) {
-            SettingsIndexPage.ROOT -> SettingsIndexList(
-                state = state,
-                mode = mode,
-                listState = indexListState,
-                language = language,
-                appearance = appearance,
-                fontSize = fontSize,
-                providerValue = providerValue,
-                folderValue = folderValue,
-                archivedValue = archivedValue,
-                permissionSummary = permissionSummary,
-                connectedComputerValue = connectedComputerValue,
-                onOpenConnectedComputer = onOpenConnectedComputer,
-                onNavigate = { destination ->
-                    when (destination) {
-                        SettingsDestination.PERMISSION_DEFAULTS -> page = SettingsIndexPage.PERMISSION_DEFAULTS
-                        SettingsDestination.LICENSES -> page = SettingsIndexPage.LICENSES
-                        SettingsDestination.SHORTCUTS -> onNavigate(destination)
-                        else -> onNavigate(destination)
-                    }
                 },
-                onSelectPreference = onSelectPreference,
-                onSelectDefaultPermission = onSelectDefaultPermission,
-                onToggleBackgroundKeepAlive = onToggleBackgroundKeepAlive,
-                onOpenAgentPresets = onOpenAgentPresets,
-                onOpenPhonePermissions = onOpenPhonePermissions,
-                onOpenPluginsTools = onOpenPluginsTools,
-                onOpenFolders = onOpenFolders,
-                onOpenArchivedSessions = onOpenArchivedSessions,
-                onOpenLocalPage = { page = it },
-                onRestartEngine = onRestartEngine,
+                // 完成 belongs to the sheet only (`if mode == .sheet`, `SettingsPage.swift:103`).
+                trailing = if (mode == SettingsPageMode.SHEET) {
+                    {
+                        // The iOS toolbar keeps its confirmation action on the 20 pt
+                        // content inset; the bar itself is already inside the 16 pt
+                        // chrome inset (`SettingsMetrics.DONE_TRAILING_INSET_PT`).
+                        Box(
+                            modifier = Modifier.padding(
+                                end = com.phonedsh.ui.SettingsMetrics.DONE_TRAILING_INSET_PT.dp -
+                                    tokens.geometry.pageOuterMarginH,
+                            ),
+                        ) {
+                            SettingsBarAction(
+                                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                                label = if (isEnglish) UiStrings.SETTINGS_DONE_EN else UiStrings.SETTINGS_DONE,
+                                onClick = onBack,
+                                modifier = Modifier.testTag(UiPageTags.SETTINGS_DONE),
+                            )
+                        }
+                    }
+                } else null,
             )
-            SettingsIndexPage.FONT_SIZE -> FontSizeSettingsPage(
-                preferences = preferences,
-                languageId = preferences.language?.id,
-                onSelectPreference = onSelectPreference,
-                onSelectFontFamily = onSelectFontFamily,
-            )
-            SettingsIndexPage.CONVERSATION -> ConversationSettingsPage(
-                preferences = preferences,
-                languageId = preferences.language?.id,
-                busyEnterMode = state.busyEnterMode,
+        }
+        val showWorkspaceBar = false
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (page) {
+                SettingsIndexPage.ROOT -> SettingsIndexList(
+                    state = state,
+                    mode = mode,
+                    listState = indexListState,
+                    language = language,
+                    appearance = appearance,
+                    fontSize = fontSize,
+                    providerValue = providerValue,
+                    folderValue = folderValue,
+                    archivedValue = archivedValue,
+                    permissionSummary = permissionSummary,
+                    connectedComputerValue = connectedComputerValue,
+                    onOpenConnectedComputer = onOpenConnectedComputer,
+                    hasBottomWorkspaceBar = showWorkspaceBar,
+                    onNavigate = { destination ->
+                        when (destination) {
+                            SettingsDestination.PERMISSION_DEFAULTS -> if (recessed) {
+                                onNavigate(destination)
+                            } else {
+                                page = SettingsIndexPage.PERMISSION_DEFAULTS
+                            }
+                            SettingsDestination.REMOTE_CONNECTIONS -> if (mode == SettingsPageMode.TAB) {
+                                onNavigate(destination)
+                            } else {
+                                page = SettingsIndexPage.REMOTE_CONNECTIONS
+                            }
+                            SettingsDestination.GENERAL_DISPLAY -> if (mode == SettingsPageMode.TAB) {
+                                onNavigate(destination)
+                            } else {
+                                page = SettingsIndexPage.GENERAL_DISPLAY
+                            }
+                            SettingsDestination.ENGINE_RUNTIME -> if (mode == SettingsPageMode.TAB) {
+                                onNavigate(destination)
+                            } else {
+                                page = SettingsIndexPage.ENGINE_RUNTIME
+                            }
+                            SettingsDestination.ABOUT_HUB -> if (mode == SettingsPageMode.TAB) {
+                                onNavigate(destination)
+                            } else {
+                                page = SettingsIndexPage.ABOUT_HUB
+                            }
+                            SettingsDestination.LICENSES -> page = SettingsIndexPage.LICENSES
+                            SettingsDestination.SHORTCUTS -> onNavigate(destination)
+                            else -> onNavigate(destination)
+                        }
+                    },
+                    onSelectPreference = onSelectPreference,
+                    onSelectDefaultPermission = onSelectDefaultPermission,
+                    onToggleBackgroundKeepAlive = onToggleBackgroundKeepAlive,
+                    onOpenAgentPresets = onOpenAgentPresets,
+                    onOpenPhonePermissions = onOpenPhonePermissions,
+                    onOpenPluginsTools = onOpenPluginsTools,
+                    onOpenFolders = onOpenFolders,
+                    onOpenArchivedSessions = onOpenArchivedSessions,
+                    onOpenLocalPage = { page = it },
+                    onRestartEngine = onRestartEngine,
+                )
+                SettingsIndexPage.REMOTE_CONNECTIONS -> RemoteConnectionsSettingsPage(
+                    languageId = preferences.language?.id,
+                    onNavigate = onNavigate,
+                    onBack = { page = SettingsIndexPage.ROOT },
+                )
+                SettingsIndexPage.GENERAL_DISPLAY -> GeneralDisplaySettingsPage(
+                    state = state,
+                    onNavigate = onNavigate,
+                    onToggleBackgroundKeepAlive = onToggleBackgroundKeepAlive,
+                    onSelectBusyEnterMode = onSelectBusyEnterMode,
+                    onSelectPreference = onSelectPreference,
+                    onSelectFontFamily = onSelectFontFamily,
+                    onToggleDeveloperTools = onToggleDeveloperTools,
+                    onBack = { page = SettingsIndexPage.ROOT },
+                )
+                SettingsIndexPage.ENGINE_RUNTIME -> EngineRuntimeSettingsPage(
+                    state = state,
+                    onNavigate = onNavigate,
+                    onRestartEngine = onRestartEngine,
+                    onBack = { page = SettingsIndexPage.ROOT },
+                )
+                SettingsIndexPage.ABOUT_HUB -> AboutHubSettingsPage(
+                    state = state,
+                    onOpenAboutDetail = { onNavigate(SettingsDestination.ABOUT) },
+                    licenseEntries = licenseEntries,
+                    onBack = { page = SettingsIndexPage.ROOT },
+                )
+                SettingsIndexPage.DEVELOPER_FIRMWARE -> DeveloperFirmwareSettingsPage(
+                    onOpenDeveloperTools = { onNavigate(SettingsDestination.DEV_TOOLS) },
+                    onBack = { page = SettingsIndexPage.ROOT },
+                    languageId = preferences.language?.id,
+                )
+                SettingsIndexPage.FONT_SIZE -> FontSizeSettingsPage(
+                    preferences = preferences,
+                    languageId = preferences.language?.id,
+                    onSelectPreference = onSelectPreference,
+                    onSelectFontFamily = onSelectFontFamily,
+                )
+                SettingsIndexPage.CONVERSATION -> ConversationSettingsPage(
+                    preferences = preferences,
+                    languageId = preferences.language?.id,
+                    busyEnterMode = state.busyEnterMode,
                 onSelectPreference = onSelectPreference,
                 onSelectBusyEnterMode = onSelectBusyEnterMode,
                 onToggleDeveloperTools = onToggleDeveloperTools,
@@ -1342,13 +1470,44 @@ public fun SettingsPage(
                 onBack = { page = SettingsIndexPage.ROOT },
                 embedded = true,
             )
-            SettingsIndexPage.LICENSES -> LicensesPage(entries = licenseEntries, embedded = true, onBack = { page = SettingsIndexPage.ROOT })
+                SettingsIndexPage.LICENSES -> LicensesPage(entries = licenseEntries, embedded = true, onBack = { page = SettingsIndexPage.ROOT })
+            }
         }
+        if (showWorkspaceBar && currentWorkspaceIsBot != null) {
+            com.phonedsh.ui.nav.WorkspaceModeBottomBar(
+                currentIsBot = currentWorkspaceIsBot,
+                onSelectBot = {
+                    if (onSelectWorkspaceMode != null) {
+                        onSelectWorkspaceMode(com.phonedsh.ui.nav.HomeTab.BOT)
+                    } else if (currentWorkspaceIsBot) {
+                        onBack()
+                    } else {
+                        onSwitchWorkspaceMode?.invoke()
+                    }
+                },
+                onSelectDsh = {
+                    if (onSelectWorkspaceMode != null) {
+                        onSelectWorkspaceMode(com.phonedsh.ui.nav.HomeTab.TASKS)
+                    } else if (!currentWorkspaceIsBot) {
+                        onBack()
+                    } else {
+                        onSwitchWorkspaceMode?.invoke()
+                    }
+                },
+                languageId = languageId,
+            )
+        }
+    }
     }
 }
 
 private enum class SettingsIndexPage(val titleZh: String, val titleEn: String) {
     ROOT(UiStrings.SETTINGS, UiStrings.SETTINGS_EN),
+    REMOTE_CONNECTIONS("远程与扩展连接", "Remote and extensions"),
+    GENERAL_DISPLAY("通用与显示", "General and display"),
+    ENGINE_RUNTIME("引擎与运行状态", "Engine and runtime"),
+    ABOUT_HUB("关于 DSH Bot", "About DSH Bot"),
+    DEVELOPER_FIRMWARE("板子与固件工具", "Board and firmware tools"),
     FONT_SIZE("字号", UiStrings.SETTINGS_ROW_FONT_SIZE_EN),
     CONVERSATION(UiStrings.SETTINGS_ROW_WORK_DETAILS, UiStrings.SETTINGS_ROW_WORK_DETAILS_EN),
     PERMISSION_DEFAULTS(UiStrings.PERMISSION_DEFAULTS_TITLE, UiStrings.PERMISSION_DEFAULTS_TITLE_EN),
@@ -1371,6 +1530,7 @@ private fun SettingsIndexList(
     permissionSummary: String,
     connectedComputerValue: String?,
     onOpenConnectedComputer: (() -> Unit)?,
+    hasBottomWorkspaceBar: Boolean,
     onNavigate: (SettingsDestination) -> Unit,
     onSelectPreference: ((SettingsPreferenceChoice) -> Unit)?,
     onOpenAgentPresets: (() -> Unit)?,
@@ -1383,138 +1543,221 @@ private fun SettingsIndexList(
     onSelectDefaultPermission: ((PermissionTier) -> Unit)?,
     onToggleBackgroundKeepAlive: (Boolean) -> Unit,
 ) {
-    val languageId = state.preferences.language?.id
-    fun native(chinese: String, english: String): String = UiStrings.settingsNativeText(languageId, chinese, english)
+    val languageId = state.preferences.language?.id ?: com.phonedsh.ui.i18n.LocalAppLocale.current.languageId
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish(languageId)
+    fun native(chinese: String, english: String): String = if (isEnglish) english else chinese
+    val unknownLabel = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_unknown)
+    val unavailableLabel = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_unavailable)
+    val tierViewOnly = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_tier_view_only)
+    val tierWorkspaceWrite = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_tier_workspace_write)
+    val tierFullAccess = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_tier_full_access)
+    val tierUnset = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_not_set)
     fun tierTitle(tier: PermissionTier?): String = when (tier) {
-        PermissionTier.VIEW_ONLY -> native(UiStrings.PERMISSION_TIER_VIEW_ONLY, "Read only")
-        PermissionTier.WORKSPACE_WRITE -> native(UiStrings.PERMISSION_TIER_WORKSPACE_WRITE, "Workspace write")
-        PermissionTier.FULL_ACCESS -> native(UiStrings.PERMISSION_TIER_FULL_ACCESS, "Full access")
-        null -> native(UiStrings.SETTINGS_PERMISSION_UNSET, "Not set")
+        PermissionTier.VIEW_ONLY -> tierViewOnly
+        PermissionTier.WORKSPACE_WRITE -> tierWorkspaceWrite
+        PermissionTier.FULL_ACCESS -> tierFullAccess
+        null -> tierUnset
     }
-    val engineLabel = state.engineLifecycle?.statusLabel ?: state.engineLifecycle?.status?.settingsLabel() ?: UiStrings.UNKNOWN
-    // One list for the three placements, filtered by [mode] below: the 我的 tab's
-    // groups come first (`profileSection` + `tabSections`, `SettingsPage.swift:256-325`),
-    // then the six titled groups the sheet and the pushed 设置 page share.
+    val engineLabel = com.phonedsh.ui.i18n.PdshStrings.engineStatusText(
+        rawLabel = state.engineLifecycle?.statusLabel,
+        status = state.engineLifecycle?.status,
+        isEnglish = isEnglish,
+    )
+    val tonoValue = state.tonoAccount?.takeIf { it.available }?.let { account ->
+        when {
+            !account.signedIn -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_tono_signed_out)
+            account.phoneHint != null -> com.phonedsh.ui.i18n.pdshString(
+                com.phonedsh.lib.R.string.pdsh_settings_tono_phone_tail,
+                account.phoneHint,
+            )
+            else -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_tono_signed_in)
+        }
+    }
+    val aboutAppTitle = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_about_app)
+    val versionValue = state.versionName?.let { com.phonedsh.ui.i18n.PdshStrings.localize(it, isEnglish) }
+    val compactVersionValue = versionValue?.substringBefore(" · ")
+    val generalDisplaySummary = if (appearance == language) appearance else "$appearance · $language"
+    // Plan A refined layered IA for the 我的 tab (BUG-AND-737, zero omissions):
+    // top conditional restart (only on needsReset) -> Tono account -> 5 titled groups
+    // (Models & agents, Devices & connections, Automation & data, Permissions & security,
+    // General & about), with all rows keeping transparent linear vector icons.
+    // The SHEET / MORE groups follow for SettingsPageMode.SHEET & SettingsPageMode.MORE.
     val sections = listOf(
-        // Who is running: the app, the engine state and the model in use; tapping
-        // opens 运行状态 (`profileSection`, `:258-289`).
-        SettingsIndexSection("me.profile", "", listOf(
-            SettingsIndexEntry("me.profile", "Phone DSH", com.phonedsh.ui.icon.PdshIcon.INFO,
-                subtitle = when (state.providerSetupRequired) {
-                    true -> native("待配置模型服务", "Model setup required") + "\n" +
-                        (state.modelProviderName ?: native("还没有配置模型服务", "No model service configured"))
-                    else -> listOfNotNull(engineLabel, state.modelProviderName).joinToString(" · ")
-                },
-                callback = { onNavigate(SettingsDestination.RUNTIME_DETAILS) }),
-        ), modes = TAB_ONLY),
-        // A failed engine surfaces its restart on the tab too (`:295-301`).
+        // Conditional restart engine alert: shown only when the engine needs a reset.
         SettingsIndexSection("me.restart", "", if (state.engineLifecycle?.needsReset == true) listOf(
-            SettingsIndexEntry("me.engineRestart", native("重新启动引擎", UiStrings.SETTINGS_ROW_RESTART_EN), com.phonedsh.ui.icon.PdshIcon.REFRESH,
-                value = if (onRestartEngine == null) UiStrings.UNAVAILABLE else null,
-                enabled = onRestartEngine != null, callback = onRestartEngine),
-        ) else emptyList(), footer = native(UiStrings.SETTINGS_ENGINE_RESET_FOOTER, UiStrings.SETTINGS_ENGINE_RESET_FOOTER_EN), modes = TAB_ONLY),
-        // The account first: 未登录 · 点此登录 or the phone tail (`accountLink`).
-        SettingsIndexSection("me.account", "", listOf(
-            SettingsIndexEntry("me.tonoAccount", native("Tono 账号", "Tono account"), com.phonedsh.ui.icon.PdshIcon.PEOPLE,
-                value = state.tonoAccount?.takeIf { it.available }?.let { account ->
-                    if (!account.signedIn) native("未登录 · 点此登录", "Signed out · Sign in")
-                    else account.phoneHint?.let { native("尾号 $it", "…$it") } ?: native("已登录", "Signed in")
-                },
-                callback = { onNavigate(SettingsDestination.TONO_ACCOUNT) }),
-        ), modes = TAB_ONLY),
-        // Models, schedules and devices (`:302-314`).
-        SettingsIndexSection("me.common", "", listOf(
-            SettingsIndexEntry("me.modelProvider", native("模型服务", UiStrings.MODEL_PROVIDER_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.CPU, providerValue, callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) }),
-            SettingsIndexEntry("me.schedules", native("定时任务", "Scheduled tasks"), com.phonedsh.ui.icon.PdshIcon.LIST,
-                value = state.scheduleCount?.takeIf { it > 0 }?.toString(),
-                callback = { onNavigate(SettingsDestination.SCHEDULES) }),
-            SettingsIndexEntry("me.devices", native("设备连接", "Devices"), com.phonedsh.ui.icon.PdshIcon.NETWORK,
-                value = native("蓝牙", "Bluetooth"), callback = { onNavigate(SettingsDestination.BLUETOOTH) }),
-        ), modes = TAB_ONLY),
-        // Phone permissions and the archive (`:315-318`).
-        SettingsIndexSection("me.phone", "", listOf(
-            SettingsIndexEntry("me.phonePermissions", native("手机权限", UiStrings.PHONE_PERMISSIONS_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.HAND, permissionSummary,
-                enabled = onOpenPhonePermissions != null, callback = onOpenPhonePermissions),
-            SettingsIndexEntry("me.archivedSessions", native(UiStrings.SETTINGS_ROW_ARCHIVED_SESSIONS, UiStrings.SETTINGS_ROW_ARCHIVED_SESSIONS_EN), com.phonedsh.ui.icon.PdshIcon.ARCHIVE, archivedValue,
-                enabled = onOpenArchivedSessions != null, callback = onOpenArchivedSessions),
-        ), modes = TAB_ONLY),
-        // 设置 (every other option) and 关于 (`:319-324`). 已连接的电脑 is the
-        // first clickable row of this untitled group (`SettingsPage.swift:347-358`).
-        SettingsIndexSection("me.more", "", listOf(
             SettingsIndexEntry(
-                SettingsScreenState.CONNECTED_COMPUTER_ROW_ID,
-                UiStrings.PC_SETTINGS_ROW,
-                com.phonedsh.ui.icon.PdshIcon.NETWORK,
-                value = connectedComputerValue ?: UiStrings.UNKNOWN,
+                id = "me.engineRestart",
+                title = native("重新启动引擎", "Restart engine"),
+                icon = com.phonedsh.ui.icon.PdshIcon.REFRESH,
+                value = if (onRestartEngine == null) unavailableLabel else null,
+                enabled = onRestartEngine != null,
+                callback = onRestartEngine,
+            ),
+        ) else emptyList(), footer = native(UiStrings.SETTINGS_ENGINE_RESET_FOOTER, UiStrings.SETTINGS_ENGINE_RESET_FOOTER_EN)),
+        // First group: Tono account (no duplicate top DSH Bot engine profile card).
+        SettingsIndexSection("me.account", "", listOf(
+            SettingsIndexEntry(
+                id = "me.tonoAccount",
+                title = native("Tono 账号", "Tono account"),
+                icon = com.phonedsh.ui.icon.PdshIcon.PERSON_CIRCLE,
+                value = tonoValue,
+                callback = { onNavigate(SettingsDestination.TONO_ACCOUNT) },
+            ),
+        )),
+        // Group 1: Models & agents.
+        SettingsIndexSection("me.modelsAgents", native("模型与智能体", "Models & agents"), listOf(
+            SettingsIndexEntry(
+                id = "me.modelProvider",
+                title = native("模型服务", "Model providers"),
+                icon = com.phonedsh.ui.icon.PdshIcon.CPU,
+                value = providerValue,
+                callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) },
+            ),
+            SettingsIndexEntry(
+                id = "me.agentPresets",
+                title = native("Agent 预设", "Agent presets"),
+                icon = com.phonedsh.ui.icon.PdshIcon.PEOPLE,
+                value = if (onOpenAgentPresets == null) unavailableLabel else null,
+                enabled = onOpenAgentPresets != null,
+                callback = onOpenAgentPresets,
+            ),
+            SettingsIndexEntry(
+                id = "me.pluginsTools",
+                title = native("插件与工具", "Plugins & tools"),
+                icon = com.phonedsh.ui.icon.PdshIcon.PUZZLE,
+                value = if (onOpenPluginsTools == null) unavailableLabel else null,
+                enabled = onOpenPluginsTools != null,
+                callback = onOpenPluginsTools,
+            ),
+        )),
+        // Group 2: Devices & connections.
+        SettingsIndexSection("me.devicesConnections", native("设备与连接", "Devices & connections"), listOf(
+            SettingsIndexEntry(
+                id = "me.devices",
+                title = native("设备连接", "Devices"),
+                icon = com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO,
+                value = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_value_bluetooth),
+                callback = { onNavigate(SettingsDestination.BLUETOOTH) },
+            ),
+            SettingsIndexEntry(
+                id = SettingsScreenState.CONNECTED_COMPUTER_ROW_ID,
+                title = native("已连接的电脑", "Connected computer"),
+                icon = com.phonedsh.ui.icon.PdshIcon.DESKTOP_COMPUTER,
+                value = com.phonedsh.ui.i18n.PdshStrings.connectedComputerValue(connectedComputerValue, isEnglish),
                 enabled = onOpenConnectedComputer != null,
                 callback = onOpenConnectedComputer,
             ),
-            SettingsIndexEntry("me.settings", native(UiStrings.SETTINGS, UiStrings.SETTINGS_EN), com.phonedsh.ui.icon.PdshIcon.GEAR, callback = { onNavigate(SettingsDestination.MORE_SETTINGS) }),
-            SettingsIndexEntry("me.about", native("关于 Phone DSH", "About Phone DSH"), com.phonedsh.ui.icon.PdshIcon.INFO, callback = { onNavigate(SettingsDestination.ABOUT) }),
-        ), modes = TAB_ONLY),
-        SettingsIndexSection("modelsAgents", native(UiStrings.SETTINGS_SECTION_MODELS_AGENTS, UiStrings.SETTINGS_SECTION_MODELS_AGENTS_EN), listOf(
-            SettingsIndexEntry("modelProvider", native("模型服务", UiStrings.MODEL_PROVIDER_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.CPU, providerValue, callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) }, modes = SHEET_ONLY),
-            SettingsIndexEntry("tonoAccount", native("Tono 账号", "Tono account"), com.phonedsh.ui.icon.PdshIcon.PEOPLE, callback = { onNavigate(SettingsDestination.TONO_ACCOUNT) }, modes = SHEET_ONLY),
-            SettingsIndexEntry("agentPresets", native("Agent 预设", "Agent presets"), com.phonedsh.ui.icon.PdshIcon.PEOPLE,
-                value = if (onOpenAgentPresets == null) UiStrings.UNAVAILABLE else null,
-                enabled = onOpenAgentPresets != null, callback = onOpenAgentPresets),
-            SettingsIndexEntry("pluginsTools", native("插件与工具", "Plugins and tools"), com.phonedsh.ui.icon.PdshIcon.PUZZLE,
-                value = if (onOpenPluginsTools == null) UiStrings.UNAVAILABLE else null,
-                enabled = onOpenPluginsTools != null, callback = onOpenPluginsTools),
+            SettingsIndexEntry(
+                id = "me.remoteConnections",
+                title = native("远程与扩展连接", "Remote & extended"),
+                icon = com.phonedsh.ui.icon.PdshIcon.SERVER_RACK,
+                value = null,
+                callback = { onNavigate(SettingsDestination.REMOTE_CONNECTIONS) },
+            ),
         )),
-        SettingsIndexSection("permissionsPrivacy", native(UiStrings.SETTINGS_SECTION_PERMISSIONS_PRIVACY, UiStrings.SETTINGS_SECTION_PERMISSIONS_PRIVACY_EN), listOf(
-            SettingsIndexEntry("permissionDefaults", native("新会话默认权限", UiStrings.PERMISSION_DEFAULTS_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.LOCK_SHIELD,
-                tierTitle(state.defaultPermissionTier), callback = { onNavigate(SettingsDestination.PERMISSION_DEFAULTS) }),
-            SettingsIndexEntry("phonePermissions", native("手机权限", UiStrings.PHONE_PERMISSIONS_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.HAND, permissionSummary,
-                enabled = onOpenPhonePermissions != null, callback = onOpenPhonePermissions, modes = SHEET_ONLY),
-            SettingsIndexEntry("network", native("网络访问", UiStrings.SETTINGS_ROW_NETWORK_EN), com.phonedsh.ui.icon.PdshIcon.NETWORK, callback = { onNavigate(SettingsDestination.EGRESS) }),
-            SettingsIndexEntry("mcp", native("MCP 与局域网设备", "MCP and LAN devices"), com.phonedsh.ui.icon.PdshIcon.DATABASE, callback = { onNavigate(SettingsDestination.MCP) }),
-            SettingsIndexEntry("ssh", native("SSH 主机", "SSH hosts"), com.phonedsh.ui.icon.PdshIcon.TERMINAL, callback = { onNavigate(SettingsDestination.SSH) }),
-            SettingsIndexEntry("githubAgent", native("GitHub Agent", "GitHub agent"), com.phonedsh.ui.icon.PdshIcon.CODE, callback = { onNavigate(SettingsDestination.GITHUB_AGENT) }),
-            SettingsIndexEntry("bluetooth", native("蓝牙设备", "Bluetooth devices"), com.phonedsh.ui.icon.PdshIcon.NETWORK, callback = { onNavigate(SettingsDestination.BLUETOOTH) }),
-            SettingsIndexEntry("androidAdb", native("Android ADB", "Android ADB"), com.phonedsh.ui.icon.PdshIcon.DEVICE, callback = { onNavigate(SettingsDestination.ANDROID_ADB) }),
+        // Group 3: Automation & data.
+        SettingsIndexSection("me.automationData", native("自动化与数据", "Automation & data"), listOf(
+            SettingsIndexEntry(
+                id = "me.schedules",
+                title = native("定时任务", "Scheduled tasks"),
+                icon = com.phonedsh.ui.icon.PdshIcon.CLOCK,
+                value = state.scheduleCount?.takeIf { it > 0 }?.toString(),
+                callback = { onNavigate(SettingsDestination.SCHEDULES) },
+            ),
+            SettingsIndexEntry(
+                id = "me.folders",
+                title = native("文件夹", "Folders"),
+                icon = com.phonedsh.ui.icon.PdshIcon.FOLDER,
+                value = folderValue,
+                enabled = onOpenFolders != null,
+                callback = onOpenFolders,
+            ),
+            SettingsIndexEntry(
+                id = "me.archivedSessions",
+                title = native("已归档会话", "Archived sessions"),
+                icon = com.phonedsh.ui.icon.PdshIcon.ARCHIVE,
+                value = archivedValue,
+                enabled = onOpenArchivedSessions != null,
+                callback = onOpenArchivedSessions,
+            ),
         )),
-        SettingsIndexSection("conversation", native(UiStrings.SETTINGS_SECTION_CONVERSATION, UiStrings.SETTINGS_SECTION_CONVERSATION_EN), listOf(
-            SettingsIndexEntry.menu("appearance", native("外观", UiStrings.SETTINGS_ROW_APPEARANCE_EN), com.phonedsh.ui.icon.PdshIcon.GEAR, appearance,
-                listOf(SettingsMenuOption("system", native("跟随系统", "System")), SettingsMenuOption("light", native("浅色", "Light")), SettingsMenuOption("dark", native("深色", "Dark"))),
-                SettingsScreenState.APPEARANCE_ROW_ID, state.preferences.appearance?.id, onSelectPreference),
-            SettingsIndexEntry.menu("language", native(UiStrings.SETTINGS_ROW_LANGUAGE, UiStrings.SETTINGS_ROW_LANGUAGE_EN), com.phonedsh.ui.icon.PdshIcon.GLOBE, language,
-                listOf(SettingsMenuOption("system", native("跟随系统", "System")), SettingsMenuOption("zh", UiStrings.SETTINGS_LANGUAGE_ZH), SettingsMenuOption("en", UiStrings.SETTINGS_LANGUAGE_EN)),
-                SettingsScreenState.LANGUAGE_ROW_ID, state.preferences.language?.id, onSelectPreference),
-            SettingsIndexEntry("fontSize", native("字号", UiStrings.SETTINGS_ROW_FONT_SIZE_EN), com.phonedsh.ui.icon.PdshIcon.TEXT_SIZE, fontSize, callback = { onOpenLocalPage(SettingsIndexPage.FONT_SIZE) }),
-            SettingsIndexEntry("workDetails", native(UiStrings.SETTINGS_ROW_WORK_DETAILS, UiStrings.SETTINGS_ROW_WORK_DETAILS_EN), com.phonedsh.ui.icon.PdshIcon.LIST, callback = { onOpenLocalPage(SettingsIndexPage.CONVERSATION) }),
-            SettingsIndexEntry("shortcuts", native("快捷键", UiStrings.SETTINGS_ROW_SHORTCUTS_EN), com.phonedsh.ui.icon.PdshIcon.COMMAND, callback = { onNavigate(SettingsDestination.SHORTCUTS) }),
+        // Group 4: Permissions & security.
+        SettingsIndexSection("me.permissionsSecurity", native("权限与安全", "Permissions & security"), listOf(
+            SettingsIndexEntry(
+                id = "me.phonePermissions",
+                title = native("手机权限", "Phone permissions"),
+                icon = com.phonedsh.ui.icon.PdshIcon.HAND,
+                value = permissionSummary,
+                enabled = onOpenPhonePermissions != null,
+                callback = onOpenPhonePermissions,
+            ),
+            SettingsIndexEntry(
+                id = "me.permissionDefaults",
+                title = native("新会话默认权限", "Default permission for new chats"),
+                icon = com.phonedsh.ui.icon.PdshIcon.LOCK_SHIELD,
+                value = tierTitle(state.defaultPermissionTier),
+                callback = { onNavigate(SettingsDestination.PERMISSION_DEFAULTS) },
+            ),
+            SettingsIndexEntry(
+                id = "me.network",
+                title = native("网络访问", "Network access"),
+                icon = com.phonedsh.ui.icon.PdshIcon.NETWORK,
+                callback = { onNavigate(SettingsDestination.EGRESS) },
+            ),
         )),
-        SettingsIndexSection("sessionsFiles", native(UiStrings.SETTINGS_SECTION_SESSIONS_FILES, UiStrings.SETTINGS_SECTION_SESSIONS_FILES_EN), listOf(
-            SettingsIndexEntry("folders", native("文件夹", "Folders"), com.phonedsh.ui.icon.PdshIcon.FOLDER, folderValue,
-                enabled = onOpenFolders != null, callback = onOpenFolders),
-            SettingsIndexEntry("archivedSessions", native(UiStrings.SETTINGS_ROW_ARCHIVED_SESSIONS, UiStrings.SETTINGS_ROW_ARCHIVED_SESSIONS_EN), com.phonedsh.ui.icon.PdshIcon.ARCHIVE, archivedValue,
-                enabled = onOpenArchivedSessions != null, callback = onOpenArchivedSessions, modes = SHEET_ONLY),
+        // Group 5: General & about.
+        SettingsIndexSection("me.generalAbout", native("通用与关于", "General & about"), listOf(
+            SettingsIndexEntry(
+                id = "me.generalDisplay",
+                title = native("通用与显示", "General & display"),
+                icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
+                value = generalDisplaySummary,
+                callback = { onNavigate(SettingsDestination.GENERAL_DISPLAY) },
+            ),
+            SettingsIndexEntry(
+                id = "me.engineRuntime",
+                title = native("引擎与运行状态", "Engine & runtime"),
+                icon = com.phonedsh.ui.icon.PdshIcon.BOLT,
+                value = engineLabel,
+                callback = { onNavigate(SettingsDestination.ENGINE_RUNTIME) },
+            ),
+            SettingsIndexEntry(
+                id = "me.about",
+                title = native("关于 DSH Bot", "About DSH Bot"),
+                icon = com.phonedsh.ui.icon.PdshIcon.INFO,
+                value = compactVersionValue,
+                callback = { onNavigate(SettingsDestination.ABOUT_HUB) },
+            ),
         )),
-        SettingsIndexSection("engine", native("引擎", UiStrings.SETTINGS_ROW_ENGINE_EN), buildList {
-            add(SettingsIndexEntry("engineStatus", native("引擎状态", UiStrings.SETTINGS_ROW_ENGINE_EN), com.phonedsh.ui.icon.PdshIcon.BOLT,
-                state.engineLifecycle?.statusLabel ?: state.engineLifecycle?.status?.settingsLabel() ?: UiStrings.UNKNOWN))
-            if (state.engineLifecycle?.needsReset == true) {
-                add(SettingsIndexEntry("engineRestart", native("重新启动引擎", UiStrings.SETTINGS_ROW_RESTART_EN), com.phonedsh.ui.icon.PdshIcon.REFRESH,
-                    value = if (onRestartEngine == null) UiStrings.UNAVAILABLE else null,
-                    enabled = onRestartEngine != null, callback = onRestartEngine))
-            }
-            add(SettingsIndexEntry("runtimeDetails", native("运行状态", UiStrings.SETTINGS_ROW_RUNTIME_EN), com.phonedsh.ui.icon.PdshIcon.WAVEFORM, callback = { onNavigate(SettingsDestination.RUNTIME_DETAILS) }))
-        }, footer = if (state.engineLifecycle?.needsReset == true) native(UiStrings.SETTINGS_ENGINE_RESET_FOOTER, UiStrings.SETTINGS_ENGINE_RESET_FOOTER_EN) else null),
-        SettingsIndexSection("about", native("关于", "About"), listOf(
-            SettingsIndexEntry("about", native("关于 Phone DSH", "About Phone DSH"), com.phonedsh.ui.icon.PdshIcon.INFO, callback = { onNavigate(SettingsDestination.ABOUT) }, modes = SHEET_ONLY),
-            SettingsIndexEntry("version", native("版本", "Version"), com.phonedsh.ui.icon.PdshIcon.NUMBER, state.versionName ?: UiStrings.UNKNOWN),
-            SettingsIndexEntry("licenses", native(UiStrings.ABOUT_LICENSES, "Open-source licenses"), com.phonedsh.ui.icon.PdshIcon.DOCUMENT, callback = { onOpenLocalPage(SettingsIndexPage.LICENSES) }),
+        // Group 6: Developer firmware & board tools (DEBUG).
+        SettingsIndexSection("me.developerFirmware", native("开发者（仅 DEBUG）", "Developer (DEBUG)"), listOf(
+            SettingsIndexEntry(
+                id = "me.developerFirmware",
+                title = native("板子与固件工具", "Board and firmware tools"),
+                icon = com.phonedsh.ui.icon.PdshIcon.TERMINAL,
+                callback = {
+                    if (mode == SettingsPageMode.TAB) {
+                        onNavigate(SettingsDestination.DEV_TOOLS)
+                    } else {
+                        onOpenLocalPage(SettingsIndexPage.DEVELOPER_FIRMWARE)
+                    }
+                },
+            ),
         )),
-        androidSettingsSection(
-            state = state,
-            onNavigate = onNavigate,
-            onToggleBackgroundKeepAlive = onToggleBackgroundKeepAlive,
-        ),
     ).visibleIn(mode)
+    val tokens = LocalUiTokens.current
+    val isTabMode = mode == SettingsPageMode.TAB
     androidx.compose.foundation.lazy.LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().navigationBarsPadding().testTag(SETTINGS_INDEX_LIST_TAG),
+        contentPadding = when {
+            hasBottomWorkspaceBar -> androidx.compose.foundation.layout.PaddingValues(bottom = tokens.geometry.pageOuterMarginH)
+            isTabMode -> androidx.compose.foundation.layout.PaddingValues(bottom = com.phonedsh.ui.HomeMetrics.tabIcon)
+            else -> androidx.compose.foundation.layout.PaddingValues()
+        },
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (hasBottomWorkspaceBar) Modifier else Modifier.navigationBarsPadding())
+            .testTag(SETTINGS_INDEX_LIST_TAG),
     ) {
         sections.forEach { section ->
             item(key = section.id) {
@@ -1522,7 +1765,7 @@ private fun SettingsIndexList(
                 val titled = section.title.isNotBlank()
                 val topGap = when {
                     titled -> null
-                    firstSection -> com.phonedsh.ui.surface.SettingsSubPageGroupedTopInset
+                    firstSection -> if (isTabMode) com.phonedsh.ui.HomeMetrics.navTop else com.phonedsh.ui.surface.SettingsSubPageGroupedTopInset
                     else -> SettingsCardGap
                 }
                 Column(
@@ -1538,12 +1781,24 @@ private fun SettingsIndexList(
                         com.phonedsh.ui.surface.SettingsSectionLabel(
                             section.title,
                             tag = UiPageTags.SETTINGS_INDEX_GROUP_PREFIX + section.id,
-                            bandHeight = if (firstSection) SettingsRootFirstSectionHeight else SettingsRootTitledSectionGap,
+                            bandHeight = when {
+                                isTabMode -> com.phonedsh.ui.HomeMetrics.blockGap * 2
+                                firstSection -> SettingsRootFirstSectionHeight
+                                else -> SettingsRootTitledSectionGap
+                            },
                         )
                     }
                     SettingsGroupCard {
-                        section.entries.forEachIndexed { index, entry ->
-                            SettingsIndexRow(entry, dividerBelow = index != section.entries.lastIndex)
+                        Column(
+                            modifier = if (isTabMode) Modifier.padding(vertical = tokens.spacing.jsonChevronGap) else Modifier,
+                        ) {
+                            section.entries.forEachIndexed { index, entry ->
+                                SettingsIndexRow(
+                                    entry,
+                                    dividerBelow = !isTabMode && index != section.entries.lastIndex,
+                                    compactTab = isTabMode,
+                                )
+                            }
                         }
                     }
                     section.footer?.let { com.phonedsh.ui.surface.SettingsFootnoteRow(text = it) }
@@ -1555,26 +1810,28 @@ private fun SettingsIndexList(
 
 private const val SETTINGS_INDEX_LIST_TAG: String = UiTags.SETTINGS_LIST
 
-private fun androidSettingsSection(
+internal fun androidSettingsSection(
     state: SettingsScreenState,
     onNavigate: (SettingsDestination) -> Unit,
     onToggleBackgroundKeepAlive: (Boolean) -> Unit,
+    isEnglish: Boolean = false,
 ): SettingsIndexSection {
     val background = state.row(SettingsScreenState.BACKGROUND_ROW_ID)
     val notifications = state.row(SettingsScreenState.NOTIFICATIONS_ROW_ID)
     val battery = state.row(SettingsScreenState.BATTERY_ROW_ID)
     val predictiveBack = state.row(SettingsScreenState.BACK_ROW_ID)
     val status = state.row(SettingsScreenState.STATUS_ROW_ID)?.text
+    fun loc(s: String): String = com.phonedsh.ui.i18n.PdshStrings.localize(s, isEnglish)
     return SettingsIndexSection(
         id = "platform",
-        title = "平台差异",
+        title = if (isEnglish) "Platform" else "平台差异",
         entries = buildList {
             background?.let { row ->
                 add(SettingsIndexEntry(
                     id = "platform.backgroundKeepAlive",
-                    title = row.title,
+                    title = loc(row.title),
                     icon = com.phonedsh.ui.icon.PdshIcon.BOLT,
-                    value = if (row.kind == SettingsRowKind.TOGGLE) null else row.value,
+                    value = if (row.kind == SettingsRowKind.TOGGLE) null else row.value?.let(::loc),
                     enabled = row.enabled,
                     toggleChecked = if (row.kind == SettingsRowKind.TOGGLE) row.checked else null,
                     onToggle = if (row.kind == SettingsRowKind.TOGGLE && row.enabled) onToggleBackgroundKeepAlive else null,
@@ -1582,19 +1839,25 @@ private fun androidSettingsSection(
             }
             add(SettingsIndexEntry(
                 id = "platform.exportDiagnostics",
-                title = UiStrings.SETTINGS_ROW_EXPORT,
+                title = loc(UiStrings.SETTINGS_ROW_EXPORT),
                 icon = com.phonedsh.ui.icon.PdshIcon.DOCUMENT,
                 callback = { onNavigate(SettingsDestination.EXPORT_DIAGNOSTICS) },
             ))
             add(SettingsIndexEntry(
                 id = "platform.developerTools",
-                title = "开发者工具",
+                title = if (isEnglish) "Developer tools" else "开发者工具",
                 icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
                 callback = { onNavigate(SettingsDestination.DEV_TOOLS) },
             ))
-            notifications?.let { row -> add(platformFactEntry("platform.notifications", row, com.phonedsh.ui.icon.PdshIcon.HAND)) }
-            battery?.let { row -> add(platformFactEntry("platform.battery", row, com.phonedsh.ui.icon.PdshIcon.BOLT)) }
-            predictiveBack?.let { row -> add(platformFactEntry("platform.predictiveBack", row, com.phonedsh.ui.icon.PdshIcon.CHEVRON_LEFT)) }
+            notifications?.let { row ->
+                add(platformFactEntry("platform.notifications", row.copy(title = loc(row.title), value = row.value?.let(::loc)), com.phonedsh.ui.icon.PdshIcon.BELL))
+            }
+            battery?.let { row ->
+                add(platformFactEntry("platform.battery", row.copy(title = loc(row.title), value = row.value?.let(::loc)), com.phonedsh.ui.icon.PdshIcon.BOLT))
+            }
+            predictiveBack?.let { row ->
+                add(platformFactEntry("platform.predictiveBack", row.copy(title = loc(row.title), value = row.value?.let(::loc)), com.phonedsh.ui.icon.PdshIcon.CHEVRON_LEFT))
+            }
         },
         footer = status,
     )
@@ -1613,7 +1876,7 @@ private fun platformFactEntry(
     enabled = false,
 )
 
-private data class SettingsIndexSection(
+internal data class SettingsIndexSection(
     val id: String,
     val title: String,
     val entries: List<SettingsIndexEntry>,
@@ -1624,18 +1887,20 @@ private data class SettingsIndexSection(
 
 private val TAB_ONLY: Set<SettingsPageMode> = setOf(SettingsPageMode.TAB)
 private val SHEET_ONLY: Set<SettingsPageMode> = setOf(SettingsPageMode.SHEET)
-private val LIST_MODES: Set<SettingsPageMode> = setOf(SettingsPageMode.SHEET, SettingsPageMode.MORE)
+private val LIST_MODES: Set<SettingsPageMode> = setOf(SettingsPageMode.TAB, SettingsPageMode.SHEET, SettingsPageMode.MORE)
 
 /**
  * The groups and rows one placement draws (`switch mode`, `SettingsPage.swift:79-98`):
- * `.more` drops 模型服务, 手机权限, 已归档会话 and 关于 Phone DSH, which the 我的 tab
+ * `.more` drops 模型服务, 手机权限, 已归档会话 and 关于 DSH Bot, which the 我的 tab
  * already shows; a group left without rows is not drawn.
  */
 private fun List<SettingsIndexSection>.visibleIn(mode: SettingsPageMode): List<SettingsIndexSection> =
     filter { mode in it.modes }
         .map { section -> section.copy(entries = section.entries.filter { it.modes == null || mode in it.modes }) }
         .filter { it.entries.isNotEmpty() }
-private data class SettingsIndexEntry(
+internal enum class ProfileDotTone { MUTED, WARNING, SUCCESS }
+
+internal data class SettingsIndexEntry(
     val id: String,
     val title: String,
     val icon: com.phonedsh.ui.icon.PdshIcon,
@@ -1647,6 +1912,8 @@ private data class SettingsIndexEntry(
     val onSelectPreference: ((SettingsPreferenceChoice) -> Unit)? = null,
     val selectedOptionId: String? = null,
     val subtitle: String? = null,
+    val secondarySubtitle: String? = null,
+    val statusDotTone: ProfileDotTone? = null,
     val toggleChecked: Boolean? = null,
     val onToggle: ((Boolean) -> Unit)? = null,
     /**
@@ -1667,9 +1934,18 @@ private data class SettingsIndexEntry(
 }
 
 @Composable
-private fun SettingsIndexRow(entry: SettingsIndexEntry, dividerBelow: Boolean) {
+internal fun SettingsIndexRow(
+    entry: SettingsIndexEntry,
+    dividerBelow: Boolean,
+    compactTab: Boolean = false,
+) {
     val tokens = LocalUiTokens.current
     var expanded by remember { mutableStateOf(false) }
+    val rowMinHeight = when {
+        entry.id == "me.profile" -> com.phonedsh.ui.HomeMetrics.composerOpenMinHeight
+        compactTab -> com.phonedsh.ui.HomeMetrics.homePrimaryButtonHeight
+        else -> SettingsRootRowHeight
+    }
     val click: (() -> Unit)? = if (!entry.enabled) null else when {
         entry.onToggle != null -> ({ entry.onToggle.invoke(entry.toggleChecked != true) })
         entry.callback != null -> entry.callback
@@ -1680,7 +1956,7 @@ private fun SettingsIndexRow(entry: SettingsIndexEntry, dividerBelow: Boolean) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (entry.id == "me.profile") 106.dp else SettingsRootRowHeight)
+                .heightIn(min = rowMinHeight)
                 .then(if (click != null) Modifier.clickable(
                     enabled = entry.enabled,
                     role = if (entry.onToggle != null) Role.Switch else Role.Button,
@@ -1695,69 +1971,155 @@ private fun SettingsIndexRow(entry: SettingsIndexEntry, dividerBelow: Boolean) {
             androidx.compose.foundation.layout.Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = if (entry.id == "me.profile") 106.dp else SettingsRootRowHeight),
+                    .heightIn(min = rowMinHeight),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
                 if (entry.id == "me.profile") {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(com.phonedsh.lib.R.drawable.about_logo_background),
-                        contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.padding(start = tokens.geometry.pageOuterMarginH).size(56.dp).clip(CircleShape),
-                    )
-                } else com.phonedsh.ui.icon.PdshIconView(
-                    icon = entry.icon,
-                    size = com.phonedsh.ui.HomeMetrics.composerIcon,
-                    tint = tokens.colors.textPrimary,
-                    contentDescription = null,
-                    modifier = Modifier.padding(start = tokens.geometry.pageOuterMarginH),
-                )
-                Column(modifier = Modifier.weight(1f).padding(start = tokens.spacing.iconText)) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = tokens.geometry.pageOuterMarginH)
+                            .size(com.phonedsh.ui.HomeMetrics.tabIcon * 2)
+                            .clip(CircleShape)
+                            .background(tokens.colors.userBubble),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(com.phonedsh.lib.R.drawable.about_logo_background),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = tokens.geometry.pageOuterMarginH)
+                            .size(com.phonedsh.ui.HomeMetrics.composerIcon),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        com.phonedsh.ui.icon.PdshIconView(
+                            icon = entry.icon,
+                            size = com.phonedsh.ui.HomeMetrics.processIcon,
+                            tint = tokens.colors.textPrimary,
+                            contentDescription = null,
+                        )
+                    }
+                }
+                val zeroDp = com.phonedsh.ui.HomeMetrics.BUBBLE_TOP_TRAILING_RADIUS_PT.dp
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(
+                            start = if (entry.id == "me.profile") com.phonedsh.ui.HomeMetrics.LIST_ITEM_SIZE_PT.dp else tokens.spacing.iconText,
+                            end = tokens.spacing.cardInset,
+                            top = if (entry.id == "me.profile") com.phonedsh.ui.HomeMetrics.navTop else zeroDp,
+                            bottom = if (entry.id == "me.profile") com.phonedsh.ui.HomeMetrics.navTop else zeroDp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (entry.id == "me.profile") tokens.spacing.jsonChevronGap else zeroDp),
+                ) {
                     androidx.compose.foundation.text.BasicText(
                         text = entry.title,
-                        style = settingsLabelStyle().copy(color = if (entry.enabled) tokens.colors.textPrimary else tokens.colors.textTertiary),
+                        style = if (entry.id == "me.profile") {
+                            settingsLabelStyle().copy(
+                                fontSize = com.phonedsh.ui.HomeMetrics.NAV_TITLE_SIZE_PT.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.colors.textPrimary,
+                            )
+                        } else {
+                            settingsLabelStyle().copy(color = if (entry.enabled) tokens.colors.textPrimary else tokens.colors.textTertiary)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     entry.subtitle?.let { subtitle ->
+                        if (entry.statusDotTone != null) {
+                            val dotColor = when (entry.statusDotTone) {
+                                ProfileDotTone.MUTED -> tokens.colors.iconMuted
+                                ProfileDotTone.WARNING -> tokens.colors.warning
+                                ProfileDotTone.SUCCESS -> tokens.colors.success
+                            }
+                            androidx.compose.foundation.layout.Row(
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(tokens.geometry.statusDotDiameter)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
+                                )
+                                androidx.compose.foundation.text.BasicText(
+                                    text = subtitle,
+                                    style = settingsLabelStyle().copy(
+                                        fontSize = LocalUiType.current.listItem.fontSize,
+                                        color = tokens.colors.textSecondary,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            androidx.compose.foundation.text.BasicText(
+                                text = subtitle,
+                                style = settingsLabelStyle().copy(color = tokens.colors.textSecondary),
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                    entry.secondarySubtitle?.let { modelLine ->
                         androidx.compose.foundation.text.BasicText(
-                            text = subtitle,
-                            style = settingsLabelStyle().copy(color = tokens.colors.textSecondary),
-                            maxLines = 2,
+                            text = modelLine,
+                            style = settingsLabelStyle().copy(
+                                fontSize = LocalUiType.current.secondary.fontSize,
+                                color = tokens.colors.textPlaceholder,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
                 entry.value?.let { value ->
-                    BoxWithConstraints {
-                        androidx.compose.foundation.text.BasicText(
-                            text = value,
-                            style = settingsLabelStyle().copy(color = tokens.colors.textSecondary),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .widthIn(max = maxWidth * 0.5f)
-                                .testTag(UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + entry.id),
-                        )
-                    }
+                    androidx.compose.foundation.text.BasicText(
+                        text = value,
+                        style = settingsLabelStyle().copy(
+                            fontSize = if (compactTab) LocalUiType.current.listItem.fontSize else settingsLabelStyle().fontSize,
+                            color = tokens.colors.textSecondary,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = if (compactTab) com.phonedsh.ui.HomeMetrics.tabIcon * 4 else com.phonedsh.ui.HomeMetrics.contentInset * 8)
+                            .testTag(UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + entry.id),
+                    )
                 }
                 if (entry.onToggle != null) {
-                    SettingsSwitch(checked = entry.toggleChecked == true, enabled = entry.enabled)
+                    SettingsSwitch(
+                        checked = entry.toggleChecked == true,
+                        enabled = entry.enabled,
+                        modifier = Modifier.padding(end = tokens.geometry.pageOuterMarginH),
+                    )
                 } else if (entry.options.isNotEmpty()) {
-                    com.phonedsh.ui.icon.PdshIconView(
-                        icon = com.phonedsh.ui.icon.PdshIcon.CHEVRON_DOWN,
-                        size = com.phonedsh.ui.HomeMetrics.composerIcon,
-                        tint = tokens.colors.textSecondary,
-                        contentDescription = null,
-                        modifier = Modifier.padding(horizontal = tokens.spacing.iconText),
-                    )
+                    Box(
+                        modifier = Modifier.padding(
+                            start = tokens.spacing.iconText,
+                            end = tokens.geometry.pageOuterMarginH,
+                        ),
+                        contentAlignment = androidx.compose.ui.Alignment.CenterEnd,
+                    ) {
+                        SettingsMenuChevron(ink = tokens.colors.textPlaceholder)
+                    }
                 } else if (click != null) {
-                    com.phonedsh.ui.icon.PdshIconView(
-                        icon = com.phonedsh.ui.icon.PdshIcon.CHEVRON_RIGHT,
-                        size = com.phonedsh.ui.HomeMetrics.composerIcon,
-                        tint = tokens.colors.textSecondary,
-                        contentDescription = null,
-                        modifier = Modifier.padding(horizontal = tokens.spacing.iconText),
-                    )
+                    Box(
+                        modifier = Modifier.padding(
+                            start = tokens.spacing.iconText,
+                            end = tokens.geometry.pageOuterMarginH,
+                        ),
+                        contentAlignment = androidx.compose.ui.Alignment.CenterEnd,
+                    ) {
+                        SettingsChevron(tint = tokens.colors.textPlaceholder)
+                    }
                 } else {
-                    Spacer(modifier = Modifier.width(tokens.spacing.cardInset))
+                    Spacer(modifier = Modifier.width(tokens.geometry.pageOuterMarginH))
                 }
             }
             if (dividerBelow) {
@@ -1851,14 +2213,12 @@ internal const val SETTINGS_TAB_TAG_PREFIX: String = "pdsh.settings.tab."
  */
 @Composable
 private fun SettingsBarAction(
+    icon: com.phonedsh.ui.icon.PdshIcon,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalUiTokens.current
-    // ios-settings.png (measured): 完成 is a **white capsule with black ink**
-    // (x 302.7-389.7, y 60.0-104.7), not a bare blue text button. The blue word
-    // read as a link and lost the control's shape on the real page.
     Box(
         modifier = modifier
             .size(
@@ -1866,16 +2226,20 @@ private fun SettingsBarAction(
                 height = com.phonedsh.ui.SettingsMetrics.DONE_BUTTON_HEIGHT_PT.dp,
             )
             .clip(CircleShape)
-            .background(tokens.colors.input)
-            .border(tokens.stroke.hairline, tokens.colors.borderLight, CircleShape)
+            .background(tokens.colors.surface)
+            .border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                this.text = androidx.compose.ui.text.AnnotatedString(label)
+            },
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
-        BasicText(
-            text = label,
-            style = settingsLabelStyle().copy(color = tokens.colors.primary),
-            maxLines = 1,
+        com.phonedsh.ui.icon.PdshIconView(
+            icon = icon,
+            size = com.phonedsh.ui.HomeMetrics.composerIcon,
+            tint = tokens.colors.textPrimary,
+            contentDescription = null,
         )
     }
 }
@@ -2194,22 +2558,29 @@ private const val NOTE_FONT_SCOPE: String = "仅影响会话内容、代码和�
  */
 internal object SettingsPageTokens {
     val refs: List<String> = listOf(
+        UiTokenNames.COLORS_ICON_MUTED,
         UiTokenNames.COLORS_PAGE,
+        UiTokenNames.COLORS_TEXT_PLACEHOLDER,
         UiTokenNames.COLORS_TEXT_PRIMARY,
         UiTokenNames.COLORS_TEXT_SECONDARY,
         UiTokenNames.COLORS_TEXT_TERTIARY,
+        UiTokenNames.COLORS_USER_BUBBLE,
         UiTokenNames.COLORS_ACCENT,
-        UiTokenNames.COLORS_BORDER_LIGHT,
-        UiTokenNames.COLORS_INPUT,
+        UiTokenNames.COLORS_BORDER_LIST,
         UiTokenNames.COLORS_PRIMARY,
         UiTokenNames.COLORS_SECONDARY,
+        UiTokenNames.COLORS_SURFACE,
         UiTokenNames.COLORS_SUCCESS,
         UiTokenNames.COLORS_TERTIARY,
         UiTokenNames.COLORS_WARNING,
         UiTokenNames.GEOMETRY_PAGE_OUTER_MARGIN_H,
+        UiTokenNames.GEOMETRY_STATUS_DOT_DIAMETER,
         UiTokenNames.SPACING_CARD_INSET,
         UiTokenNames.SPACING_ICON_TEXT,
+        UiTokenNames.SPACING_JSON_CHEVRON_GAP,
         UiTokenNames.STROKE_HAIRLINE,
+        UiTokenNames.TYPOGRAPHY_BODY,
+        UiTokenNames.TYPOGRAPHY_LIST_ITEM,
         UiTokenNames.TYPOGRAPHY_SECONDARY,
     )
 }

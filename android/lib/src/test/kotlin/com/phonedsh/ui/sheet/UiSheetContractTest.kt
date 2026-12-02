@@ -116,15 +116,6 @@ class UiSheetContractTest {
     }
 
     @Test
-    fun `connector chrome uses page background and the connector radius token`() {
-        val tokens = UiTokens.resolve(dark = false)
-        val chrome = SheetChrome.Connectors
-        assertTrue(chrome.grabberVisible())
-        assertEquals(tokens.colors.page, chrome.containerColor(tokens))
-        assertEquals(tokens.sheet.cornerRadiusConnector, chrome.cornerRadiusDp(tokens))
-    }
-
-    @Test
     fun `catalog chrome hides the grabber clears the background and uses the catalog radius`() {
         val tokens = UiTokens.resolve(dark = true)
         val chrome = SheetChrome.SubagentCatalog

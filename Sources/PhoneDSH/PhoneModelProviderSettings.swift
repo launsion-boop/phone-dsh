@@ -15,6 +15,88 @@ import Foundation
 import PhoneDSHAgentCore
 import PhoneDSHGateway
 
+/// Default input-modality capabilities inferred from a model ID.
+public enum ModelCapabilityDefaults {
+    public static func defaultImageInput(for modelID: String) -> Bool {
+        let rawModel = modelID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let bareModel = rawModel.split(separator: "/").last.map(String.init) ?? rawModel
+        guard !bareModel.isEmpty else { return false }
+
+        // DeepSeek explicit vision-model whitelist (default false for text-only / unknown DeepSeek models)
+        if bareModel == "deepseek-flash"
+            || bareModel.hasPrefix("deepseek-flash-")
+            || (bareModel.hasPrefix("deepseek-") && bareModel.contains("-flash"))
+            || bareModel.hasPrefix("deepseek-vl")
+            || bareModel.hasPrefix("deepseek-ocr") {
+            return true
+        }
+
+        // Google Gemini (gemini-*)
+        if bareModel.hasPrefix("gemini-") {
+            return true
+        }
+
+        // Qwen / 通义千问 (qwen*-vl*, qwen*-omni*, qwen3.5*, qvq*)
+        if bareModel.hasPrefix("qvq")
+            || bareModel.hasPrefix("qwen3.5")
+            || (bareModel.hasPrefix("qwen") && (bareModel.contains("-vl") || bareModel.contains("-omni"))) {
+            return true
+        }
+
+        // OpenAI (gpt-4o*, gpt-4.1*, gpt-5*, gpt-4-vision*, gpt-4-turbo*, chatgpt-4o*,
+        // o1* excluding text-only o1-mini*, o3* excluding text-only o3-mini*, o4-mini*)
+        if bareModel.hasPrefix("gpt-4o")
+            || bareModel.hasPrefix("gpt-4.1")
+            || bareModel.hasPrefix("gpt-5")
+            || bareModel.hasPrefix("gpt-4-vision")
+            || bareModel.hasPrefix("gpt-4-turbo")
+            || bareModel.hasPrefix("chatgpt-4o")
+            || bareModel == "o1"
+            || (bareModel.hasPrefix("o1-") && !bareModel.hasPrefix("o1-mini"))
+            || bareModel == "o3"
+            || (bareModel.hasPrefix("o3-") && !bareModel.hasPrefix("o3-mini"))
+            || bareModel.hasPrefix("o4-mini") {
+            return true
+        }
+
+        // Anthropic Claude (claude-3*, claude-sonnet-4*, claude-opus-4*, claude-haiku-4*)
+        if bareModel.hasPrefix("claude-3")
+            || bareModel.hasPrefix("claude-sonnet-4")
+            || bareModel.hasPrefix("claude-opus-4")
+            || bareModel.hasPrefix("claude-haiku-4") {
+            return true
+        }
+
+        // Doubao, Zhipu GLM, Mistral Pixtral, xAI Grok, and GUI/vision models
+        let visionPrefixes = [
+            "ui-venus", "ui-tars", "gui-owl", "autoglm-phone", "minicpm",
+            "glm-4v", "glm-4.5v", "glm-4.6v",
+            "doubao-1-5-vision", "doubao-1.5-vision",
+            "doubao-seed-1-6", "doubao-seed-1.6", "doubao-seed-2",
+            "kimi-k2.5", "step-1v", "step-1o", "internvl", "llama-4",
+            "pixtral", "grok-2-vision", "grok-4",
+        ]
+        if visionPrefixes.contains(where: { bareModel.hasPrefix($0) })
+            || (bareModel.hasPrefix("doubao-") && bareModel.contains("vision"))
+            || (bareModel.hasPrefix("moonshot-v1") && bareModel.contains("vision"))
+            || (bareModel.hasPrefix("llama-3.2") && bareModel.contains("vision")) {
+            return true
+        }
+
+        return false
+    }
+
+    public static func defaultImageInput(
+        forModelID modelID: String,
+        baseURL: String? = nil,
+        providerName: String? = nil
+    ) -> Bool {
+        _ = baseURL
+        _ = providerName
+        return defaultImageInput(for: modelID)
+    }
+}
+
 /// One model service the phone can send model traffic to.
 ///
 /// The id is the stable identity in the stored document; `credentialRef` is the
@@ -29,15 +111,56 @@ public struct ProviderModelDefinition: Codable, Equatable, Sendable {
     public var imageInput: Bool
     public var reasoningEffort: String?
 
+    private enum CodingKeys: String, CodingKey {
+        case id, name, contextWindow, maxTokens, textInput, imageInput, reasoningEffort
+    }
+
     public init(id: String, name: String? = nil, contextWindow: Int? = nil, maxTokens: Int? = nil,
-                textInput: Bool = true, imageInput: Bool = false, reasoningEffort: String? = nil) {
+                textInput: Bool = true, imageInput: Bool? = nil, reasoningEffort: String? = nil) {
         self.id = id
         self.name = name
         self.contextWindow = contextWindow
         self.maxTokens = maxTokens
         self.textInput = textInput
-        self.imageInput = imageInput
+        self.imageInput = imageInput ?? ModelCapabilityDefaults.defaultImageInput(for: id)
         self.reasoningEffort = reasoningEffort
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decode(String.self, forKey: .id)
+        self.id = id
+        self.name = try container.decodeIfPresent(String.self, forKey: .name)
+        self.contextWindow = try container.decodeIfPresent(Int.self, forKey: .contextWindow)
+        self.maxTokens = try container.decodeIfPresent(Int.self, forKey: .maxTokens)
+        self.textInput = try container.decodeIfPresent(Bool.self, forKey: .textInput) ?? true
+        self.imageInput = try container.decodeIfPresent(Bool.self, forKey: .imageInput)
+            ?? ModelCapabilityDefaults.defaultImageInput(for: id)
+        self.reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoningEffort)
+    }
+
+    public static func withDefaultCapabilities(
+        id: String,
+        name: String? = nil,
+        contextWindow: Int? = nil,
+        maxTokens: Int? = nil,
+        baseURL: String? = nil,
+        providerName: String? = nil,
+        reasoningEffort: String? = nil
+    ) -> ProviderModelDefinition {
+        ProviderModelDefinition(
+            id: id,
+            name: name,
+            contextWindow: contextWindow,
+            maxTokens: maxTokens,
+            textInput: true,
+            imageInput: ModelCapabilityDefaults.defaultImageInput(
+                forModelID: id,
+                baseURL: baseURL,
+                providerName: providerName
+            ),
+            reasoningEffort: reasoningEffort
+        )
     }
 }
 
@@ -51,7 +174,15 @@ public struct ProviderProfile: Codable, Identifiable, Equatable, Sendable {
     public var models: [ProviderModelDefinition]?
 
     public var modelDefinitions: [ProviderModelDefinition] {
-        models ?? [ProviderModelDefinition(id: model, reasoningEffort: reasoningEffort)]
+        if let models, !models.isEmpty {
+            return models
+        }
+        return [
+            ProviderModelDefinition(
+                id: model,
+                reasoningEffort: reasoningEffort
+            )
+        ]
     }
 
     public init(id: String,
@@ -108,7 +239,7 @@ private struct PublicProviderProfile: Codable, Equatable, Sendable {
     let displayName: String
     let baseURL: String
     let model: String
-    let models: [ProviderModelDefinition]
+    let models: [ProviderModelDefinition]?
     let reasoningEffort: String?
 
     init(_ profile: ProviderProfile) {
@@ -116,7 +247,7 @@ private struct PublicProviderProfile: Codable, Equatable, Sendable {
         self.displayName = profile.displayName
         self.baseURL = profile.baseURL
         self.model = profile.model
-        self.models = profile.modelDefinitions
+        self.models = (profile.models?.isEmpty == false) ? profile.models : nil
         self.reasoningEffort = profile.reasoningEffort
     }
 }
@@ -1279,11 +1410,36 @@ public final class PhoneModelProviderSettings {
             throw ModelProviderSettingsError.invalidID("credential reference for \(id) is empty")
         }
         let reasoning = raw.reasoningEffort?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var normalizedModels: [ProviderModelDefinition]?
+        if let rawModels = raw.models {
+            var cleaned: [ProviderModelDefinition] = []
+            var seenIDs = Set<String>()
+            for item in rawModels {
+                let modelID = item.id.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !modelID.isEmpty, seenIDs.insert(modelID).inserted else { continue }
+                let trimmedName = item.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedEffort = item.reasoningEffort?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let textInput = (item.textInput || item.imageInput) ? item.textInput : true
+                cleaned.append(ProviderModelDefinition(
+                    id: modelID,
+                    name: (trimmedName?.isEmpty == true) ? nil : trimmedName,
+                    contextWindow: (item.contextWindow ?? 0) > 0 ? item.contextWindow : nil,
+                    maxTokens: (item.maxTokens ?? 0) > 0 ? item.maxTokens : nil,
+                    textInput: textInput,
+                    imageInput: item.imageInput,
+                    reasoningEffort: (trimmedEffort?.isEmpty == true) ? nil : trimmedEffort
+                ))
+            }
+            if !cleaned.isEmpty {
+                normalizedModels = cleaned
+            }
+        }
         return ProviderProfile(id: id,
                                displayName: displayName,
                                baseURL: baseURL,
                                model: model,
                                reasoningEffort: (reasoning?.isEmpty == true) ? nil : reasoning,
-                               credentialRef: credentialRef)
+                               credentialRef: credentialRef,
+                               models: normalizedModels)
     }
 }

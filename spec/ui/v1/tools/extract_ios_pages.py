@@ -62,7 +62,10 @@ ANDROID_PAGE_REL = Path("android") / "lib" / "src" / "main" / "kotlin" / "com" /
 SCHEMA = "pdsh.ui.page-structure/1"
 
 #: Swift page name -> Android composable name where the two deliberately differ.
-ANDROID_ALIASES = {"SettingsAboutPage": "AboutPage"}
+ANDROID_ALIASES = {
+    "SettingsAboutPage": "AboutPage",
+    "MCPConnectorPage": "McpConnectorPage",
+}
 
 #: Page structs that stay embedded in their parent (README §1): no contract of their
 #: own unless an Android screen file exists for them. PR22 moved the settings index

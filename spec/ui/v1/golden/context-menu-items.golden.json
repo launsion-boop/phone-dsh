@@ -108,12 +108,12 @@
       "id": "botRow",
       "items": [
         {
-          "label": "改名",
+          "label": "重命名",
           "role": "default",
           "kind": "action"
         },
         {
-          "label": "外观",
+          "label": "修改外观",
           "role": "default",
           "kind": "action"
         },
@@ -175,6 +175,26 @@
         {
           "label": "归档会话",
           "role": "default",
+          "kind": "action"
+        }
+      ]
+    },
+    {
+      "id": "providerPresetPill",
+      "items": [
+        {
+          "label": "删除服务",
+          "role": "destructive",
+          "kind": "action"
+        }
+      ]
+    },
+    {
+      "id": "providerCustomPill",
+      "items": [
+        {
+          "label": "删除服务",
+          "role": "destructive",
           "kind": "action"
         }
       ]

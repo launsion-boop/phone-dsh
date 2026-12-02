@@ -53,10 +53,13 @@ struct PCPairingPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("关闭") {
+                Button {
                     if flow?.state.isBusy == true { Task { await flow?.cancel() } }
                     dismiss()
+                } label: {
+                    Image(systemName: "xmark")
                 }
+                .accessibilityLabel("关闭")
             }
         }
         .task {
@@ -89,7 +92,10 @@ struct PCPairingPage: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showScanner = false }
+                        Button { showScanner = false } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .accessibilityLabel("取消")
                     }
                 }
             }

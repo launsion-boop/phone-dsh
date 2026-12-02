@@ -657,9 +657,14 @@ def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) ->
     if m and m.group(1) in consts:
         return consts[m.group(1)], False
     # NativeText-style localization preserves the Chinese contract identity.
-    # Only this known API and its verified local forwarder resolve; arbitrary
-    # wrappers/conditionals remain dynamic and cannot hide missing controls.
-    localized = re.fullmatch(r"(UiStrings\.settingsNativeText|native)\s*\((.*)\)", text, re.S)
+    # Only known shared localization APIs (`UiStrings.settingsNativeText`,
+    # `pdshLocalize`, `pdshText`) and verified local forwarders (`native`, `t`)
+    # resolve; arbitrary wrappers/conditionals remain dynamic and cannot hide
+    # missing controls.
+    localized = re.fullmatch(
+        r"(UiStrings\.settingsNativeText|pdshLocalize|pdshText|native|t)\s*\((.*)\)",
+        text, re.S,
+    )
     if localized:
         name = localized.group(1)
         body = localized.group(2)
@@ -668,10 +673,28 @@ def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) ->
         # it adds no argument, so the empty tail does not change the arity.
         if parts and not body[parts[-1][0]:parts[-1][1]].strip():
             parts = parts[:-1]
-        expected = 3 if name == "UiStrings.settingsNativeText" else 2
-        verified = name != "native" or consts.get("__native_text_forwarder__") is True
-        if len(parts) == expected and verified:
-            start, end = parts[1 if expected == 3 else 0]
+        if name == "UiStrings.settingsNativeText":
+            valid_arity = len(parts) == 3
+            zh_index = 1
+            verified = True
+        elif name == "pdshLocalize":
+            valid_arity = len(parts) in (1, 2)
+            zh_index = 0
+            verified = True
+        elif name == "pdshText":
+            valid_arity = len(parts) in (2, 3)
+            zh_index = 0
+            verified = True
+        elif name == "native":
+            valid_arity = len(parts) == 2
+            zh_index = 0
+            verified = consts.get("__native_text_forwarder__") is True
+        else:  # "t"
+            valid_arity = len(parts) == 2
+            zh_index = 0
+            verified = consts.get("__t_text_forwarder__") is True
+        if valid_arity and verified:
+            start, end = parts[zh_index]
             return resolve_kotlin_expr(body[start:end], strings, consts)
     # A conditional that falls back to `null` still names a label when it is shown.
     m = re.fullmatch(r"if\s*\((.+)\)\s*(.+?)\s*else\s+null", text, re.S)
@@ -683,7 +706,7 @@ def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) ->
 
 
 DATA_STATIC_WORDING_RE = re.compile(
-    r"\bUiStrings\b|\b[A-Z][A-Z0-9_]{2,}\b|\bnative\s*\(|\.format\s*\(")
+    r"\bUiStrings\b|\b[A-Z][A-Z0-9_]{2,}\b|\b(?:native|pdshLocalize|pdshText)\s*\(|\.format\s*\(")
 DATA_LITERAL_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 DATA_WORDING_RE = re.compile(r"[A-Za-z0-9\u4e00-\u9fff]")
 
@@ -2746,7 +2769,12 @@ def compare(root: Path, contract: dict, report: Report, strings: dict, shared_co
     consts = {**shared_consts, **local_constants(text)}
     consts["__native_text_forwarder__"] = bool(re.search(
         r"fun\s+native\s*\(\s*chinese\s*:\s*String\s*,\s*english\s*:\s*String\s*\)\s*:\s*String\s*=\s*"
-        r"UiStrings\.settingsNativeText\(\s*languageId\s*,\s*chinese\s*,\s*english\s*\)", text,
+        r"(?:UiStrings\.settingsNativeText\(\s*languageId\s*,\s*chinese\s*,\s*english\s*\)"
+        r"|if\s*\(\s*isEnglish\s*\)\s*english\s*else\s*chinese)", text,
+    ))
+    consts["__t_text_forwarder__"] = bool(re.search(
+        r"fun\s+t\s*\(\s*zh\s*:\s*String\s*,\s*en\s*:\s*String\s*\)(?:\s*:\s*String)?\s*=\s*"
+        r"UiStrings\.settingsNativeText\(\s*languageId\s*,\s*zh\s*,\s*en\s*\)", text,
     ))
     section_positions, action_positions = [], []
     # A fold header whose wording is the action's alternative is still that action's

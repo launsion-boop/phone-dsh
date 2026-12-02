@@ -662,16 +662,26 @@ class WorkspaceLog(
         segment.hasRecords = true
         summaryFor(segment).hasClose = true
         // 3. F_FULLFSYNC/fsync every segment written in this epoch.
-        for (path in segmentsWritten) {
-            durability.fsyncPath(path)
-        }
         // 4. fsync the wal/ directory.
-        durability.fsyncPath(paths.walDirectory)
+        try {
+            for (path in segmentsWritten) {
+                durability.fsyncPath(path)
+            }
+            durability.fsyncPath(paths.walDirectory)
+        } catch (error: IOException) {
+            throw fatal(
+                LogException(
+                    LogFailure.SEGMENT_IO,
+                    "cannot fsync WAL for epoch $closingEpoch: ${error.message}",
+                    error,
+                ),
+            )
+        }
         // 5. atomically replace the manifest, then fsync its directory.
-        lastDurableEpoch = closingEpoch
-        val manifest = currentManifest()
+        val manifest = currentManifest(durableEpoch = closingEpoch)
         writeManifestAtomically(manifest)
         val listed = manifest.segments.map { it.name }
+        lastDurableEpoch = closingEpoch
         currentSegment = null
         epoch = closingEpoch + 1
         changes.clear()
@@ -1378,12 +1388,26 @@ class WorkspaceLog(
         val ranges = mutationRanges(facts, names)
         val tailMseq = ranges.lastOrNull()?.last ?: 0L
         val stalePaths = staleTouched.values.flatten().toHashSet()
+        val staleRemoveAncestors = HashSet<String>()
+        for (path in stalePaths) {
+            var slash = path.lastIndexOf('/')
+            while (slash > 0) {
+                staleRemoveAncestors.add(path.substring(0, slash))
+                slash = path.lastIndexOf('/', slash - 1)
+            }
+        }
         val invariant = MaterializedInvariant(paths, ranges, tailMseq)
         if (stalePaths.isNotEmpty()) {
             for (name in names) {
                 WalSegmentReader.open(paths, name).use { reader ->
                     reader.forEachRecord { record ->
-                        if (record is WalRecord.Mutation && record.body.path in stalePaths) {
+                        if (
+                            record is WalRecord.Mutation &&
+                            (
+                                record.body.path in stalePaths ||
+                                    (record.body.op == VfsOp.REMOVE && record.body.path in staleRemoveAncestors)
+                                )
+                        ) {
                             invariant.observe(record)
                         }
                     }
@@ -1822,10 +1846,10 @@ class WorkspaceLog(
     // Manifest and durability helpers
     // ---------------------------------------------------------------------
 
-    private fun currentManifest(): Manifest = Manifest(
+    private fun currentManifest(durableEpoch: Int = lastDurableEpoch): Manifest = Manifest(
         lastMseq = lastMseq,
         segments = summariesToManifestSegments(),
-        lastDurableEpoch = lastDurableEpoch,
+        lastDurableEpoch = durableEpoch,
         bootId = bootId,
         materializedUptoMseq = materializedUptoMseq,
     )
@@ -1855,7 +1879,17 @@ class WorkspaceLog(
     internal suspend fun fsyncChanges(changes: EpochChanges) {
         for (path in changes.ordered()) {
             if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) continue
-            durability.fsyncPath(path)
+            try {
+                durability.fsyncPath(path)
+            } catch (error: IOException) {
+                throw fatal(
+                    LogException(
+                        LogFailure.SEGMENT_IO,
+                        "cannot fsync ${paths.label(path)}: ${error.message}",
+                        error,
+                    ),
+                )
+            }
         }
     }
 
@@ -1887,6 +1921,7 @@ class WorkspaceLog(
             durability.atomicReplace(paths.manifestFile) { temporary ->
                 Files.write(temporary, bytes)
             }
+            durability.fsyncPath(paths.root)
         } catch (error: IOException) {
             throw fatal(
                 LogException(
@@ -1896,7 +1931,6 @@ class WorkspaceLog(
                 ),
             )
         }
-        durability.fsyncPath(paths.root)
     }
 
     private suspend fun deleteMarker() {

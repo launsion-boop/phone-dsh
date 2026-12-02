@@ -174,6 +174,7 @@ internal fun HostSessionsScreen(
     // the three that make up the main flow — new, select, rename — are performed
     // by the view model's session store and then land on the conversation.
     val handOff: (String) -> Unit = sessionHandOff(onHostNotice)
+    val chatUi by engine.chat.collectAsState()
     val sessionSnapshot by engine.sessions.collectAsState()
     // The first visit asks for a read; a later one is already fresh from the
     // last scan and a completed turn.
@@ -202,11 +203,24 @@ internal fun HostSessionsScreen(
         modifier = modifier,
         onRefresh = { engine.refreshSessions() },
         onSelect = { row ->
-            // L69: switching opens that conversation. The view model paints the
-            // stored transcript; the page's own selection is only the row highlight.
-            local = local.copy(selectedID = row.id)
-            engine.openChatSession(row.id)
-            onOpenChat()
+            // L69: switching opens that conversation. Keep highlight/navigation
+            // gated on the switch actually succeeding so a running turn or store
+            // failure never silently drops the tap and jumps back to the old chat.
+            val blocked = sessionSwitchBlockedReason(row.id, chatUi.chatId, chatUi.running)
+            if (blocked != null) {
+                onHostNotice(blocked)
+            } else {
+                engine.openChatSession(
+                    chatId = row.id,
+                    onOpened = {
+                        local = local.copy(selectedID = row.id)
+                        onOpenChat()
+                    },
+                    onRejected = { reason ->
+                        onHostNotice(reason)
+                    },
+                )
+            }
         },
         onQueryChange = { query -> local = local.copy(query = query) },
         onRenameStart = { row ->

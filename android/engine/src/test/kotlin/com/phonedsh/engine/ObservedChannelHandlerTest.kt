@@ -129,7 +129,56 @@ class ObservedChannelHandlerTest {
         observed.onClosed(FakeConnection("ghost"), ChannelCloseCause.TRANSPORT_LOST)
 
         assertTrue(delegate.events.isEmpty())
+        assertEquals(null, telemetry.status.value.lastError)
         assertTrue(logger.contains("closed without a forwarded open"))
+    }
+
+    /**
+     * BUG-AND-405: closing a refused duplicate while the primary connection is
+     * still alive must leave telemetry connected with no error, so both the UI
+     * status and `watchStaleChannel` keep observing the healthy primary channel.
+     */
+    @Test
+    fun closingARefusedDuplicateWhilePrimaryIsLivePreservesConnectedTelemetry() = runBlocking {
+        val lost = CopyOnWriteArrayList<ChannelCloseCause>()
+        val handler = ObservedChannelHandler(
+            delegate = delegate,
+            telemetry = telemetry,
+            logger = logger,
+            onChannelLost = { cause -> lost += cause },
+        )
+        val primary = FakeConnection("channel-1")
+        val refused = FakeConnection("channel-2")
+
+        handler.onOpen(primary)
+        assertTrue(telemetry.status.value.connected)
+        assertEquals(null, telemetry.status.value.lastError)
+
+        handler.onOpen(refused)
+        assertEquals(ObservedChannelHandler.SECOND_CHANNEL_CLOSE_CODE, refused.closed?.first)
+
+        // Even if a stray frame or the close callback arrives for `refused` while
+        // `primary` is still healthy, neither may corrupt the primary's telemetry.
+        handler.onBinary(refused, frame(0x10))
+        handler.onClosed(refused, ChannelCloseCause.CLIENT_CLOSED)
+
+        assertTrue("primary channel must remain connected in telemetry", telemetry.status.value.connected)
+        assertEquals("refused duplicate close must not set lastError", null, telemetry.status.value.lastError)
+        assertEquals(0L, telemetry.status.value.framesFromWorker)
+        assertEquals(1, handler.liveChannels)
+        assertTrue("onChannelLost must not fire for a refused duplicate", lost.isEmpty())
+        assertEquals(listOf("open:channel-1"), delegate.events)
+
+        // Primary continues working normally and closes cleanly afterwards.
+        val primaryPayload = frame(0x10)
+        handler.onBinary(primary, primaryPayload)
+        assertEquals(1L, telemetry.status.value.framesFromWorker)
+        assertSame(primaryPayload, delegate.lastPayload)
+
+        handler.onClosed(primary, ChannelCloseCause.TRANSPORT_LOST)
+        assertFalse(telemetry.status.value.connected)
+        assertEquals("channel lost (transport)", telemetry.status.value.lastError)
+        assertEquals(listOf(ChannelCloseCause.TRANSPORT_LOST), lost)
     }
 
     /** A `channel.md` §1 frame: magic, type byte, 16-byte header. */

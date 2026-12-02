@@ -13,7 +13,7 @@
   "source": {
     "file": "DevicePanelPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/DevicePanelPage.swift",
-    "lines": 1581,
+    "lines": 1584,
     "structLine": 844,
     "renderedFrom": [
       "body",
@@ -386,8 +386,8 @@
       "extraction": "syntax"
     },
     {
-      "id": "完成",
-      "label": "完成",
+      "id": "button-1033",
+      "label": null,
       "labelExpr": null,
       "kind": "button",
       "trigger": "toolbar",
@@ -396,8 +396,8 @@
       "destination": null,
       "condition": null,
       "provenance": "DevicePanelPage.swift:1033",
-      "anchor": "Button(\"完成\") { showingAdoption = false }",
-      "extraction": "syntax"
+      "anchor": "Button { showingAdoption = false } label: {",
+      "extraction": "manual"
     }
   ],
   "presentations": [

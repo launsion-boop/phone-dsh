@@ -679,10 +679,12 @@ internal class SafeTarExtractor(
         private fun skipPadding(size: Long) {
             val padding = ((BLOCK - (size % BLOCK)) % BLOCK).toInt()
             if (padding == 0) return
-            val skipped = input.skip(padding.toLong())
-            if (skipped == padding.toLong()) return
-            val buffer = ByteArray(padding)
-            readFully(buffer, allowEof = false)
+            // Always read the padding bytes instead of calling InputStream.skip:
+            // GZIPInputStream / InflaterInputStream may legitimately return a
+            // partial skip (0 < skipped < padding), which previously caused the
+            // fallback readFully(ByteArray(padding)) to over-advance by skipped
+            // bytes and desynchronize the next 512-byte tar header.
+            readFully(ByteArray(padding), allowEof = false)
         }
 
         private fun readFully(target: ByteArray, allowEof: Boolean): Int {

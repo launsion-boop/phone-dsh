@@ -57,6 +57,44 @@ private class FailingProviderFuture(
     override fun get(timeout: Long, unit: TimeUnit): ProcessCameraProvider = throw failure
 }
 
+/** A provider future that stays pending until the test explicitly completes it. */
+private class DeferredProviderFuture : ListenableFuture<ProcessCameraProvider> {
+    private val listeners = mutableListOf<Pair<Runnable, Executor>>()
+    private var completed = false
+    var getCalls: Int = 0
+        private set
+
+    fun complete() {
+        completed = true
+        val pending = listeners.toList()
+        listeners.clear()
+        for ((listener, executor) in pending) {
+            executor.execute(listener)
+        }
+    }
+
+    override fun addListener(listener: Runnable, executor: Executor) {
+        if (completed) {
+            executor.execute(listener)
+        } else {
+            listeners += listener to executor
+        }
+    }
+
+    override fun cancel(mayInterruptIfRunning: Boolean): Boolean = false
+
+    override fun isCancelled(): Boolean = false
+
+    override fun isDone(): Boolean = completed
+
+    override fun get(): ProcessCameraProvider {
+        getCalls++
+        throw AssertionError("provider future must not be read or bound after stop/close")
+    }
+
+    override fun get(timeout: Long, unit: TimeUnit): ProcessCameraProvider = get()
+}
+
 private class TestLifecycleOwner : LifecycleOwner {
     private val registry = LifecycleRegistry(this)
 
@@ -135,6 +173,84 @@ class PcQrScannerFailureTest {
             scanner.stop()
             idleMain()
             assertEquals("a dismissed scanner is not reopened by a late failure", 0, unavailable)
+        } finally {
+            scanner.close()
+        }
+    }
+
+    @Test
+    fun `stop before deferred provider completes skips camera bind and unavailable callback`() {
+        val future = DeferredProviderFuture()
+        var unavailable = 0
+        val scanner = PcQrScanner(
+            context = app,
+            lifecycleOwner = lifecycleOwner,
+            providerFuture = { future },
+        )
+        try {
+            val availability = scanner.start(
+                previewView = PreviewView(app),
+                onDecoded = { error("a stopped scanner must not decode") },
+                onUnavailable = { unavailable++ },
+            )
+            assertEquals(PcCameraAvailability.AVAILABLE, availability)
+            scanner.stop()
+            future.complete()
+            idleMain()
+            assertEquals("stopped scanner must not resolve or bind camera", 0, future.getCalls)
+            assertEquals("stopped scanner must not report unavailable", 0, unavailable)
+        } finally {
+            scanner.close()
+        }
+    }
+
+    @Test
+    fun `close before deferred provider completes skips camera bind and unavailable callback`() {
+        val future = DeferredProviderFuture()
+        var unavailable = 0
+        val scanner = PcQrScanner(
+            context = app,
+            lifecycleOwner = lifecycleOwner,
+            providerFuture = { future },
+        )
+        val availability = scanner.start(
+            previewView = PreviewView(app),
+            onDecoded = { error("a closed scanner must not decode") },
+            onUnavailable = { unavailable++ },
+        )
+        assertEquals(PcCameraAvailability.AVAILABLE, availability)
+        scanner.close()
+        future.complete()
+        idleMain()
+        assertEquals("closed scanner must not resolve or bind camera", 0, future.getCalls)
+        assertEquals("closed scanner must not report unavailable", 0, unavailable)
+    }
+
+    @Test
+    fun `restarted scanner ignores stale deferred provider from earlier start`() {
+        val first = DeferredProviderFuture()
+        val second = DeferredProviderFuture()
+        var call = 0
+        var unavailable = 0
+        val scanner = PcQrScanner(
+            context = app,
+            lifecycleOwner = lifecycleOwner,
+            providerFuture = { if (call++ == 0) first else second },
+        )
+        try {
+            assertEquals(
+                PcCameraAvailability.AVAILABLE,
+                scanner.start(PreviewView(app), {}, { unavailable++ }),
+            )
+            scanner.stop()
+            assertEquals(
+                PcCameraAvailability.AVAILABLE,
+                scanner.start(PreviewView(app), {}, { unavailable++ }),
+            )
+            first.complete()
+            idleMain()
+            assertEquals("stale start future must not resolve or bind camera", 0, first.getCalls)
+            assertEquals(0, unavailable)
         } finally {
             scanner.close()
         }

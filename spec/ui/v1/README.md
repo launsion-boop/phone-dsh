@@ -50,7 +50,7 @@ README ≤ 345 行（PR22 新增类型/几何表，cap 319→345，规则变更�
 | 页面 | 职责 | 入口 | 导航关系 | P5 |
 |---|---|---|---|---|
 | ChatPage | PR22 首页：对话、输入坞、审批/问题卡、目标条；空对话也是首页 | RootView 的默认原生面（NativeShell） | 根页；自绘页头：抽屉 / 改名 / 设备+更多（含产物、工作区、运行状态、插件与工具、导出） | must |
-| ConnectorsPage | 发现页：设备 / 网页搜索 / 自定义 MCP 服务 / Gmail / GitHub | 底部标签栏「发现」 | 连接器行打开详情 sheet，主操作 push 对应设置页；设备 push BluetoothDevicesPage | must |
+| ConnectorsPage | 发现页（设备｜工具双分段）：小智固件设备 / 蓝牙外设 / 电脑 / Android TV，网页搜索 / 腾讯文档 / 邮箱（`MailConnectorPage`） / 自定义 MCP（`MCPConnectorPage`） / Gmail / GitHub | 「我的」› 发现；首页抽屉入口 | 设备行进入 `DiscoverDeviceGuidePage` 并转跳对应配对页；工具行 push 对应设置/连接器页 | must |
 | GmailConnectorPage | Gmail 只读授权、搜索、正文预览、断开 | 发现 › Gmail | push；iOS 用 Google Sign-In，Android 用 Google Identity `AuthorizationClient`（`GmailConnectorPage.kt`，PC-20261119-android-connectors） | must |
 | GmailMessagePage | Gmail 邮件正文预览（远程内容全部拦截） | 发现 › Gmail › 邮件行 | sheet，「完成」返回邮件列表；Android 在 `GmailConnectorPage.kt` 内 | must |
 | GitHubConnectorPage | GitHub OAuth、仓库列表和断开 | 发现 › GitHub（在 Gmail 下方） | push；仓库行打开 GitHub；Android 经浏览器与回调 Activity 授权（`GitHubConnectorPage.kt`） | must |
@@ -61,16 +61,16 @@ README ≤ 345 行（PR22 新增类型/几何表，cap 319→345，规则变更�
 | NativeWorkbenchPage | 会话内工作面板（文件 / 命令两段） | 对话里点工具写出的文件路径 | sheet，`完成` 关闭 | must |
 | PDSHShellPage | 只读加速器命令（argv 来自 caps） | 文件段旁的「命令」段 | 段内页面 | must |
 | WorkspaceFoldersPage | 工作区文件夹增删与切换 | 设置 › 文件夹 | push；每行打开 FilesPage | must |
-| SettingsPage | PR22 分组设置索引：模型与智能体 / 权限与隐私 / 对话 / 会话与文件 / 引擎 / 关于 | 抽屉底栏「设置」、Chat `⋯` → 设置 | sheet（NavigationStack）；行 push 子页；`initialTab` 深链仅 `-uiPreview settings.permissions.tab` | must |
+| SettingsPage | PR22「我的」分组索引：模型与智能体 / 设备与连接（`RemoteConnectionsSettingsPage`） / 自动化与数据 / 权限与安全 / 通用与关于（`GeneralDisplaySettingsPage`、`EngineRuntimeSettingsPage`、`AboutHubSettingsPage`） / 开发者（`DeveloperFirmwareSettingsPage`） | 页头右侧「我的」按钮或左滑展开右侧下沉层；Chat `⋯` → 设置 | 下沉层或 sheet（NavigationStack）；行 push 二级子页；`initialTab` 深链仅 `-uiPreview settings.permissions.tab` | must |
 | FontSizeSettingsPage / ConversationSettingsPage / ArchivedSessionsPage | 字号 / 工作过程 / 已归档会话（设置内嵌子页） | 设置 › 字号 / 工作过程 / 已归档会话 | 随 SettingsPage 实现、不单独成页；已归档行可恢复 | must |
-| NativeShortcutsPage | 快捷键对照与恢复全部默认 | 设置 › 对话 › 快捷键 | push，返回设置索引 | must |
+| NativeShortcutsPage | 快捷键对照与恢复全部默认 | 「我的」› 通用与显示 › 快捷键 | push，返回设置索引 | must |
 | PhonePermissionsPage | 手机权限清单、能力授权与最近审计 | 设置 › 手机权限（`embedded: true`） | push；授权走系统弹窗 | must |
-| NativeAgentPresetsPage | Agent 预设列表、设为默认、配置入口 | 设置 › Agent 预设 | push；预设卡进入会话 | must |
+| NativeAgentPresetsPage | Agent 预设列表、设为默认、配置入口 | 「我的」› 模型与智能体 › Agent 预设 | push；预设卡进入会话 | must |
 | NativePluginInventoryPage | 内置插件清单、搜索 | 插件与工具 → 已加载插件 | push；搜索/刷新 | must |
 | ModelProviderSettingsPage | 模型服务、密钥、编解码 | 设置 › 模型服务；Chat 起手卡/启动失败横幅 | push；编辑子页 ModelProviderEditorPage | must |
-| SSHSettingsPage | 已保存 SSH 连接、凭据与服务器指纹 | 设置 › 权限与隐私 › SSH 主机 | push；编辑子页 SSHConnectionEditor；私钥保存到 Keychain | must |
-| AndroidADBSettingsPage | Android TCP/IP ADB 连接、保存、测试与停止 | 设置 › 权限与隐私 › Android ADB | push；保存立即生效，测试需 Android 调试授权 | must |
-| TonoAccountPage | Tono 账号短信登录、当前账号（尾号、需重新验证日期）与退出登录；不显示任何令牌（[tono-account.md](../../v1/tono-account.md) §3） | 设置 › 模型与智能体 › Tono 账号 | push；登录、续期与退出立即作用于之后的云端请求 | must |
+| SSHSettingsPage | 已保存 SSH 连接、凭据与服务器指纹 | 「我的」› 远程与扩展连接 › SSH 主机 | push；编辑子页 SSHConnectionEditor；私钥保存到 Keychain | must |
+| AndroidADBSettingsPage | Android TCP/IP ADB 连接、保存、测试与停止 | 「我的」› 远程与扩展连接 › Android ADB | push；保存立即生效，测试需 Android 调试授权 | must |
+| TonoAccountPage | Tono 账号短信登录、当前账号（尾号、需重新验证日期）与退出登录；不显示任何令牌（[tono-account.md](../../v1/tono-account.md) §3） | 「我的」› Tono 账号 | push；登录、续期与退出立即作用于之后的云端请求 | must |
 | VisionSettingsPage | UI-Venus 视觉模型：HTTPS OpenAI 兼容接口、模型名与密钥（Keychain），列出服务端模型；`iphone_agent_run` 读取此配置，见 [TonoLink 板子](../../device/v1/tonolink-board.md) | 设置 › 权限与隐私 › 视觉模型 | push；保存立即生效，换接口必须重填密钥 | later |
 | TonoLinkUSBOTAPage | **仅 DEBUG**：TonoLink 板子 USB/BLE 固件更新与开发者 Wi-Fi relay（无认证，见 [TonoLink 板子 §5](../../device/v1/tonolink-board.md)）；Release 不编译 | 设置 › 权限与隐私 › 板子固件（USB）（仅 DEBUG） | push；relay 只在打开开关期间监听 | later |
 | FirmwareBuilderPage | **仅 DEBUG**：在本机把包里工程的源码编译、链接成 ESP32 固件（WebAssembly 版 GCC cc1／cc1plus 与 binutils 跑在隐藏 WebView 中，离线）；目标由包决定：TonoLink（ESP32-S3）或 AI Passport 上的小智（ESP32-C3）；工具链与 SDK 包是未入库的应用资源（`examples/probe-app/Bundle/firmware-builder/README.md`），缺包时只显示原因；镜像存入 Documents/firmware-builder，只有 ESP32-S3（TonoLink）产物显示“刷到板子（USB）”并交给 TonoLinkUSBOTAPage，其他芯片显示用 esptool 刷写的说明；Release 不编译 | 设置 › 权限与隐私 › 固件构建（仅 DEBUG） | push；构建期间需保持前台，离开页面不取消构建 | later |
@@ -81,10 +81,10 @@ README ≤ 345 行（PR22 新增类型/几何表，cap 319→345，规则变更�
 | NativeDeviceSessionPage | 只读的设备会话转录（历史、实时） | NativeDeviceConnectionPage 的行 | push，只读，无写动作 | later |
 | NativeConfigurationPage | 会话级与插件配置 | 页头 `⋯` → 本会话设置；设置 › 插件与工具 | sheet | must |
 | WebSearchSettingsPage | 网页搜索开关与后端 | 插件配置 → 网页搜索与抓取 | push / sheet | must |
-| MCPSettingsPage | MCP 服务器列表与编辑 | 设置 › 权限与隐私 › MCP 与局域网设备 | push；编辑子页 MCPEditorPage | must |
+| MCPSettingsPage | MCP 服务器列表与编辑 | 「我的」› 远程与扩展连接 › MCP 与局域网设备 | push；编辑子页 MCPEditorPage | must |
 | NativeAutomationPage | 定时任务、计划详情与历史 | 设置 › 定时任务；`-uiPreview sessions.schedules` | sheet（`NavigationStack`，`SettingsPage.swift:115`）；子页 push：ScheduleDetailPage、ScheduleHistoryPage、ScheduleEditorPage | must |
 | EgressAllowListPage | 出网白名单 | 设置 › 网络访问 | push | must |
-| GitHubAgentSettingsPage | Agent GitHub 写入凭据：fine-grained token（Contents/Pull requests write）存 Keychain，写入开关存 UserDefaults；`github` 的 commit/branch/pr 只有开启后才可用 | 设置 › 权限与隐私 › GitHub Agent | push；保存/删除 token 与写入开关后需重启引擎；Android：`GitHubAgentSettingsPage.kt`（token 存 SecureStore，写入开关同键 `phone-dsh.github.agent.allow-writes`，`PDSH_GITHUB_AUTH`/`PDSH_GITHUB_WRITE` 由 `WorkerEnvironment` 最后写入） | must |
+| GitHubAgentSettingsPage | Agent GitHub 写入凭据：fine-grained token（Contents/Pull requests write）存 Keychain，写入开关存 UserDefaults；`github` 的 commit/branch/pr 只有开启后才可用 | 「我的」› 远程与扩展连接 › GitHub Agent | push；保存/删除 token 与写入开关后需重启引擎；Android：`GitHubAgentSettingsPage.kt`（token 存 SecureStore，写入开关同键 `phone-dsh.github.agent.allow-writes`，`PDSH_GITHUB_AUTH`/`PDSH_GITHUB_WRITE` 由 `WorkerEnvironment` 最后写入） | must |
 | RuntimeDetailsPage | 运行时状态、停止与重启 | 设置 › 引擎 › 运行状态；Chat 页头运行状态 | sheet | must |
 | SettingsAboutPage | 版本、许可、开发者入口 | 设置 › 关于 Phone DSH | push；子页 LicensesPage | must |
 | WebSurfacePage | 完整 DSH 页面（WebView 宿主） | **iOS 已删除（495da9b5）；Android 侧是独立全屏宿主，见 `pages/_android-only.json`** | 全屏容器，不做返回栈 | later |
@@ -96,7 +96,7 @@ README ≤ 345 行（PR22 新增类型/几何表，cap 319→345，规则变更�
 | DailyBriefPage | 每日简报 | **基线无入口（孤页）** | 不可达 | later |
 | ChatPreferencesPage | 聊天外观、字号、过程折叠、转录密度 | **不可达（全仓无调用点；设置已改分组索引）** | push | later |
 | NativeSettingsDocumentPage | 配置文件的只读查看与分享 | **不可达（全仓无调用点）** | sheet | later |
-| BluetoothDevicesPage | 蓝牙设备扫描与连接；完整结构契约待补；iOS 断连等待及不可用状态见 [P07 本地授权条款](../../device/v1/ble-link.md#ios-standard-gatt-authorization-ordering) | 设置 › 权限与隐私 › 蓝牙设备 | push；设备任务入口默认关闭 | must |
+| BluetoothDevicesPage | 蓝牙设备扫描与连接（详情子页 `BluetoothDeviceDetailPage`）；iOS 断连等待及不可用状态见 [P07 本地授权条款](../../device/v1/ble-link.md#ios-standard-gatt-authorization-ordering) | 发现 › 设备 › 蓝牙外设；我的 › 远程连接 › 蓝牙设备 | push；设备任务入口默认关闭 | must |
 | BotChatPage / BotDrawer / BotInfoPage（含记忆、例行任务、审批记录、常设授权、在场、打扰子页） | Bot 主对话、卡片/审批/附件、Bot 列表抽屉与管理、Bot 信息与数据子页；值类型与派生状态见 [bot/ui-state.md](bot/ui-state.md) | Bot tab：`HomeTabBar.swift:9-21` 的第一个 `HomeTab`；产品冷启动默认 Bot（`NativeShell.selectedTab`），从头部 `bot.drawer.open` / `bot.info.open` 进入 | Bot tab 根页；抽屉与信息 sheet 返回；`botPageActive` 只在选中 Bot 且场景 active 时为真（`NativeShell.swift:379-382`） | must |
 | DevicePanelPage | **iOS 已实现（`implemented`，真机已跑通开关与读回）**：单台已连接设备的原生工具面板——按设备自报的 `tools/list`／`inputSchema` 生成参数编辑器，可选采用模型生成的声明式描述（标签、分组、预设）；只渲染数据、不执行生成的代码，规则见 [设备面板](../../device/v1/device-panel.md)。Android 受 GAP-20 阻塞：不渲染、不调用、不放占位页 | 设置 › 权限与隐私 › 蓝牙设备 › 协商了 PDSH Tools v1 的设备 ›「设备面板」；设备应用页 ›「高级」 | push；采用确认为原生 sheet（工作区 `device-panels/*.json`），不在 WebView 内 | later |
 | DeviceAppsPage | **iOS 已实现（device-app-v1.6）**：Link 工具表含全部八个 `app.*` 名的设备，页头为设备名、连接状态与剩余空间，运行中的应用单独一张卡片（「停止」），其余应用为列表行（「打开」，左滑「删除」）；默认折叠的「高级」进入 DevicePanelPage。设备入口统一经 `DeviceEntryPage`（只做分流，不是独立页面）按工具表选本页或 DevicePanelPage。规则见 [设备面板 §9](../../device/v1/device-panel.md)、[device-app §13](../../device/v1/device-app.md)。Android 受 GAP-20 阻塞 | 设置 › 权限与隐私 › 蓝牙设备 › 设备应用目标设备 ›「设备应用」；Bot 信息页设备行；设备面板快捷入口 | push；每个动作是用户本人点按的 Link 调用（用户来源），不经 Bot | later |
@@ -261,8 +261,8 @@ PR22 home 也没有 Tab 栏，按未测处理。
 |---|---|---|---|
 | `stroke.hairline` | 0.5pt | `Components.swift:223` | 代码卡/工具卡 0.5pt 描边 |
 | `motion.disclosure` | 160ms easeOut once | `NativeMessageRows.swift:31` | 过程/思考行展开折叠 |
-| `motion.drawerOpen` | 280ms easeInOut once | `NativeShell.swift:386` | 会话抽屉打开 |
-| `motion.drawerClose` | 220ms easeInOut once | `NativeShell.swift:392` | 会话抽屉收起/未过门槛弹回 |
+| `motion.drawerOpen` | 340ms shellOpen once | `NativeShell.swift:149` | 下沉壳层展开 |
+| `motion.drawerClose` | 280ms shellClose once | `NativeShell.swift:150` | 下沉壳层收起/未过门槛回弹 |
 | `motion.shimmer` | 1500ms linear forever | `DSHComponents.swift:56` | thinking 行运行中摘要扫光 |
 | `motion.composerSend` | 120ms easeOut once | `ChatPage.swift:2550` | 发送键可用态切换 |
 | `motion.copyConfirmHold` | 1000ms linear once | `Components.swift:181` | 「已复制」保持时长 |

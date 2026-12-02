@@ -54,6 +54,8 @@
 
 # The loopback Netty listener is cleartext HTTP/1.1 on Java NIO. Its optional
 # native TLS/PEM loaders, Log4j backend and BlockHound agent are not installed.
+# Keep these rules in lockstep with `android/lib/src/main/consumer-rules.pro`
+# so external `com.phonedsh:lib` AAR consumers inherit them under R8.
 -dontwarn io.netty.internal.tcnative.AsyncSSLPrivateKeyMethod
 -dontwarn io.netty.internal.tcnative.AsyncTask
 -dontwarn io.netty.internal.tcnative.Buffer

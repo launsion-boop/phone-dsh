@@ -92,14 +92,14 @@ public struct IPhoneAgentError: Error, CustomStringConvertible, Sendable {
 
 @MainActor public final class IPhoneAgent {
     public nonisolated static let defaultModel = "ui-venus-2-9b"
-    public var model: String
+    public var model: String?
     public var maxSteps: Int
     public var settle: Duration
     public var onStep: ((IPhoneAgentStep) -> Void)?
     private let client: VenusClient
     private let device: IPhoneAgentDevice
 
-    public init(device: IPhoneAgentDevice, client: VenusClient = VenusClient(), model: String = IPhoneAgent.defaultModel,
+    public init(device: IPhoneAgentDevice, client: VenusClient = VenusClient(), model: String? = nil,
                 maxSteps: Int = 15, settle: Duration = .milliseconds(1200)) {
         self.device = device; self.client = client; self.model = model; self.maxSteps = maxSteps; self.settle = settle
     }
@@ -375,7 +375,7 @@ public enum IPhoneGrounding {
 
     /// Returns the element's centre in 0–1000, or nil when the model does not see it.
     public static func locate(_ target: String, in frame: IPhoneFrame, client: VenusClient = VenusClient(),
-                              model: String = IPhoneAgent.defaultModel) async throws -> IPhoneAction.IPhonePoint? {
+                              model: String? = nil) async throws -> IPhoneAction.IPhonePoint? {
         let messages: [[String: Any]] = [["role": "user", "content": [
             ["type": "text", "text": prompt(target)],
             ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + frame.jpeg.base64EncodedString()]],
@@ -415,7 +415,7 @@ public enum IPhoneLockScreen: String, Sendable, Equatable {
     }
 
     public static func classify(_ frame: IPhoneFrame, client: VenusClient = VenusClient(),
-                                model: String = IPhoneAgent.defaultModel) async throws -> IPhoneLockScreen? {
+                                model: String? = nil) async throws -> IPhoneLockScreen? {
         let messages: [[String: Any]] = [["role": "user", "content": [
             ["type": "text", "text": prompt],
             ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + frame.jpeg.base64EncodedString()]],

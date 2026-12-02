@@ -105,6 +105,70 @@
    "reason": "GmailConnectorPage.swift:214 renders `Section { Text(verbatim: notice) }`: an untitled notice block whose only row is the mailbox's runtime notice, so no literal criterion exists.",
    "owner": "ui-contract",
    "reviewBy": "2027-06-30"
+  },
+  {
+   "page": "bluetooth-devices",
+   "kind": "unresolved-section",
+   "name": "<untitled: alertMessage>",
+   "reason": "BluetoothDevicesPage.swift:45 renders `Section { Label(alertMessage, …) }`: an untitled status alert block whose only row is runtime status text, so no literal criterion exists.",
+   "owner": "ui-contract",
+   "reviewBy": "2027-06-30"
+  },
+  {
+   "page": "mail-connector",
+   "kind": "unresolved-section",
+   "name": "<untitled: error>",
+   "reason": "MailConnectorPage.swift:170 renders `Section { Text(error) }`: an untitled error block whose only row is runtime text, so no literal criterion exists.",
+   "owner": "ui-contract",
+   "reviewBy": "2027-06-30"
+  },
+  {
+   "page": "mcp-connector",
+   "kind": "unresolved-section",
+   "name": "<untitled: error>",
+   "reason": "MCPConnectorPage.swift:47 renders `Section { Text(error) }`: an untitled error block whose only row is runtime text, so no literal criterion exists.",
+   "owner": "ui-contract",
+   "reviewBy": "2027-06-30"
+  },
+  {
+   "page": "model-provider-settings",
+   "kind": "unresolved-section",
+   "name": "<untitled: savedNotice>",
+   "reason": "ModelProviderSettingsPage.swift:190 renders `Section { Label(savedNotice, …) }`: an untitled notice block whose only row is runtime text, so no literal criterion exists.",
+   "owner": "ui-contract",
+   "reviewBy": "2027-06-30"
+  },
+  {
+   "page": "model-provider-settings",
+   "kind": "unresolved-section",
+   "name": "<untitled: errorText>",
+   "reason": "ModelProviderSettingsPage.swift:200 renders `Section { Label(errorText, …) }`: an untitled error block whose only row is runtime text, so no literal criterion exists.",
+   "owner": "ui-contract",
+   "reviewBy": "2027-06-30"
+  },
+  {
+   "page": "model-provider-settings",
+   "kind": "unresolved-section",
+   "name": "<untitled: title>",
+   "reason": "ModelProviderSettingsPage.swift:338 renders the horizontal provider switch pill strip from saved profile data (`title`); its dynamic pill buttons have no static row literal criterion.",
+   "owner": "ui-contract",
+   "reviewBy": "2027-06-30"
+  },
+  {
+   "page": "permission-defaults",
+   "kind": "unresolved-section",
+   "name": "<untitled: nativeConfigurationError(model.defaultPermissionReadOnlyReason)>",
+   "reason": "SettingsPage.swift:814 renders `Section { Text(nativeConfigurationError(model.defaultPermissionReadOnlyReason)) }`: an untitled read-only reason block whose row is runtime text, so no literal criterion exists.",
+   "owner": "ui-contract",
+   "reviewBy": "2027-06-30"
+  },
+  {
+   "page": "xiaozhi-firmware",
+   "kind": "unresolved-section",
+   "name": "<untitled: model.trustNote>",
+   "reason": "XiaozhiFirmwarePage.swift:579 renders `Section { Text(model.trustNote) }`: an untitled trust-note block whose only row is runtime state text, so no literal criterion exists.",
+   "owner": "ui-contract",
+   "reviewBy": "2027-06-30"
   }
  ],
  "notes": [

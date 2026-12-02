@@ -1,10 +1,11 @@
 // Per-site modal sheet chrome, spec/ui/v1/interaction.md §2 rules 4-6.
 // SPDX-License-Identifier: MIT
 //
-// The three chrome roles are independent: ConnectorsPage shows a grabber and a
-// page background with a 32 pt radius, the subagent catalog hides the grabber,
-// clears the background and uses 16 pt, and every other sheet follows the system
-// default. Values come from the generated sheet tokens; no radius is typed here.
+// The chrome roles are independent: homeSheetChrome() shows a grabber and a
+// page background with the system radius, the subagent catalog hides the
+// grabber, clears the background and uses 16 pt, and every other sheet follows
+// the system default. Values come from the generated sheet tokens; no radius is
+// typed here.
 package com.phonedsh.ui.sheet
 
 import androidx.compose.runtime.Immutable
@@ -41,9 +42,6 @@ public enum class SheetCornerRadius {
     /** The platform radius, which the contract leaves unmeasured. */
     SYSTEM_DEFAULT,
 
-    /** ConnectorsPage's 32 pt radius token. */
-    CONNECTOR,
-
     /** The subagent catalog's 16 pt `radiusLG` token. */
     CATALOG,
 }
@@ -51,7 +49,7 @@ public enum class SheetCornerRadius {
 /**
  * Per-site sheet chrome from `interaction.md` §2 rules 4-6.
  *
- * The named presets are the contract's three explicit chrome sites. The default
+ * The named presets are the contract's explicit chrome sites. The default
  * instance is the system chrome for every unlisted sheet.
  */
 @Immutable
@@ -65,13 +63,6 @@ public data class SheetChrome(
         public val HomeSheet: SheetChrome = SheetChrome(
             grabber = SheetGrabber.VISIBLE,
             background = SheetBackground.PAGE,
-        )
-
-        /** ConnectorsPage: visible grabber, `colors.page`, connector radius. */
-        public val Connectors: SheetChrome = SheetChrome(
-            grabber = SheetGrabber.VISIBLE,
-            background = SheetBackground.PAGE,
-            cornerRadius = SheetCornerRadius.CONNECTOR,
         )
 
         /** Subagent catalog: hidden grabber, clear background, catalog radius. */
@@ -96,6 +87,5 @@ internal fun SheetChrome.containerColor(tokens: UiTokens): Color? = when (backgr
 /** Rule 6: the explicit radius tokens, or `null` for the platform sheet shape. */
 internal fun SheetChrome.cornerRadiusDp(tokens: UiTokens): Dp? = when (cornerRadius) {
     SheetCornerRadius.SYSTEM_DEFAULT -> null
-    SheetCornerRadius.CONNECTOR -> tokens.sheet.cornerRadiusConnector
     SheetCornerRadius.CATALOG -> tokens.sheet.cornerRadiusCatalog
 }

@@ -9,7 +9,7 @@
   "source": {
     "file": "NativeConfigurationPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeConfigurationPage.swift",
-    "lines": 426,
+    "lines": 428,
     "structLine": 6,
     "renderedFrom": [
       "body",
@@ -139,12 +139,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeConfigurationPage.swift:70",
+          "provenance": "NativeConfigurationPage.swift:72",
           "anchor": "Text(NativeText(\"这一页显示引擎里真正装着的插件。保存后马上生效。\", \"This page shows the plugins actuall",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeConfigurationPage.swift:69",
+      "provenance": "NativeConfigurationPage.swift:71",
       "anchor": "Section(NativeText(\"本机管理范围\", \"Local management scope\")) {",
       "extraction": "syntax"
     },
@@ -169,7 +169,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeConfigurationPage.swift:73",
+          "provenance": "NativeConfigurationPage.swift:75",
           "anchor": "Text(nativePluginManagementMessage(\"This iPhone Worker has no pnpm, execa or sub",
           "extraction": "syntax"
         },
@@ -184,12 +184,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeConfigurationPage.swift:74",
+          "provenance": "NativeConfigurationPage.swift:76",
           "anchor": "Text(NativeText(\"只有真正加载起来的插件才会显示为已启用。没装的,这里不会假装它在跑。\", \"Only plugins that are act",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeConfigurationPage.swift:72",
+      "provenance": "NativeConfigurationPage.swift:74",
       "anchor": "Section(NativeText(\"iPhone Worker 限制\", \"iPhone Worker limitations\")) {",
       "extraction": "syntax"
     },
@@ -214,18 +214,18 @@
           "destination": "WebSearchSettingsPage",
           "writes": false,
           "condition": null,
-          "provenance": "NativeConfigurationPage.swift:120",
+          "provenance": "NativeConfigurationPage.swift:122",
           "anchor": "SettingsRowLabel(title: NativeText(\"网页搜索与抓取\", \"Web Search and Fetch\"), icon: \"gl",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeConfigurationPage.swift:123",
+      "provenance": "NativeConfigurationPage.swift:125",
       "anchor": "Text(NativeText(\"工具\", \"Tools\"))",
       "extraction": "syntax",
       "hasHeader": true
     },
     {
-      "id": "section-133",
+      "id": "section-135",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -235,7 +235,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-135",
+          "id": "dynamic-137",
           "label": null,
           "labelExpr": "settingField(field, namespace: group.namespace, writable: group.writable)",
           "kind": "dynamic",
@@ -245,7 +245,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeConfigurationPage.swift:135",
+          "provenance": "NativeConfigurationPage.swift:137",
           "anchor": "settingField(field, namespace: group.namespace, writable: group.writable)",
           "extraction": "manual",
           "templateLabels": [
@@ -257,7 +257,7 @@
           "collection": "group.fields.filter { $0.id != \"allowedModels\" }"
         },
         {
-          "id": "dynamic-138",
+          "id": "dynamic-140",
           "label": null,
           "labelExpr": "saveRow(save: { Task { _ = await model.save(group.namespace) } }, discard: { model.discard(group.namespace) }, canSave: group.writable)",
           "kind": "dynamic",
@@ -267,7 +267,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.isDirty(group.namespace)",
-          "provenance": "NativeConfigurationPage.swift:138",
+          "provenance": "NativeConfigurationPage.swift:140",
           "anchor": "saveRow(save: { Task { _ = await model.save(group.namespace) } },",
           "extraction": "manual",
           "templateLabels": [
@@ -278,24 +278,24 @@
           ]
         }
       ],
-      "provenance": "NativeConfigurationPage.swift:143",
+      "provenance": "NativeConfigurationPage.swift:145",
       "anchor": "Text(nativeSettingsGroupTitle(group))",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "settingField(field, namespace: group.namespace, writable: group.writable)",
-        "provenance": "NativeConfigurationPage.swift:135"
+        "provenance": "NativeConfigurationPage.swift:137"
       },
       "hasHeader": true,
       "footer": {
         "text": null,
         "labelExpr": null,
-        "provenance": "NativeConfigurationPage.swift:144",
+        "provenance": "NativeConfigurationPage.swift:146",
         "anchor": "} footer: {"
       }
     },
     {
-      "id": "section-150",
+      "id": "section-152",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -315,7 +315,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.modelCatalogError != nil",
-          "provenance": "NativeConfigurationPage.swift:155",
+          "provenance": "NativeConfigurationPage.swift:157",
           "anchor": "Text(NativeText(\"暂时读不到模型列表。\", \"The model list is temporarily unavailable.\"))",
           "extraction": "syntax"
         },
@@ -330,12 +330,12 @@
           "destination": null,
           "writes": false,
           "condition": "model.modelRoutes.isEmpty",
-          "provenance": "NativeConfigurationPage.swift:158",
+          "provenance": "NativeConfigurationPage.swift:160",
           "anchor": "Text(NativeText(\"没有可给子任务用的模型。\", \"No models are available for subtasks.\"))",
           "extraction": "syntax"
         },
         {
-          "id": "control-162",
+          "id": "control-164",
           "label": null,
           "labelExpr": null,
           "kind": "control",
@@ -345,13 +345,13 @@
           "destination": null,
           "writes": true,
           "condition": "!(model.modelRoutes.isEmpty)",
-          "provenance": "NativeConfigurationPage.swift:162",
+          "provenance": "NativeConfigurationPage.swift:164",
           "anchor": "Toggle(isOn: Binding(",
           "extraction": "manual",
           "collection": "model.modelRoutes"
         },
         {
-          "id": "dynamic-177",
+          "id": "dynamic-179",
           "label": null,
           "labelExpr": "saveRow(save: { Task { _ = await model.save(group.namespace) } }, discard: { model.discard(group.namespace) }, canSave: group.writable)",
           "kind": "dynamic",
@@ -361,7 +361,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.isDirty(group.namespace)",
-          "provenance": "NativeConfigurationPage.swift:177",
+          "provenance": "NativeConfigurationPage.swift:179",
           "anchor": "saveRow(save: { Task { _ = await model.save(group.namespace) } },",
           "extraction": "manual",
           "templateLabels": [
@@ -372,19 +372,19 @@
           ]
         }
       ],
-      "provenance": "NativeConfigurationPage.swift:182",
+      "provenance": "NativeConfigurationPage.swift:184",
       "anchor": "Text(nativeSettingsGroupTitle(group))",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "暂时读不到模型列表。",
-        "provenance": "NativeConfigurationPage.swift:155"
+        "provenance": "NativeConfigurationPage.swift:157"
       },
       "hasHeader": true,
       "footer": {
         "text": null,
         "labelExpr": null,
-        "provenance": "NativeConfigurationPage.swift:183",
+        "provenance": "NativeConfigurationPage.swift:185",
         "anchor": "} footer: {"
       }
     },
@@ -409,7 +409,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.permissionCatalogError != nil",
-          "provenance": "NativeConfigurationPage.swift:268",
+          "provenance": "NativeConfigurationPage.swift:270",
           "anchor": "Text(NativeText(\"没能读到权限列表。\", \"The permission list could not be loaded.\"))",
           "extraction": "syntax"
         },
@@ -424,7 +424,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.defaultPermissionModes.isEmpty",
-          "provenance": "NativeConfigurationPage.swift:271",
+          "provenance": "NativeConfigurationPage.swift:273",
           "anchor": "Text(NativeText(\"没有可选的权限预设。\", \"No permission presets are available.\"))",
           "extraction": "syntax"
         },
@@ -439,12 +439,12 @@
           "destination": null,
           "writes": true,
           "condition": "!(model.defaultPermissionModes.isEmpty)",
-          "provenance": "NativeConfigurationPage.swift:274",
+          "provenance": "NativeConfigurationPage.swift:276",
           "anchor": "Picker(NativeText(\"默认权限\", \"Default permission\"), selection: Binding(",
           "extraction": "syntax"
         },
         {
-          "id": "dynamic-284",
+          "id": "dynamic-286",
           "label": null,
           "labelExpr": "saveRow(save: { Task { _ = await model.saveDefaultPermissionMode() } }, discard: { model.discardDefaultPermissionMode() }, canSave: model.settingsWritable)",
           "kind": "dynamic",
@@ -454,7 +454,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.hasDefaultPermissionDraft",
-          "provenance": "NativeConfigurationPage.swift:284",
+          "provenance": "NativeConfigurationPage.swift:286",
           "anchor": "saveRow(save: { Task { _ = await model.saveDefaultPermissionMode() } },",
           "extraction": "manual",
           "templateLabels": [
@@ -465,14 +465,14 @@
           ]
         }
       ],
-      "provenance": "NativeConfigurationPage.swift:290",
+      "provenance": "NativeConfigurationPage.swift:292",
       "anchor": "Text(NativeText(\"新会话默认权限\", \"Default Permission for New Sessions\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": null,
         "labelExpr": "detail",
-        "provenance": "NativeConfigurationPage.swift:295",
+        "provenance": "NativeConfigurationPage.swift:297",
         "anchor": "Text(detail)"
       }
     },
@@ -487,7 +487,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-316",
+          "id": "text-318",
           "label": null,
           "labelExpr": "title",
           "kind": "text",
@@ -497,13 +497,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeConfigurationPage.swift:316",
+          "provenance": "NativeConfigurationPage.swift:318",
           "anchor": "Text(title)",
           "extraction": "manual",
           "collection": "model.experimentalPlugins"
         },
         {
-          "id": "text-317",
+          "id": "text-319",
           "label": null,
           "labelExpr": "nativeExperimentalPluginStatus(plugin)",
           "kind": "text",
@@ -513,7 +513,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeConfigurationPage.swift:317",
+          "provenance": "NativeConfigurationPage.swift:319",
           "anchor": "Text(nativeExperimentalPluginStatus(plugin))",
           "extraction": "manual",
           "collection": "model.experimentalPlugins"
@@ -529,26 +529,26 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeConfigurationPage.swift:322",
+          "provenance": "NativeConfigurationPage.swift:324",
           "anchor": "HomeTag(text: plugin.loaded ? NativeText(\"已加载\", \"Loaded\") : NativeText(\"未加载\", \"N",
           "extraction": "syntax",
           "template": "HomeTag",
           "collection": "model.experimentalPlugins"
         }
       ],
-      "provenance": "NativeConfigurationPage.swift:327",
+      "provenance": "NativeConfigurationPage.swift:329",
       "anchor": "Text(NativeText(\"实验插件\", \"Experimental Plugins\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "This iPhone Worker has no pnpm, execa or subprocess installation environment. Plugins and bundles can be viewed here; install, enable and disable them in desktop DSH.",
         "labelExpr": null,
-        "provenance": "NativeConfigurationPage.swift:329",
+        "provenance": "NativeConfigurationPage.swift:331",
         "anchor": "Text(nativePluginManagementMessage(\"This iPhone Worker has no pnpm, execa or sub"
       }
     },
     {
-      "id": "section-334",
+      "id": "section-336",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -568,7 +568,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.inventoryError != nil",
-          "provenance": "NativeConfigurationPage.swift:336",
+          "provenance": "NativeConfigurationPage.swift:338",
           "anchor": "Text(NativeText(\"暂时读不到插件状态。\", \"Plugin status is temporarily unavailable.\"))",
           "extraction": "syntax"
         },
@@ -583,28 +583,28 @@
           "destination": "NativePluginInventoryPage",
           "writes": false,
           "condition": "!(model.inventoryError != nil)",
-          "provenance": "NativeConfigurationPage.swift:342",
+          "provenance": "NativeConfigurationPage.swift:344",
           "anchor": "SettingsRowLabel(title: NativeText(\"已加载插件\", \"Loaded Plugins\"), icon: \"puzzlepiec",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeConfigurationPage.swift:334",
+      "provenance": "NativeConfigurationPage.swift:336",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "已加载插件",
-        "provenance": "NativeConfigurationPage.swift:342"
+        "provenance": "NativeConfigurationPage.swift:344"
       },
       "footer": {
         "text": "显示的是引擎里真实加载的插件,手机上不会另外记一份。",
         "labelExpr": null,
-        "provenance": "NativeConfigurationPage.swift:347",
+        "provenance": "NativeConfigurationPage.swift:349",
         "anchor": "Text(NativeText(\"显示的是引擎里真实加载的插件,手机上不会另外记一份。\", \"Shows the plugins the engine actu"
       }
     },
     {
-      "id": "section-352",
+      "id": "section-354",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -624,24 +624,24 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeConfigurationPage.swift:353",
+          "provenance": "NativeConfigurationPage.swift:355",
           "anchor": "Text(NativeText(\"暂不可用\", \"Unavailable\"))",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeConfigurationPage.swift:356",
+      "provenance": "NativeConfigurationPage.swift:358",
       "anchor": "Text(title)",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "暂不可用",
-        "provenance": "NativeConfigurationPage.swift:353"
+        "provenance": "NativeConfigurationPage.swift:355"
       },
       "hasHeader": true,
       "footer": {
         "text": null,
         "labelExpr": "detail",
-        "provenance": "NativeConfigurationPage.swift:358",
+        "provenance": "NativeConfigurationPage.swift:360",
         "anchor": "Text(detail)"
       }
     }
@@ -657,12 +657,12 @@
       "writes": false,
       "destination": "WebSearchSettingsPage",
       "condition": null,
-      "provenance": "NativeConfigurationPage.swift:120",
+      "provenance": "NativeConfigurationPage.swift:122",
       "anchor": "SettingsRowLabel(title: NativeText(\"网页搜索与抓取\", \"Web Search and Fetch\"), icon: \"gl",
       "extraction": "syntax"
     },
     {
-      "id": "toggle-162",
+      "id": "toggle-164",
       "label": null,
       "labelExpr": null,
       "kind": "toggle",
@@ -671,7 +671,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeConfigurationPage.swift:162",
+      "provenance": "NativeConfigurationPage.swift:164",
       "anchor": "Toggle(isOn: Binding(",
       "extraction": "manual"
     },
@@ -685,7 +685,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeConfigurationPage.swift:274",
+      "provenance": "NativeConfigurationPage.swift:276",
       "anchor": "Picker(NativeText(\"默认权限\", \"Default permission\"), selection: Binding(",
       "extraction": "syntax",
       "items": [
@@ -704,13 +704,13 @@
       "writes": false,
       "destination": "NativePluginInventoryPage",
       "condition": null,
-      "provenance": "NativeConfigurationPage.swift:342",
+      "provenance": "NativeConfigurationPage.swift:344",
       "anchor": "SettingsRowLabel(title: NativeText(\"已加载插件\", \"Loaded Plugins\"), icon: \"puzzlepiec",
       "extraction": "syntax"
     },
     {
-      "id": "完成",
-      "label": "完成",
+      "id": "button-46",
+      "label": null,
       "labelExpr": null,
       "kind": "button",
       "trigger": "toolbar",
@@ -719,11 +719,11 @@
       "destination": null,
       "condition": null,
       "provenance": "NativeConfigurationPage.swift:46",
-      "anchor": "Button(NativeText(\"完成\", \"Done\")) { dismiss() }",
-      "extraction": "syntax"
+      "anchor": "Button { dismiss() } label: {",
+      "extraction": "manual"
     },
     {
-      "id": "button-51",
+      "id": "button-53",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -732,13 +732,13 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeConfigurationPage.swift:51",
+      "provenance": "NativeConfigurationPage.swift:53",
       "anchor": "Button {",
       "extraction": "manual",
-      "presents": "sheet-66"
+      "presents": "sheet-68"
     },
     {
-      "id": "button-57",
+      "id": "button-59",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -747,7 +747,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeConfigurationPage.swift:57",
+      "provenance": "NativeConfigurationPage.swift:59",
       "anchor": "Button {",
       "extraction": "manual"
     },
@@ -761,7 +761,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeConfigurationPage.swift:223",
+      "provenance": "NativeConfigurationPage.swift:225",
       "anchor": "Button(NativeText(\"恢复默认\", \"Reset\")) { Task { _ = await model.reset(field, in: na",
       "extraction": "syntax"
     },
@@ -775,7 +775,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeConfigurationPage.swift:245",
+      "provenance": "NativeConfigurationPage.swift:247",
       "anchor": "Button(NativeText(\"撤销\", \"Discard\"), action: discard)",
       "extraction": "syntax"
     },
@@ -789,14 +789,14 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeConfigurationPage.swift:248",
+      "provenance": "NativeConfigurationPage.swift:250",
       "anchor": "Button(NativeText(\"保存\", \"Save\"), action: save)",
       "extraction": "syntax"
     }
   ],
   "presentations": [
     {
-      "id": "sheet-66",
+      "id": "sheet-68",
       "kind": "sheet",
       "title": null,
       "destination": "NavigationStack",
@@ -804,10 +804,10 @@
         "showInformation"
       ],
       "span": [
-        66,
-        83
+        68,
+        85
       ],
-      "provenance": "NativeConfigurationPage.swift:66",
+      "provenance": "NativeConfigurationPage.swift:68",
       "anchor": ".sheet(isPresented: $showInformation) {",
       "triggered": true
     }
@@ -820,19 +820,19 @@
         {
           "renders": "没有可给子任务用的模型。",
           "when": "model.modelRoutes.isEmpty",
-          "provenance": "NativeConfigurationPage.swift:158",
+          "provenance": "NativeConfigurationPage.swift:160",
           "anchor": "Text(NativeText(\"没有可给子任务用的模型。\", \"No models are available for subtasks.\"))"
         },
         {
           "renders": "没有可选的权限预设。",
           "when": "model.defaultPermissionModes.isEmpty",
-          "provenance": "NativeConfigurationPage.swift:271",
+          "provenance": "NativeConfigurationPage.swift:273",
           "anchor": "Text(NativeText(\"没有可选的权限预设。\", \"No permission presets are available.\"))"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 21 | untitled section at 30 | 本机管理范围 | iPhone Worker 限制 | 工具 | untitled section at 143 | untitled section at 182 | 新会话默认权限 | 实验插件 | untitled section at 334 | untitled section at 356",
+          "renders": "untitled section at 21 | untitled section at 30 | 本机管理范围 | iPhone Worker 限制 | 工具 | untitled section at 145 | untitled section at 184 | 新会话默认权限 | 实验插件 | untitled section at 336 | untitled section at 358",
           "when": null,
           "provenance": "NativeConfigurationPage.swift:6",
           "anchor": "struct NativeConfigurationPage: View {",
@@ -843,13 +843,13 @@
         {
           "renders": "暂时读不到模型列表。",
           "when": "model.modelCatalogError != nil",
-          "provenance": "NativeConfigurationPage.swift:155",
+          "provenance": "NativeConfigurationPage.swift:157",
           "anchor": "Text(NativeText(\"暂时读不到模型列表。\", \"The model list is temporarily unavailable.\"))"
         },
         {
           "renders": "暂时读不到插件状态。",
           "when": "model.inventoryError != nil",
-          "provenance": "NativeConfigurationPage.swift:336",
+          "provenance": "NativeConfigurationPage.swift:338",
           "anchor": "Text(NativeText(\"暂时读不到插件状态。\", \"Plugin status is temporarily unavailable.\"))"
         }
       ],
@@ -864,7 +864,7 @@
         {
           "renders": "只影响之后新开的会话。正在聊的这个,权限在输入框里的盾牌菜单里改。",
           "when": null,
-          "provenance": "NativeConfigurationPage.swift:300",
+          "provenance": "NativeConfigurationPage.swift:302",
           "anchor": "Text(NativeText(\"只影响之后新开的会话。正在聊的这个,权限在输入框里的盾牌菜单里改。\", \"Only new sessions are affe"
         },
         {

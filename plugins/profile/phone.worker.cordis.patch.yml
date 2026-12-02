@@ -312,35 +312,41 @@
         }
       })()
 
-# ── model catalog: DeepSeek-only tool changes stay on the official endpoint ──
-# DSH's built-in catalog declares `deepseek-flash` with `toolUpdate:
-# addition-only`, so a session that activates a deferred tool sends a
-# `tool_addition` content block (a DeepSeek Messages extension). The Tono cloud
-# (`pdsh.tonoai.cn`) and other compatible endpoints reject that block with 400
-# (measured 2026-11-23: `upstream_rejected`, req_01m844eb5c5gqhdm0nk5rbvhq8),
-# which left every DSH-tab turn failing while Bot turns (no deferred tools)
-# worked. When the selected service is not api.deepseek.com, replace the catalog
-# with the same two entries minus `toolUpdate`: DSH then declares the complete
-# tool list on every request. `systemPromptUpdate: in-history` is kept because
-# the same endpoint accepts a mid-history system message (measured 200). The
-# official endpoint, or an unreadable projection, keeps the built-in catalog.
+# ── model catalog: official tool_addition gating + provider imageInput ──────
+# 1. DSH's built-in catalog declares `deepseek-flash` with `toolUpdate:
+#    addition-only`, so a session that activates a deferred tool sends a
+#    `tool_addition` content block (a DeepSeek Messages extension). Compatible
+#    non-official endpoints reject that block with 400 (`upstream_rejected`),
+#    so `toolUpdate` is kept only when the selected service is `api.deepseek.com`.
+# 2. Forward the selected provider's explicit `models` catalog (especially
+#    `imageInput`) from `PDSH_MODEL_PROVIDER_JSON` to `llm-deepseek` so custom
+#    model IDs such as `deepseek-v4.1-flash-1017` keep
+#    `inputModalities: ['text', 'image']` instead of falling back to text-only
+#    and stripping images before upstream dispatch (BUG-IOS-313).
+# The official endpoint without explicit model overrides, or an unreadable
+# projection, keeps DSH's built-in catalog (`undefined`).
 - id: llm-deepseek
   config:
     models: !!js |
       (() => {
         try {
-          const doc = JSON.parse(process.env.PDSH_MODEL_PROVIDER_JSON ?? '{}')
-          const providers = Array.isArray(doc.providers) ? doc.providers : []
+          const raw = process.env.PDSH_MODEL_PROVIDER_JSON
+          if (typeof raw !== 'string' || raw.trim() === '') return undefined
+          const doc = JSON.parse(raw)
+          const providers = Array.isArray(doc && doc.providers) ? doc.providers : []
           const provider = providers.find(entry => entry && entry.id === doc.selectedId) ?? providers[0]
-          if (!provider || typeof provider.baseURL !== 'string') return undefined
-          if (new URL(provider.baseURL).hostname.toLowerCase() === 'api.deepseek.com') return undefined
-          return [
+          if (!provider || typeof provider !== 'object' || typeof provider.baseURL !== 'string') return undefined
+          const isOfficial = new URL(provider.baseURL).hostname.toLowerCase() === 'api.deepseek.com'
+          const rawModels = Array.isArray(provider.models) ? provider.models : []
+          if (isOfficial && rawModels.length === 0) return undefined
+          const defaults = [
             {
               id: 'deepseek-flash',
               name: 'DeepSeek-V4.1-Flash',
               contextWindow: 1048576,
               inputModalities: ['text', 'image'],
               systemPromptUpdate: 'in-history',
+              ...(isOfficial ? { toolUpdate: 'addition-only' } : {}),
             },
             {
               id: 'deepseek-v4-pro',
@@ -349,6 +355,47 @@
               contextWindow: 1048576,
             },
           ]
+          if (rawModels.length === 0) return defaults
+          const byId = new Map()
+          for (const base of defaults) {
+            byId.set(base.id, { ...base, ...(base.inputModalities ? { inputModalities: [...base.inputModalities] } : {}) })
+          }
+          let addedOrUpdated = 0
+          for (const item of rawModels) {
+            if (!item || typeof item !== 'object') continue
+            const id = typeof item.id === 'string' ? item.id.trim() : ''
+            if (id === '') continue
+            const base = byId.get(id)
+            let modalities
+            if (typeof item.imageInput === 'boolean') {
+              modalities = []
+              if (item.textInput !== false) modalities.push('text')
+              if (item.imageInput === true) modalities.push('image')
+              if (modalities.length === 0) modalities.push('text')
+            } else if (base && Array.isArray(base.inputModalities)) {
+              const inherited = item.textInput === false
+                ? base.inputModalities.filter(modality => modality !== 'text')
+                : [...base.inputModalities]
+              modalities = inherited.length > 0 ? inherited : ['text']
+            } else {
+              modalities = ['text']
+            }
+            const entry = base
+              ? { ...base, id, inputModalities: modalities }
+              : { id, inputModalities: modalities }
+            if (typeof item.name === 'string' && item.name.trim() !== '') {
+              entry.name = item.name.trim()
+            }
+            if (Number.isSafeInteger(item.contextWindow) && item.contextWindow > 0) {
+              entry.contextWindow = item.contextWindow
+            }
+            if (Number.isSafeInteger(item.maxTokens) && item.maxTokens > 0) {
+              entry.maxTokens = item.maxTokens
+            }
+            byId.set(id, entry)
+            addedOrUpdated += 1
+          }
+          return addedOrUpdated > 0 ? [...byId.values()] : (isOfficial ? undefined : defaults)
         } catch {
           return undefined
         }

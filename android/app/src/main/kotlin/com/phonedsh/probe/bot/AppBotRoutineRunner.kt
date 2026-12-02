@@ -25,6 +25,8 @@ internal class AppBotRoutineRunner(
 ) : RoutineRunner, AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    internal fun hasAnyBusyTurn(): Boolean = runtime.hasAnyBusyTurn()
+
     override fun start(request: RoutineRunRequest): RoutineRunHandle {
         val session = AtomicReference<String?>()
         val result = AtomicReference<RoutineExecutionResult?>()

@@ -94,9 +94,15 @@ import com.phonedsh.wire.WireUnavailable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -144,6 +150,7 @@ class HostChannel(
     private val ready: () -> Boolean = { true },
     private val onConsole: ((String) -> Unit)? = null,
     private val failures: WriteFailureSink = WriteFailureSink.None,
+    private val execDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
 ) : LoopbackChannelHandler {
     private val lock = Any()
 
@@ -167,6 +174,15 @@ class HostChannel(
 
     /** The per-connection acknowledgement sender registered with [journal]. */
     private val journalSenders = HashMap<String, JournalSender>()
+
+    /**
+     * Per-connection scopes that stream `EXEC_EVT` frames asynchronously so
+     * [onBinary] returns immediately and `:net`'s sequential `pumpInbound`
+     * reader is never blocked by a long-running or watermark-waiting
+     * `EXEC_REQ`. Cancelled on [onClosed] without cancelling
+     * [ExecBridge]'s own execution scope.
+     */
+    private val execScopes = HashMap<String, CoroutineScope>()
 
     /**
      * Serialises seq allocation, encoding and `sendBinary` for every outbound
@@ -224,7 +240,8 @@ class HostChannel(
         abortApiExchanges("connection_replaced")
         val sender = VfsSender { frame -> sendVfs(connection, frame) }
         val journalSender = JournalSender { ack -> sendJournalAck(connection, ack) }
-        synchronized(lock) {
+        val execScope = CoroutineScope(SupervisorJob() + execDispatcher)
+        val replacedExecScope = synchronized(lock) {
             // A reused connection id starts a fresh seq space and must be able
             // to HELLO again (§7.4).
             answered.remove(connection.id)
@@ -232,7 +249,9 @@ class HostChannel(
             nextOutboundSeq[connection.id] = HostHello.HELLO_SEQ
             vfsSenders[connection.id] = sender
             journalSenders[connection.id] = journalSender
+            execScopes.put(connection.id, execScope)
         }
+        replacedExecScope?.cancel()
         vfs?.attach(sender)
         journal?.attach(journalSender)
     }
@@ -281,13 +300,17 @@ class HostChannel(
     }
 
     override suspend fun onClosed(connection: LoopbackConnection, cause: ChannelCloseCause) {
+        var journalSender: JournalSender? = null
+        var execScope: CoroutineScope? = null
         val sender = synchronized(lock) {
             answered.remove(connection.id)
             lastInboundSeq.remove(connection.id)
             nextOutboundSeq.remove(connection.id)
+            journalSender = journalSenders.remove(connection.id)
+            execScope = execScopes.remove(connection.id)
             vfsSenders.remove(connection.id)
         }
-        val journalSender = synchronized(lock) { journalSenders.remove(connection.id) }
+        execScope?.cancel()
         if (liveConnection === connection) liveConnection = null
         vfs?.detach(sender)
         journal?.detach(journalSender)
@@ -533,12 +556,22 @@ class HostChannel(
             sendExecRefusal(connection, failure.code, "EXEC_REQ JSON was refused", refSeq)
             return
         }
-        try {
-            bridge.onRequest(request).collect { event -> sendExecEvent(connection, event) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            logger.error("EXEC_EVT stream failed on ${connection.id} (${failure.javaClass.simpleName})")
+        val execScope = synchronized(lock) { execScopes[connection.id] }
+        if (execScope == null) {
+            logger.warn("EXEC_REQ on ${connection.id} arrived after connection scope closed; ignoring")
+            return
+        }
+        // Stream EXEC_EVT asynchronously on the per-connection scope so onBinary
+        // returns immediately and LoopbackService.pumpInbound can keep reading
+        // EXEC_CTL(cancel), VFS_MUT, API_RES and JOURNAL frames (BUG-AND-202).
+        execScope.launch {
+            try {
+                bridge.onRequest(request).collect { event -> sendExecEvent(connection, event) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                logger.error("EXEC_EVT stream failed on ${connection.id} (${failure.javaClass.simpleName})")
+            }
         }
     }
 

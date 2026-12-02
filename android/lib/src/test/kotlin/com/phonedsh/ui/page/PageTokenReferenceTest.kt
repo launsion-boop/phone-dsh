@@ -120,20 +120,21 @@ class PageTokenReferenceTest {
         pages.keys.forEach { file ->
             val source = source(file)
             if (file == "ChatRows.kt" || file == "SessionPageChrome.kt") return@forEach
-            val hasFrame = source.contains("PageFrame(")
+            val hasFrame = source.contains("PageFrame(") || source.contains("PdshChatScaffold(")
             val hasRoot = source.contains("WindowInsets.safeDrawing")
             assertTrue(
-                "$file must consume the insets itself (WindowInsets.safeDrawing) or delegate to PageFrame",
+                "$file must consume the insets itself (WindowInsets.safeDrawing) or delegate to PageFrame/PdshChatScaffold",
                 hasFrame || hasRoot,
             )
         }
-        // The chat page owns its insets: status bar above the header, IME + navigation
-        // bar below the dock (spec §5 rows `insets` and `ime`).
+        // The chat page owns its header status bar and delegates full-height
+        // horizontal safeDrawing + unified IME/navigationBars union insets to PdshChatScaffold.
         val chat = source("ChatPage.kt")
         assertTrue(chat.contains("statusBarsPadding()"))
-        assertTrue(chat.contains("navigationBarsPadding()"))
-        assertTrue(chat.contains("imePadding()"))
-        assertTrue(chat.contains("WindowInsets.safeDrawing"))
+        assertTrue(chat.contains("PdshChatScaffold("))
+        val scaffold = sourceFromRepo("android/lib/src/main/kotlin/com/phonedsh/ui/surface/ChatScaffold.kt")
+        assertTrue(scaffold.contains("WindowInsets.ime.union(WindowInsets.navigationBars)"))
+        assertTrue(scaffold.contains("WindowInsets.safeDrawing"))
     }
 
     @Test

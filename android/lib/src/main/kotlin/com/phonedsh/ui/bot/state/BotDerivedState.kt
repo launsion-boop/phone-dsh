@@ -522,7 +522,7 @@ public object BotSettlementRules {
         if (id in autoDeclinedApprovalIDs) {
             return BotCardSettlement(
                 glyph = BotSettlementGlyph.XMARK_CIRCLE,
-                title = BotUiStrings.SETTLEMENT_APPROVALAUTODECLINED,
+                title = BotUiStrings.SETTLEMENT_SKIPPED,
                 detail = detail,
                 monospacedDetail = mono,
             )

@@ -865,6 +865,7 @@ public actor BotMCPRuntime {
         let bareName = bareToolName(name)
         guard BotToolCatalog.isRegistered(bareName)
                 || ["bash", "write", "edit", "read_image", "phone"].contains(bareName)
+                || (nativeBLEToolsEnabled && Self.nativeBLETools.contains(bareName))
                 || BotDeviceToolProvider.tools.contains(bareName)
                 || handlesTeamTool(bareName) else {
             throw BotMCPError.unknownTool(name)
@@ -933,6 +934,19 @@ public actor BotMCPRuntime {
         }
     }
 
+    /// Native BLE MCP tools that flow through Bot's identity registration and
+    /// structural approval gate (`register -> approve(ask)`) before execution,
+    /// active only when a native MCP forwarder is attached (`BotMCPHandler.attachNativeMCP`).
+    private var nativeBLEToolsEnabled = false
+    private static let nativeBLETools: Set<String> = [
+        "ble_devices", "ble_read", "ble_alert",
+        "ble_link_tools", "ble_link_call", "ble_link_result",
+    ]
+
+    public func setNativeBLEToolsEnabled(_ enabled: Bool) {
+        nativeBLEToolsEnabled = enabled
+    }
+
     private func registerIdentityOnce(runtimeId: String, sessionId: String, callId: String,
                                       name: String, arguments: BotJSONValue,
                                       argsDigest: String? = nil,
@@ -946,6 +960,7 @@ public actor BotMCPRuntime {
         let bareName = bareToolName(name)
         guard BotToolCatalog.isRegistered(bareName)
                 || ["bash", "write", "edit", "phone"].contains(bareName)
+                || (nativeBLEToolsEnabled && Self.nativeBLETools.contains(bareName))
                 || BotDeviceToolProvider.tools.contains(bareName)
                 || handlesTeamTool(bareName) else {
             throw BotMCPError.unknownTool(name)
@@ -2936,7 +2951,7 @@ public actor BotMCPRuntime {
                 tool: name, arguments: arguments, workspaceRoot: workspace)
         }
         let effect = BotToolEffectClassifier.effect(for: name, arguments: arguments)
-        return effect.mutability == .read || effect.ui || effect.policy == .auto ? [] : [effect]
+        return effect.ui || effect.policy == .auto ? [] : [effect]
     }
 
     private func taskResult(_ value: BotJSONValue,

@@ -35,7 +35,7 @@ public actor IPhoneAgentMCPServer: NativeMCPServing {
     public init(fallback: any NativeMCPServing, executor: any IPhoneAgentTaskExecuting, receiptDirectory: URL? = nil,
                 executionTimeout: Duration = .seconds(600),
                 isConfigured: @escaping @Sendable () -> Bool = {
-                    !VenusSettings.shared.load().baseURL.isEmpty
+                    VenusSettings.shared.hasUsableVisionTarget()
                 }) {
         self.fallback = fallback; self.executor = executor
         self.executionTimeout = executionTimeout

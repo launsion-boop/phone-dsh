@@ -13,8 +13,10 @@ class HomeTabBarTest {
     @Test
     fun `a tab root on the home floor is the selected tab`() {
         assertEquals(HomeTab.TASKS, chat.selectedHomeTab())
-        assertEquals(HomeTab.DISCOVER, chat.push(PdshRoute.Discover).selectedHomeTab())
-        assertEquals(HomeTab.ME, chat.push(PdshRoute.MeTab).selectedHomeTab())
+        assertEquals(HomeTab.DISCOVER, chat.selectHomeTab(HomeTab.DISCOVER).selectedHomeTab())
+        assertEquals(HomeTab.ME, chat.selectHomeTab(HomeTab.ME).selectedHomeTab())
+        assertNull(chat.push(PdshRoute.Discover).selectedHomeTab())
+        assertNull(chat.push(PdshRoute.MeTab).selectedHomeTab())
         assertEquals(HomeTab.TASKS, PdshNavState(listOf(PdshRoute.Home, PdshRoute.Chat)).selectedHomeTab())
         assertEquals(
             HomeTab.BOT,
@@ -71,7 +73,7 @@ class HomeTabBarTest {
 
     @Test
     fun `selecting a tab replaces the stack above the home floor`() {
-        val deep = chat.push(PdshRoute.Discover)
+        val deep = chat.selectHomeTab(HomeTab.DISCOVER)
         assertEquals(listOf(PdshRoute.Chat, PdshRoute.MeTab), deep.selectHomeTab(HomeTab.ME).stack)
         assertEquals(listOf(PdshRoute.Chat), deep.selectHomeTab(HomeTab.TASKS).stack)
         assertEquals(

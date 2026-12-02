@@ -13,7 +13,9 @@
 
 package com.phonedsh.account
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.concurrent.CompletableFuture
@@ -56,7 +58,7 @@ class HttpUrlConnectionTonoAccountTransport(
             }
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
             val body = stream?.use { input ->
-                val bytes = input.readNBytes(MAX_BODY_BYTES + 1)
+                val bytes = input.readBoundedBytes(MAX_BODY_BYTES + 1)
                 if (bytes.size > MAX_BODY_BYTES) throw IOException("account answer too large")
                 bytes
             } ?: ByteArray(0)
@@ -69,6 +71,28 @@ class HttpUrlConnectionTonoAccountTransport(
     private companion object {
         const val MAX_BODY_BYTES: Int = 64 * 1024
     }
+}
+
+/**
+ * Reads at most [maxBytes] bytes from this stream using API 26-compatible
+ * [InputStream.read] loops instead of Java 11 / Android API 33
+ * `InputStream.readNBytes(Int)` (minSdk is 26 without coreLibraryDesugaring).
+ */
+internal fun InputStream.readBoundedBytes(maxBytes: Int): ByteArray {
+    require(maxBytes >= 0) { "maxBytes must be non-negative: $maxBytes" }
+    if (maxBytes == 0) return ByteArray(0)
+    val chunkSize = minOf(maxBytes, 8 * 1024)
+    val output = ByteArrayOutputStream(chunkSize)
+    val buffer = ByteArray(chunkSize)
+    var remaining = maxBytes
+    while (remaining > 0) {
+        val count = read(buffer, 0, minOf(buffer.size, remaining))
+        if (count < 0) break
+        if (count == 0) continue
+        output.write(buffer, 0, count)
+        remaining -= count
+    }
+    return output.toByteArray()
 }
 
 /** The four account-service operations, classified per §2. */

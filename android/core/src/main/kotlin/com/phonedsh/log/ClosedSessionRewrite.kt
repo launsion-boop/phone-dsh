@@ -67,7 +67,7 @@ class ClosedSessionRewrite(private val log: WorkspaceLog) {
         for (change in changes) {
             val file = change.file
             require(file.normalize() == file && file.startsWith(sessions) && file.parent.fileName.toString() in sessionIds)
-            require(file.fileName.toString().matches(Regex("""session\.v[0-9]+\.jsonl(?:\.zstd)?""")))
+            require(SESSION_FILE_PATTERN.matches(file.fileName.toString()))
             check(Files.isRegularFile(file, NOFOLLOW_LINKS) && file.toRealPath() == paths.root.toRealPath().resolve(paths.root.relativize(file)))
             check(MessageDigest.isEqual(digest(file), change.originalDigest)) { "会话记录已变化，请重试" }
         }
@@ -111,8 +111,8 @@ class ClosedSessionRewrite(private val log: WorkspaceLog) {
     }
 
     companion object {
-        private val sessionFile = Regex("""session\.v([0-9]+)\.jsonl(?:\.zstd)?""")
-        private fun version(path: Path) = sessionFile.matchEntire(path.fileName.toString())?.groupValues?.get(1)?.toLong()
+        internal val SESSION_FILE_PATTERN = Regex("""session\.v([0-9]+)\.jsonl(?:\.zstd)?""")
+        private fun version(path: Path) = SESSION_FILE_PATTERN.matchEntire(path.fileName.toString())?.groupValues?.get(1)?.toLong()
 
         fun digest(file: Path): ByteArray {
             val digest = MessageDigest.getInstance("SHA-256")

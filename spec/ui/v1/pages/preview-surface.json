@@ -40,7 +40,7 @@
       "writes": true,
       "destination": null,
       "condition": "model.error != nil",
-      "provenance": "PreviewSurface.swift:269",
+      "provenance": "PreviewSurface.swift:334",
       "anchor": "Button(\"重试\") { model.retry() }",
       "extraction": "manual"
     },
@@ -54,7 +54,7 @@
       "writes": true,
       "destination": null,
       "condition": "!model.eof && (model.kind == .text || model.kind == .markdown)",
-      "provenance": "PreviewSurface.swift:286",
+      "provenance": "PreviewSurface.swift:351",
       "anchor": "Label(\"加载更多\", systemImage: \"arrow.down.circle\")",
       "extraction": "manual"
     },
@@ -68,7 +68,7 @@
       "writes": false,
       "destination": null,
       "condition": "model.fileURL != nil",
-      "provenance": "PreviewSurface.swift:355",
+      "provenance": "PreviewSurface.swift:428",
       "anchor": ".accessibilityLabel(\"分享\")",
       "extraction": "manual"
     },
@@ -82,7 +82,7 @@
       "writes": false,
       "destination": null,
       "condition": "model.kind is unsupported && model.fileURL != nil",
-      "provenance": "PreviewSurface.swift:537",
+      "provenance": "PreviewSurface.swift:628",
       "anchor": "Label(\"分享文件\", systemImage: \"square.and.arrow.up\")",
       "extraction": "manual"
     }

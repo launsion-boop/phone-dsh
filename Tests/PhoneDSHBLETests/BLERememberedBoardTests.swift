@@ -38,4 +38,9 @@ final class BLERememberedBoardTests: XCTestCase {
         memory.forgetBoard(low)
         XCTAssertEqual(memory.rememberedBoard(namePrefix: "PhoneAgent"), high)
     }
+
+    func testKnownPeripheralServicesIncludeLinkAndTonoLinkCtrl() {
+        XCTAssertTrue(BLEDeviceStore.knownPeripheralServiceUUIDStrings.contains(PDSHLink.service))
+        XCTAssertTrue(BLEDeviceStore.knownPeripheralServiceUUIDStrings.contains(TonoLinkCtrlService.service))
+    }
 }

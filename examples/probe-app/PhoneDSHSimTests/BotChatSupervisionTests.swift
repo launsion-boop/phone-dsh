@@ -373,4 +373,57 @@ final class BotChatSupervisionTests: XCTestCase {
         try await waitUntil { second.watchCursors == [0] }
         try await waitUntil { second.liveSubscriptionCount >= 1 }
     }
+
+    /// When the top runtime banner is already explaining a disconnect/recovery
+    /// state, the bottom activity bubble suppresses the duplicate
+    /// `feedDegradedNotice` while still surfacing distinct one-off failures.
+    func testBubbleRuntimeNoticeSuppressesDuplicateFeedDegradedNoticeOnly() {
+        let counters = Counters()
+        let model = makeModel(counters: counters, watch: { cursor in self.emptyBatch(cursor + 1) })
+
+        model.runtimeNotice = BotChatModel.feedDegradedNotice
+        XCTAssertNil(model.bubbleRuntimeNotice(suppressFeedDegraded: true),
+                     "top runtime banner suppresses duplicate reconnect bubble")
+        XCTAssertEqual(model.bubbleRuntimeNotice(suppressFeedDegraded: false),
+                       BotChatModel.feedDegradedNotice,
+                       "reconnect bubble stays visible when no top runtime banner is shown")
+
+        model.runtimeNotice = "历史加载失败：timeout"
+        XCTAssertEqual(model.bubbleRuntimeNotice(suppressFeedDegraded: true),
+                       "历史加载失败：timeout",
+                       "distinct one-off failures remain visible even with a top runtime banner")
+
+        model.runtimeNotice = nil
+        XCTAssertNil(model.bubbleRuntimeNotice(suppressFeedDegraded: false))
+    }
+
+    /// Sending without a configured model provider must surface the setup prompt
+    /// instead of appending a doomed message; once a provider is configured,
+    /// `refreshModelProviderPrompt()` clears the banner and sending proceeds.
+    func testSendWithoutModelProviderShowsPromptAndClearsOnceConfigured() {
+        let counters = Counters()
+        var currentPrompt: BotModelProviderPrompt? = .missingProvider
+        let model = makeModel(counters: counters, watch: { cursor in self.emptyBatch(cursor + 1) })
+        model.modelProviderPromptProvider = { currentPrompt }
+
+        // Passive refresh never flashes a prompt before a send attempt.
+        model.refreshModelProviderPrompt()
+        XCTAssertNil(model.modelProviderPrompt)
+
+        // Sending while unconfigured surfaces the prompt and does not append a row.
+        model.send(text: "你好")
+        XCTAssertEqual(model.modelProviderPrompt, .missingProvider)
+        XCTAssertTrue(model.rows.isEmpty, "unconfigured send must not append a local echo row")
+        XCTAssertFalse(model.awaitingTurn, "unconfigured send must not enter awaitingTurn")
+
+        // Configuring a provider clears the prompt on refresh and allows sending.
+        currentPrompt = nil
+        model.refreshModelProviderPrompt()
+        XCTAssertNil(model.modelProviderPrompt, "configured provider clears active prompt")
+
+        model.send(text: "你好")
+        XCTAssertNil(model.modelProviderPrompt)
+        XCTAssertEqual(model.rows.count, 1, "configured send appends the local user row")
+        XCTAssertTrue(model.awaitingTurn)
+    }
 }

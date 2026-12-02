@@ -13,7 +13,7 @@
   "source": {
     "file": "DailyBriefPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/DailyBriefPage.swift",
-    "lines": 234,
+    "lines": 248,
     "structLine": 8,
     "renderedFrom": [
       "body"
@@ -515,8 +515,23 @@
       "extraction": "syntax"
     },
     {
-      "id": "添加",
-      "label": "添加",
+      "id": "button-217",
+      "label": null,
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "toolbar",
+      "semantic": "{ dismiss()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "DailyBriefPage.swift:217",
+      "anchor": "Button { dismiss() } label: {",
+      "extraction": "manual",
+      "presentedBy": "sheet-153"
+    },
+    {
+      "id": "button-223",
+      "label": null,
       "labelExpr": null,
       "kind": "button",
       "trigger": "toolbar",
@@ -524,9 +539,9 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "DailyBriefPage.swift:217",
-      "anchor": "Button(saving ? \"添加中…\" : \"添加\") {",
-      "extraction": "syntax",
+      "provenance": "DailyBriefPage.swift:223",
+      "anchor": "Button {",
+      "extraction": "manual",
       "presentedBy": "sheet-153"
     },
     {

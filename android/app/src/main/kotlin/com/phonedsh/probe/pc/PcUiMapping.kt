@@ -182,13 +182,14 @@ internal fun PcWorkspaceState.toConnectedComputerUiState(
 internal fun PcWorkspaceState.toPcDrawerUiState(
     nowMilliseconds: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
+    languageId: String? = null,
 ): PcDrawerUiState {
     val presenceState = toPcLinkPresenceState()
     val sessions = roster.sessions.map { row ->
         PcDrawerSession(
             id = row.id,
             title = row.title,
-            relativeTime = relativePcTime(row.updatedAtMilliseconds, nowMilliseconds, zone),
+            relativeTime = relativePcTime(row.updatedAtMilliseconds, nowMilliseconds, zone, languageId),
             running = row.running,
             cwd = row.cwd,
         )
@@ -236,19 +237,16 @@ private fun relativePcTime(
     updatedAtMilliseconds: Double,
     nowMilliseconds: Long,
     zone: ZoneId,
+    languageId: String? = null,
 ): String? {
     if (updatedAtMilliseconds <= 0.0) return null
     val updated = updatedAtMilliseconds.toLong()
-    val delta = nowMilliseconds - updated
-    return when {
-        delta < MINUTE_MILLIS -> UiStrings.JUST_NOW
-        delta < HOUR_MILLIS -> UiStrings.MINUTES_AGO.format(delta / MINUTE_MILLIS)
-        delta < DAY_MILLIS -> UiStrings.HOURS_AGO.format(delta / HOUR_MILLIS)
-        else -> {
-            val date = Instant.ofEpochMilli(updated).atZone(zone)
-            UiStrings.MONTH_DAY.format(date.monthValue, date.dayOfMonth)
-        }
-    }
+    return com.phonedsh.ui.i18n.PdshStrings.formatRelativeTime(
+        updatedAtMs = updated,
+        nowMs = nowMilliseconds,
+        zone = zone,
+        languageId = languageId,
+    )
 }
 
 private const val MINUTE_MILLIS: Long = 60_000

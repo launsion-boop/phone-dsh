@@ -74,15 +74,32 @@ class PdshNavStateTest {
     }
 
     @Test
-    fun `a non-tasks tab root pushed from the home floor shows that tab`() {
-        val discover = tasksFloor.push(PdshRoute.Discover)
-        assertEquals(HomeTab.DISCOVER, discover.selectedTab)
-        assertEquals(listOf(PdshRoute.Chat, PdshRoute.Discover), discover.stack)
-        assertEquals(0, discover.depthOf(HomeTab.DISCOVER))
+    fun `pushing discover or me stays inside the active workspace tab and pops back to it`() {
+        val discoverFromTasks = tasksFloor.push(PdshRoute.Discover)
+        assertEquals(HomeTab.TASKS, discoverFromTasks.selectedTab)
+        assertEquals(listOf(PdshRoute.Chat, PdshRoute.Discover), discoverFromTasks.stack)
+        assertEquals(1, discoverFromTasks.depthOf(HomeTab.TASKS))
+        assertEquals(HomeTab.TASKS, discoverFromTasks.pop().selectedTab)
+        assertEquals(listOf(PdshRoute.Chat), discoverFromTasks.pop().stack)
 
-        val me = tasksFloor.push(PdshRoute.MeTab)
-        assertEquals(HomeTab.ME, me.selectedTab)
-        assertEquals(listOf(PdshRoute.Chat, PdshRoute.MeTab), me.stack)
+        val meFromTasks = tasksFloor.push(PdshRoute.MeTab)
+        assertEquals(HomeTab.TASKS, meFromTasks.selectedTab)
+        assertEquals(listOf(PdshRoute.Chat, PdshRoute.MeTab), meFromTasks.stack)
+        assertEquals(1, meFromTasks.depthOf(HomeTab.TASKS))
+        assertEquals(HomeTab.TASKS, meFromTasks.pop().selectedTab)
+
+        val botFloor = PdshNavState(stacks = mapOf(HomeTab.BOT to listOf(PdshRoute.Bot)), selectedTab = HomeTab.BOT)
+        val discoverFromBot = botFloor.push(PdshRoute.Discover)
+        assertEquals(HomeTab.BOT, discoverFromBot.selectedTab)
+        assertEquals(1, discoverFromBot.depthOf(HomeTab.BOT))
+        assertEquals(HomeTab.BOT, discoverFromBot.pop().selectedTab)
+        assertEquals(0, discoverFromBot.pop().depthOf(HomeTab.BOT))
+
+        val meFromBot = botFloor.push(PdshRoute.MeTab)
+        assertEquals(HomeTab.BOT, meFromBot.selectedTab)
+        assertEquals(1, meFromBot.depthOf(HomeTab.BOT))
+        assertEquals(HomeTab.BOT, meFromBot.pop().selectedTab)
+        assertEquals(listOf(PdshRoute.Bot), meFromBot.pop().stack)
     }
 
     @Test

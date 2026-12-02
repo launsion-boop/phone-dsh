@@ -61,14 +61,91 @@ class ChatComposerIntegrationTest {
         show()
         compose.onNodeWithTag(UiTags.COMPOSER).assertIsDisplayed()
         compose.onNodeWithTag(UiPageTags.COMPOSER_ADD).assertIsDisplayed()
-        compose.onNodeWithTag(UiPageTags.COMPOSER_ACCESS_MODE).assertIsNotEnabled()
-        compose.onNodeWithTag(UiPageTags.COMPOSER_MODEL_MENU).assertIsNotEnabled()
+        // Collapsed idle composer keeps the leading "+" menu immediately clickable without focusing first (BUG-AND-759).
         compose.onNodeWithTag(UiPageTags.COMPOSER_ADD).performClick()
         compose.onNodeWithText(UiStrings.COMPOSER_ADD_COMMAND).assertIsDisplayed()
         compose.onNodeWithText(UiStrings.COMPOSER_ADD_REFERENCE).assertIsDisplayed()
         compose.onNodeWithText(UiStrings.COMPOSER_ADD_IMAGE).assertDoesNotExist()
         compose.onNodeWithText(UiStrings.COMPOSER_ADD_FILE).assertDoesNotExist()
         compose.onNodeWithText("朗读最近回复").assertDoesNotExist()
+        // Focusing the field expands the two-row toolbar exposing access-mode and model menus.
+        compose.onNodeWithText(UiStrings.COMPOSER_ADD_COMMAND).performClick()
+        compose.onNodeWithTag(UiTags.COMPOSER_FIELD).performClick()
+        compose.onNodeWithTag(UiPageTags.COMPOSER_ACCESS_MODE).assertIsNotEnabled()
+        compose.onNodeWithTag(UiPageTags.COMPOSER_MODEL_MENU).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `pending attachments automatically expand composer controls even with empty draft`() {
+        val state = ChatScreenState.from(
+            emptyList(),
+            local = ChatLocalState(
+                draft = "",
+                attachments = listOf(com.phonedsh.ui.state.ChatAttachment(name = "spec.md")),
+            ),
+            host = ChatHostFacts(
+                engineStarted = true,
+                lifecycle = EngineLifecycleFacts(canStartBySending = true),
+            ),
+        )
+        show(state = state)
+        compose.onNodeWithTag(UiPageTags.COMPOSER_ADD).assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.COMPOSER_ACCESS_MODE).assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.COMPOSER_MODEL_MENU).assertIsDisplayed()
+    }
+
+    @Test
+    fun `PcWorkspaceChatPlaceholder wires unpaired and online paired workspace actions`() {
+        var drawerClicks = 0
+        var settingsClicks = 0
+        var pairClicks = 0
+        var switchClicks = 0
+        var createClicks = 0
+        var connectedClicks = 0
+        val pcState = androidx.compose.runtime.mutableStateOf(
+            PcDrawerUiState(
+                selected = PcDrawerBackend.PC,
+                presence = PcLinkPresenceState(presence = PcLinkPresence.UNPAIRED),
+            ),
+        )
+        compose.setContent {
+            PdshTheme(languageId = "zh") {
+                com.phonedsh.ui.nav.PcWorkspaceChatPlaceholder(
+                    state = pcState.value,
+                    peerName = if (pcState.value.presence.presence == PcLinkPresence.ONLINE) "MacBook Pro" else null,
+                    onOpenDrawer = { drawerClicks++ },
+                    onOpenSettings = { settingsClicks++ },
+                    onPair = { pairClicks++ },
+                    onRetry = {},
+                    onSwitchToPhone = { switchClicks++ },
+                    onCreatePcSession = { createClicks++ },
+                    onOpenConnectedComputer = { connectedClicks++ },
+                )
+            }
+        }
+        compose.onNodeWithTag(com.phonedsh.ui.nav.PcDrawerTags.WORKSPACE_PLACEHOLDER).assertIsDisplayed()
+        compose.onNodeWithTag(com.phonedsh.ui.nav.PcDrawerTags.WORKSPACE_HEADER_DRAWER).performClick()
+        compose.onNodeWithTag(com.phonedsh.ui.nav.PcDrawerTags.WORKSPACE_HEADER_SETTINGS).performClick()
+        compose.onNodeWithTag(com.phonedsh.ui.nav.PcDrawerTags.PAIR).performClick()
+        compose.onNodeWithTag(com.phonedsh.ui.nav.PcDrawerTags.WORKSPACE_SWITCH_PHONE).performClick()
+        assertEquals(1, drawerClicks)
+        assertEquals(1, settingsClicks)
+        assertEquals(1, pairClicks)
+        assertEquals(1, switchClicks)
+
+        compose.runOnIdle {
+            pcState.value = PcDrawerUiState(
+                selected = PcDrawerBackend.PC,
+                presence = PcLinkPresenceState(presence = PcLinkPresence.ONLINE, pcName = "MacBook Pro"),
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(com.phonedsh.ui.nav.PcDrawerTags.WORKSPACE_CREATE_SESSION).performClick()
+        compose.onNodeWithTag(com.phonedsh.ui.nav.PcDrawerTags.WORKSPACE_BROWSE_SESSIONS).performClick()
+        compose.onNodeWithTag(com.phonedsh.ui.nav.PcDrawerTags.WORKSPACE_CONNECTED_COMPUTER).performClick()
+        assertEquals(1, createClicks)
+        assertEquals(2, drawerClicks)
+        assertEquals(1, connectedClicks)
     }
 
     @Test

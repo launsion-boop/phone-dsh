@@ -13,7 +13,7 @@
   "source": {
     "file": "NativeSettingsDocumentPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeSettingsDocumentPage.swift",
-    "lines": 39,
+    "lines": 42,
     "structLine": 5,
     "renderedFrom": [
       "body"
@@ -77,8 +77,8 @@
   ],
   "actions": [
     {
-      "id": "完成",
-      "label": "完成",
+      "id": "button-31",
+      "label": null,
       "labelExpr": null,
       "kind": "button",
       "trigger": "toolbar",
@@ -87,8 +87,8 @@
       "destination": null,
       "condition": null,
       "provenance": "NativeSettingsDocumentPage.swift:31",
-      "anchor": "Button(NativeText(\"完成\", \"Done\")) { dismiss() }",
-      "extraction": "syntax"
+      "anchor": "Button { dismiss() } label: {",
+      "extraction": "manual"
     },
     {
       "id": "share-26",

@@ -90,6 +90,40 @@ enum ModelProviderReadiness {
                           keyStatus: try? settings.apiKeyStatus(for: profile.id),
                           signedIn: signedIn)
     }
+
+    /// Pure send-time prompt resolution for the Bot chat: returns `nil` when a
+    /// usable credential is available (stored key on any profile, or signed-in
+    /// Tono session on the cloud origin), and a user-facing setup prompt
+    /// otherwise.
+    static func sendPrompt(profileBaseURL: String?,
+                           keyStatus: ModelProviderAPIKeyStatus?,
+                           signedIn: Bool) -> BotModelProviderPrompt? {
+        guard let profileBaseURL else { return .missingProvider }
+        if keyStatus == .present { return nil }
+        if CloudVoiceCredential.isCloudOrigin(profileBaseURL) {
+            return signedIn ? nil : .cloudSignInOrProvider
+        }
+        switch keyStatus {
+        case .unreadable: return .unreadableAPIKey
+        case .missing, nil: return .missingAPIKey
+        case .present: return nil
+        }
+    }
+
+    /// Live send-time check against `PhoneModelProviderSettings.shared`.
+    static func liveSendPrompt(signedIn: Bool) -> BotModelProviderPrompt? {
+        let settings = PhoneModelProviderSettings.shared
+        guard let profile = (try? settings.load())?.selected else { return .missingProvider }
+        let keyStatus: ModelProviderAPIKeyStatus?
+        do {
+            keyStatus = try settings.apiKeyStatus(for: profile.id)
+        } catch {
+            keyStatus = .unreadable
+        }
+        return sendPrompt(profileBaseURL: profile.baseURL,
+                          keyStatus: keyStatus,
+                          signedIn: signedIn)
+    }
 }
 
 extension TonoAccountState {

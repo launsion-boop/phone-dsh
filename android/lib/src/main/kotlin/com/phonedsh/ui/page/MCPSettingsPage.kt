@@ -402,11 +402,6 @@ public fun MCPSettingsPage(
                                     onClick = { onEdit(row.id) },
                                 )
                             }
-                            // The baseline's group footer (`MCPSettingsPage.swift:69`):
-                            // the exact-origin rule belongs next to the rows it governs.
-                            item(key = "footer.servers") {
-                                SettingsSubPageFootnote(text = UiStrings.MCP_LIST_FOOTER)
-                            }
                         }
                     }
                 }

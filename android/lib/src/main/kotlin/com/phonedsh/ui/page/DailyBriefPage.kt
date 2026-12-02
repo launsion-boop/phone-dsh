@@ -960,16 +960,16 @@ private fun AddSourceDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Un
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
+                com.phonedsh.ui.surface.SettingsNavIconAction(
+                    icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
                     onClick = {
                         submitted = name to url
                         sheetBackHost.dispatch()
                     },
+                    a11yLabel = UiStrings.DAILY_BRIEF_ADD,
+                    tag = UiPageTags.BRIEF_SOURCE_ADD_CONFIRM,
                     enabled = url.isNotBlank(),
-                    modifier = Modifier.testTag(UiPageTags.BRIEF_SOURCE_ADD_CONFIRM),
-                ) {
-                    Text(text = UiStrings.DAILY_BRIEF_ADD)
-                }
+                )
             }
         }
     }

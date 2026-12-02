@@ -2,6 +2,7 @@
 package com.phonedsh.probe
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
@@ -60,8 +61,18 @@ internal class AndroidBlePlatform(private val context: Context) : BleScanPlatfor
                 // Bound posted candidate events independently of radio callback rate.
                 if (pending.incrementAndGet() > 128) { pending.decrementAndGet(); return }
                 main.post {
-                    try { callback.result(result.device, result.scanRecord?.deviceName, result.rssi) }
-                    finally { pending.decrementAndGet() }
+                    try {
+                        val name = resolveBleScanName(
+                            recordName = result.scanRecord?.deviceName,
+                            sdkInt = Build.VERSION.SDK_INT,
+                            hasConnectPermission = context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+                                PackageManager.PERMISSION_GRANTED,
+                            deviceNameProvider = { readDeviceGapName(result) },
+                        )
+                        callback.result(result.device, name, result.rssi)
+                    } finally {
+                        pending.decrementAndGet()
+                    }
                 }
             }
             override fun onScanResult(callbackType: Int, result: ScanResult) { enqueue(result) }
@@ -94,5 +105,30 @@ internal class AndroidBlePlatform(private val context: Context) : BleScanPlatfor
         val runnable = Runnable(action)
         main.postDelayed(runnable, 15_000L)
         return { main.removeCallbacks(runnable) }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readDeviceGapName(result: ScanResult): String? = result.device.name
+}
+
+/**
+ * Resolves the display name for one BLE scan result without ever accessing or
+ * exposing a hardware address (`spec/device/v1/android-ble-discovery.md`).
+ *
+ * Prefers `ScanRecord.deviceName`, falling back to the cached GAP name only
+ * when API < 31 or `BLUETOOTH_CONNECT` is granted.
+ */
+internal fun resolveBleScanName(
+    recordName: String?,
+    sdkInt: Int,
+    hasConnectPermission: Boolean,
+    deviceNameProvider: () -> String?,
+): String? {
+    recordName?.takeIf { it.isNotBlank() }?.let { return it }
+    if (sdkInt >= 31 && !hasConnectPermission) return null
+    return try {
+        deviceNameProvider()?.takeIf { it.isNotBlank() }
+    } catch (_: RuntimeException) {
+        null
     }
 }

@@ -460,36 +460,6 @@ class WebSearchSettingsPageTest {
     // -------------------------------------------------------------------- notes
 
     @Test
-    fun `还要知道 folds and unfolds from the live event`() {
-        val contractPath = SpecFixtures.repoRoot.resolve("spec/ui/v1/pages/web-search-settings.json")
-        val contract = JsonValue.parse(String(Files.readAllBytes(contractPath), Charsets.UTF_8)) as JsonObject
-        val sections = (contract["sections"] as JsonArray).values.map { it as JsonObject }
-        val notes = sections.single { (it["id"] as? JsonString)?.value == "还要知道" }
-        val rows = (notes["rows"] as JsonArray).values.map { it as JsonObject }
-        val note = rows.single {
-            (it["provenance"] as? JsonString)?.value == "WebSearchSettingsPage.swift:313"
-        }
-        val expected = (note["label"] as JsonString).value
-        val obsolete = "用模型服务自带的搜索时,抓网页这件事也归它管,这里不再单独设。"
-        assertTrue("the current contract must reject the obsolete note", expected != obsolete)
-
-        showLive(WebSearchFacts(mode = WebSearchMode.FOLLOW_MODEL))
-        scrollTo(UiStrings.WEB_SEARCH_SECTION_NOTES)
-        compose.onNodeWithText(UiStrings.WEB_SEARCH_SECTION_NOTES).assertIsDisplayed()
-        scrollTo(expected)
-        compose.onNodeWithText(expected).assertIsDisplayed()
-        compose.onNodeWithText(obsolete).assertDoesNotExist()
-        scrollTo(UiStrings.WEB_SEARCH_SECTION_NOTES)
-        compose.onNodeWithText(UiStrings.WEB_SEARCH_SECTION_NOTES).performClick()
-        compose.onNodeWithText(expected).assertDoesNotExist()
-        scrollTo(UiStrings.WEB_SEARCH_SECTION_NOTES)
-        compose.onNodeWithText(UiStrings.WEB_SEARCH_SECTION_NOTES).performClick()
-        scrollTo(expected)
-        compose.onNodeWithText(expected).assertIsDisplayed()
-        compose.onNodeWithText(obsolete).assertDoesNotExist()
-    }
-
-    @Test
     fun `the fold sequence is a pure function of the script`() {
         val facts = WebSearchFacts(mode = WebSearchMode.FOLLOW_MODEL)
         var local = WebSearchLocalState()

@@ -7,13 +7,13 @@
   "sectionNote": null,
   "title": {
     "text": "MCP 网络与密钥",
-    "provenance": "MCPSettingsPage.swift:146",
+    "provenance": "MCPSettingsPage.swift:138",
     "anchor": ".navigationTitle(\"MCP 网络与密钥\")"
   },
   "source": {
     "file": "MCPSettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/MCPSettingsPage.swift",
-    "lines": 345,
+    "lines": 341,
     "structLine": 20,
     "renderedFrom": [
       "body",
@@ -49,7 +49,7 @@
           "writes": false,
           "condition": "!model.hostRunning",
           "provenance": "MCPSettingsPage.swift:62",
-          "anchor": "ContentUnavailableView(\"主机尚未启动\",",
+          "anchor": "ContentUnavailableView(\"主机尚未启动\", systemImage: \"network\")",
           "extraction": "syntax"
         },
         {
@@ -62,8 +62,8 @@
           "clickable": false,
           "destination": null,
           "writes": false,
-          "condition": "model.loading && model.rows.isEmpty",
-          "provenance": "MCPSettingsPage.swift:66",
+          "condition": "model.loading && model.customRows.isEmpty",
+          "provenance": "MCPSettingsPage.swift:64",
           "anchor": "ProgressView(\"正在读取 MCP 注册表…\")",
           "extraction": "syntax"
         },
@@ -77,13 +77,13 @@
           "clickable": false,
           "destination": null,
           "writes": false,
-          "condition": "model.rows.isEmpty",
-          "provenance": "MCPSettingsPage.swift:68",
-          "anchor": "ContentUnavailableView(\"尚未添加 MCP 服务器\",",
+          "condition": "model.customRows.isEmpty",
+          "provenance": "MCPSettingsPage.swift:66",
+          "anchor": "ContentUnavailableView(\"尚未添加 MCP 服务器\", systemImage: \"server.rack\")",
           "extraction": "syntax"
         },
         {
-          "id": "navigation-74",
+          "id": "navigation-70",
           "label": null,
           "labelExpr": null,
           "kind": "navigation",
@@ -92,26 +92,20 @@
           "clickable": true,
           "destination": "MCPEditorPage",
           "writes": false,
-          "condition": "!(model.rows.isEmpty)",
-          "provenance": "MCPSettingsPage.swift:74",
+          "condition": "!(model.customRows.isEmpty)",
+          "provenance": "MCPSettingsPage.swift:70",
           "anchor": "NavigationLink {",
           "extraction": "manual",
-          "collection": "model.rows"
+          "collection": "model.customRows"
         }
       ],
-      "provenance": "MCPSettingsPage.swift:91",
+      "provenance": "MCPSettingsPage.swift:87",
       "anchor": "Text(\"Streamable HTTP MCP\")",
       "extraction": "syntax",
-      "hasHeader": true,
-      "footer": {
-        "text": "每个服务器只放行它自己的地址和端口。这里填的授权和密钥只留在本机,模型和搜索用的密钥不会拿来给服务器用。",
-        "labelExpr": null,
-        "provenance": "MCPSettingsPage.swift:93",
-        "anchor": "Text(\"每个服务器只放行它自己的地址和端口。这里填的授权和密钥只留在本机,模型和搜索用的密钥不会拿来给服务器用。\")"
-      }
+      "hasHeader": true
     },
     {
-      "id": "section-97",
+      "id": "section-91",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -121,7 +115,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-98",
+          "id": "text-92",
           "label": null,
           "labelExpr": "error",
           "kind": "text",
@@ -131,22 +125,22 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MCPSettingsPage.swift:98",
+          "provenance": "MCPSettingsPage.swift:92",
           "anchor": "Text(error).foregroundStyle(.red)",
           "extraction": "manual"
         }
       ],
-      "provenance": "MCPSettingsPage.swift:97",
+      "provenance": "MCPSettingsPage.swift:91",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "error",
-        "provenance": "MCPSettingsPage.swift:98"
+        "provenance": "MCPSettingsPage.swift:92"
       }
     },
     {
-      "id": "section-105",
+      "id": "section-99",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -156,7 +150,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-106",
+          "id": "text-100",
           "label": null,
           "labelExpr": "notice",
           "kind": "text",
@@ -166,18 +160,18 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MCPSettingsPage.swift:106",
+          "provenance": "MCPSettingsPage.swift:100",
           "anchor": "Text(notice).foregroundStyle(.green)",
           "extraction": "manual"
         }
       ],
-      "provenance": "MCPSettingsPage.swift:105",
+      "provenance": "MCPSettingsPage.swift:99",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "notice",
-        "provenance": "MCPSettingsPage.swift:106"
+        "provenance": "MCPSettingsPage.swift:100"
       }
     },
     {
@@ -201,12 +195,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MCPSettingsPage.swift:111",
+          "provenance": "MCPSettingsPage.swift:105",
           "anchor": "Button(discovery.scanning ? \"停止扫描\" : \"扫描局域网设备\") {",
           "extraction": "syntax"
         },
         {
-          "id": "text-114",
+          "id": "text-108",
           "label": null,
           "labelExpr": "discovery.status",
           "kind": "text",
@@ -216,12 +210,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MCPSettingsPage.swift:114",
+          "provenance": "MCPSettingsPage.swift:108",
           "anchor": "Text(discovery.status).font(.footnote).foregroundStyle(.secondary)",
           "extraction": "manual"
         },
         {
-          "id": "navigation-116",
+          "id": "navigation-110",
           "label": null,
           "labelExpr": "candidate.name",
           "kind": "navigation",
@@ -231,28 +225,13 @@
           "destination": "MCPEditorPage",
           "writes": false,
           "condition": null,
-          "provenance": "MCPSettingsPage.swift:116",
+          "provenance": "MCPSettingsPage.swift:110",
           "anchor": "NavigationLink {",
           "extraction": "manual",
           "collection": "discovery.candidates"
-        },
-        {
-          "id": "发现结果尚未验证-请核对设备地址并输入设备提供的授权凭证",
-          "label": "发现结果尚未验证。请核对设备地址并输入设备提供的授权凭证。",
-          "labelExpr": null,
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "MCPSettingsPage.swift:126",
-          "anchor": "Text(\"发现结果尚未验证。请核对设备地址并输入设备提供的授权凭证。\")",
-          "extraction": "syntax"
         }
       ],
-      "provenance": "MCPSettingsPage.swift:110",
+      "provenance": "MCPSettingsPage.swift:104",
       "anchor": "Section(\"局域网设备\") {",
       "extraction": "syntax"
     },
@@ -277,7 +256,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "MCPSettingsPage.swift:134",
+          "provenance": "MCPSettingsPage.swift:126",
           "anchor": "Label(\"刷新注册表\", systemImage: \"arrow.clockwise\")",
           "extraction": "syntax"
         },
@@ -292,19 +271,19 @@
           "destination": "MCPEditorPage",
           "writes": false,
           "condition": null,
-          "provenance": "MCPSettingsPage.swift:140",
+          "provenance": "MCPSettingsPage.swift:132",
           "anchor": "Label(\"添加 MCP 服务器\", systemImage: \"plus.circle\")",
           "extraction": "syntax"
         }
       ],
-      "provenance": "MCPSettingsPage.swift:130",
+      "provenance": "MCPSettingsPage.swift:122",
       "anchor": "Section(\"操作\") {",
       "extraction": "syntax"
     }
   ],
   "actions": [
     {
-      "id": "navigation-74",
+      "id": "navigation-70",
       "label": null,
       "labelExpr": null,
       "kind": "navigation",
@@ -313,7 +292,7 @@
       "writes": false,
       "destination": "MCPEditorPage",
       "condition": null,
-      "provenance": "MCPSettingsPage.swift:74",
+      "provenance": "MCPSettingsPage.swift:70",
       "anchor": "NavigationLink {",
       "extraction": "manual"
     },
@@ -327,7 +306,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "MCPSettingsPage.swift:111",
+      "provenance": "MCPSettingsPage.swift:105",
       "anchor": "Button(discovery.scanning ? \"停止扫描\" : \"扫描局域网设备\") {",
       "extraction": "syntax",
       "labelAlternatives": [
@@ -335,7 +314,7 @@
       ]
     },
     {
-      "id": "navigation-116",
+      "id": "navigation-110",
       "label": null,
       "labelExpr": "candidate.name",
       "kind": "navigation",
@@ -344,7 +323,7 @@
       "writes": false,
       "destination": "MCPEditorPage",
       "condition": null,
-      "provenance": "MCPSettingsPage.swift:116",
+      "provenance": "MCPSettingsPage.swift:110",
       "anchor": "NavigationLink {",
       "extraction": "manual"
     },
@@ -358,7 +337,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MCPSettingsPage.swift:134",
+      "provenance": "MCPSettingsPage.swift:126",
       "anchor": "Label(\"刷新注册表\", systemImage: \"arrow.clockwise\")",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -373,7 +352,7 @@
       "writes": false,
       "destination": "MCPEditorPage",
       "condition": null,
-      "provenance": "MCPSettingsPage.swift:140",
+      "provenance": "MCPSettingsPage.swift:132",
       "anchor": "Label(\"添加 MCP 服务器\", systemImage: \"plus.circle\")",
       "extraction": "syntax"
     }
@@ -388,18 +367,18 @@
           "renders": "ContentUnavailableView",
           "when": "!model.hostRunning",
           "provenance": "MCPSettingsPage.swift:62",
-          "anchor": "ContentUnavailableView(\"主机尚未启动\","
+          "anchor": "ContentUnavailableView(\"主机尚未启动\", systemImage: \"network\")"
         },
         {
           "renders": "ContentUnavailableView",
-          "when": "model.rows.isEmpty",
-          "provenance": "MCPSettingsPage.swift:68",
-          "anchor": "ContentUnavailableView(\"尚未添加 MCP 服务器\","
+          "when": "model.customRows.isEmpty",
+          "provenance": "MCPSettingsPage.swift:66",
+          "anchor": "ContentUnavailableView(\"尚未添加 MCP 服务器\", systemImage: \"server.rack\")"
         }
       ],
       "data": [
         {
-          "renders": "Streamable HTTP MCP | untitled section at 97 | untitled section at 105 | 局域网设备 | 操作",
+          "renders": "Streamable HTTP MCP | untitled section at 91 | untitled section at 99 | 局域网设备 | 操作",
           "when": null,
           "provenance": "MCPSettingsPage.swift:20",
           "anchor": "struct MCPSettingsPage: View {",
@@ -411,14 +390,14 @@
       "loading": [
         {
           "renders": "正在读取 MCP 注册表…",
-          "when": "model.loading && model.rows.isEmpty",
-          "provenance": "MCPSettingsPage.swift:66",
+          "when": "model.loading && model.customRows.isEmpty",
+          "provenance": "MCPSettingsPage.swift:64",
           "anchor": "ProgressView(\"正在读取 MCP 注册表…\")"
         },
         {
           "renders": "ProgressView",
-          "when": "model.loading && model.rows.isEmpty",
-          "provenance": "MCPSettingsPage.swift:66",
+          "when": "model.loading && model.customRows.isEmpty",
+          "provenance": "MCPSettingsPage.swift:64",
           "anchor": "ProgressView(\"正在读取 MCP 注册表…\")"
         }
       ]
@@ -438,20 +417,20 @@
   "subpages": [
     {
       "name": "MCPEditorPage",
-      "line": 212,
+      "line": 204,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "服务器",
-          "provenance": "MCPSettingsPage.swift:243"
+          "provenance": "MCPSettingsPage.swift:235"
         },
         {
           "title": "认证头与设备密钥",
-          "provenance": "MCPSettingsPage.swift:259"
+          "provenance": "MCPSettingsPage.swift:251"
         }
       ],
-      "provenance": "MCPSettingsPage.swift:212"
+      "provenance": "MCPSettingsPage.swift:204"
     }
   ],
   "unreachable": [],

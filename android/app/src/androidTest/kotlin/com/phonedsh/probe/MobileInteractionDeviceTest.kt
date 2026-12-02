@@ -44,7 +44,7 @@ class MobileInteractionDeviceTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor("Bot root") { node("打开 Bot 列表") != null }
             waitFor("open Me") { click("我的") }
-            for (label in listOf("已归档会话", "关于 Phone DSH")) {
+            for (label in listOf("已归档会话", "关于 DSH Bot")) {
                 waitFor("open $label") {
                     if (click(label)) true else {
                         nodes().firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)

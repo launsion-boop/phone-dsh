@@ -2,6 +2,7 @@
 // phone-dsh phone DSH — official settings information architecture.
 
 import PhoneDSH
+import PhoneDSHBLE
 import ProbeKit
 import SwiftUI
 
@@ -45,6 +46,36 @@ enum SettingsPageMode {
     case sheet, tab, more
 }
 
+enum PrimaryWorkspaceMode: Equatable {
+    case bot, dsh
+}
+
+/// Typed Level-2 destinations pushed from the root "我的" (`SettingsPage`)
+/// list. Using `NavigationLink(value:)` with a controlled `NavigationStack`
+/// path lets `NativeShell` react at `t = 0ms` (same frame as the push) instead
+/// of waiting for `onDisappear` after UIKit's 0.35s transition finishes.
+enum SettingsSubpageRoute: Hashable {
+    case engineRuntime
+    case tonoAccount
+    case modelProviders
+    case visionModels
+    case agentPresets
+    case pluginsTools
+    case bluetoothDevices
+    case connectedComputer
+    case remoteConnections
+    case folders
+    case archivedSessions
+    case phonePermissions
+    case permissionDefaults
+    case network
+    case generalDisplay
+    case about
+    #if DEBUG
+    case developerFirmware
+    #endif
+}
+
 /// Settings home: one grouped list in the phone's own settings shape. Every
 /// row opens its page (or a menu for a one-of choice); nothing is edited
 /// inline except those menus. Groups run from what you change most (models,
@@ -52,7 +83,15 @@ enum SettingsPageMode {
 struct SettingsPage: View {
     var mode: SettingsPageMode
     var onOpenSession: () -> Void
+    var activeWorkspaceMode: PrimaryWorkspaceMode
+    var onSwitchWorkspaceMode: ((PrimaryWorkspaceMode) -> Void)?
+    var showsDoneButton: Bool
+    var leadingSafeInset: CGFloat
+    var bottomSafeInset: CGFloat
+    var isUnderLayer: Bool
+    var topInset: CGFloat
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.homeInlineTopBar) private var inlineTopBar
     @State private var preferences = NativeChatPreferences.shared
     @State private var configuration = NativeConfigurationModel.shared
     @StateObject private var phonePermissions = PhonePermissionRequester.shared
@@ -66,55 +105,111 @@ struct SettingsPage: View {
     @State private var account: TonoAccountState = .signedOut(notice: nil)
 
     init(initialTab: NativeSettingsTab = .general, isTab: Bool = false,
-         onOpenSession: @escaping () -> Void = {}) {
-        self.init(mode: isTab ? .tab : .sheet, initialTab: initialTab, onOpenSession: onOpenSession)
+         onOpenSession: @escaping () -> Void = {},
+         activeWorkspaceMode: PrimaryWorkspaceMode = .bot,
+         onSwitchWorkspaceMode: ((PrimaryWorkspaceMode) -> Void)? = nil,
+         showsDoneButton: Bool = false,
+         leadingSafeInset: CGFloat = 0,
+         bottomSafeInset: CGFloat = 0,
+         isUnderLayer: Bool = false,
+         topInset: CGFloat = 0) {
+        self.init(mode: isTab ? .tab : .sheet, initialTab: initialTab,
+                  onOpenSession: onOpenSession,
+                  activeWorkspaceMode: activeWorkspaceMode,
+                  onSwitchWorkspaceMode: onSwitchWorkspaceMode,
+                  showsDoneButton: showsDoneButton,
+                  leadingSafeInset: leadingSafeInset,
+                  bottomSafeInset: bottomSafeInset,
+                  isUnderLayer: isUnderLayer,
+                  topInset: topInset)
     }
 
     init(mode: SettingsPageMode, initialTab: NativeSettingsTab = .general,
-         onOpenSession: @escaping () -> Void = {}) {
+         onOpenSession: @escaping () -> Void = {},
+         activeWorkspaceMode: PrimaryWorkspaceMode = .bot,
+         onSwitchWorkspaceMode: ((PrimaryWorkspaceMode) -> Void)? = nil,
+         showsDoneButton: Bool = false,
+         leadingSafeInset: CGFloat = 0,
+         bottomSafeInset: CGFloat = 0,
+         isUnderLayer: Bool = false,
+         topInset: CGFloat = 0) {
         self.mode = mode
         self.onOpenSession = onOpenSession
+        self.activeWorkspaceMode = activeWorkspaceMode
+        self.onSwitchWorkspaceMode = onSwitchWorkspaceMode
+        self.showsDoneButton = showsDoneButton
+        self.leadingSafeInset = leadingSafeInset
+        self.bottomSafeInset = bottomSafeInset
+        self.isUnderLayer = isUnderLayer
+        self.topInset = topInset
         _deepLink = State(initialValue: initialTab == .general ? nil : initialTab)
     }
 
     var body: some View {
-        List {
-            switch mode {
-            case .tab:
-                profileSection
-                tabSections
-            case .sheet:
-                modelsSection(includesProviders: true)
-                permissionsSection(includesPhone: true)
-                conversationSection
-                sessionsSection(includesArchived: true)
-                engineSection
-                aboutSection(includesAboutPage: true)
-            case .more:
-                modelsSection(includesProviders: false)
-                permissionsSection(includesPhone: false)
-                conversationSection
-                sessionsSection(includesArchived: false)
-                engineSection
-                aboutSection(includesAboutPage: false)
+        VStack(spacing: 0) {
+            if isUnderLayer {
+                HStack {
+                    Text(title)
+                        .font(.system(size: 21, weight: .bold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                    Spacer(minLength: 8)
+                }
+                .padding(.leading, 20)
+                .padding(.trailing, inlineTopBar?.trailingOcclusionWidth ?? 20)
+                .padding(.top, inlineTopBar?.topPadding ?? (topInset > 0 ? topInset + 8 : 12))
+                .padding(.bottom, 6)
+                .frame(minHeight: 44)
+                .background(HomeSpec.recessedPage)
+            }
+            if isUnderLayer {
+                List {
+                    planASections
+                        .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
+                        .listRowSeparator(.hidden)
+                        .listSectionSeparator(.hidden)
+                }
+                .listStyle(.grouped)
+                .listSectionSpacing(16)
+                .scrollContentBackground(.hidden)
+                .background(HomeSpec.recessedPage)
+                .font(.system(size: HomeSpec.bodySize))
+                .foregroundStyle(HomeSpec.textPrimary)
+                .environment(\.defaultMinListRowHeight, 48)
+                .tint(HomeSpec.textPrimary)
+                .contentMargins(.bottom, bottomSafeInset, for: .scrollContent)
+            } else {
+                List {
+                    planASections
+                }
+                .homeGroupedList(recessed: false)
+                .contentMargins(.bottom, bottomSafeInset, for: .scrollContent)
             }
         }
-        .homeGroupedList()
+        .ignoresSafeArea(.container, edges: (isUnderLayer && inlineTopBar != nil) ? .top : [])
+        .padding(.leading, leadingSafeInset)
+        .background((isUnderLayer ? HomeSpec.recessedPage : HomeSpec.page).ignoresSafeArea())
         .tint(HomeSpec.textPrimary)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(isUnderLayer ? .hidden : .visible, for: .navigationBar)
         .toolbar {
-            if mode == .sheet {
+            if mode == .sheet || showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(NativeText("完成", "Done")) { dismiss() }
-                        .fontWeight(.semibold)
-                        .accessibilityIdentifier("settings.done")
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel(NativeText("完成", "Done"))
+                    .accessibilityIdentifier("settings.done")
                 }
             }
         }
         .sheet(isPresented: $showSchedules) {
             NavigationStack { NativeAutomationPage() }
                 .homeSheetChrome()
+        }
+        .navigationDestination(for: SettingsSubpageRoute.self) { route in
+            subpageDestination(route)
+                .toolbar(.visible, for: .navigationBar)
         }
         .navigationDestination(item: $deepLink) { tab in deepPage(tab) }
         .task {
@@ -134,135 +229,121 @@ struct SettingsPage: View {
         }
     }
 
-    // MARK: - Groups
+    // MARK: - Plan A Refined IA (All 26 Settings Items, Zero Duplication)
 
-    private func modelsSection(includesProviders: Bool) -> some View {
-        Section(NativeText("模型与智能体", "Models and agents")) {
-            if includesProviders {
-                link(NativeText("模型服务", "Model providers"), icon: "cpu") { ModelProviderSettingsPage() }
-                    .accessibilityIdentifier("settings.row.modelProvider")
-                link(NativeText("Tono 账号", "Tono account"), icon: "person.crop.circle") { TonoAccountPage() }
+    /// Unified Plan A sections: Account, Models & Agents, Devices & Connections,
+    /// Automation & Data, Permissions & Security, General & About, and DEBUG
+    /// developer firmware tools. Keeps original transparent SF Symbols icons.
+    @ViewBuilder private var planASections: some View {
+        let cardColor: Color? = isUnderLayer ? Color.clear : nil
+
+        if chat.engineNeedsReset {
+            Section {
+                restartEngineButton
+            } footer: {
+                restartEngineFooter
             }
-            link(NativeText("Agent 预设", "Agent presets"), icon: "person.2") {
-                NativeAgentPresetsPage(onOpenSession: openedPresetSession)
-            }
-            .accessibilityIdentifier("settings.row.agentPresets")
-            link(NativeText("插件与工具", "Plugins and tools"), icon: "puzzlepiece.extension") {
-                NativeConfigurationPage()
-            }
-            .accessibilityIdentifier("settings.row.pluginsTools")
+            .listRowBackground(cardColor)
         }
-    }
 
-    private func permissionsSection(includesPhone: Bool) -> some View {
-        Section(NativeText("权限与隐私", "Permissions and privacy")) {
-            link(NativeText("新会话默认权限", "Default permission"), icon: "lock.shield",
-                 value: permissionTitle) { PermissionDefaultsPage() }
-                .accessibilityIdentifier("settings.row.permissionDefaults")
-            if includesPhone { phonePermissionsLink }
-            link(NativeText("网络访问", "Network access"), icon: "network") { EgressAllowListPage() }
-                .accessibilityIdentifier("settings.row.network")
-            link(NativeText("MCP 与局域网设备", "MCP and LAN devices"), icon: "server.rack") { MCPSettingsPage() }
-            link(NativeText("SSH 主机", "SSH hosts"), icon: "terminal",
-                 value: "\(SSHSettingsStore.shared.connections.count)") { SSHSettingsPage() }
-            link(NativeText("GitHub Agent", "GitHub agent"),
-                 icon: "chevron.left.forwardslash.chevron.right") { GitHubAgentSettingsPage() }
-            link(NativeText("蓝牙设备", "Bluetooth devices"), icon: "dot.radiowaves.left.and.right") {
-                BluetoothDevicesPage()
-            }
-            link(NativeText("Android ADB", "Android ADB"), icon: "iphone.gen3") {
-                AndroidADBSettingsPage()
-            }
-            link(NativeText("视觉模型", "Vision models"), icon: "eye") { VisionSettingsPage() }
-            #if DEBUG
-            link(NativeText("板子固件（USB）", "Board firmware (USB)"), icon: "cable.connector") { TonoLinkUSBOTAPage() }
-            link(NativeText("固件构建", "Firmware builder"), icon: "hammer") { FirmwareBuilderPage() }
-            link(NativeText("小智固件（仅 DEBUG）", "Xiaozhi firmware (DEBUG)"), icon: "antenna.radiowaves.left.and.right") { XiaozhiFirmwarePage() }
-            #endif
-        }
-    }
-
-    private var conversationSection: some View {
-        Section(NativeText("对话", "Conversation")) {
-            Picker(selection: Binding(get: { preferences.appearance },
-                                      set: { preferences.setAppearance($0) })) {
-                Text(NativeText("跟随系统", "System")).tag(NativeAppearance.system)
-                Text(NativeText("浅色", "Light")).tag(NativeAppearance.light)
-                Text(NativeText("深色", "Dark")).tag(NativeAppearance.dark)
-            } label: {
-                SettingsRowLabel(title: NativeText("外观", "Appearance"), icon: "circle.lefthalf.filled")
-            }
-            Picker(selection: Binding(get: { preferences.language },
-                                      set: { preferences.setLanguage($0) })) {
-                Text(NativeText("跟随系统", "System")).tag(NativeLocalePreference.system)
-                Text("中文").tag(NativeLocalePreference.zh)
-                Text("English").tag(NativeLocalePreference.en)
-            } label: {
-                SettingsRowLabel(title: NativeText("语言", "Language"), icon: "globe")
-            }
-            link(NativeText("字号", "Text size"), icon: "textformat.size",
-                 value: "\(preferences.fontSize(for: .text))") { FontSizeSettingsPage() }
-            link(NativeText("工作过程", "Work details"), icon: "list.bullet.rectangle") {
-                ConversationSettingsPage()
-            }
-            link(NativeText("快捷键", "Shortcuts"), icon: "command") { NativeShortcutsPage() }
-        }
-    }
-
-    private func sessionsSection(includesArchived: Bool) -> some View {
-        Section(NativeText("会话与文件", "Sessions and files")) {
-            link(NativeText("文件夹", "Folders"), icon: "folder",
-                 value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)") {
-                WorkspaceFoldersPage()
-            }
-            if includesArchived { archivedLink }
-        }
-    }
-
-    private var engineSection: some View {
         Section {
-            HStack(spacing: 12) {
-                SettingsRowLabel(title: NativeText("引擎状态", "Engine"), icon: "bolt.horizontal",
-                                 value: chat.hostState)
-            }
-            if chat.engineNeedsReset { restartEngineButton }
-            link(NativeText("运行状态", "Runtime details"), icon: "waveform.path.ecg") {
-                RuntimeDetailsPage(model: chat)
-            }
-        } header: {
-            Text(NativeText("引擎", "Engine"))
-        } footer: {
-            if chat.engineNeedsReset { restartEngineFooter }
+            accountLink
         }
-    }
+        .listRowBackground(cardColor)
 
-    private func aboutSection(includesAboutPage: Bool) -> some View {
-        Section(NativeText("关于", "About")) {
-            if includesAboutPage { aboutLink }
-            SettingsRowLabel(title: NativeText("版本", "Version"), icon: "number",
-                             value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
-            link(NativeText("开源许可", "Open-source licenses"), icon: "doc.text") { LicensesPage() }
+        Section(NativeText("模型与智能体", "Models and agents")) {
+            routeLink(NativeText("模型服务", "Model providers"), icon: "cpu", route: .modelProviders)
+                .accessibilityIdentifier("settings.row.modelProvider")
+            routeLink(NativeText("视觉模型", "Vision models"), icon: "eye", route: .visionModels)
+                .accessibilityIdentifier("settings.row.visionModels")
+            routeLink(NativeText("Agent 预设", "Agent presets"), icon: "person.2", route: .agentPresets)
+                .accessibilityIdentifier("settings.row.agentPresets")
+            routeLink(NativeText("插件与工具", "Plugins and tools"), icon: "puzzlepiece.extension", route: .pluginsTools)
+                .accessibilityIdentifier("settings.row.pluginsTools")
         }
+        .listRowBackground(cardColor)
+
+        Section(NativeText("设备与连接", "Devices and connections")) {
+            routeLink(NativeText("设备连接", "Devices"), icon: "dot.radiowaves.left.and.right",
+                      value: bluetoothDeviceSummary, route: .bluetoothDevices)
+                .accessibilityIdentifier("settings.row.devices")
+            routeLink(NativeText("已连接的电脑", "Connected computer"), icon: "desktopcomputer",
+                      value: connectedComputerValue, route: .connectedComputer)
+                .accessibilityIdentifier("settings.row.connectedComputer")
+            routeLink(NativeText("远程与扩展连接", "Remote and extensions"), icon: "link",
+                      route: .remoteConnections)
+                .accessibilityIdentifier("settings.row.remoteConnections")
+        }
+        .listRowBackground(cardColor)
+
+        Section(NativeText("自动化与数据", "Automation and data")) {
+            Button { showSchedules = true } label: {
+                SettingsRowLabel(title: NativeText("定时任务", "Scheduled tasks"), icon: "clock",
+                                 value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
+            }
+            .accessibilityIdentifier("settings.row.schedules")
+            routeLink(NativeText("文件夹", "Folders"), icon: "folder",
+                      value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)",
+                      route: .folders)
+                .accessibilityIdentifier("settings.row.folders")
+            routeLink(NativeText("已归档会话", "Archived sessions"), icon: "archivebox",
+                      value: management.archivedSessions.isEmpty ? nil : "\(management.archivedSessions.count)",
+                      route: .archivedSessions)
+                .accessibilityIdentifier("settings.row.archivedSessions")
+        }
+        .listRowBackground(cardColor)
+
+        Section(NativeText("权限与安全", "Permissions and security")) {
+            routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
+                      value: phonePermissionSummary, route: .phonePermissions)
+                .accessibilityIdentifier("settings.row.phonePermissions")
+            routeLink(NativeText("新会话默认权限", "Default permission"), icon: "lock.shield",
+                      value: permissionTitle, route: .permissionDefaults)
+                .accessibilityIdentifier("settings.row.permissionDefaults")
+            routeLink(NativeText("网络访问", "Network access"), icon: "network", route: .network)
+                .accessibilityIdentifier("settings.row.network")
+        }
+        .listRowBackground(cardColor)
+
+        Section(NativeText("通用与关于", "General and about")) {
+            routeLink(NativeText("通用与显示", "General and display"), icon: "gearshape",
+                      route: .generalDisplay)
+                .accessibilityIdentifier("settings.row.generalDisplay")
+            routeLink(NativeText("引擎与运行状态", "Engine and runtime"), icon: "bolt.horizontal",
+                      value: engineLabel, route: .engineRuntime)
+                .accessibilityIdentifier("settings.row.engineRuntime")
+            routeLink(NativeText("关于 DSH Bot", "About DSH Bot"), icon: "info.circle",
+                      value: appVersionText, route: .about)
+                .accessibilityIdentifier("settings.row.about")
+        }
+        .listRowBackground(cardColor)
+
+        #if DEBUG
+        Section(NativeText("开发者（仅 DEBUG）", "Developer (DEBUG)")) {
+            routeLink(NativeText("板子与固件工具", "Board and firmware tools"), icon: "hammer",
+                      route: .developerFirmware)
+                .accessibilityIdentifier("settings.row.developerFirmware")
+        }
+        .listRowBackground(cardColor)
+        #endif
     }
 
     private var phonePermissionsLink: some View {
-        link(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
-             value: phonePermissionSummary) { PhonePermissionsPage(embedded: true) }
+        routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
+                  value: phonePermissionSummary, route: .phonePermissions)
     }
 
     private var archivedLink: some View {
-        link(NativeText("已归档会话", "Archived sessions"), icon: "archivebox",
-             value: management.archivedSessions.isEmpty ? nil : "\(management.archivedSessions.count)") {
-            ArchivedSessionsPage()
-        }
+        routeLink(NativeText("已归档会话", "Archived sessions"), icon: "archivebox",
+                  value: management.archivedSessions.isEmpty ? nil : "\(management.archivedSessions.count)",
+                  route: .archivedSessions)
     }
 
     /// The account comes first on 我的: signed out its value reads 未登录 · 点此登录, signed in the
     /// phone tail; the page it opens signs in and out (spec/v1/tono-account.md §3).
     private var accountLink: some View {
-        link(NativeText("Tono 账号", "Tono account"), icon: "person.crop.circle", value: accountValue) {
-            TonoAccountPage()
-        }
+        routeLink(NativeText("Tono 账号", "Tono account"), icon: "person.crop.circle",
+                  value: accountValue, route: .tonoAccount)
     }
 
     private var accountValue: String {
@@ -270,8 +351,19 @@ struct SettingsPage: View {
         return summary.phoneHint.map { NativeText("尾号 \($0)", "…\($0)") } ?? NativeText("已登录", "Signed in")
     }
 
-    private var aboutLink: some View {
-        link(NativeText("关于 Phone DSH", "About Phone DSH"), icon: "info.circle") { SettingsAboutPage() }
+    private var bluetoothDeviceSummary: String {
+        let connected = BLEDeviceStore.shared.devices.filter { $0.state == "已连接" }
+        if connected.count == 1, let first = connected.first {
+            return first.name
+        }
+        if connected.count > 1 {
+            return String(format: NativeText("已连 %d 台", "%d connected"), connected.count)
+        }
+        return NativeText("蓝牙", "Bluetooth")
+    }
+
+    private var appVersionText: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
     }
 
     private var restartEngineButton: some View {
@@ -288,81 +380,6 @@ struct SettingsPage: View {
             "The engine does not retry after a failure. Restarting acknowledges it and boots again; session data is kept."))
     }
 
-    // MARK: - 我的 tab
-
-    /// Who is running: the app mark, engine state and the model in use.
-    /// Tapping opens 运行状态.
-    private var profileSection: some View {
-        Section {
-            NavigationLink {
-                RuntimeDetailsPage(model: chat)
-            } label: {
-                HStack(spacing: 14) {
-                    Image("LogoBackground")
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 56, height: 56)
-                        .background(HomeSpec.userBubble)
-                        .clipShape(Circle())
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Phone DSH")
-                            .font(.system(size: HomeSpec.navTitleSize, weight: .semibold))
-                            .foregroundStyle(HomeSpec.textPrimary)
-                        HStack(spacing: 6) {
-                            Circle().fill(engineColor).frame(width: 7, height: 7)
-                            Text(engineLabel)
-                                .font(.system(size: 14))
-                                .foregroundStyle(HomeSpec.textSecondary)
-                        }
-                        Text(modelLine)
-                            .font(.system(size: 13))
-                            .foregroundStyle(HomeSpec.textPlaceholder)
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.vertical, 8)
-            }
-        }
-    }
-
-    /// The 我的 tab keeps what people reach for: models, schedules and
-    /// devices; phone permissions and the archive; then 设置 (every other
-    /// option) and 关于. A failed engine surfaces its restart here too.
-    @ViewBuilder private var tabSections: some View {
-        if chat.engineNeedsReset {
-            Section {
-                restartEngineButton
-            } footer: {
-                restartEngineFooter
-            }
-        }
-        Section {
-            accountLink
-        }
-        Section {
-            link(NativeText("模型服务", "Model providers"), icon: "cpu") { ModelProviderSettingsPage() }
-            Button { showSchedules = true } label: {
-                SettingsRowLabel(title: NativeText("定时任务", "Scheduled tasks"), icon: "clock",
-                                 value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
-            }
-            link(NativeText("设备连接", "Devices"), icon: "dot.radiowaves.left.and.right",
-                 value: NativeText("蓝牙", "Bluetooth")) { BluetoothDevicesPage() }
-        }
-        Section {
-            phonePermissionsLink
-            archivedLink
-        }
-        Section {
-            link(NativeText("已连接的电脑", "Connected computer"), icon: "desktopcomputer",
-                 value: connectedComputerValue) { ConnectedComputerPage() }
-            link(NativeText("设置", "Settings"), icon: "gearshape") {
-                SettingsPage(mode: .more, onOpenSession: onOpenSession)
-            }
-            aboutLink
-        }
-    }
-
     private var connectedComputerValue: String {
         guard let record = workspaceModels.pcLink.record else { return NativeText("未配对", "Not paired") }
         return workspaceModels.pcLink.isOnline ? record.peerName : NativeText("离线", "Offline")
@@ -374,30 +391,39 @@ struct SettingsPage: View {
         return chat.turnRunning ? NativeText("运行中", "Running") : NativeText("引擎就绪", "Engine ready")
     }
 
-    private var engineColor: Color {
-        if !chat.isStarted { return HomeSpec.iconMuted }
-        if providerNeedsKey { return NativeParityTokens.warning }
-        return HomeSpec.success
-    }
-
     private var providerNeedsKey: Bool {
         ModelProviderReadiness.needsSetup(signedIn: account.isSignedIn)
     }
 
-    private var modelLine: String {
-        guard let profile = (try? PhoneModelProviderSettings.shared.load())?.selected else {
-            return NativeText("还没有配置模型服务", "No model provider yet")
+    private func routeLink(_ title: String, icon: String, value: String? = nil,
+                           route: SettingsSubpageRoute) -> some View {
+        NavigationLink(value: route) {
+            SettingsRowLabel(title: title, icon: icon, value: value)
         }
-        let name = profile.displayName.isEmpty ? profile.model : profile.displayName
-        return "\(name) · \(profile.model)"
     }
 
-    private func link<Destination: View>(_ title: String, icon: String, value: String? = nil,
-                                         @ViewBuilder destination: @escaping () -> Destination) -> some View {
-        NavigationLink {
-            destination()
-        } label: {
-            SettingsRowLabel(title: title, icon: icon, value: value)
+    @ViewBuilder
+    private func subpageDestination(_ route: SettingsSubpageRoute) -> some View {
+        switch route {
+        case .engineRuntime: EngineRuntimeSettingsPage(chat: chat)
+        case .tonoAccount: TonoAccountPage()
+        case .modelProviders: ModelProviderSettingsPage()
+        case .visionModels: VisionSettingsPage()
+        case .agentPresets: NativeAgentPresetsPage(onOpenSession: openedPresetSession)
+        case .pluginsTools: NativeConfigurationPage()
+        case .bluetoothDevices: BluetoothDevicesPage()
+        case .connectedComputer: ConnectedComputerPage()
+        case .remoteConnections: RemoteConnectionsSettingsPage()
+        case .folders: WorkspaceFoldersPage()
+        case .archivedSessions: ArchivedSessionsPage()
+        case .phonePermissions: PhonePermissionsPage(embedded: true)
+        case .permissionDefaults: PermissionDefaultsPage()
+        case .network: EgressAllowListPage()
+        case .generalDisplay: GeneralDisplaySettingsPage()
+        case .about: AboutHubSettingsPage()
+        #if DEBUG
+        case .developerFirmware: DeveloperFirmwareSettingsPage()
+        #endif
         }
     }
 
@@ -460,6 +486,184 @@ struct SettingsRowLabel: View {
         .frame(minHeight: 32)
     }
 }
+
+// MARK: - Plan A Secondary Aggregation Pages
+
+/// 远程与扩展连接: MCP & LAN, SSH hosts, GitHub Agent, and Android ADB.
+private struct RemoteConnectionsSettingsPage: View {
+    var body: some View {
+        List {
+            Section(NativeText("协议与主机", "Protocols and hosts")) {
+                NavigationLink { MCPSettingsPage() } label: {
+                    SettingsRowLabel(title: NativeText("MCP 与局域网设备", "MCP and LAN devices"),
+                                     icon: "server.rack")
+                }
+                NavigationLink { SSHSettingsPage() } label: {
+                    SettingsRowLabel(title: NativeText("SSH 主机", "SSH hosts"),
+                                     icon: "terminal",
+                                     value: "\(SSHSettingsStore.shared.connections.count)")
+                }
+            }
+            Section(NativeText("开发与跨端桥接", "Development and cross-device bridges")) {
+                NavigationLink { GitHubAgentSettingsPage() } label: {
+                    SettingsRowLabel(title: NativeText("GitHub Agent", "GitHub agent"),
+                                     icon: "chevron.left.forwardslash.chevron.right")
+                }
+                NavigationLink { AndroidADBSettingsPage() } label: {
+                    SettingsRowLabel(title: NativeText("Android ADB", "Android ADB"),
+                                     icon: "iphone.gen3")
+                }
+            }
+        }
+        .homeGroupedList()
+        .navigationTitle(NativeText("远程与扩展连接", "Remote and extensions"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}
+
+/// 通用与显示: appearance, language, text size, conversation work details, and shortcuts.
+private struct GeneralDisplaySettingsPage: View {
+    @State private var preferences = NativeChatPreferences.shared
+
+    var body: some View {
+        List {
+            Section(NativeText("界面与语言", "Interface and language")) {
+                Picker(selection: Binding(get: { preferences.appearance },
+                                          set: { preferences.setAppearance($0) })) {
+                    Text(NativeText("跟随系统", "System")).tag(NativeAppearance.system)
+                    Text(NativeText("浅色", "Light")).tag(NativeAppearance.light)
+                    Text(NativeText("深色", "Dark")).tag(NativeAppearance.dark)
+                } label: {
+                    SettingsRowLabel(title: NativeText("外观", "Appearance"), icon: "circle.lefthalf.filled")
+                }
+                Picker(selection: Binding(get: { preferences.language },
+                                          set: { preferences.setLanguage($0) })) {
+                    Text(NativeText("跟随系统", "System")).tag(NativeLocalePreference.system)
+                    Text("中文").tag(NativeLocalePreference.zh)
+                    Text("English").tag(NativeLocalePreference.en)
+                } label: {
+                    SettingsRowLabel(title: NativeText("语言", "Language"), icon: "globe")
+                }
+                NavigationLink { FontSizeSettingsPage() } label: {
+                    SettingsRowLabel(title: NativeText("字号", "Text size"),
+                                     icon: "textformat.size",
+                                     value: "\(preferences.fontSize(for: .text))")
+                }
+            }
+            Section(NativeText("对话体验", "Conversation experience")) {
+                NavigationLink { ConversationSettingsPage() } label: {
+                    SettingsRowLabel(title: NativeText("工作过程", "Work details"),
+                                     icon: "list.bullet.rectangle")
+                }
+                NavigationLink { NativeShortcutsPage() } label: {
+                    SettingsRowLabel(title: NativeText("快捷键", "Shortcuts"),
+                                     icon: "command")
+                }
+            }
+        }
+        .homeGroupedList()
+        .navigationTitle(NativeText("通用与显示", "General and display"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}
+
+/// 引擎与运行状态: live engine status, runtime details, and restart when needed.
+private struct EngineRuntimeSettingsPage: View {
+    var chat: ChatModel
+
+    var body: some View {
+        List {
+            Section {
+                SettingsRowLabel(title: NativeText("引擎状态", "Engine"),
+                                 icon: "bolt.horizontal",
+                                 value: chat.hostState)
+                NavigationLink { RuntimeDetailsPage(model: chat) } label: {
+                    SettingsRowLabel(title: NativeText("运行状态", "Runtime details"),
+                                     icon: "waveform.path.ecg")
+                }
+                if chat.engineNeedsReset {
+                    Button {
+                        Task { await chat.restartEngine() }
+                    } label: {
+                        SettingsRowLabel(title: NativeText("重新启动引擎", "Restart engine"),
+                                         icon: "arrow.clockwise")
+                    }
+                }
+            } header: {
+                Text(NativeText("核心引擎", "Core engine"))
+            } footer: {
+                if chat.engineNeedsReset {
+                    Text(NativeText(
+                        "上次启动失败后引擎不会自动重试。重新启动会确认这次失败并重新启动，会话数据不受影响。",
+                        "The engine does not retry after a failure. Restarting acknowledges it and boots again; session data is kept."))
+                }
+            }
+        }
+        .homeGroupedList()
+        .navigationTitle(NativeText("引擎与运行状态", "Engine and runtime"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}
+
+/// 关于 DSH Bot: About details, version number, and open-source licenses.
+private struct AboutHubSettingsPage: View {
+    private var versionString: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+    }
+
+    var body: some View {
+        List {
+            Section(NativeText("应用信息", "App information")) {
+                NavigationLink { SettingsAboutPage() } label: {
+                    SettingsRowLabel(title: NativeText("关于 DSH Bot", "About DSH Bot"),
+                                     icon: "info.circle")
+                }
+                SettingsRowLabel(title: NativeText("版本", "Version"),
+                                 icon: "number",
+                                 value: versionString)
+                NavigationLink { LicensesPage() } label: {
+                    SettingsRowLabel(title: NativeText("开源许可", "Open-source licenses"),
+                                     icon: "doc.text")
+                }
+            }
+        }
+        .homeGroupedList()
+        .navigationTitle(NativeText("关于 DSH Bot", "About DSH Bot"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}
+
+#if DEBUG
+/// 板子与固件工具（仅 DEBUG）: USB OTA, firmware builder, and Xiaozhi firmware.
+private struct DeveloperFirmwareSettingsPage: View {
+    var body: some View {
+        List {
+            Section(NativeText("硬件板子工具", "Hardware board tools")) {
+                NavigationLink { TonoLinkUSBOTAPage() } label: {
+                    SettingsRowLabel(title: NativeText("板子固件（USB）", "Board firmware (USB)"),
+                                     icon: "cable.connector")
+                }
+                NavigationLink { FirmwareBuilderPage() } label: {
+                    SettingsRowLabel(title: NativeText("固件构建", "Firmware builder"),
+                                     icon: "hammer")
+                }
+                NavigationLink { XiaozhiFirmwarePage() } label: {
+                    SettingsRowLabel(title: NativeText("小智固件（仅 DEBUG）", "Xiaozhi firmware (DEBUG)"),
+                                     icon: "antenna.radiowaves.left.and.right")
+                }
+            }
+        }
+        .homeGroupedList()
+        .navigationTitle(NativeText("板子与固件工具", "Board and firmware tools"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}
+#endif
 
 /// 字号: the three text roles, each a stepper plus an optional font family.
 private struct FontSizeSettingsPage: View {
@@ -537,9 +741,6 @@ private struct ConversationSettingsPage: View {
                 }
             } header: {
                 Text(NativeText("发送与用量", "Sending and usage"))
-            } footer: {
-                Text(NativeText("排队发送会等当前任务结束再处理；引导会把新消息交给正在进行的任务。",
-                                "Queue waits for the current task; steer hands the message to the running task."))
             }
         }
         .homeGroupedList()
@@ -556,16 +757,10 @@ private struct ArchivedSessionsPage: View {
         List {
             if management.archivedSessions.isEmpty {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(NativeText("没有已归档的会话", "No archived sessions"))
-                            .font(.system(size: HomeSpec.bodySize))
-                            .foregroundStyle(HomeSpec.textPrimary)
-                        Text(NativeText("在侧边栏长按会话选「归档」，会话会收到这里，随时可以恢复。",
-                                        "Long-press a session in the drawer and choose Archive; restore it here any time."))
-                            .font(.system(size: 14))
-                            .foregroundStyle(HomeSpec.textPlaceholder)
-                    }
-                    .padding(.vertical, 6)
+                    Text(NativeText("没有已归档的会话", "No archived sessions"))
+                        .font(.system(size: HomeSpec.bodySize))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                        .padding(.vertical, 6)
                 }
             } else {
                 Section {
@@ -590,8 +785,6 @@ private struct ArchivedSessionsPage: View {
                         }
                         .frame(minHeight: 44)
                     }
-                } footer: {
-                    Text(NativeText("恢复后，会话回到原来的文件夹。", "Restored sessions return to their folder."))
                 }
             }
         }
@@ -616,7 +809,7 @@ private struct PermissionDefaultsPage: View {
 
     var body: some View {
         List {
-            Section(NativeText("只影响之后新开的会话，当前会话保持不变。", "Only new sessions use this default; the current session is unchanged.")) {
+            Section {
                 if !model.canEditDefaultPermission {
                     Text(nativeConfigurationError(model.defaultPermissionReadOnlyReason))
                         .font(.callout).foregroundStyle(.secondary)

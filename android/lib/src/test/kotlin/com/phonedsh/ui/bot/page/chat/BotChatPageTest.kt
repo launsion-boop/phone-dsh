@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -142,6 +143,8 @@ class BotChatPageTest {
         harness: Harness,
         onDrawer: () -> Unit = {},
         onInfo: () -> Unit = {},
+        onConnectDevice: () -> Unit = {},
+        onOpenSettings: () -> Unit = {},
     ) {
         val model = harness.model
         compose.setContent {
@@ -163,7 +166,8 @@ class BotChatPageTest {
                         onTick = { model.tick() },
                         onInteraction = model::noteInteraction,
                         onOpenInfo = onInfo,
-                        onConnectDevice = {},
+                        onConnectDevice = onConnectDevice,
+                        onOpenSettings = onOpenSettings,
                         onAttach = {},
                         onRemoveAttachment = model::removeDraftAttachment,
                         onDismissAttachmentNotice = model::dismissAttachmentNotice,
@@ -462,11 +466,191 @@ class BotChatPageTest {
     }
 
     @Test
-    fun `the header menu carries the following and attention summary`() {
+    fun `the header trailing gear opens settings directly and leading radio opens discover`() {
+        val harness = harness("question")
+        var settingsOpens = 0
+        var discoverOpens = 0
+        show(
+            harness,
+            onConnectDevice = { discoverOpens += 1 },
+            onOpenSettings = { settingsOpens += 1 },
+        )
+        compose.onNodeWithTag(BotChatTags.CONNECT_DEVICE)
+            .assertContentDescriptionEquals("发现")
+            .performClick()
+        compose.onNodeWithTag(BotChatTags.HEADER_MENU)
+            .assertContentDescriptionEquals("设置")
+            .performClick()
+        compose.runOnIdle {
+            assertEquals(1, discoverOpens)
+            assertEquals(1, settingsOpens)
+        }
+        compose.onNodeWithText("跟进中 0 · 需要你处理 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `model provider prompt banner renders above composer and routes to settings or dismisses`() {
+        var prompt: com.phonedsh.ui.bot.driver.BotModelProviderPrompt? =
+            com.phonedsh.ui.bot.driver.BotModelProviderPrompt.MISSING_PROVIDER
+        var configuredTaps = 0
+        val driver = FixtureBotChatDriver.fromJson(fixtures, "empty")
+        val model = BotChatModel(
+            context = BotUiContext(botID = "main", botName = "主 Bot"),
+            driver = driver,
+            clock = { now },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            isMainBot = true,
+            modelProviderPromptProvider = { prompt },
+        )
+        model.start()
+        compose.setContent {
+            PdshTheme(darkTheme = false) {
+                WithBotPageActive(true) {
+                    val state by model.state.collectAsState()
+                    BotChatPage(
+                        state = state,
+                        fish = fish,
+                        onDraftChange = model::setDraft,
+                        onSend = model::send,
+                        onStop = model::stop,
+                        onAnswer = model::answer,
+                        onDismiss = model::dismiss,
+                        onApproval = model::decide,
+                        onChecklistProgress = model::noteChecklistProgress,
+                        onChecklistSend = model::sendChecklist,
+                        onLoadHistory = model::loadHistory,
+                        onTick = { model.tick() },
+                        onInteraction = model::noteInteraction,
+                        onOpenInfo = {},
+                        onConnectDevice = {},
+                        onAttach = {},
+                        onRemoveAttachment = model::removeDraftAttachment,
+                        onDismissAttachmentNotice = model::dismissAttachmentNotice,
+                        onConfigureModelProvider = { configuredTaps += 1 },
+                        onDismissModelProviderPrompt = model::dismissModelProviderPrompt,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(BotChatTags.PROVIDER_PROMPT).assertCountEquals(0)
+
+        model.setDraft("你好大肥鱼")
+        model.send()
+        compose.waitForIdle()
+        compose.onNodeWithTag(BotChatTags.PROVIDER_PROMPT).assertIsDisplayed()
+        compose.onNodeWithText("还差一步：配好模型服务").assertIsDisplayed()
+        assertEquals("你好大肥鱼", model.state.value.draft)
+        assertTrue(driver.performed.isEmpty())
+
+        compose.onNodeWithTag(BotChatTags.PROVIDER_DISMISS).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(BotChatTags.PROVIDER_PROMPT).assertCountEquals(0)
+
+        model.send()
+        compose.waitForIdle()
+        compose.onNodeWithTag(BotChatTags.PROVIDER_CONFIGURE).performClick()
+        compose.waitForIdle()
+        assertEquals(1, configuredTaps)
+        compose.onAllNodesWithTag(BotChatTags.PROVIDER_PROMPT).assertCountEquals(0)
+
+        prompt = null
+        model.send()
+        compose.waitForIdle()
+        assertEquals(1, driver.performed.size)
+        model.close()
+    }
+
+    @Test
+    fun `user bubbles and bot cards respect single HomeMetrics contentInset without sticking to screen edge`() {
         val harness = harness("question")
         show(harness)
-        compose.onNodeWithTag(BotChatTags.HEADER_MENU).performClick()
+
+        val transcriptBounds = compose.onNodeWithTag(BotChatTags.TRANSCRIPT).getBoundsInRoot()
+        val cardTitleBounds =
+            compose.onNodeWithText("要把这份整理好的内容保存到哪里？", useUnmergedTree = true).getBoundsInRoot()
+        val expectedCardLeftMargin =
+            com.phonedsh.ui.HomeMetrics.CONTENT_INSET_PT + BotChatMetrics.CARD_PADDING_PT
+        val actualCardLeftMargin = (cardTitleBounds.left - transcriptBounds.left).value
+        assertEquals(
+            "bot card must keep single HomeMetrics.contentInset leading margin (not 0dp or doubled)",
+            expectedCardLeftMargin,
+            actualCardLeftMargin,
+            2.0f,
+        )
+
+        harness.model.setDraft("你好")
         compose.waitForIdle()
-        compose.onNodeWithText("跟进中 0 · 需要你处理 1").assertIsDisplayed()
+        compose.onNodeWithTag(BotChatTags.COMPOSER_SEND).performClick()
+        compose.waitForIdle()
+
+        val userTextBounds = compose.onNodeWithText("你好", useUnmergedTree = true).getBoundsInRoot()
+        val expectedUserRightMargin =
+            com.phonedsh.ui.HomeMetrics.CONTENT_INSET_PT + BotChatMetrics.BUBBLE_PAD_H_PT
+        val actualUserRightMargin = (transcriptBounds.right - userTextBounds.right).value
+        assertEquals(
+            "user bubble must keep single HomeMetrics.contentInset trailing margin (not 0dp or doubled)",
+            expectedUserRightMargin,
+            actualUserRightMargin,
+            2.0f,
+        )
+    }
+
+    @Test
+    fun `activity bubble reserves fixed bottom-leading band aligned with HomeMetrics contentInset and uses dots for thinking or replying`() {
+        assertTrue(botActivityShowsDots(com.phonedsh.ui.bot.state.BotActivityCategory.THINKING, problem = false, text = "思考中…"))
+        assertTrue(botActivityShowsDots(com.phonedsh.ui.bot.state.BotActivityCategory.REPLYING, problem = false, text = "正在回复…"))
+        assertTrue(!botActivityShowsDots(com.phonedsh.ui.bot.state.BotActivityCategory.READING, problem = false, text = "正在查看文件"))
+        assertTrue(!botActivityShowsDots(com.phonedsh.ui.bot.state.BotActivityCategory.WAITING, problem = false, text = "等你确认"))
+        assertTrue(!botActivityShowsDots(com.phonedsh.ui.bot.state.BotActivityCategory.THINKING, problem = true, text = "断线"))
+
+        val harness = harness("chat")
+        show(harness)
+
+        val idleTopChrome = compose.onNodeWithTag(com.phonedsh.ui.surface.PdshChatScaffoldTags.TOP_CHROME).getBoundsInRoot()
+        val idleBottomChrome = compose.onNodeWithTag(com.phonedsh.ui.surface.PdshChatScaffoldTags.BOTTOM_CHROME).getBoundsInRoot()
+        val idleBand = compose.onNodeWithTag(BotChatTags.ACTIVITY_BAND).getBoundsInRoot()
+        assertEquals(
+            "reserved band must always hold fixed 38dp height even while idle",
+            BotChatMetrics.ACTIVITY_BUBBLE_HEIGHT_PT,
+            (idleBand.bottom - idleBand.top).value,
+            1.0f,
+        )
+
+        harness.model.beginTurn("turn-1")
+        compose.waitForIdle()
+
+        val activeTopChrome = compose.onNodeWithTag(com.phonedsh.ui.surface.PdshChatScaffoldTags.TOP_CHROME).getBoundsInRoot()
+        val activeBottomChrome = compose.onNodeWithTag(com.phonedsh.ui.surface.PdshChatScaffoldTags.BOTTOM_CHROME).getBoundsInRoot()
+        val bubbleBounds = compose.onNodeWithTag(BotChatTags.ACTIVITY_LINE).getBoundsInRoot()
+        val transcriptBounds = compose.onNodeWithTag(BotChatTags.TRANSCRIPT).getBoundsInRoot()
+
+        assertEquals("activity bubble must not shift top chrome", idleTopChrome.bottom.value, activeTopChrome.bottom.value, 0.5f)
+        assertEquals("activity bubble must not shift bottom chrome or transcript", idleBottomChrome.top.value, activeBottomChrome.top.value, 0.5f)
+        assertEquals(
+            "activity bubble height must match iOS BotActivityBubble.height (38dp)",
+            BotChatMetrics.ACTIVITY_BUBBLE_HEIGHT_PT,
+            (bubbleBounds.bottom - bubbleBounds.top).value,
+            1.0f,
+        )
+        assertEquals(
+            "activity bubble must left-align at HomeMetrics.contentInset",
+            com.phonedsh.ui.HomeMetrics.CONTENT_INSET_PT,
+            (bubbleBounds.left - transcriptBounds.left).value,
+            1.5f,
+        )
+        assertTrue(
+            "activity bubble sits inside the bottom-leading band above composer, not under top header",
+            bubbleBounds.top >= idleBottomChrome.top,
+        )
+    }
+
+    @Test
+    fun `top-right leading header action opens Discover with Discover content description`() {
+        val harness = harness("empty")
+        show(harness)
+        compose.onNodeWithTag(BotChatTags.CONNECT_DEVICE)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("发现")
     }
 }

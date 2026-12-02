@@ -58,17 +58,6 @@
    "reviewBy": "2027-06-30"
   },
   {
-   "page": "settings",
-   "kind": "missing-action",
-   "name": "板子固件（USB）",
-   "id": "settings-board-firmware-ios-only",
-   "reason": "DEBUG-only entry to the TonoLink board page.",
-   "side": "ios-only",
-   "platformRef": "platform.tonolink-iphone-agent",
-   "owner": "ui-contract",
-   "reviewBy": "2027-06-30"
-  },
-  {
    "page": "device-panel",
    "kind": "missing-section",
    "name": "<android-screen>",
@@ -78,17 +67,6 @@
    "platformRef": "platform.device-panel-ios",
    "owner": "ui-contract",
    "reviewBy": "2027-06-30"
-  },
-  {
-   "page": "bluetooth-devices",
-   "side": "ios-only",
-   "platformRef": "platform.device-panel-ios",
-   "owner": "ui-contract",
-   "reviewBy": "2027-06-30",
-   "kind": "missing-action",
-   "name": "设备应用",
-   "id": "bluetooth-devices-open-device-panel-ios-only",
-   "reason": "The device entry (labelled 设备应用 for device-app targets, 设备面板 otherwise; one NavigationLink to DeviceEntryPage) exists only where PDSH Link tools are callable; Android Link tool RPC is blocked by GAP-20."
   },
   {
    "page": "device-apps",
@@ -118,17 +96,6 @@
    "name": "<android-screen>",
    "id": "firmware-builder-ios-only",
    "reason": "DEBUG-only on-device build of the TonoLink board firmware, handed to the board firmware (USB) page; the Android host drives the phone through ADB and has no board.",
-   "side": "ios-only",
-   "owner": "ui-contract",
-   "reviewBy": "2027-06-30",
-   "platformRef": "platform.tonolink-iphone-agent"
-  },
-  {
-   "page": "settings",
-   "kind": "missing-action",
-   "name": "固件构建",
-   "id": "settings-firmware-builder-ios-only",
-   "reason": "DEBUG-only entry to the TonoLink firmware builder page.",
    "side": "ios-only",
    "owner": "ui-contract",
    "reviewBy": "2027-06-30",

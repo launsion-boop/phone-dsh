@@ -1191,11 +1191,11 @@ internal fun ConfigurationPluginInformationSheet(
             // not impose a page-specific height cap.
             modifier = Modifier.fillMaxWidth(),
             trailing = {
-                SessionTextAction(
-                    label = UiStrings.CONFIGURATION_DONE,
+                com.phonedsh.ui.surface.SettingsNavIconAction(
+                    icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
                     onClick = { sheetBackHost.dispatch() },
-                    tone = SessionActionTone.ACCENT,
-                    modifier = Modifier.testTag(CONFIGURATION_PLUGIN_INFO_DONE_TAG),
+                    a11yLabel = UiStrings.CONFIGURATION_DONE,
+                    tag = CONFIGURATION_PLUGIN_INFO_DONE_TAG,
                 )
             },
         ) {

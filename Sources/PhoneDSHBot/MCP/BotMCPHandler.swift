@@ -36,8 +36,9 @@ public actor BotMCPHandler {
 
     /// Attaches the native MCP handler after the App has chosen its
     /// `nativeMCP`. Calling it again replaces the forwarder.
-    public func attachNativeMCP(_ forwarder: any BotNativeMCPForwarding) {
+    public func attachNativeMCP(_ forwarder: any BotNativeMCPForwarding) async {
         nativeMCP = forwarder
+        await runtime.setNativeBLEToolsEnabled(true)
     }
 
     public func rpc(method: String, params: BotJSONValue, id: BotJSONValue,

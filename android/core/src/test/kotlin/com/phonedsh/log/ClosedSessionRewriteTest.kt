@@ -77,4 +77,61 @@ class ClosedSessionRewriteTest {
         assertEquals(clean, materializedText(reopened.paths, prefix + "session.v2.jsonl"))
         assertFalse(Files.exists(older))
     }
+
+    @Test fun interruptedZstdSessionRewriteRecoversAndClearsPending() = runBlocking {
+        val root = temp.newFolder().toPath().toRealPath()
+        val log = newLog(root, RecordingDurability(root))
+        log.recover()
+        val path = "/dsh/home/sessions/archive/qa-zstd/session.v2.jsonl.zstd"
+        log.appendMutation(writeMutation(path, "original zstd bytes"))
+        log.closeEpoch()
+        val file = log.paths.materialized(path)
+        val clean = "clean-zstd-prefix-and-survivor-suffix".toByteArray()
+
+        // Simulate crash between pending.prepare() and the final appended suffix
+        // for a compressed .jsonl.zstd session file.
+        PendingSessionWrites(log).prepare(ClosedSessionRewrite.FileChange(file, ClosedSessionRewrite.digest(file), clean))
+        log.appendMutation(writeMutation(path, "clean-zstd-prefix"))
+
+        val reopened = newLog(root, RecordingDurability(root))
+        assertTrue(reopened.recover() is RecoveryOutcome.Recovered)
+        val writer = ClosedSessionRewrite(reopened)
+        assertTrue(writer.hasPending)
+        assertTrue(writer.recoverPending())
+        assertArrayEquals(clean, Files.readAllBytes(file))
+        assertFalse(writer.hasPending)
+        assertFalse(writer.recoverPending())
+
+        // Subsequent rewrite is no longer blocked by stale pending state.
+        val next = "second-zstd-rewrite".toByteArray()
+        writer.apply(
+            listOf(ClosedSessionRewrite.FileChange(file, ClosedSessionRewrite.digest(file), next)),
+            setOf("qa-zstd"),
+        )
+        assertArrayEquals(next, Files.readAllBytes(file))
+        assertFalse(writer.hasPending)
+    }
+
+    @Test fun interruptedZstdPrepareBeforeWriteClearsPendingOnRecover() = runBlocking {
+        val root = temp.newFolder().toPath().toRealPath()
+        val log = newLog(root, RecordingDurability(root))
+        log.recover()
+        val path = "/dsh/home/sessions/archive/qa-zstd-early/session.v3.jsonl.zstd"
+        val original = "unchanged zstd payload".toByteArray()
+        log.appendMutation(writeMutation(path, String(original, Charsets.UTF_8)))
+        log.closeEpoch()
+        val file = log.paths.materialized(path)
+        val replacement = "replacement zstd payload".toByteArray()
+
+        // Crash right after pending.prepare(), before any WAL mutation was written.
+        PendingSessionWrites(log).prepare(ClosedSessionRewrite.FileChange(file, ClosedSessionRewrite.digest(file), replacement))
+
+        val reopened = newLog(root, RecordingDurability(root))
+        assertTrue(reopened.recover() is RecoveryOutcome.Recovered)
+        val writer = ClosedSessionRewrite(reopened)
+        assertTrue(writer.hasPending)
+        assertTrue(writer.recoverPending())
+        assertArrayEquals(original, Files.readAllBytes(file))
+        assertFalse(writer.hasPending)
+    }
 }

@@ -10,10 +10,12 @@ package com.phonedsh.ui.bot.page.drawer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -104,4 +106,22 @@ class BotDrawerDialogTextTest {
         )
     }
 
+    @Test
+    fun `add dialog centers across the full screen overlay instead of the drawer panel width`() {
+        show(listOf(BotPageFixtures.rosterEntry()))
+
+        compose.onNodeWithTag(BotDrawerTags.ADD).performClick()
+        compose.waitForIdle()
+
+        val rootBounds = compose.onRoot().getBoundsInRoot()
+        val dialogBounds = compose.onNodeWithTag(BotDrawerTags.ADD_PANEL, useUnmergedTree = true).getBoundsInRoot()
+        val leftMargin = (dialogBounds.left - rootBounds.left).value
+        val rightMargin = (rootBounds.right - dialogBounds.right).value
+        assertEquals(
+            "Add Bot dialog must be horizontally centered in the full window, not left-shifted inside the drawer (BUG-AND-725)",
+            leftMargin,
+            rightMargin,
+            2.0f,
+        )
+    }
 }
