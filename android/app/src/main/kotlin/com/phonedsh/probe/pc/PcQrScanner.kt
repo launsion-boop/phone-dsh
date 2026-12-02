@@ -37,6 +37,7 @@ import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /** What the page may say about the camera; `UNKNOWN` is "not asked yet". */
 internal enum class PcCameraAvailability {
@@ -69,6 +70,7 @@ internal class PcQrScanner(
     private val delivered = AtomicBoolean(false)
     private val unavailableReported = AtomicBoolean(false)
     private val active = AtomicBoolean(false)
+    private val startGeneration = AtomicLong(0L)
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
 
@@ -95,11 +97,18 @@ internal class PcQrScanner(
         delivered.set(false)
         unavailableReported.set(false)
         active.set(true)
+        val generation = startGeneration.incrementAndGet()
         val future = providerFuture(context)
         future.addListener(
             {
+                if (!active.get() || executor.isShutdown || startGeneration.get() != generation) {
+                    return@addListener
+                }
                 try {
                     val cameraProvider = future.get()
+                    if (!active.get() || executor.isShutdown || startGeneration.get() != generation) {
+                        return@addListener
+                    }
                     provider = cameraProvider
                     val preview = Preview.Builder().build().also {
                         it.setSurfaceProvider(previewView.surfaceProvider)
@@ -129,6 +138,9 @@ internal class PcQrScanner(
                         analyzer,
                     )
                 } catch (_: Exception) {
+                    if (startGeneration.get() != generation) {
+                        return@addListener
+                    }
                     // A camera that disappears between the feature check and bind
                     // is the same user-visible state as no camera. Settle the
                     // decode gate first so a frame racing the failure cannot
@@ -153,6 +165,7 @@ internal class PcQrScanner(
     }
 
     fun stop() {
+        startGeneration.incrementAndGet()
         active.set(false)
         analysis?.clearAnalyzer()
         analysis = null

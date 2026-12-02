@@ -9,6 +9,7 @@
 
 package com.phonedsh.connectors.gmail
 
+import com.phonedsh.account.readBoundedBytes
 import com.phonedsh.gateway.GatewayJson
 import com.phonedsh.gateway.JsonValue
 import java.io.IOException
@@ -66,7 +67,7 @@ class HttpUrlConnectionGmailTransport(
                 val status = connection.responseCode
                 val stream = if (status >= 400) connection.errorStream else connection.inputStream
                 val body = stream?.use { input ->
-                    val bytes = input.readNBytes(MAX_BODY_BYTES + 1)
+                    val bytes = input.readBoundedBytes(MAX_BODY_BYTES + 1)
                     if (bytes.size > MAX_BODY_BYTES) throw IOException("Gmail answer too large")
                     bytes
                 } ?: ByteArray(0)

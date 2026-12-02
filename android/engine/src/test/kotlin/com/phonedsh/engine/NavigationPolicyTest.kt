@@ -57,4 +57,73 @@ class NavigationPolicyTest {
             assertTrue("$value must be rejected", failure is IllegalArgumentException)
         }
     }
+
+    @Test
+    fun directModelOriginAllowsNonMainFrameSubresourcesAndCspConnectSrcWhileBlockingMainFrameNavigation() {
+        val logger = RecordingEngineLogger()
+        val directPolicy = NavigationPolicy(
+            origin = "http://127.0.0.1:43210",
+            directModelOrigin = "https://api.deepseek.com",
+        )
+        // Loopback main-frame and subresource URLs remain allowed.
+        assertTrue(directPolicy.isAllowed("http://127.0.0.1:43210/index.html", isForMainFrame = true))
+        assertFalse(
+            shouldOverrideEngineNavigation(
+                policy = directPolicy,
+                url = "http://127.0.0.1:43210/index.html",
+                isForMainFrame = true,
+                logger = logger,
+            ),
+        )
+
+        // Main-frame navigation to directModelOrigin MUST be blocked by shouldOverrideUrlLoading
+        // and by default main-frame checks.
+        for (modelUrl in listOf(
+            "https://api.deepseek.com",
+            "https://api.deepseek.com/",
+            "https://api.deepseek.com/anthropic/v1/messages",
+            "https://api.deepseek.com:443/v1/models",
+        )) {
+            assertFalse("main-frame isAllowed must reject $modelUrl", directPolicy.isAllowed(modelUrl))
+            assertTrue("main-frame isBlocked must block $modelUrl", directPolicy.isBlocked(modelUrl, isForMainFrame = true))
+            assertTrue(
+                "shouldOverrideUrlLoading must block main-frame navigation to $modelUrl",
+                shouldOverrideEngineNavigation(
+                    policy = directPolicy,
+                    url = modelUrl,
+                    isForMainFrame = true,
+                    logger = logger,
+                ),
+            )
+            assertTrue(
+                "shouldOverrideUrlLoading must also block sub-frame navigation to $modelUrl",
+                shouldOverrideEngineNavigation(
+                    policy = directPolicy,
+                    url = modelUrl,
+                    isForMainFrame = false,
+                    logger = logger,
+                ),
+            )
+        }
+        assertTrue(logger.contains("navigation blocked"))
+
+        // Non-main-frame subresource requests (`!isForMainFrame`) and CSP `connect-src` allow
+        // ONLY that single explicit directModelOrigin.
+        assertTrue(directPolicy.isAllowed("https://api.deepseek.com/anthropic/v1/messages", isForMainFrame = false))
+        assertTrue(directPolicy.isAllowed("https://api.deepseek.com:443/v1/models", isForMainFrame = false))
+        assertFalse(directPolicy.isBlocked("https://api.deepseek.com/anthropic/v1/messages", isForMainFrame = false))
+
+        assertFalse(directPolicy.isAllowed("https://api.deepseek.com.evil.test/v1/messages", isForMainFrame = false))
+        assertFalse(directPolicy.isAllowed("http://api.deepseek.com/v1/messages", isForMainFrame = false))
+        assertFalse(directPolicy.isAllowed("https://other.example.com/v1/messages", isForMainFrame = false))
+        assertFalse(directPolicy.isAllowed("https://user:pass@api.deepseek.com/v1/messages", isForMainFrame = false))
+
+        val csp = LoopbackAssetResponder.contentSecurityPolicyForPort(43210, "https://api.deepseek.com")
+        assertTrue(csp.contains("default-src 'self'"))
+        assertTrue(csp.contains("frame-src 'none'"))
+        assertTrue(
+            "CSP connect-src must permit directModelOrigin while navigation blocks it: $csp",
+            csp.contains("connect-src 'self' http://127.0.0.1:43210 ws://127.0.0.1:43210 https://api.deepseek.com blob: data:"),
+        )
+    }
 }

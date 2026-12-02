@@ -38,6 +38,7 @@ package com.phonedsh.platform.android
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
 
 /**
  * One process, as `/proc` describes it.
@@ -80,7 +81,7 @@ fun interface ProcTable {
  * @param procRoot the mount point, injectable so a test can point elsewhere
  *   even though the production value is the only one that matters.
  */
-class ProcfsTable(private val procRoot: Path = Path.of("/proc")) : ProcTable {
+class ProcfsTable(private val procRoot: Path = Paths.get("/proc")) : ProcTable {
 
     override fun entries(): List<ProcEntry> {
         val directory = procRoot.toFile()

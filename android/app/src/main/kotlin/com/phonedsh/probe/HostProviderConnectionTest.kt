@@ -114,38 +114,48 @@ internal suspend fun testProviderConnection(
         return@withContext ProviderConnectionTestResult.Failure("密钥格式不符合要求；请检查后重试。")
     }
 
-    val anthropicFirst = endpoint.toString().lowercase().contains("/anthropic")
-    val attempts = if (anthropicFirst) listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.OPENAI)
-    else listOf(ProviderProtocol.OPENAI, ProviderProtocol.ANTHROPIC)
-    var lastStatus: Int? = null
-    for (protocol in attempts) {
-        val request = buildProviderProbeRequest(endpoint, protocol, model, key)
-        val response = try {
-            transport.execute(request)
-        } catch (_: Exception) {
-            return@withContext ProviderConnectionTestResult.Failure("连不上模型服务；请检查网络和接口地址。")
-        }
-        val status = response.statusCode
-        lastStatus = status
-        when (status) {
-            in 200..299 -> return@withContext ProviderConnectionTestResult.Success(
-                "连接正常（HTTP $status，${protocol.title}，${protocol.pathLabel}）。密钥可用。",
-            )
-            401, 403 -> return@withContext ProviderConnectionTestResult.Failure(
-                "密钥被服务拒绝（HTTP $status）。请确认密钥与服务地址属于同一平台。",
-            )
-            429 -> return@withContext ProviderConnectionTestResult.Failure(
-                "请求太频繁（HTTP 429）；服务已收到测试请求。",
-            )
-            in 300..399 -> return@withContext ProviderConnectionTestResult.Failure(
-                "服务要求重定向（HTTP $status）；为保护密钥，测试未跟随跳转。",
-            )
-            else -> Unit // Try the other protocol, matching the iOS editor.
-        }
+    // BUG-AND-713: runtime exclusively speaks Anthropic Messages ({base}[/v1]/messages + x-api-key).
+    // Never report an OpenAI-only /chat/completions endpoint as usable; on 404/405 run a diagnostic
+    // probe only to give an accurate failure message when the gateway is OpenAI-only.
+    val anthropicRequest = buildProviderProbeRequest(endpoint, ProviderProtocol.ANTHROPIC, model, key)
+    val anthropicResponse = try {
+        transport.execute(anthropicRequest)
+    } catch (_: Exception) {
+        return@withContext ProviderConnectionTestResult.Failure("连不上模型服务；请检查网络和接口地址。")
     }
-    ProviderConnectionTestResult.Failure(
-        "测试失败（HTTP ${lastStatus ?: 0}）。请检查接口地址、协议和模型名。",
-    )
+    when (val status = anthropicResponse.statusCode) {
+        in 200..299 -> ProviderConnectionTestResult.Success(
+            "连接正常（HTTP $status，${ProviderProtocol.ANTHROPIC.title}，${ProviderProtocol.ANTHROPIC.pathLabel}）。密钥可用。",
+        )
+        401, 403 -> ProviderConnectionTestResult.Failure(
+            "密钥被服务拒绝（HTTP $status）。请确认密钥与服务地址属于同一平台。",
+        )
+        429 -> ProviderConnectionTestResult.Failure(
+            "请求太频繁（HTTP 429）；服务已收到测试请求。",
+        )
+        in 300..399 -> ProviderConnectionTestResult.Failure(
+            "服务要求重定向（HTTP $status）；为保护密钥，测试未跟随跳转。",
+        )
+        404, 405 -> {
+            val openAiDiagnosticStatus = try {
+                transport.execute(buildProviderProbeRequest(endpoint, ProviderProtocol.OPENAI, model, key)).statusCode
+            } catch (_: Exception) {
+                null
+            }
+            if (openAiDiagnosticStatus != null && (openAiDiagnosticStatus in 200..299 || openAiDiagnosticStatus == 400 || openAiDiagnosticStatus == 429)) {
+                ProviderConnectionTestResult.Failure(
+                    "该地址仅支持 OpenAI 兼容接口（/chat/completions），不支持 Anthropic Messages 接口（/v1/messages），请填写兼容 Anthropic Messages 的接口地址。",
+                )
+            } else {
+                ProviderConnectionTestResult.Failure(
+                    "该地址不支持 Anthropic Messages 接口（HTTP $status，/v1/messages），请填写兼容 Anthropic Messages 的接口地址。",
+                )
+            }
+        }
+        else -> ProviderConnectionTestResult.Failure(
+            "测试失败（HTTP $status）。请检查接口地址是否支持 Anthropic Messages（/v1/messages）以及模型名是否正确。",
+        )
+    }
 }
 
 /**
@@ -178,6 +188,11 @@ internal suspend fun saveProviderDraft(
     store: ProviderConfigStore? = ProviderConfigStore.active(),
     keyStore: ApiKeyStore? = ApiKeyStore.active(),
     launch: ProbeLaunchConfig = ProbeLaunchConfig.active(),
+    onSaved: (forceReload: Boolean) -> Unit = { forceReload ->
+        if (store != null && store === ProviderConfigStore.active()) {
+            ProbeEngineViewModel.syncExistingHostConfig(forceReload = forceReload)
+        }
+    },
 ): HostProviderSaveResult = withContext(Dispatchers.IO) {
     var resultProfileId = draft.id.trim().takeIf(String::isNotEmpty)
     fun failed(message: String, written: Boolean = false) = HostProviderSaveResult(
@@ -290,11 +305,12 @@ internal suspend fun saveProviderDraft(
     if (savedProfile != record || (draft.isNew && readback?.selectedId != record.id)) {
         return@withContext failed("保存请求已完成，但模型服务记录没有读回；请刷新确认结果。", true)
     }
+    onSaved(removeStoredKey || draft.apiKey.isNotBlank())
     HostProviderSaveResult(
         recordWritten = true,
         succeeded = true,
-        message = if (keyLine.isEmpty()) "已保存到本机：模型服务（下次启动 App 时生效）"
-            else "已保存到本机：模型服务$keyLine（模型服务在下次启动 App 时生效）",
+        message = if (keyLine.isEmpty()) "已保存到本机：模型服务"
+            else "已保存到本机：模型服务$keyLine",
         requestId = requestId,
         profileId = record.id,
         isNew = draft.isNew,
@@ -312,6 +328,11 @@ internal fun deleteProviderRecord(
     id: String,
     store: ProviderConfigStore?,
     keyStore: ApiKeyStore?,
+    onChanged: () -> Unit = {
+        if (store != null && store === ProviderConfigStore.active()) {
+            ProbeEngineViewModel.syncExistingHostConfig(forceReload = true)
+        }
+    },
 ): ProviderDeleteReceipt {
     if (store == null) return ProviderDeleteReceipt(false, false, "本宿主没有安装模型服务存储，本次未删除")
     val record = store.snapshot()?.profiles?.firstOrNull { it.id == id }
@@ -334,7 +355,10 @@ internal fun deleteProviderRecord(
     // variant, decides whether the profile is really gone.
     when (store.delete(id)) {
         ProviderWriteOutcome.Saved, ProviderWriteOutcome.Deleted -> Unit
-        else -> return ProviderDeleteReceipt(false, true, "密钥已删除；模型服务配置未删除，请刷新后重试")
+        else -> {
+            onChanged()
+            return ProviderDeleteReceipt(false, true, "密钥已删除；模型服务配置未删除，请刷新后重试")
+        }
     }
     val profileRemains = when (val readback = store.read()) {
         is ProviderStoreRead.Stored -> readback.snapshot.profiles.any { it.id == id }
@@ -342,8 +366,10 @@ internal fun deleteProviderRecord(
         ProviderStoreRead.Unreadable -> true
     }
     if (profileRemains) {
+        onChanged()
         return ProviderDeleteReceipt(false, true, "密钥已删除；模型服务配置删除结果无法确认，请刷新后检查")
     }
+    onChanged()
     return ProviderDeleteReceipt(true, true, "已删除本机保存的模型服务与密钥")
 }
 
@@ -385,19 +411,22 @@ internal suspend fun getProviderModels(
     }
 
     val basePath = endpoint.rawPath.orEmpty().trimEnd('/')
-    val anthropic = basePath.lowercase().contains("anthropic")
     fun request(url: URL): ProviderProbeRequest {
-        val headers = linkedMapOf("Accept" to "application/json", "Authorization" to "Bearer $key")
-        if (anthropic) {
-            headers["x-api-key"] = key
-            headers["anthropic-version"] = "2023-06-01"
-        }
+        // BUG-AND-713: send Anthropic auth headers together with Bearer regardless of
+        // whether the path contains "/anthropic", so /v1 Anthropic-compatible gateways
+        // do not fail model discovery with 401.
+        val headers = linkedMapOf(
+            "Accept" to "application/json",
+            "Authorization" to "Bearer $key",
+            "x-api-key" to key,
+            "anthropic-version" to "2023-06-01",
+        )
         return ProviderProbeRequest(url, headers, byteArrayOf(), method = "GET")
     }
     val profileURL = URL("${endpoint.scheme}://${endpoint.rawAuthority}${basePath.ifEmpty { "" }}/models")
     val response = try {
         var received = transport.execute(request(profileURL))
-        if (received.statusCode == 404 && anthropic) {
+        if (received.statusCode == 404) {
             val originURL = URL("${endpoint.scheme}://${endpoint.rawAuthority}/models")
             if (originURL.toExternalForm() != profileURL.toExternalForm()) {
                 received = transport.execute(request(originURL))

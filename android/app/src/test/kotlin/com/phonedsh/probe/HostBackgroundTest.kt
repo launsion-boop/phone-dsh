@@ -143,8 +143,67 @@ class HostBackgroundTest {
         val below = backgroundWindowFact(BackgroundDeclaration(), granted(), 33)
         assertTrue(below.detail!!.contains("前台服务"))
         assertTrue(!below.detail!!.contains("UIDT"))
+        assertTrue(!below.detail!!.contains("FOREGROUND_SERVICE_DATA_SYNC"))
+        assertTrue(below.detail!!.contains("FOREGROUND_SERVICE 权限"))
+        assertTrue(fact.detail!!.contains("FOREGROUND_SERVICE_DATA_SYNC 权限"))
         assertTrue(fact.detail!!.contains("UIDT job 服务"))
         assertTrue(fact.detail!!.contains("RUN_USER_INITIATED_JOBS"))
+    }
+
+    @Test
+    fun foregroundServicePermissionMatchesPlatformApiBoundaries() {
+        val none: (String) -> Boolean = { false }
+        val fgsOnly: (String) -> Boolean = { it == PERMISSION_FOREGROUND_SERVICE }
+        val dataSyncOnly: (String) -> Boolean = { it == PERMISSION_FOREGROUND_SERVICE_DATA_SYNC }
+        val both: (String) -> Boolean = {
+            it == PERMISSION_FOREGROUND_SERVICE || it == PERMISSION_FOREGROUND_SERVICE_DATA_SYNC
+        }
+
+        // API 26-27: neither FOREGROUND_SERVICE nor FOREGROUND_SERVICE_DATA_SYNC existed.
+        assertTrue(hasForegroundServicePermission(26, none))
+        assertTrue(hasForegroundServicePermission(27, none))
+
+        // API 28-33: only FOREGROUND_SERVICE exists; FOREGROUND_SERVICE_DATA_SYNC is API 34+.
+        assertTrue(!hasForegroundServicePermission(28, none))
+        assertTrue(hasForegroundServicePermission(28, fgsOnly))
+        assertTrue(!hasForegroundServicePermission(33, none))
+        assertTrue(hasForegroundServicePermission(33, fgsOnly))
+
+        // API 34+: both FOREGROUND_SERVICE and FOREGROUND_SERVICE_DATA_SYNC are required.
+        assertTrue(!hasForegroundServicePermission(34, fgsOnly))
+        assertTrue(!hasForegroundServicePermission(34, dataSyncOnly))
+        assertTrue(hasForegroundServicePermission(34, both))
+    }
+
+    @Test
+    fun preApi34InstallWithOnlyForegroundServicePermissionReportsUsable() {
+        val fgsOnly: (String) -> Boolean = { it == PERMISSION_FOREGROUND_SERVICE }
+        for (sdkInt in listOf(26, 28, 33)) {
+            val declaration = BackgroundDeclaration(
+                foregroundService = true,
+                dataSyncType = true,
+                dataSyncPermission = hasForegroundServicePermission(sdkInt, fgsOnly),
+                jobService = true,
+                userInitiatedPermission = false,
+                stopReceiver = true,
+                bootReceiver = true,
+            )
+            val fact = backgroundWindowFact(declaration, granted(), sdkInt)
+            assertEquals("sdk $sdkInt must be usable", FactState.YES, fact.state)
+            assertNull("sdk $sdkInt must have no missing detail", fact.detail)
+        }
+        val api34MissingDataSync = BackgroundDeclaration(
+            foregroundService = true,
+            dataSyncType = true,
+            dataSyncPermission = hasForegroundServicePermission(34, fgsOnly),
+            jobService = true,
+            userInitiatedPermission = false,
+            stopReceiver = true,
+            bootReceiver = true,
+        )
+        val fact34 = backgroundWindowFact(api34MissingDataSync, granted(), 34)
+        assertEquals(FactState.NO, fact34.state)
+        assertTrue(fact34.detail!!.contains("FOREGROUND_SERVICE_DATA_SYNC"))
     }
 
     // -----------------------------------------------------------------------

@@ -8,6 +8,7 @@
 
 package com.phonedsh.connectors.github
 
+import com.phonedsh.account.readBoundedBytes
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -62,7 +63,7 @@ class HttpUrlConnectionGitHubTransport(
             }
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
             val bytes = stream?.use { input ->
-                val read = input.readNBytes(maxBodyBytes + 1)
+                val read = input.readBoundedBytes(maxBodyBytes + 1)
                 if (read.size > maxBodyBytes) throw IOException("GitHub answer too large")
                 read
             } ?: ByteArray(0)

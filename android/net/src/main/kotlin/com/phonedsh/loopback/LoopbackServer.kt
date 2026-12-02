@@ -87,6 +87,8 @@ class LoopbackServer(
     private val nativeMcp: NativeMcpServing? = null,
     /** D14 admission for native `tools/call` (503 while it returns false). */
     private val nativeMcpAdmission: () -> Boolean = { true },
+    /** Optional single explicit `http(s)://host[:port]` model origin when `pdsh.model.proxy=false`. */
+    private val directModelOrigin: String? = null,
 ) : AutoCloseable {
     private val lock = ReentrantLock()
     private var running: Running? = null
@@ -140,6 +142,7 @@ class LoopbackServer(
                 modelProxy = modelProxy,
                 nativeMcp = nativeMcp,
                 nativeMcpAdmission = nativeMcpAdmission,
+                directModelOrigin = directModelOrigin,
                 authority = { "${LoopbackConfiguration.LOOPBACK_HOST}:$boundPort" },
             )
             val failures = EngineFailureLog()

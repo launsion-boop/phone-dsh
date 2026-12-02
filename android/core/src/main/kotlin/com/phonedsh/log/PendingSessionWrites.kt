@@ -44,7 +44,7 @@ internal class PendingSessionWrites(private val log: WorkspaceLog) {
                 check(!Files.isSymbolicLink(file))
                 if (Files.isDirectory(file, NOFOLLOW_LINKS) || file.fileName.toString().endsWith(".part")) return@forEach
                 val relative = root.relativize(file)
-                require(relative.nameCount >= 4 && relative.fileName.toString().matches(Regex("""session\.v[0-9]+\.jsonl""")))
+                require(relative.nameCount >= 4 && ClosedSessionRewrite.SESSION_FILE_PATTERN.matches(relative.fileName.toString()))
                 val original = relative.getName(0).toString()
                 require(original.matches(Regex("[a-f0-9]{64}")))
                 val bytes = Files.readAllBytes(file)

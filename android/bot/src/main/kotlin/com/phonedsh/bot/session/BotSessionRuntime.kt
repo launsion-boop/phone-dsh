@@ -76,6 +76,16 @@ public data class BotSessionErasureSwitch(
 )
 
 /**
+ * Target DSH model route to sync onto a Bot session via `session/selectModel`
+ * (BUG-AND-721 / iOS BUG-IOS-502 parity).
+ */
+public data class BotModelSelection(
+    public val provider: String = "deepseek-official",
+    public val model: String,
+    public val reasoningEffort: String? = null,
+)
+
+/**
  * The DSH Remote surface as a port. Implementations are host adapters; this
  * contract exercises only the request values and response values. No network
  * client lives in `:bot`.
@@ -128,6 +138,14 @@ public class BotSessionRuntime(
      * was not reached; the caller must not treat the epoch as durable.
      */
     private val onLifecycleEvent: (BotSessionLifecycleEvent) -> Unit = {},
+    /**
+     * Live model selection configured by the host app. When non-null, the runtime
+     * syncs it via `session/selectModel` after resuming/creating a session and
+     * whenever the target model changes before a turn, preventing resumed sessions
+     * from staying pinned to a stale historical model (BUG-AND-721).
+     */
+    private val targetModel: () -> BotModelSelection? = { null },
+    private val onAllTurnsIdle: (() -> Unit)? = null,
 ) {
     private data class SessionCredential(
         val token: String,
@@ -161,15 +179,16 @@ public class BotSessionRuntime(
     private class QueuedTurn {
         @Volatile
         var cancelled: Boolean = false
-        val predecessorDone: CountDownLatch = CountDownLatch(1)
+        val done: CountDownLatch = CountDownLatch(1)
     }
 
     private data class RecoveredMainSession(val sessionId: String, val cwd: String?)
 
     private val stateLock = Any()
     private val sessions = HashMap<String, SessionCredential>()
+    private val syncedModels = ConcurrentHashMap<String, BotModelSelection>()
     private val activeTurns = ConcurrentHashMap<String, ActiveTurn>()
-    private val queuedTurns = ConcurrentHashMap<String, QueuedTurn>()
+    private val queuedTurns = HashMap<String, ArrayDeque<QueuedTurn>>()
     private val liveObservers = LinkedHashMap<Long, (BotSessionLiveFrame) -> Unit>()
     private var liveObserverCounter = 0L
     @Volatile
@@ -222,8 +241,17 @@ public class BotSessionRuntime(
 
     public fun isMainTurnBusy(): Boolean {
         val sessionId = mainSessionId ?: return false
-        return activeTurns[sessionId] != null || queuedTurns[sessionId] != null
+        return synchronized(stateLock) {
+            activeTurns[sessionId] != null || !queuedTurns[sessionId].isNullOrEmpty()
+        }
     }
+
+    public fun hasAnyBusyTurn(): Boolean = synchronized(stateLock) {
+        hasAnyBusyTurnLocked()
+    }
+
+    private fun hasAnyBusyTurnLocked(): Boolean =
+        activeTurns.isNotEmpty() || queuedTurns.values.any { it.isNotEmpty() }
 
     public fun isAvailable(): Boolean {
         val sessionId = mainSessionId ?: return false
@@ -238,7 +266,13 @@ public class BotSessionRuntime(
      */
     public fun workerReplaced() {
         claimGeneration += 1
-        for (active in activeTurns.values) {
+        val actives = synchronized(stateLock) {
+            for (queue in queuedTurns.values) {
+                for (queued in queue) queued.cancelled = true
+            }
+            activeTurns.values.toList()
+        }
+        for (active in actives) {
             active.cancelRequested = true
             try {
                 transport.call(
@@ -252,10 +286,46 @@ public class BotSessionRuntime(
                 // Best effort.
             }
         }
-        for (queued in queuedTurns.values) queued.cancelled = true
         // Keep the host credentials: the bumped generation makes ensureSession
-        // re-claim each still-current token; only the adopted id is cleared.
+        // re-claim each still-current token; only the adopted id and synced model
+        // cache are cleared so the next turn re-syncs against the new Worker.
+        syncedModels.clear()
         mainSessionId = null
+    }
+
+    /**
+     * Syncs the host's currently configured model onto [sessionId] via `session/selectModel`
+     * when it differs from the last selection synced for this session.
+     *
+     * Idempotent and cached per `(sessionId, BotModelSelection)` so steady-state turns
+     * incur zero extra RPCs, while resumed legacy sessions or post-config-change turns
+     * immediately switch off stale models (BUG-AND-721).
+     */
+    private fun syncSessionModelIfNeeded(sessionId: String) {
+        val desired = targetModel()?.let { candidate ->
+            val provider = candidate.provider.trim()
+            val model = candidate.model.trim()
+            if (provider.isEmpty() || model.isEmpty()) null
+            else BotModelSelection(
+                provider = provider,
+                model = model,
+                reasoningEffort = candidate.reasoningEffort?.trim()?.takeIf(String::isNotEmpty),
+            )
+        } ?: return
+        if (syncedModels[sessionId] == desired) return
+        val request = linkedMapOf<String, JsonValue>(
+            "sessionId" to JsonString(sessionId),
+            "provider" to JsonString(desired.provider),
+            "model" to JsonString(desired.model),
+        )
+        desired.reasoningEffort?.let { request["reasoningEffort"] = JsonString(it) }
+        try {
+            transport.call("session/selectModel", JsonObject(linkedMapOf("request" to JsonObject(request))))
+            syncedModels[sessionId] = desired
+        } catch (_: Exception) {
+            // Best-effort: leave uncached so the next turn can retry without blocking
+            // older/mock transports that do not handle session/selectModel.
+        }
     }
 
     /** One visible main-chat turn (§6.1). */
@@ -268,6 +338,7 @@ public class BotSessionRuntime(
             throw BotSessionException("invalidRequest", "too_many_attachments")
         }
         val sessionId = ensureMainSession()
+        syncSessionModelIfNeeded(sessionId)
         var body = text
         val block = BotAttachmentPrompt.block(attachments)
         if (block.isNotEmpty()) {
@@ -292,13 +363,16 @@ public class BotSessionRuntime(
                 "invalidRequest", "hidden interaction requires a hidden request id prefix")
         }
         val sessionId = ensureMainSession()
+        syncSessionModelIfNeeded(sessionId)
         return runTurn(sessionId, BotSessionKind.CHAT, text, id)
     }
 
     /** One held-message turn on the existing main-chat session. */
     public fun sendHeldInteraction(text: String, requestId: String): BotSessionTurnResult {
         require(BotTurnOrigin.parse(requestId).held)
-        return runTurn(ensureMainSession(), BotSessionKind.CHAT, text, requestId, allowSteer = false)
+        val sessionId = ensureMainSession()
+        syncSessionModelIfNeeded(sessionId)
+        return runTurn(sessionId, BotSessionKind.CHAT, text, requestId, allowSteer = false)
     }
 
     /** The routine principal owns its own session and never steers the main chat. */
@@ -312,6 +386,7 @@ public class BotSessionRuntime(
         val kind = BotSessionKind.ROUTINE
         val sessionId = resumeSessionId ?: createSession(kind)
         onSession(sessionId)
+        syncSessionModelIfNeeded(sessionId)
         return runTurn(sessionId, kind, text, requestId, allowSteer = false)
     }
 
@@ -372,6 +447,8 @@ public class BotSessionRuntime(
             recordRuntimeStarted(created, principal, botRoot())
             mainSessionId = created
             sessions.remove(old)
+            syncedModels.remove(old)
+            syncSessionModelIfNeeded(created)
             return BotSessionErasureSwitch(old = old, new = created)
         } catch (error: Exception) {
             archiveRemoteSession(created)
@@ -420,19 +497,21 @@ public class BotSessionRuntime(
             if (recoveredCwd == root && validateRemoteSession(recovered.sessionId, attempts = 100)) {
                 val principal = issueAndClaimSession(recovered.sessionId, BotSessionKind.CHAT)
                 recordRuntimeStarted(recovered.sessionId, principal, root)
+                syncSessionModelIfNeeded(recovered.sessionId)
                 return recovered.sessionId
             }
-            return rebuildMainSession(recovered.sessionId, root)
+            return rebuildMainSession(recovered.sessionId, root).also(::syncSessionModelIfNeeded)
         }
         try {
             val sessionId = createSession(BotSessionKind.CHAT)
             val principal = issueAndClaimSession(sessionId, BotSessionKind.CHAT)
             recordRuntimeStarted(sessionId, principal, root)
+            syncSessionModelIfNeeded(sessionId)
             return sessionId
         } catch (error: Exception) {
             val legacyID = mintedSessionID(BotSessionKind.CHAT)
             if (isSessionCwdConflict(error) && remoteSessionCwd(legacyID) != null) {
-                return rebuildMainSession(legacyID, root)
+                return rebuildMainSession(legacyID, root).also(::syncSessionModelIfNeeded)
             }
             throw error
         }
@@ -650,55 +729,98 @@ public class BotSessionRuntime(
         ensureSession(sessionId, kind)
         val origin = BotTurnOrigin.parse(requestId)
         val hidden = origin.hidden
-        val active = activeTurns[sessionId]
-        if (allowSteer && canSteer(sessionId) && kind == BotSessionKind.CHAT && !hidden && active != null) {
+        var steerTarget: ActiveTurn? = null
+        var immediateAttempt: ActiveTurn? = null
+        var queued: QueuedTurn? = null
+        var predecessor: Any? = null
+        synchronized(stateLock) {
+            val active = activeTurns[sessionId]
+            if (allowSteer && canSteerLocked(sessionId) && kind == BotSessionKind.CHAT && !hidden && active != null) {
+                steerTarget = active
+            } else {
+                val tail = queuedTurns[sessionId]?.lastOrNull() ?: active
+                if (tail != null) {
+                    val slot = QueuedTurn()
+                    queuedTurns.getOrPut(sessionId) { ArrayDeque() }.addLast(slot)
+                    queued = slot
+                    predecessor = tail
+                } else {
+                    val attempt = ActiveTurn(
+                        sessionId = sessionId,
+                        attemptId = UUID.randomUUID().toString().lowercase(),
+                        kind = kind,
+                        hidden = hidden,
+                    )
+                    activeTurns[sessionId] = attempt
+                    immediateAttempt = attempt
+                }
+            }
+        }
+        steerTarget?.let { active ->
             sendPrompt(sessionId, prompt, mode = "steer", requestId = requestId)
             return awaitTurn(active)
         }
-        val predecessor = queuedTurns[sessionId] ?: active
-        if (predecessor != null) {
-            val queued = QueuedTurn()
-            queuedTurns[sessionId] = queued
-            try {
-                when (predecessor) {
-                    is ActiveTurn -> awaitTurn(predecessor)
-                    is QueuedTurn -> queued.predecessorDone.await()
+        immediateAttempt?.let { attempt ->
+            return executeCoordinatedTurn(attempt, prompt, requestId)
+        }
+        val queuedTurn = queued!!
+        try {
+            while (true) {
+                when (val pred = predecessor) {
+                    is ActiveTurn -> pred.finished.await()
+                    is QueuedTurn -> pred.done.await()
                     else -> Unit
                 }
-                synchronized(stateLock) {
-                    if (queuedTurns[sessionId] === queued) queuedTurns.remove(sessionId)
+                val attempt = synchronized(stateLock) {
+                    if (queuedTurn.cancelled) {
+                        null
+                    } else {
+                        val blocking = activeTurns[sessionId]
+                        if (blocking != null) {
+                            predecessor = blocking
+                            null
+                        } else {
+                            removeQueuedLocked(sessionId, queuedTurn)
+                            ActiveTurn(
+                                sessionId = sessionId,
+                                attemptId = UUID.randomUUID().toString().lowercase(),
+                                kind = kind,
+                                hidden = hidden,
+                            ).also { activeTurns[sessionId] = it }
+                        }
+                    }
                 }
-                if (queued.cancelled) {
+                if (attempt != null) {
+                    return executeCoordinatedTurn(attempt, prompt, requestId)
+                }
+                if (queuedTurn.cancelled) {
                     return BotSessionTurnResult(
                         sessionId = sessionId, turnId = null, status = "cancelled",
                         text = "", error = "cancelled")
                 }
-                return startCoordinatedTurn(
-                    sessionId, kind, prompt, hidden, requestId)
-            } finally {
-                synchronized(stateLock) {
-                    if (queuedTurns[sessionId] === queued) queuedTurns.remove(sessionId)
-                }
-                queued.predecessorDone.countDown()
             }
+        } finally {
+            val becameIdle = synchronized(stateLock) {
+                val removed = removeQueuedLocked(sessionId, queuedTurn)
+                removed && !hasAnyBusyTurnLocked()
+            }
+            queuedTurn.done.countDown()
+            if (becameIdle) onAllTurnsIdle?.invoke()
         }
-        return startCoordinatedTurn(sessionId, kind, prompt, hidden, requestId)
     }
 
-    private fun startCoordinatedTurn(
-        sessionId: String,
-        kind: BotSessionKind,
+    private fun removeQueuedLocked(sessionId: String, queued: QueuedTurn): Boolean {
+        val queue = queuedTurns[sessionId] ?: return false
+        val removed = queue.remove(queued)
+        if (queue.isEmpty()) queuedTurns.remove(sessionId)
+        return removed
+    }
+
+    private fun executeCoordinatedTurn(
+        attempt: ActiveTurn,
         prompt: String,
-        hidden: Boolean,
         requestId: String,
     ): BotSessionTurnResult {
-        val attempt = ActiveTurn(
-            sessionId = sessionId,
-            attemptId = UUID.randomUUID().toString().lowercase(),
-            kind = kind,
-            hidden = hidden,
-        )
-        activeTurns[sessionId] = attempt
         return try {
             val result = performCoordinatedTurn(attempt, prompt, requestId)
             attempt.result.complete(result)
@@ -741,12 +863,17 @@ public class BotSessionRuntime(
     }
 
     private fun finishCoordinatedTurn(attempt: ActiveTurn) {
-        synchronized(stateLock) {
-            if (activeTurns[attempt.sessionId]?.attemptId == attempt.attemptId) {
+        val becameIdle = synchronized(stateLock) {
+            val removed = if (activeTurns[attempt.sessionId]?.attemptId == attempt.attemptId) {
                 activeTurns.remove(attempt.sessionId)
+                true
+            } else {
+                false
             }
+            removed && !hasAnyBusyTurnLocked()
         }
         attempt.finished.countDown()
+        if (becameIdle) onAllTurnsIdle?.invoke()
     }
 
     private fun awaitTurn(active: ActiveTurn): BotSessionTurnResult = try {
@@ -755,22 +882,21 @@ public class BotSessionRuntime(
         throw (error.cause as? Exception) ?: error
     }
 
-    private fun canSteer(sessionId: String): Boolean {
-        if (queuedTurns[sessionId] != null) return false
+    private fun canSteerLocked(sessionId: String): Boolean {
+        if (!queuedTurns[sessionId].isNullOrEmpty()) return false
         val active = activeTurns[sessionId] ?: return false
         return active.promptAccepted && !active.cancelRequested &&
             active.kind == BotSessionKind.CHAT && !active.hidden
     }
 
     private fun cancelTurn(sessionId: String, includeQueued: Boolean = false) {
-        if (includeQueued) queuedTurns[sessionId]?.cancelled = true
-        val active = activeTurns[sessionId]
-        if (active == null) {
+        val active = synchronized(stateLock) {
             if (includeQueued) {
-                synchronized(stateLock) {
-                    queuedTurns.remove(sessionId)?.cancelled = true
-                }
+                queuedTurns[sessionId]?.forEach { it.cancelled = true }
             }
+            activeTurns[sessionId]
+        }
+        if (active == null) {
             return
         }
         active.cancelRequested = true
@@ -785,11 +911,16 @@ public class BotSessionRuntime(
             // The turn did not consume the terminal frame in the budget: close
             // its mux so a real receive unblocks, then drop the coordinator.
             active.connection?.close()
-            synchronized(stateLock) {
-                if (activeTurns[sessionId]?.attemptId == active.attemptId) {
+            val becameIdle = synchronized(stateLock) {
+                val removed = if (activeTurns[sessionId]?.attemptId == active.attemptId) {
                     activeTurns.remove(sessionId)
+                    true
+                } else {
+                    false
                 }
+                removed && !hasAnyBusyTurnLocked()
             }
+            if (becameIdle) onAllTurnsIdle?.invoke()
         }
     }
 
