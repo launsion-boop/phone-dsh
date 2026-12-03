@@ -1148,10 +1148,13 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             // spec/bot/v1/mcp-endpoint.md §1: when the Bot listener is live, the
             // Worker gets its loopback URL and the non-secret placeholder token;
             // the provider is read again on every page load, so a recovered port is
-            // never a stale URL.
+            // never a stale URL. Track the origin delivered to the live Worker so
+            // foreground recovery detects a missing or rebound endpoint (§10).
             botMcpEnvironment = {
-                appBotRuntime?.mcpEndpoint?.let { endpoint ->
-                    com.phonedsh.engine.BotMcpEnvironment(endpoint.mcpUrl(), httpEgress.install(endpoint))
+                val endpoint = appBotRuntime?.mcpEndpoint
+                activeWorkerBotMcpOrigin = endpoint?.origin ?: ""
+                endpoint?.let {
+                    com.phonedsh.engine.BotMcpEnvironment(it.mcpUrl(), httpEgress.install(it))
                 }
             },
             directModelOrigin = snapshot.directModelOrigin,
@@ -1714,6 +1717,13 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     internal val appBotRuntime: AppBotRuntime? by appBotRuntimeDelegate
 
     /**
+     * Bot MCP listener origin last injected into the active WebView Worker
+     * (`""` if the Worker booted without a live Bot MCP endpoint; `null` before first boot).
+     */
+    @Volatile
+    private var activeWorkerBotMcpOrigin: String? = null
+
+    /**
      * Foreground lifecycle hooks. The listener binds and probes a socket, so
      * both run off the main thread; `start` also publishes [botPlatformConfig]
      * by creating the lazy runtime for the first time.
@@ -1731,7 +1741,19 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                     .onFailure { error ->
                         Log.w(TAG_TURN, "Bot runtime start failed: ${error.javaClass.simpleName}")
                     }
+                val liveEndpoint = runCatching { appBotRuntime?.ensureMcpListening() }.getOrNull()
+                if (liveEndpoint != null) {
+                    httpEgress.install(liveEndpoint)
+                }
                 withContext(Dispatchers.Main) {
+                    val workerOrigin = activeWorkerBotMcpOrigin
+                    if (workerOrigin != null && liveEndpoint != null && workerOrigin != liveEndpoint.origin) {
+                        Log.i(
+                            TAG_TURN,
+                            "Bot MCP endpoint changed ($workerOrigin -> ${liveEndpoint.origin}); reloading worker",
+                        )
+                        reloadRuntimeConfig(forceReload = true)
+                    }
                     launchContentPrepared = true
                     startPreparedEngine()
                 }
@@ -1775,9 +1797,26 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         appForeground = false
         wakeScheduler.leaveForeground()
         if (!appBotRuntimeDelegate.isInitialized()) return
+        val engineLive = when (engine.state.value) {
+            is EngineHostState.Starting,
+            is EngineHostState.Running,
+            -> true
+            else -> false
+        }
         viewModelScope.launch(Dispatchers.IO) {
             botLifecycle.withLock {
-                if (!appForeground) runCatching { appBotRuntime?.stop() }
+                if (!appForeground) {
+                    // While the WebView Worker is booting or running, it still holds
+                    // PDSH_PHONE_MCP_URL pointing at the Bot MCP listener. Tearing down
+                    // the listener on brief screen sleep / app switches severs all Bot
+                    // MCP tools until reload; pause background routines instead and
+                    // probe/heal the listener on foreground return (spec §10).
+                    if (engineLive) {
+                        runCatching { appBotRuntime?.pauseRoutines() }
+                    } else {
+                        runCatching { appBotRuntime?.stop() }
+                    }
+                }
             }
         }
     }

@@ -81,6 +81,43 @@ public class BotFishRenderer(private val assets: AssetManager) {
     private var browCanvas: Canvas? = null
     private var browTarget = 0
 
+    private val renderLock = Any()
+
+    /**
+     * Lock-free cache-only fast path used by [BotFishView] on the main thread.
+     * Returns non-null only when every required layer (`base`, `face`, and any
+     * head-slice) is already warm in LRU cache, avoiding any main-thread PNG
+     * decode or pixel tinting.
+     */
+    internal fun renderIfCached(
+        frame: BotFishFrame,
+        sizePt: Double,
+        appearance: BotFishAppearance = BotFishAppearance.CLASSIC,
+        crowned: Boolean = false,
+        profile: BotFishMotionProfile = BotFishMotionProfile.STANDARD,
+    ): BotFishLayers? {
+        val target = frame.pixelSide
+        if (target <= 0) return null
+        val baseKey = baseKey(appearance, crowned, target, sizePt)
+        val base = baseCache.get(baseKey) ?: return null
+        val renderParams = if (frame.params.motionScale == frame.viewMotionScale) {
+            frame.params
+        } else {
+            frame.params.copy(motionScale = frame.viewMotionScale)
+        }
+        val faceKey = faceKey(appearance, crowned, target, renderParams, frame.timeMs)
+        val face = faceCache.get(faceKey) ?: return null
+        val quantum = BotFishGeometry.headSliceQuantum(profile)
+        val enabled = BotFishGeometry.headSlicingEnabled(profile, sizePt)
+        val signature = BotFishHeadSlicing.signature(frame.params, enabled, quantum)
+        if (signature.isIdentity) return BotFishLayers(base, face)
+        val quantumTag = (quantum * 1000).roundToInt()
+        val head = "$signature@$quantumTag"
+        val slicedBase = sliceCache.get("$baseKey:slice:$head") ?: return null
+        val slicedFace = sliceCache.get("$faceKey:slice:$head") ?: return null
+        return BotFishLayers(slicedBase, slicedFace)
+    }
+
     /** Port of `prepare` (`BotFishRenderer.swift:219-285`). */
     public fun render(
         frame: BotFishFrame,
@@ -89,9 +126,9 @@ public class BotFishRenderer(private val assets: AssetManager) {
         appearance: BotFishAppearance = BotFishAppearance.CLASSIC,
         crowned: Boolean = false,
         profile: BotFishMotionProfile = BotFishMotionProfile.STANDARD,
-    ): BotFishLayers? {
+    ): BotFishLayers? = synchronized(renderLock) {
         val target = frame.pixelSide
-        if (target <= 0) return null
+        if (target <= 0) return@synchronized null
         val crop = cropFor(crowned)
         val baseKey = baseKey(appearance, crowned, target, sizePt)
         val base = baseCache.get(baseKey) ?: buildBase(
@@ -100,7 +137,7 @@ public class BotFishRenderer(private val assets: AssetManager) {
             sizePt = sizePt,
             target = target,
             crop = crop,
-        )?.also { baseCache.put(baseKey, it) } ?: return null
+        )?.also { baseCache.put(baseKey, it) } ?: return@synchronized null
         // iOS hands the renderer the amplified params object
         // (`BotFishEngine.swift:571-573`): `motionScale` is the effective
         // boost, and the decorations read it. `BotFishFrame.params` stays
@@ -119,12 +156,12 @@ public class BotFishRenderer(private val assets: AssetManager) {
             crop = crop,
             appearance = appearance,
             crowned = crowned,
-        )?.also { faceCache.put(faceKey, it) } ?: return null
+        )?.also { faceCache.put(faceKey, it) } ?: return@synchronized null
 
         val quantum = BotFishGeometry.headSliceQuantum(profile)
         val enabled = BotFishGeometry.headSlicingEnabled(profile, sizePt)
         val signature = BotFishHeadSlicing.signature(frame.params, enabled, quantum)
-        if (signature.isIdentity) return BotFishLayers(base, face)
+        if (signature.isIdentity) return@synchronized BotFishLayers(base, face)
 
         // FISH-1: the cache key carries the quantum that produced the levels,
         // exactly like the Swift `SliceKey.quantum` (`BotFishRenderer.swift:177-184`).
@@ -140,8 +177,8 @@ public class BotFishRenderer(private val assets: AssetManager) {
         )?.also { sliceCache.put(slicedFaceKey, it) }
         // A failed slice falls back to the unsliced layers, like `prepare`
         // returning the base/face pair when the slice contexts are absent.
-        if (slicedBase == null || slicedFace == null) return BotFishLayers(base, face)
-        return BotFishLayers(slicedBase, slicedFace)
+        if (slicedBase == null || slicedFace == null) return@synchronized BotFishLayers(base, face)
+        BotFishLayers(slicedBase, slicedFace)
     }
 
     /** Port of `Crop.forCrowned` (`BotFishRenderer.swift:109-120`). */

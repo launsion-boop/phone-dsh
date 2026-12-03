@@ -374,6 +374,8 @@ public class BotChatModel(
                         applyDurablePresentation(presentation)
                         tick()
                     }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     // The user line is the static degraded banner (§3.6); the
                     // reason stays diagnostic-only, like the reference's
@@ -409,6 +411,8 @@ public class BotChatModel(
                         settleLive()
                         tick()
                     }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     failed = true
                     lastFeedError = error.message ?: error.toString()

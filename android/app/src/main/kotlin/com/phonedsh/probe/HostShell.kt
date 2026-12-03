@@ -712,7 +712,6 @@ internal fun HostShell(
     state: EngineState,
     hostState: com.phonedsh.controller.HostState,
     handshake: HandshakeSummary?,
-    channel: ChannelStatus,
     turn: AppTurnState,
     recoveryNotice: RecoveryNotice?,
     backgroundRevision: Int,
@@ -884,7 +883,18 @@ internal fun HostShell(
     ) {
         chatMention = engine.chatMentionFacts(chatUi.chatId)
     }
-    val chatScreenState = engine.chatSurfaceState(chatMention.files, chatMention.sessionTitles)
+    val chatScreenState = remember(
+        chatUi,
+        state,
+        hostState,
+        runtimeSnapshot.workerFingerprint,
+        settingsRevision,
+        preferences.busyEnterMode,
+        preferences.performanceUsage,
+        chatMention,
+    ) {
+        engine.chatSurfaceState(chatMention.files, chatMention.sessionTitles)
+    }
     LaunchedEffect(state is EngineHostState.Running, chatUi.chatId) {
         if (state is EngineHostState.Running) engine.prepareChatSession()
     }
@@ -1021,7 +1031,27 @@ internal fun HostShell(
         }
     }
     val searchBase = remember(settingsRevision) { webSearchSavedBase(WebSearchSettingsStore.active()) }
+    // Decouple host system/permission/store readings from high-frequency UI state
+    // (`nav`, `chatUi`, `chatScreenState`, `uiState`) so route pushes, drawer slides
+    // and chat streaming never re-run Binder IPC / store walks on the main thread.
+    val measuredNavFacts = remember(
+        state,
+        hostState,
+        handshake,
+        turn,
+        backgroundRevision,
+        permissionRevision,
+        settingsRevision,
+        preferences,
+        runtimeSnapshot.workerFingerprint,
+        appliedRuntimeSnapshot.workerFingerprint,
+        uiState.phoneCapabilityEnabled,
+        tonoAccountFacts.signedIn,
+    ) {
+        engine.navFacts(state, handshake, turn)
+    }
     val facts: PdshNavFacts = remember(
+        measuredNavFacts,
         uiState,
         state,
         hostState,
@@ -1043,7 +1073,7 @@ internal fun HostShell(
         appliedRuntimeSnapshot.workerFingerprint,
         pendingConfigRestart,
     ) {
-        val measured = engine.navFacts(state, handshake, turn)
+        val measured = measuredNavFacts
         val shellRun = uiState.shellRun
         val shellFacts = engine.shellSnapshot(shellRun)
         val actions = mutableMapOf<com.phonedsh.ui.nav.PdshActionKey,
@@ -2004,8 +2034,16 @@ internal fun HostShell(
                             }
                         },
                         rightUnderContent = { dismissRight ->
+                            val rightOpen = isAtChatRoot &&
+                                hostBack.revealedSide == com.phonedsh.ui.nav.PdshRevealSide.RIGHT
+                            val frozenMeFacts = remember { mutableStateOf(shownFacts) }
+                            val lastMeSettingsRev = remember { mutableIntStateOf(settingsRevision) }
+                            if (rightOpen || settingsRevision != lastMeSettingsRev.intValue) {
+                                frozenMeFacts.value = shownFacts
+                                lastMeSettingsRev.intValue = settingsRevision
+                            }
                             com.phonedsh.ui.nav.PdshRecessedMePanel(
-                                facts = shownFacts,
+                                facts = frozenMeFacts.value,
                                 onClose = dismissRight,
                                 onNavigate = { route -> hostBack = hostBack.pushFromMe(route) },
                                 onHostAction = { action ->
@@ -2452,11 +2490,12 @@ internal fun HostShell(
                         // a launch that asks for it (`--ez pdsh.face.probe true`).
                         home = {
                             if (probeOpen) {
+                                val liveChannel by engine.channel.collectAsState()
                                 ProbeScreen(
                                     state = state,
                                     hostState = hostState,
                                     handshake = handshake,
-                                    channel = channel,
+                                    channel = liveChannel,
                                     turn = turn,
                                     notice = recoveryNotice,
                                     darkTheme = preferences.darkTheme(systemDark),

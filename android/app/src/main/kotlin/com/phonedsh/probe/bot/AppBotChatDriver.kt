@@ -74,6 +74,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,6 +158,8 @@ class AppBotChatDriver(
 
     private val lock = Any()
     private val history = BotRowHistory()
+    private val cachedUiEvents = ArrayList<BotProjectionEvent>()
+    private var cachedUiEventsCursor: Int = 0
 
     /** Durable lifecycle seeded from the store before the runtime starts. */
     private val seedLifecycle: List<BotSessionStoredEvent> =
@@ -273,7 +276,7 @@ class AppBotChatDriver(
             revision.first { it != seen }
             seen = revision.value
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     override suspend fun perform(action: BotUserAction): BotActionResult =
         withContext(Dispatchers.IO) {
@@ -1000,22 +1003,53 @@ class AppBotChatDriver(
     )
 
     private fun readUiEvents(): List<BotProjectionEvent> {
-        val result = ArrayList<BotProjectionEvent>()
         synchronized(storeLock) {
-            var after = 0
+            val head = store.headCommitSeq().toInt()
+            if (head == cachedUiEventsCursor) {
+                return cachedUiEvents.toList()
+            }
+            if (head < cachedUiEventsCursor) {
+                cachedUiEvents.clear()
+                cachedUiEventsCursor = 0
+            }
+            var after = cachedUiEventsCursor
+            var sawErasure = false
             while (true) {
                 val page = store.events(after, PAGE_SIZE)
                 if (page.isEmpty()) break
                 for (event in page) {
                     val seq = event.commitSeq ?: continue
-                    result += runCatching { BotProjectionEvent.fromJson(event.toJson()) }
-                        .getOrNull() ?: continue
+                    if (event.type == "erasure") {
+                        sawErasure = true
+                    }
+                    if (!sawErasure) {
+                        runCatching { BotProjectionEvent.fromJson(event.toJson()) }
+                            .getOrNull()
+                            ?.let { cachedUiEvents += it }
+                    }
                     after = seq.toInt()
                 }
                 if (page.size < PAGE_SIZE) break
             }
+            if (sawErasure) {
+                cachedUiEvents.clear()
+                after = 0
+                while (true) {
+                    val page = store.events(after, PAGE_SIZE)
+                    if (page.isEmpty()) break
+                    for (event in page) {
+                        val seq = event.commitSeq ?: continue
+                        runCatching { BotProjectionEvent.fromJson(event.toJson()) }
+                            .getOrNull()
+                            ?.let { cachedUiEvents += it }
+                        after = seq.toInt()
+                    }
+                    if (page.size < PAGE_SIZE) break
+                }
+            }
+            cachedUiEventsCursor = after
+            return cachedUiEvents.toList()
         }
-        return result
     }
 
     private fun buildProcesses(source: List<BotSessionLogRecord>): Map<Int, BotTurnProcess> {
