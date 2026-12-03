@@ -92,7 +92,7 @@ class AppBotRosterControllerTest {
                 // Wait for the assistant reply turn to settle so background activity updates
                 // complete before snapshotting expectedTimestamp and reopening from disk.
                 var attempts = 0
-                while (mainDriver.history(null, 20).rows.none { it.role == "assistant" } && attempts < 100) {
+                while ((mainDriver.history(null, 20).rows.none { it.role == "assistant" } || roster.hasAnyBusyTurn()) && attempts < 100) {
                     kotlinx.coroutines.delay(10)
                     attempts++
                 }

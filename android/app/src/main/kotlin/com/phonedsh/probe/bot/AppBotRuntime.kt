@@ -53,6 +53,7 @@ import com.phonedsh.bot.wake.BotWakeInboxStore
 import com.phonedsh.bot.wake.WakeInbox
 import com.phonedsh.engine.WorkerEnvironment
 import com.phonedsh.loopback.BotMcpEndpoint
+import com.phonedsh.loopback.BotMcpEnsureResult
 import com.phonedsh.loopback.BotMcpListener
 import com.phonedsh.loopback.BotMcpRequest
 import com.phonedsh.loopback.BotMcpRequestHandler
@@ -81,6 +82,7 @@ interface AppBotMcpServer {
     val url: String?
     val endpoint: BotMcpEndpoint? get() = null
     fun start()
+    fun ensureListening(): BotMcpEndpoint? = endpoint
     fun stop()
 }
 
@@ -182,6 +184,30 @@ class ListenerAppBotMcpServer(
         }
     }
 
+    override fun ensureListening(): BotMcpEndpoint? {
+        if (!started) {
+            start()
+            return endpoint
+        }
+        return when (val result = listener.ensureListening()) {
+            is BotMcpEnsureResult.Unchanged -> result.endpoint
+            is BotMcpEnsureResult.Recovered -> {
+                logger(
+                    "bot mcp listener recovered from ${result.previous.origin} to ${result.endpoint.origin} (token redacted)",
+                )
+                result.endpoint
+            }
+            is BotMcpEnsureResult.Failed -> {
+                started = false
+                logger(
+                    "bot mcp listener recovery failed: " +
+                        (result.cause.message ?: result.cause.javaClass.simpleName),
+                )
+                null
+            }
+        }
+    }
+
     override fun stop() {
         if (!started) return
         started = false
@@ -236,6 +262,7 @@ class AppBotRuntime internal constructor(
     internal val egress: AppBotWriteApproval? = null,
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
+    private val routinesRunning = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
 
     val platformConfig: BotPlatformConfig get() = platformState?.value ?: initialPlatform
@@ -273,6 +300,14 @@ class AppBotRuntime internal constructor(
     val mcpUrl: String? get() = mcpServer.url
     val mcpEndpoint: BotMcpEndpoint? get() = mcpServer.endpoint
 
+    /** Probes the Bot MCP listener and heals/rebinds it when the OS reaped the socket (spec §10). */
+    fun ensureMcpListening(): BotMcpEndpoint? {
+        if (closed.get()) return null
+        return runCatching { mcpServer.ensureListening() }
+            .onFailure { logger("bot mcp ensureListening failed: ${it.message}") }
+            .getOrNull()
+    }
+
     /** The Worker env keys for this listener; empty until it publishes a URL. */
     fun workerEnvironment(): Map<String, String> {
         if (!running.get()) return emptyMap()
@@ -284,16 +319,38 @@ class AppBotRuntime internal constructor(
     }
 
     fun start() {
-        if (closed.get() || !running.compareAndSet(false, true)) return
-        runCatching { mcpServer.start() }
-            .onFailure { logger("bot mcp start failed: ${it.message}") }
-        runCatching { routines.start() }
-            .onFailure { logger("routine scheduler start failed: ${it.message}") }
+        if (closed.get()) return
+        if (running.compareAndSet(false, true)) {
+            runCatching { mcpServer.start() }
+                .onFailure { logger("bot mcp start failed: ${it.message}") }
+            if (routinesRunning.compareAndSet(false, true)) {
+                runCatching { routines.start() }
+                    .onFailure { logger("routine scheduler start failed: ${it.message}") }
+            }
+            return
+        }
+        if (routinesRunning.compareAndSet(false, true)) {
+            runCatching { routines.start() }
+                .onFailure { logger("routine scheduler start failed: ${it.message}") }
+        }
+    }
+
+    /**
+     * Pauses background routine scheduling without tearing down the live Bot MCP listener.
+     * Used on Activity `onStop` while the WebView Worker is still booting or running so
+     * screen sleep / brief app switches never sever the live Worker's `PDSH_PHONE_MCP_URL`.
+     */
+    fun pauseRoutines() {
+        if (routinesRunning.compareAndSet(true, false)) {
+            runCatching { routines.stop() }
+        }
     }
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
-        runCatching { routines.stop() }
+        if (routinesRunning.compareAndSet(true, false)) {
+            runCatching { routines.stop() }
+        }
         runCatching { mcpServer.stop() }
     }
 

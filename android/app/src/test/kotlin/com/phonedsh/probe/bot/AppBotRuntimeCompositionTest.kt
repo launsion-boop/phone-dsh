@@ -82,6 +82,32 @@ class AppBotRuntimeCompositionTest {
     }
 
     @Test
+    fun pauseRoutinesKeepsMcpListenerAliveAndResumesOnNextStart() {
+        val mcp = FakeMcpServer(url = "http://127.0.0.1:18890/mcp")
+        val routines = FakeRoutineService()
+        val runtime = newRuntime(mcp, routines)
+
+        runtime.start()
+        assertEquals(1, mcp.starts)
+        assertEquals(1, routines.starts)
+
+        runtime.pauseRoutines()
+        runtime.pauseRoutines()
+        assertEquals(0, mcp.stops)
+        assertEquals(1, routines.stops)
+        assertEquals("http://127.0.0.1:18890/mcp", runtime.workerEnvironment()["PDSH_PHONE_MCP_URL"])
+
+        runtime.start()
+        assertEquals(1, mcp.starts)
+        assertEquals(2, routines.starts)
+
+        runtime.stop()
+        assertEquals(1, mcp.stops)
+        assertEquals(2, routines.stops)
+        assertTrue(runtime.workerEnvironment().isEmpty())
+    }
+
+    @Test
     fun closeReleasesTheListenerAndDriver() {
         val mcp = FakeMcpServer(url = "http://127.0.0.1:18889/mcp")
         val routines = FakeRoutineService()
