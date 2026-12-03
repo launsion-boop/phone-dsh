@@ -56,8 +56,25 @@ internal class AndroidBlePlatform(private val context: Context) : BleScanPlatfor
         val scanner = manager?.adapter?.bluetoothLeScanner ?: throw IllegalStateException("BLE scanner unavailable")
         val pending = AtomicInteger()
         val failurePending = AtomicBoolean()
+        data class SeenAdv(val postedAtMs: Long, val rssi: Int, val hasName: Boolean)
+        val seenByAddress = java.util.concurrent.ConcurrentHashMap<String, SeenAdv>()
         val systemCallback = object : ScanCallback() {
             private fun enqueue(result: ScanResult) {
+                val nowMs = SystemClock.elapsedRealtime()
+                val recName = result.scanRecord?.deviceName
+                val hasName = !recName.isNullOrBlank()
+                val addr = result.device?.address
+                if (addr != null) {
+                    val prev = seenByAddress[addr]
+                    if (prev != null &&
+                        (nowMs - prev.postedAtMs) < 500L &&
+                        (!hasName || prev.hasName) &&
+                        kotlin.math.abs(result.rssi - prev.rssi) < 6
+                    ) {
+                        return
+                    }
+                    seenByAddress[addr] = SeenAdv(nowMs, result.rssi, prev?.hasName == true || hasName)
+                }
                 // Bound posted candidate events independently of radio callback rate.
                 if (pending.incrementAndGet() > 128) { pending.decrementAndGet(); return }
                 main.post {

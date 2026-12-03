@@ -313,7 +313,11 @@ public class BotDomainStore(
         val head = headCommitSeqInternal()
         if (after.toLong() > head) throw invalidCursor("cursor $after is ahead of head $head")
         val rows = driver.query(
-            "SELECT * FROM bot_event_headers WHERE commit_seq > ? ORDER BY commit_seq ASC LIMIT ?",
+            "SELECT h.commit_seq, h.event_id, h.event_type, h.payload_digest, h.payload_size, h.header_meta, " +
+                "p.commit_seq AS p_commit_seq, p.payload, p.erased_at, p.erasure_commit_seq " +
+                "FROM bot_event_headers h " +
+                "LEFT JOIN bot_event_payloads p ON p.commit_seq = h.commit_seq " +
+                "WHERE h.commit_seq > ? ORDER BY h.commit_seq ASC LIMIT ?",
             listOf(SqlValue.Integer(after.toLong()), SqlValue.Integer(limit.toLong())),
         )
         var expected = after.toLong() + 1
@@ -322,7 +326,7 @@ public class BotDomainStore(
             val sequence = row.integer("commit_seq")
                 ?: throw corrupted("bot_event_headers row has no commit_seq")
             if (sequence != expected) throw commitGap(expected, sequence)
-            result += decodeStoredRow(row)
+            result += decodeStoredRow(row, hasJoinedPayload = true)
             expected += 1
         }
         return result
@@ -399,7 +403,7 @@ public class BotDomainStore(
             listOf(SqlValue.Text(eventId)),
         ).firstOrNull()?.integer("commit_seq")
 
-    internal fun decodeStoredRow(row: SqlRow): BotEvent {
+    internal fun decodeStoredRow(row: SqlRow, hasJoinedPayload: Boolean = false): BotEvent {
         val sequence = row.integer("commit_seq")
             ?: throw corrupted("bot_event_headers row has no commit_seq")
         val eventId = row.text("event_id")
@@ -420,10 +424,17 @@ public class BotDomainStore(
         if (header.commitSeq != sequence || header.eventId != eventId || header.type != eventType) {
             throw corrupted("header_meta does not match columns at commit_seq $sequence")
         }
-        val payloadRow = driver.query(
-            "SELECT payload, erased_at, erasure_commit_seq FROM bot_event_payloads WHERE commit_seq = ?",
-            listOf(SqlValue.Integer(sequence)),
-        ).firstOrNull() ?: throw corrupted("event $sequence has no payload row")
+        val payloadRow = if (hasJoinedPayload) {
+            if (row.integer("p_commit_seq") == null) {
+                throw corrupted("event $sequence has no payload row")
+            }
+            row
+        } else {
+            driver.query(
+                "SELECT payload, erased_at, erasure_commit_seq FROM bot_event_payloads WHERE commit_seq = ?",
+                listOf(SqlValue.Integer(sequence)),
+            ).firstOrNull() ?: throw corrupted("event $sequence has no payload row")
+        }
         val payload = payloadRow.blob("payload")
         val erasedAt = payloadRow.integer("erased_at")
         val erasureSeq = payloadRow.integer("erasure_commit_seq")
@@ -694,10 +705,16 @@ public data class BotEventErasureCommit(
     public val erased: List<BotEventErasureTarget>,
 )
 
+private val HEX_DIGITS: CharArray = "0123456789abcdef".toCharArray()
+
 /** Lowercase hexadecimal SHA-256 (`store.md` §5.3). */
 public fun sha256(bytes: ByteArray): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-    val out = StringBuilder(digest.size * 2)
-    for (byte in digest) out.append("%02x".format(byte))
-    return out.toString()
+    val chars = CharArray(digest.size * 2)
+    for (i in digest.indices) {
+        val v = digest[i].toInt() and 0xFF
+        chars[i * 2] = HEX_DIGITS[v ushr 4]
+        chars[i * 2 + 1] = HEX_DIGITS[v and 0x0F]
+    }
+    return String(chars)
 }

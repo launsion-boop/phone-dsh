@@ -307,7 +307,6 @@ class MainActivity : ComponentActivity() {
             val state by engine.state.collectAsState()
             val hostState by engine.hostState.collectAsState()
             val handshake by engine.handshake.collectAsState()
-            val channel by engine.channel.collectAsState()
             val turn by engine.turn.collectAsState()
             val recoveryNotice by ProbeRecovery.notice.collectAsState()
             val workspaceImport by filesImportReceipt.collectAsState()
@@ -319,7 +318,6 @@ class MainActivity : ComponentActivity() {
                 state = state,
                 hostState = hostState,
                 handshake = handshake,
-                channel = channel,
                 turn = turn,
                 recoveryNotice = recoveryNotice,
                 backgroundRevision = backgroundRevision,

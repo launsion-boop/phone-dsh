@@ -76,8 +76,10 @@ internal data class WebSearchWriteResult(val message: String?, val changed: Bool
 internal class WebSearchSettingsStore(
     private val file: File,
     private val keys: ApiKeyStore,
+    private val cacheReads: Boolean = false,
     private val log: (String) -> Unit = { message -> Log.w(TAG, message) },
 ) {
+    private var cachedInternal: InternalRead? = null
     private sealed interface InternalRead {
         data object Absent : InternalRead
         data class Stored(val settings: WebSearchSettings, val credentialRef: String) : InternalRead
@@ -289,10 +291,22 @@ internal class WebSearchSettingsStore(
             log("web-search document delete failed")
             return WebSearchWriteResult("密钥已删除，但配置文件无法删除", true)
         }
+        cachedInternal = null
         return WebSearchWriteResult("已删除这个搜索服务；重启本地引擎后回到沿用模型服务", true)
     }
 
     private fun readInternal(): InternalRead {
+        if (cacheReads) {
+            cachedInternal?.let { return it }
+        }
+        val result = readInternalFromDisk()
+        if (cacheReads) {
+            cachedInternal = result
+        }
+        return result
+    }
+
+    private fun readInternalFromDisk(): InternalRead {
         if (!file.isFile) return InternalRead.Absent
         val root = try {
             JsonValue.parse(file.readText(Charsets.UTF_8)) as? JsonObject
@@ -359,6 +373,7 @@ internal class WebSearchSettingsStore(
             val temporary = File(parent, file.name + ".tmp")
             temporary.writeText(text, Charsets.UTF_8)
             if (temporary.renameTo(file)) {
+                cachedInternal = null
                 true
             } else {
                 temporary.delete()
@@ -418,7 +433,11 @@ internal class WebSearchSettingsStore(
         @Synchronized
         fun install(context: Context, keys: ApiKeyStore): WebSearchSettingsStore {
             installed.get()?.let { return it }
-            val created = WebSearchSettingsStore(File(context.applicationContext.filesDir, FILE_NAME), keys)
+            val created = WebSearchSettingsStore(
+                file = File(context.applicationContext.filesDir, FILE_NAME),
+                keys = keys,
+                cacheReads = true,
+            )
             installed.set(created)
             return created
         }

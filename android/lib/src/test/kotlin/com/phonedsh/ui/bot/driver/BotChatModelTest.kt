@@ -394,4 +394,24 @@ class BotChatModelTest {
         assertTrue(driver.performed.isEmpty())
         chat.close()
     }
+
+    @Test
+    fun `closing the model cancels watch cleanly without surfacing a reconnect error`() {
+        val baseDriver = FixtureBotChatDriver.fromJson(fixtures, "empty")
+        val suspendingDriver = object : BotChatDriver by baseDriver {
+            override fun watch(cursor: Long) = kotlinx.coroutines.flow.flow<BotRowBatch> {
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        val chat = BotChatModel(
+            context = BotUiContext(botID = "main", botName = "Bot"),
+            driver = suspendingDriver,
+            clock = { now },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+        chat.start()
+        assertNull(chat.state.value.runtimeNotice)
+        chat.close()
+        assertNull(chat.state.value.runtimeNotice)
+    }
 }
