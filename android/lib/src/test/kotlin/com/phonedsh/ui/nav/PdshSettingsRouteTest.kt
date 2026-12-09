@@ -46,11 +46,15 @@ class PdshSettingsRouteTest {
      * swap), and 开源许可 has no Android page — its row is a disabled explanation.
      */
     @Test
-    fun `the four unrouted destinations stay null`() {
+    fun `the unrouted local sub-page destinations stay null`() {
         assertNull(PdshSettingsRows.targetOf(SettingsDestination.PERMISSION_DEFAULTS))
         assertNull(PdshSettingsRows.targetOf(SettingsDestination.LICENSES))
         assertNull(PdshSettingsRows.targetOf(SettingsDestination.ABOUT))
         assertNull(PdshSettingsRows.targetOf(SettingsDestination.DEV_TOOLS))
+        assertNull(PdshSettingsRows.targetOf(SettingsDestination.REMOTE_CONNECTIONS))
+        assertNull(PdshSettingsRows.targetOf(SettingsDestination.GENERAL_DISPLAY))
+        assertNull(PdshSettingsRows.targetOf(SettingsDestination.ENGINE_RUNTIME))
+        assertNull(PdshSettingsRows.targetOf(SettingsDestination.ABOUT_HUB))
     }
 
     /** PR #60's 我的 tab: its two new rows open the schedule sheet and the 设置 page. */
@@ -101,15 +105,18 @@ class PdshSettingsRouteTest {
                 SettingsDestination.SHORTCUTS, // PdshRoute.Shortcuts
                 SettingsDestination.SCHEDULES, // 我的 › 定时任务 → PdshRoute.Automation
                 SettingsDestination.MORE_SETTINGS, // 我的 › 设置 → PdshRoute.SettingsMore
-                // PERMISSION_DEFAULTS, LICENSES, ABOUT and DEV_TOOLS are the four
-                // the settings sheet draws itself (a local page swap, no route).
+                // Local sub-pages rendered inside SettingsRoute itself (no PdshRoute):
                 SettingsDestination.LICENSES,
                 SettingsDestination.PERMISSION_DEFAULTS,
                 SettingsDestination.ABOUT,
                 SettingsDestination.DEV_TOOLS,
+                SettingsDestination.REMOTE_CONNECTIONS,
+                SettingsDestination.GENERAL_DISPLAY,
+                SettingsDestination.ENGINE_RUNTIME,
+                SettingsDestination.ABOUT_HUB,
             ).sorted(),
             SettingsDestination.entries.sorted(),
         )
-        assertEquals(SettingsDestination.entries.size - 4, routed.size)
+        assertEquals(SettingsDestination.entries.size - 8, routed.size)
     }
 }

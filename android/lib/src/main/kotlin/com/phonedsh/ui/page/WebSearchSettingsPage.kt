@@ -32,13 +32,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.BasicText
@@ -402,8 +407,24 @@ public fun WebSearchSettingsPage(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().background(tokens.colors.page).testTag(UiPageTags.WEB_SEARCH_ROOT)) {
-        ProductNavigationBar(title = UiStrings.WEB_SEARCH_TITLE, onBack = onBack, leadingInset = 0.dp, topOffset = 12.dp)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(tokens.colors.page)
+            .windowInsetsPadding(
+                androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(
+                    androidx.compose.foundation.layout.WindowInsetsSides.Horizontal +
+                        androidx.compose.foundation.layout.WindowInsetsSides.Bottom,
+                ),
+            )
+            .testTag(UiPageTags.WEB_SEARCH_ROOT),
+    ) {
+        ProductNavigationBar(
+            title = UiStrings.WEB_SEARCH_TITLE,
+            onBack = onBack,
+            leadingInset = com.phonedsh.ui.HomeMetrics.BUBBLE_TOP_TRAILING_RADIUS_PT.dp,
+            topOffset = tokens.spacing.cardInset,
+        )
         Column(modifier = Modifier.fillMaxSize()) {
             if (state.failure != null) {
                 SessionFailureLine(
@@ -497,10 +518,6 @@ public fun WebSearchSettingsPage(
                     if (state.launchWarning != null) {
                         warningGroup(warning = state.launchWarning.orEmpty())
                     }
-                notesGroup(
-                    state = state,
-                    onToggleBackends = onToggleBackends,
-                )
             }
         }
         // The two confirmations are written out rather than shared: the contract
@@ -567,9 +584,9 @@ private fun LazyListScope.modeGroup(
     item(key = "mode.card") {
         SettingsGroupCard {
             WebSearchModeChoice(UiStrings.WEB_SEARCH_MODE_FOLLOW, UiStrings.WEB_SEARCH_MODE_FOLLOW_HINT,
-                selected = state.mode == WebSearchMode.FOLLOW_MODEL, enabled = enabled, minHeight = 85.dp,
+                selected = state.mode == WebSearchMode.FOLLOW_MODEL, enabled = enabled, minHeight = com.phonedsh.ui.HomeMetrics.composerOpenMinHeight * 4 / 5,
                 onClick = { onModeChange(WebSearchMode.FOLLOW_MODEL) })
-            SettingsHairline(Modifier.padding(horizontal = 16.dp))
+            SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
             WebSearchModeChoice(UiStrings.WEB_SEARCH_MODE_API, UiStrings.WEB_SEARCH_MODE_API_HINT,
                 selected = state.mode == WebSearchMode.SEARCH_API, enabled = enabled,
                 onClick = { onModeChange(WebSearchMode.SEARCH_API) })
@@ -591,11 +608,11 @@ private fun LazyListScope.addressGroup(
     onCommit: () -> Unit,
 ) {
     item(key = "address.header") {
-        WebSearchSectionHeader(title = UiStrings.WEB_SEARCH_SECTION_ADDRESS, top = 34.dp)
+        WebSearchSectionHeader(title = UiStrings.WEB_SEARCH_SECTION_ADDRESS, top = com.phonedsh.ui.surface.SettingsCardGap)
     }
     item(key = "address.field") {
         SettingsGroupCard {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset)) {
             WebSearchTextField(
                 value = address,
                 enabled = enabled,
@@ -625,14 +642,14 @@ private fun LazyListScope.keyGroup(
     onClear: () -> Unit,
 ) {
     item(key = "key.header") {
-        WebSearchSectionHeader(title = UiStrings.WEB_SEARCH_SECTION_KEY, top = 4.dp)
+        WebSearchSectionHeader(title = UiStrings.WEB_SEARCH_SECTION_KEY, top = com.phonedsh.ui.HomeMetrics.navTop / 2)
     }
     item(key = "key.card") {
         SettingsGroupCard {
             KeyStateRow(state = state)
-            SettingsHairline(Modifier.padding(horizontal = 16.dp))
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 74.dp), contentAlignment = Alignment.CenterStart) {
+            SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+            Column(Modifier.fillMaxWidth().padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = com.phonedsh.ui.HomeMetrics.sendButton * 2), contentAlignment = Alignment.CenterStart) {
                     WebSearchTextField(
                         value = apiKey,
                         enabled = enabled,
@@ -735,37 +752,6 @@ private fun LazyListScope.warningGroup(warning: String) {
     }
 }
 
-/** 还要知道: the three sentences that are not an action. */
-private fun LazyListScope.notesGroup(
-    state: WebSearchScreenState,
-    onToggleBackends: () -> Unit,
-) {
-    item(key = "notes.header") {
-        SettingsSectionHeader(
-            title = UiStrings.WEB_SEARCH_SECTION_NOTES,
-            expanded = state.notesExpanded,
-            onToggle = onToggleBackends,
-        )
-    }
-    if (state.notesExpanded) {
-        // The baseline renders these three as bare `Text` rows in a `List`
-        // section, i.e. `.body` at 17 pt, not a `.footnote` footer:
-        // `ios-settings-search.png` measures them at ink 16.7 pt with a 22.3 pt
-        // line pitch. Every other line on this page is an explicit
-        // `.font(.system(size: 13))` in `WebSearchSettingsPage.swift` (measured
-        // ink 13.0 pt), which is why they stay footnotes.
-        item(key = "notes.model") {
-            SettingsBodyRow(text = UiStrings.WEB_SEARCH_NOTE_MODEL)
-        }
-        item(key = "notes.key") {
-            SettingsBodyRow(text = UiStrings.WEB_SEARCH_NOTE_KEY)
-        }
-        item(key = "notes.restart") {
-            SettingsBodyRow(text = UiStrings.WEB_SEARCH_NOTE_RESTART)
-        }
-    }
-}
-
 /** 密钥 / 存好了 / 尾号 xxxx. */
 @Composable
 private fun KeyStateRow(state: WebSearchScreenState) {
@@ -773,7 +759,7 @@ private fun KeyStateRow(state: WebSearchScreenState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 49.dp)
+            .defaultMinSize(minHeight = com.phonedsh.ui.HomeMetrics.defaultMinListRowHeight)
             .padding(horizontal = tokens.geometry.pageOuterMarginH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
@@ -849,7 +835,7 @@ private fun WebSearchTextField(
             .then(if (secure) Modifier.secretInputSemantics() else Modifier)
             .heightIn(min = tokens.geometry.pageRowMinHeight),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth().heightIn(min = 51.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().heightIn(min = com.phonedsh.ui.HomeMetrics.homePrimaryButtonHeight), contentAlignment = Alignment.CenterStart) {
                 if (value.isEmpty()) {
                     BasicText(
                         text = placeholder,
@@ -894,8 +880,8 @@ private fun WebSearchSaveKeyButton(
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp)
-            .defaultMinSize(minHeight = 50.dp),
+            .padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset * 2)
+            .defaultMinSize(minHeight = com.phonedsh.ui.HomeMetrics.homePrimaryButtonHeight),
     ) {
         Text(text = text)
     }
@@ -969,10 +955,16 @@ internal object WebSearchSettingsPageTokens {
     val refs: List<String> = listOf(
         UiTokenNames.COLORS_ACCENT,
         UiTokenNames.COLORS_DANGER,
+        UiTokenNames.COLORS_PAGE,
         UiTokenNames.COLORS_PRIMARY,
         UiTokenNames.COLORS_SECONDARY,
         UiTokenNames.COLORS_TERTIARY,
+        UiTokenNames.COLORS_TEXT_PRIMARY,
+        UiTokenNames.COLORS_TEXT_SECONDARY,
+        UiTokenNames.COLORS_TEXT_TERTIARY,
+        UiTokenNames.COLORS_WARNING,
         UiTokenNames.SPACING_BADGE_INSET_V,
+        UiTokenNames.SPACING_CARD_INSET,
         UiTokenNames.SPACING_ICON_TEXT,
         UiTokenNames.GEOMETRY_PAGE_OUTER_MARGIN_H,
         UiTokenNames.GEOMETRY_PAGE_ROW_MIN_HEIGHT,
@@ -987,21 +979,26 @@ private fun normalizeWebSearchDraft(raw: String): String {
 
 
 @Composable
-private fun WebSearchSectionHeader(title: String, top: Dp = 19.dp) {
+private fun WebSearchSectionHeader(title: String, top: Dp = com.phonedsh.ui.HomeMetrics.contentInset) {
     BasicText(title, style = LocalUiType.current.homeBody.copy(color = LocalUiTokens.current.colors.textPrimary),
-        modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = top, bottom = 8.dp)
+        modifier = Modifier.fillMaxWidth().padding(
+            start = com.phonedsh.ui.HomeMetrics.chromeInset * 2,
+            end = com.phonedsh.ui.HomeMetrics.chromeInset * 2,
+            top = top,
+            bottom = com.phonedsh.ui.HomeMetrics.navTop,
+        )
             .semantics { heading() })
 }
 
 @Composable
-private fun WebSearchModeChoice(title: String, subtitle: String, selected: Boolean, enabled: Boolean, minHeight: Dp = 86.dp, onClick: () -> Unit) {
+private fun WebSearchModeChoice(title: String, subtitle: String, selected: Boolean, enabled: Boolean, minHeight: Dp = com.phonedsh.ui.HomeMetrics.composerOpenMinHeight * 4 / 5, onClick: () -> Unit) {
     val tokens = LocalUiTokens.current
     Row(Modifier.fillMaxWidth().heightIn(min = minHeight)
         .clickable(enabled = enabled, role = Role.Button) { if (!selected) onClick() }
-        .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset, vertical = tokens.spacing.cardInset), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             BasicText(title, style = LocalUiType.current.homeBody.copy(color = if (enabled) tokens.colors.textPrimary else tokens.colors.textTertiary))
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(com.phonedsh.ui.HomeMetrics.navTop / 2))
             BasicText(subtitle, style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
                 modifier = Modifier.alpha(if (selected) 1f else 0f))
         }
@@ -1014,5 +1011,10 @@ private fun WebSearchModeChoice(title: String, subtitle: String, selected: Boole
 private fun WebSearchSectionFooter(text: String, secondary: Boolean = false) {
     val tokens = LocalUiTokens.current
     BasicText(text, style = LocalUiType.current.homeBody.copy(color = if (secondary) tokens.colors.textSecondary else tokens.colors.textPrimary),
-        modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 8.dp, bottom = 8.dp))
+        modifier = Modifier.fillMaxWidth().padding(
+            start = com.phonedsh.ui.HomeMetrics.chromeInset * 2,
+            end = com.phonedsh.ui.HomeMetrics.chromeInset * 2,
+            top = com.phonedsh.ui.HomeMetrics.navTop,
+            bottom = com.phonedsh.ui.HomeMetrics.navTop,
+        ))
 }

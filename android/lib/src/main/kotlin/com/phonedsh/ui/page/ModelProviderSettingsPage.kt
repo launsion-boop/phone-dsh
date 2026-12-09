@@ -1,76 +1,70 @@
-// Model service and key configuration: per-service key state, never the key itself.
+// Model service and key configuration: single-page direct editor aligned with iOS (BUG-IOS-351 / BUG-AND-761).
 // SPDX-License-Identifier: MIT
 //
-// Spec: `spec/ui/v1/README.md` §1 row ModelProviderSettingsPage (模型服务、密钥、
-// 编解码) and §3.1 (the ScreenState layer). P5 `must`. Structure: the contract
-// `spec/ui/v1/pages/model-provider-settings.json`, regenerated from the iOS HEAD
-// `86a39aac` (PR #13): 服务 / the untitled action group / 生效方式, plus the
-// editor's 模型目录 / 密钥 (a subpage of the same contract).
+// Authority: `examples/probe-app/PhoneDSHProbe/ModelProviderSettingsPage.swift` (BUG-IOS-351).
+//   * Single-page direct architecture: no separate provider-list root page and no separate
+//     default-model picker page. Opening Model Provider lands directly on the configuration page:
+//       - Top horizontal provider pill bar (DeepSeek / OpenAI / Anthropic / OpenRouter +
+//         saved custom providers + "+ 自定义"), green dot on the active default provider.
+//       - 3-row dividerless Connection card (Name, password API key + inline paste, API URL)
+//         + collapsed "连接与密钥" disclosure (key status, delete stored key, test connection).
+//       - Models card with Fetch (preserving current model) + "+ 添加" + search/custom-ID
+//         auto-capture on Save, inline "设为默认" / "✓ 默认" per model row, and tap-to-open
+//         per-model capability sheet (Vision toggle + Reasoning effort + Delete model).
+//       - Bottom Start Local Engine CTA (while engine stopped) and Delete Provider action.
 //
-// Security red line: a key, a token and a complete URL never reach the UI. The
-// page cannot print a key even if a host hands one over:
-//   * the only key-shaped input is [ProviderKeyFact.suffix], and [maskKeySuffix]
-//     keeps at most the last four characters (a value shorter than eight
-//     characters is refused rather than printed in full);
-//   * [ProviderProfile.endpoint] is reduced to its host by
-//     [redactEndpointHost]; scheme, credentials, path and query never render;
-//   * a failure is a page-owned enum ([ProviderFailureReason]), not host text, so
-//     a host error string cannot smuggle a key or a URL onto the screen.
+// unverified geometry: reuses `pageRowMinHeight`, `statusDotDiameter` and `summaryDotDiameter`
+// from `tokens.json` while page-local sizes read `HomeMetrics` and `SettingsMetrics`.
 //
-// ScreenState: `ModelProviderScreenState.from(facts, local)` is pure. The data
-// phases are shared with the other P5 settings pages through
-// [SettingsDataPhase]; the only local event is the 服务 fold the page owns. Same
-// facts + same fold script ⇒ same state sequence, which the JVM test replays
-// (§3.1). The editor's draft ([ProviderDraft]) is page-local view state, exactly
-// like the fold: it never holds a stored key, and the stored endpoint is a host
-// fact the page does not read (an existing service's editor therefore starts
-// with an empty URL field, and an empty field means "keep what the host has").
-//
-// Fixed vs data copy: a contract section title or action label is a literal
-// call-site argument (`UiStrings.*`), which is what `page_structure_check.py`
-// reads. A row whose label is host data (a service's display name) declares no
-// fixed label — except the one case where the page's own label *is* the visible
-// title: a service the host never named wears 模型服务, and that row's action
-// carries it. This is the same split ChatPreferencesPage documents.
-//
-// Geometry: page-level tokens only (`geometry.pageOuterMarginH`,
-// `geometry.pageRowMinHeight`); the list gap is the shared `pageListGap`.
+// Security red line: a key, a token and a complete URL never reach the UI.
+//   * [maskKeySuffix] keeps at most the last four characters (and refuses < 8 chars);
+//   * [redactEndpointHost] reduces any endpoint to host[:port] only;
+//   * failures use the page-owned [ProviderFailureReason] enum.
 package com.phonedsh.ui.page
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,47 +74,58 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.password
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.password
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
-import com.phonedsh.ui.UiStrings
-import com.phonedsh.ui.surface.BACK_GLYPH
-import com.phonedsh.ui.nav.PdshBackLevel
-import com.phonedsh.ui.nav.RouteBackLevel
-import com.phonedsh.ui.surface.SettingsHairline
-import com.phonedsh.ui.sheet.PdshSheet
-import com.phonedsh.ui.sheet.SheetChrome
-import com.phonedsh.ui.sheet.SheetInnerNavigation
-import com.phonedsh.ui.surface.SettingsSectionLabel
-import com.phonedsh.ui.surface.SettingsSubPageFrame
-import com.phonedsh.ui.surface.SettingsNavAction
-import com.phonedsh.ui.surface.settingsFootnoteStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.widthIn
+import com.phonedsh.ui.HomeMetrics
+import com.phonedsh.ui.SettingsMetrics
+import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.pdshIsEnglish
+import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.i18n.pdshText
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
+import com.phonedsh.ui.menu.ContextMenuRowState
+import com.phonedsh.ui.menu.PdshContextMenu
+import com.phonedsh.ui.nav.PdshBackLevel
+import com.phonedsh.ui.nav.RouteBackLevel
+import com.phonedsh.ui.sheet.PdshSheet
+import com.phonedsh.ui.sheet.SheetChrome
+import com.phonedsh.ui.surface.BACK_GLYPH
+import com.phonedsh.ui.surface.HomePrimaryAction
+import com.phonedsh.ui.surface.SettingsChevron
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsNavBar
+import com.phonedsh.ui.surface.SettingsSectionLabel
+import com.phonedsh.ui.surface.SettingsSubPageFrame
+import com.phonedsh.ui.surface.SettingsSwitch
+import com.phonedsh.ui.surface.settingsFootnoteStyle
 import com.phonedsh.ui.surface.settingsLabelStyle
 import com.phonedsh.ui.surface.settingsValueStyle
+import com.phonedsh.ui.theme.generated.TokenContextMenuWhen
 import com.phonedsh.ui.theme.LocalUiTokens
-import com.phonedsh.ui.theme.materialDialogColors
 import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.generated.UiTokenNames
+import com.phonedsh.ui.theme.materialDialogColors
 import java.net.URI
 import java.net.URISyntaxException
+import java.util.UUID
 
 // ---------------------------------------------------------------------------
 // Shared vocabulary of the four P5 settings pages
@@ -129,19 +134,6 @@ import java.net.URISyntaxException
 /**
  * The data phase of a settings-family page (model provider, web search, MCP
  * list and MCP editor).
- *
- * The four visible states are three phases plus [READY] with no rows:
- *  * [UNKNOWN]: no snapshot, or the host read nothing. The page says unknown and
- *    invents no value;
- *  * [READY] and empty: the host read the page and it has no rows;
- *  * [READY] with rows: data;
- *  * [FAILED]: the last read or save failed. The reason is a page-owned enum, so
- *    a host cannot inject a key, a token or a URL into the failure copy.
- *
- * This enum is shared by the four page files of this lane, so it has four users.
- * It lives here because the lane may add exactly four page files and
- * `PageScaffold.kt` belongs to another lane. When that four-file budget allows,
- * move it into a shared page file; until then this is its documented home.
  */
 public enum class SettingsDataPhase {
     UNKNOWN,
@@ -150,23 +142,7 @@ public enum class SettingsDataPhase {
 }
 
 /**
- * One settings toggle row: the row is the control (role Switch), its trailing
- * value is the state and [value] is also the accessibility state description.
- *
- * A disabled row is not drawn as a switch that silently does nothing; the host
- * pairs it with a reason line, and [enabled] is false only when the page can say
- * why.
- *
- * Shared by the web-search page (the search switch) and the MCP editor (启用):
- * two users. It lives in this file for the same reason [SettingsDataPhase] does;
- * when the four-file budget allows, move both into the same shared page file.
- *
- * @param label the row label (from `UiStrings`).
- * @param value the visible state (已开启/已关闭/未知 or 已启用/已停用).
- * @param checked the switch position; only meaningful when [enabled].
- * @param enabled false renders the row disabled and adds the Disabled semantics.
- * @param onToggle the host persists the new value; the page never mutates facts.
- * @param tag a stable test tag.
+ * One settings toggle row shared by web-search and MCP editor pages.
  */
 @Composable
 internal fun SettingsToggleRow(
@@ -189,7 +165,6 @@ internal fun SettingsToggleRow(
         modifier = modifier
             .fillMaxWidth()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            // Page-level geometry: a settings toggle is a page row.
             .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
             .then(
                 if (enabled) {
@@ -226,45 +201,20 @@ internal fun SettingsToggleRow(
 
 /** What the host knows about one service's stored key. */
 public enum class ProviderKeyStatus {
-    /** The host read the store and there is no key for this service. */
     NOT_CONFIGURED,
-
-    /** A key is stored and was accepted the last time it was used. */
     CONFIGURED,
-
-    /** A key is stored but the service rejected it (or the configuration is unusable). */
     INVALID,
-
-    /** The host could not read the key state; this is 未知, never 未配置. */
     UNKNOWN,
 }
 
-/**
- * The host's key fact.
- *
- * @param status the three-way state plus the explicit unknown.
- * @param suffix the trailing characters the host wants shown. The page re-masks
- *   it through [maskKeySuffix], so even a host that passes a whole key can only
- *   ever contribute four characters.
- */
+/** The host's key fact. */
 @Immutable
 public data class ProviderKeyFact(
     public val status: ProviderKeyStatus = ProviderKeyStatus.UNKNOWN,
     public val suffix: String? = null,
 )
 
-/**
- * One configured model service.
- *
- * @param id the host's stable id (also the row's test tag suffix).
- * @param name the display name; blank falls back to the page's own label.
- * @param model the model name (not a secret).
- * @param endpoint a host name, or a URL the host happens to have. Only the host
- *   part is rendered ([redactEndpointHost]); a complete URL is never printed.
- * @param key the stored-key fact.
- * @param selected whether this is the stored default for the next process launch.
- * @param active whether this profile is the service captured by the current process.
- */
+/** One configured model service. */
 @Immutable
 public data class ProviderProfile(
     public val id: String,
@@ -281,35 +231,12 @@ public data class ProviderProfile(
 
 /** Why the page could not read or use the configuration; wording is page-owned. */
 public enum class ProviderFailureReason {
-    /** The non-secret configuration document could not be read. */
     CONFIG_UNREADABLE,
-
-    /** The configuration was read but the device's key store could not be. */
     KEY_UNREADABLE,
-
-    /** The host reported a failure without a category the page can name. */
     UNKNOWN,
 }
 
-/**
- * The page's read-only input.
- *
- * @param profiles the configured services; `null` means no snapshot was read at
- *   all and the page renders its unknown state. It is never treated as an empty
- *   list.
- * @param failure the last read failure, as a category.
- * @param engineStarted whether the local engine runs, i.e. whether a saved
- *   change is already in effect. `UNKNOWN` keeps the 启动本地引擎 action: the page
- *   cannot tell whether the engine runs, so it offers the action that is safe
- *   either way instead of hiding it behind a guess.
- * @param writable whether the host can persist a service change. `NO` disables
- *   the row actions and prints [UiStrings.HOST_READ_ONLY_HINT].
- *
- * `UNKNOWN` is not `NO`: a host that did not report writability has not said
- * the page is read-only, and disabling on `UNKNOWN` would assert a negative
- * we do not know. Only an explicit `NO` disables — the same rule the page
- * follows when it renders 未知 instead of 0.
- */
+/** The page's read-only input. */
 @Immutable
 public data class ModelProviderFacts(
     public val profiles: List<ProviderProfile>? = null,
@@ -344,7 +271,7 @@ public data class ProviderConnectionTestFact(
     public val message: String? = null,
 )
 
-/** Save progress/result for a form submission; request ID prevents stale success from closing a new editor. */
+/** Save progress/result for a form submission; request ID prevents stale success from clobbering state. */
 @Immutable
 public data class ProviderSaveFact(
     public val requestId: String,
@@ -359,30 +286,14 @@ public data class ProviderSaveFact(
 // Secret handling (pure, testable without Compose)
 // ---------------------------------------------------------------------------
 
-/**
- * Masks a key down to its last four characters.
- *
- * Returns `null` when there is nothing safe to show: an absent value, or a value
- * shorter than [KEY_MASK_MIN_LENGTH]. A four-character input is not echoed in
- * full, because "the last four of a four-character key" would be the key.
- *
- * This is the page's last line of defence: a host is supposed to pass a suffix,
- * but the function is correct even when it passes the whole key.
- */
+/** Masks a key down to its last four characters; refuses values shorter than 8 characters. */
 public fun maskKeySuffix(raw: String?): String? {
     val text = raw?.trim().orEmpty()
     if (text.length < KEY_MASK_MIN_LENGTH) return null
     return text.takeLast(KEY_SUFFIX_LENGTH)
 }
 
-/**
- * Reduces an endpoint to a host (plus a port), or `null` when no safe host can be
- * read.
- *
- * Scheme, credentials, path and query are dropped; a non-HTTP scheme, an
- * authority the host grammar rejects, or embedded whitespace yields `null`, so
- * the page omits the line instead of printing something that is not a host.
- */
+/** Reduces an endpoint to host[:port], dropping scheme, credentials, path and query. */
 public fun redactEndpointHost(raw: String?): String? {
     val text = raw?.trim().orEmpty()
     if (text.isEmpty() || text.any { it.isWhitespace() }) return null
@@ -408,17 +319,7 @@ public fun redactEndpointHost(raw: String?): String? {
 // ScreenState
 // ---------------------------------------------------------------------------
 
-/**
- * One visible service row.
- *
- * Every field is display-ready and contains no complete key: [keySuffixLabel] is
- * built from the masked suffix only, and [endpointLabel] from the redacted host.
- *
- * @param nameIsFallback true when the host gave no display name, so [name] is
- *   the page's own label (`模型服务`). The view renders that label as the row's
- *   title *and* as its action label; a named row carries no fixed label.
- * @param model the raw model id (not a secret), used to seed the editor draft.
- */
+/** One visible service row. */
 @Immutable
 public data class ProviderRowView(
     public val id: String,
@@ -437,21 +338,15 @@ public data class ProviderRowView(
     public val models: List<ProviderModelDraft> = emptyList(),
     public val credentialRef: String? = null,
     public val active: Boolean? = null,
-)
+) {
+    /** Normalized model list, falling back to the single [model] id when [models] is empty. */
+    public val effectiveModels: List<ProviderModelDraft>
+        get() = models.ifEmpty {
+            model?.takeIf { it.isNotBlank() }?.let { listOf(ProviderModelDraft(id = it)) } ?: emptyList()
+        }
+}
 
-/**
- * The complete model-provider screen state.
- *
- * @param phase the data phase; [READY] with no rows is the empty state.
- * @param rows one row per service, in host order.
- * @param failure the page-owned failure copy, or `null`.
- * @param servicesExpanded whether the 服务 group is open.
- * @param canWrite false when the host reported the page is not writable; the
- *   row actions and the add/edit rows are then rendered disabled.
- * @param engineStarted true/false when the host reported it; `UNKNOWN` still
- *   offers 启动本地引擎.
- * @param restartHint the 生效方式 sentence, chosen from [engineStarted].
- */
+/** The complete model-provider screen state. */
 @Immutable
 public data class ModelProviderScreenState(
     public val phase: SettingsDataPhase,
@@ -465,31 +360,15 @@ public data class ModelProviderScreenState(
     public val providerSave: ProviderSaveFact? = null,
     public val catalog: ProviderCatalogFact? = null,
 ) {
-    /** The empty state: the host read the page and there is nothing in it. */
     public val isEmpty: Boolean get() = phase == SettingsDataPhase.READY && rows.isEmpty()
-
-    /** No readable snapshot: the page says 未知 instead of 未配置. */
     public val isUnknown: Boolean get() = phase == SettingsDataPhase.UNKNOWN
-
-    /** The last read failed; [failure] explains it. */
     public val isFailed: Boolean get() = phase == SettingsDataPhase.FAILED
-
-    /** The service the engine would use, if the host named one. */
     public val selected: ProviderRowView? get() = rows.firstOrNull { it.selected }
-
-    /** The start action is offered unless the host said the engine already runs. */
     public val canStartEngine: Boolean get() = engineStarted != FactState.YES
 
     public companion object {
-        /** Fold id of the 服务 group. */
         public const val SERVICES_SECTION_ID: String = "provider.services"
 
-        /**
-         * Projects (facts, fold script) into the screen state.
-         *
-         * Pure: no clock, no I/O, no engine. The same facts and the same script
-         * always yield the same state sequence (§3.1).
-         */
         public fun from(
             facts: ModelProviderFacts,
             local: ModelProviderLocalState = ModelProviderLocalState(),
@@ -520,12 +399,6 @@ public data class ModelProviderScreenState(
         private fun providerRow(profile: ProviderProfile): ProviderRowView {
             val status = profile.key.status
             val maskedSuffix = when (status) {
-                // `ProviderKeyFact.suffix` is **already the last four characters** — the host masks
-                // it before the page sees it. Re-masking looked safer but silently deleted the
-                // label: `maskKeySuffix` returns null below eight characters, and a four-character
-                // input is always below eight, so a configured key rendered no suffix at all.
-                // Keep the guard for the case where a host sends more than four (a full key must
-                // still become "9f3a"), but never let an already-masked value fall through.
                 ProviderKeyStatus.CONFIGURED, ProviderKeyStatus.INVALID ->
                     profile.key.suffix?.let { maskKeySuffix(it) ?: it.takeLast(KEY_SUFFIX_LENGTH) }
 
@@ -584,10 +457,10 @@ public data class ModelProviderScreenState(
 }
 
 // ---------------------------------------------------------------------------
-// The editor's draft (page-local view state, never facts)
+// Editor draft & 2026 official presets
 // ---------------------------------------------------------------------------
 
-/** One entry of the editor's 模型目录. */
+/** One entry of a provider's model list. */
 @Immutable
 public data class ProviderModelDraft(
     public val id: String = "",
@@ -599,19 +472,7 @@ public data class ProviderModelDraft(
     public val reasoningEffort: String? = null,
 )
 
-/** A picker row keeps the wire value separate from its localized title. */
-private data class ProviderPickerOption(val id: String, val label: String)
-
-/**
- * The editor's draft: the fields the user is editing, and the only place a typed
- * key ever lives.
- *
- * @param apiKey the key the user typed or imported. It is *not* a fact: the page
- *   never reads a stored key into it, and the host is the only one that persists
- *   it.
- * @param removeStoredKey the 删除已保存的密钥 toggle.
- * @param isNew a new service: its identifier may still be generated by the host.
- */
+/** The editor's draft: page-local form state, never facts. */
 @Immutable
 public data class ProviderDraft(
     public val id: String = "",
@@ -624,99 +485,210 @@ public data class ProviderDraft(
     public val removeStoredKey: Boolean = false,
     public val isNew: Boolean = true,
 ) {
-    /**
-     * A draft can be saved when the service has a display name, and — for a new
-     * service — a URL. An existing service's URL lives on the host, so an empty
-     * field there means "keep the stored one".
-     */
     public val modelValidationError: String?
-        get() {
-            if (models.isEmpty()) return "至少添加一个模型。"
-            val ids = models.map { it.id.trim() }
-            if (ids.any(String::isEmpty)) return "模型 ID 不能为空。"
-            if (ids.distinct().size != ids.size) return "模型 ID 不能重复。"
-            if (models.any { !it.textInput && !it.imageInput }) return "每个模型至少保留文本或图片一种输入类型。"
-            if (models.any { (it.contextWindow != null && it.contextWindow <= 0) || (it.maxTokens != null && it.maxTokens <= 0) }) {
-                return "上下文窗口和最大输出必须是正整数。"
-            }
-            return null
+        get() = validateModels(models)
+
+    public val canSave: Boolean
+        get() = name.isNotBlank() &&
+            (endpoint.isNotBlank() || !isNew) &&
+            (model.isNotBlank() || models.isNotEmpty()) &&
+            modelValidationError == null
+
+    public val protocolHint: String
+        get() = if (endpoint.lowercase().contains("/anthropic")) {
+            UiStrings.PROVIDER_PROTOCOL_ANTHROPIC
+        } else {
+            PROVIDER_PROTOCOL_ANTHROPIC_RUNTIME_HINT
         }
 
-    public val canSave: Boolean get() = name.isNotBlank() && (endpoint.isNotBlank() || !isNew) && model.isNotBlank() && modelValidationError == null
-
-    /** The protocol the URL selects, said out loud so nobody has to guess. */
-    public val protocolHint: String get() = if (endpoint.lowercase().contains("/anthropic")) {
-        UiStrings.PROVIDER_PROTOCOL_ANTHROPIC
-    } else {
-        UiStrings.PROVIDER_PROTOCOL_OPENAI
-    }
-
     public companion object {
-        /** A new service, pre-filled with the adapter's documented defaults. */
         public fun new(): ProviderDraft = ProviderDraft(
             endpoint = DEFAULT_ENDPOINT,
             model = DEFAULT_MODEL,
-            models = listOf(ProviderModelDraft(id = DEFAULT_MODEL)),
+            models = listOf(ProviderModelDraft(id = DEFAULT_MODEL, imageInput = true)),
             isNew = true,
         )
 
-        /**
-         * The editor state for an existing row. The endpoint is deliberately
-         * empty: the page never holds a complete URL, so the host keeps it.
-         */
         public fun from(row: ProviderRowView): ProviderDraft = ProviderDraft(
             id = row.id,
             name = if (row.nameIsFallback) "" else row.name,
             model = row.model.orEmpty(),
             reasoningEffort = row.reasoningEffort,
-            models = row.models.ifEmpty { listOf(ProviderModelDraft(id = row.model.orEmpty())) },
+            models = row.effectiveModels,
             isNew = false,
         )
 
-        /** The hosted adapter's default; a service URL, never a key. */
         public const val DEFAULT_ENDPOINT: String = "https://api.deepseek.com/anthropic"
-
-        /** The model the adapter advertises as its default. */
         public const val DEFAULT_MODEL: String = "deepseek-flash"
     }
 }
 
-/** The local UI events of the model-provider page: only the 服务 fold. */
+private fun validateModels(models: List<ProviderModelDraft>): String? {
+    if (models.isEmpty()) return "至少添加一个模型。"
+    val ids = models.map { it.id.trim() }
+    if (ids.any(String::isEmpty)) return "模型 ID 不能为空。"
+    if (ids.distinct().size != ids.size) return "模型 ID 不能重复。"
+    if (models.any { !it.textInput && !it.imageInput }) return "每个模型至少保留文本或图片一种输入类型。"
+    if (models.any { (it.contextWindow != null && it.contextWindow <= 0) || (it.maxTokens != null && it.maxTokens <= 0) }) {
+        return "上下文窗口和最大输出必须是正整数。"
+    }
+    return null
+}
+
+/** Local UI events kept for ScreenState compatibility. */
 public sealed interface ModelProviderUiEvent {
-    /** Collapse or expand the 服务 group. */
     public data class ToggleSection(public val id: String) : ModelProviderUiEvent
 }
 
-/** The fold script; [apply] is pure, so a test drives it like a reducer. */
 @Immutable
 public data class ModelProviderLocalState(public val fold: FoldState = FoldState()) {
-    /** Applies one local event. */
     public fun apply(event: ModelProviderUiEvent): ModelProviderLocalState = when (event) {
         is ModelProviderUiEvent.ToggleSection -> copy(fold = fold.toggle(event.id))
     }
 }
 
+internal data class ProviderPreset(
+    val id: String,
+    val titleZh: String,
+    val titleEn: String,
+    val displayName: String,
+    val baseURL: String,
+    val hostHint: String,
+    val models: List<String>,
+) {
+    fun title(english: Boolean): String = if (english) titleEn else titleZh
+
+    companion object {
+        val DEEPSEEK: ProviderPreset = ProviderPreset(
+            id = "deepseek",
+            titleZh = "DeepSeek",
+            titleEn = "DeepSeek",
+            displayName = "DeepSeek",
+            baseURL = "https://api.deepseek.com/anthropic",
+            hostHint = "api.deepseek.com",
+            models = listOf("deepseek-flash", "deepseek-v4-pro"),
+        )
+
+        val BUILTIN: List<ProviderPreset> = listOf(DEEPSEEK)
+
+        val CUSTOM: ProviderPreset = ProviderPreset(
+            id = "custom",
+            titleZh = "自定义",
+            titleEn = "Custom",
+            displayName = "",
+            baseURL = "",
+            hostHint = "",
+            models = emptyList(),
+        )
+    }
+}
+
+internal fun defaultImageInputForModel(
+    modelId: String,
+    baseUrl: String = "",
+    providerName: String = "",
+): Boolean {
+    val id = modelId.trim().lowercase()
+    if (id.isEmpty()) return false
+    if (id.contains("deepseek-flash")) return true
+    if (id.contains("deepseek-v4-pro") ||
+        id.contains("deepseek-chat") ||
+        id.contains("deepseek-reasoner") ||
+        id.contains("deepseek-r1")
+    ) {
+        return false
+    }
+    val visionTokens = listOf(
+        "gpt-6", "gpt-5", "gpt-4o", "gpt-4.1", "gpt-4-vision", "gpt-4-turbo", "o1", "o3", "o4",
+        "claude-5", "claude-4", "claude-3", "claude-sonnet", "claude-opus", "claude-haiku",
+        "gemini", "vision", "-vl", "_vl", "vl-", "pixtral", "llava", "glm-4v", "kimi-vl", "minicpm-v",
+    )
+    if (visionTokens.any { id.contains(it) }) return true
+    if ((baseUrl.lowercase().contains("anthropic") || providerName.lowercase().contains("anthropic")) &&
+        id.contains("claude")
+    ) {
+        return true
+    }
+    return false
+}
+
+private fun presetDraft(preset: ProviderPreset): ProviderDraft {
+    val defs = preset.models.map { id ->
+        ProviderModelDraft(
+            id = id,
+            imageInput = defaultImageInputForModel(id, preset.baseURL, preset.displayName),
+        )
+    }
+    return ProviderDraft(
+        id = "",
+        name = preset.displayName,
+        endpoint = preset.baseURL,
+        model = defs.firstOrNull()?.id.orEmpty(),
+        models = defs,
+        isNew = true,
+    )
+}
+
+private fun matchesPreset(row: ProviderRowView, preset: ProviderPreset): Boolean {
+    if (row.nameIsFallback) return false
+    if (!row.name.trim().equals(preset.displayName, ignoreCase = true)) return false
+    val endpoint = row.endpointLabel?.lowercase()
+    return endpoint == null || preset.hostHint.isEmpty() || endpoint.contains(preset.hostHint)
+}
+
+private fun findMatchedRowForPreset(
+    rows: List<ProviderRowView>,
+    preset: ProviderPreset,
+): ProviderRowView? = rows.firstOrNull { matchesPreset(it, preset) }
+
+private fun findMatchedPresetForRow(
+    rows: List<ProviderRowView>,
+    row: ProviderRowView,
+): ProviderPreset? = ProviderPreset.BUILTIN.firstOrNull { preset ->
+    findMatchedRowForPreset(rows, preset)?.id == row.id
+}
+
+private fun effectiveModelsWithQuery(
+    draft: ProviderDraft,
+    pendingQuery: String,
+): List<ProviderModelDraft> {
+    val q = pendingQuery.trim()
+    if (q.isEmpty() || draft.models.any { it.id.equals(q, ignoreCase = true) }) {
+        return draft.models
+    }
+    val added = ProviderModelDraft(
+        id = q,
+        imageInput = defaultImageInputForModel(q, draft.endpoint, draft.name),
+    )
+    return listOf(added) + draft.models
+}
+
+private fun resolveDraftForSave(
+    draft: ProviderDraft,
+    pendingQuery: String,
+): ProviderDraft {
+    val resolvedModels = effectiveModelsWithQuery(draft, pendingQuery).map { m ->
+        m.copy(id = m.id.trim())
+    }
+    val trimmedModel = draft.model.trim()
+    val finalModel = if (trimmedModel.isNotEmpty() && resolvedModels.any { it.id == trimmedModel }) {
+        trimmedModel
+    } else {
+        resolvedModels.firstOrNull()?.id.orEmpty()
+    }
+    return draft.copy(
+        id = draft.id.trim(),
+        name = draft.name.trim(),
+        endpoint = draft.endpoint.trim(),
+        model = finalModel,
+        models = resolvedModels,
+    )
+}
+
 // ---------------------------------------------------------------------------
-// Page
+// Page: Single-page Direct ModelProviderSettingsPage
 // ---------------------------------------------------------------------------
 
-/**
- * The model-provider settings screen.
- *
- * @param state the pure screen state ([ModelProviderScreenState.from]).
- * @param onAdd the editor was opened for a new service; the host may take over.
- * @param onEdit the editor was opened for an existing service, by id.
- * @param onToggleSection kept for the settings sheet's call site. The baseline's
- *   服务 header is a plain label with no disclosure
- *   (`ModelProviderSettingsPage.swift:85-86`), so this page draws no fold.
- * @param onBack leave the page.
- * @param onRetry retry a failed read (the failure line's leading glyph; the
- *   contract declares no retry *label* for this page).
- * @param onStartEngine 启动本地引擎 was tapped.
- * @param onSave the editor's 保存 was tapped; the draft carries the typed key.
- * @param onTest the editor's 测试 was tapped.
- * @param onDelete a service was confirmed for deletion, by id.
- */
 @Suppress("UNUSED_PARAMETER")
 @Composable
 public fun ModelProviderSettingsPage(
@@ -734,84 +706,339 @@ public fun ModelProviderSettingsPage(
     onTest: (ProviderDraft) -> Unit = {},
     onDelete: (String) -> Unit = {},
     onGetModels: (ProviderDraft, String) -> Unit = { _, _ -> },
-    /** Existing route back chain; editor and advanced pages consume one inner level each. */
+    /** Existing route back chain; the per-model capability sheet consumes one inner back step. */
     backLevel: PdshBackLevel? = null,
 ) {
     val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
     val dialogPalette = materialDialogColors(tokens)
-    var draft by remember { mutableStateOf<ProviderDraft?>(null) }
-    var pendingDelete by remember { mutableStateOf<ProviderRowView?>(null) }
-    var saveRequestId by remember { mutableStateOf<String?>(null) }
-    var catalogRequestId by remember { mutableStateOf<String?>(null) }
-    var advanced by remember { mutableStateOf(false) }
-    var appliedCatalogRequestId by remember { mutableStateOf<String?>(null) }
-    val editing = draft
-    val editingCatalog = editing?.let { current ->
-        state.catalog?.takeIf {
-            it.requestId == catalogRequestId &&
-                it.profileId == current.id.takeIf(String::isNotBlank) &&
-                it.isNew == current.isNew
+    val clipboard = LocalClipboardManager.current
+    val english = pdshIsEnglish()
+
+    val initialRow = remember(state.phase) {
+        if (state.phase == SettingsDataPhase.READY) {
+            state.rows.firstOrNull { it.selected } ?: state.rows.firstOrNull()
+        } else {
+            null
         }
     }
+
+    var initialized by remember { mutableStateOf(state.phase == SettingsDataPhase.READY) }
+    var activePillKey by remember {
+        mutableStateOf(
+            if (initialRow != null) {
+                findMatchedPresetForRow(state.rows, initialRow)?.let { "preset:${it.id}" } ?: "row:${initialRow.id}"
+            } else {
+                "preset:${ProviderPreset.BUILTIN.first().id}"
+            },
+        )
+    }
+    var draft by remember {
+        mutableStateOf(
+            if (initialRow != null) ProviderDraft.from(initialRow) else presetDraft(ProviderPreset.BUILTIN.first()),
+        )
+    }
+    var showConnectionAdvanced by remember { mutableStateOf(false) }
+    var showModelSearch by remember { mutableStateOf(false) }
+    var modelQuery by remember { mutableStateOf("") }
+    var editingModelIndex by remember { mutableStateOf<Int?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var pendingDeleteProfileId by remember { mutableStateOf<String?>(null) }
+    var saveRequestId by remember { mutableStateOf<String?>(null) }
+    var handledSaveRequestId by remember { mutableStateOf<String?>(null) }
+    var selectAfterSave by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var autoSelectNewOnSave by remember { mutableStateOf(false) }
+    var catalogRequestId by remember { mutableStateOf<String?>(null) }
+    var appliedCatalogRequestId by remember { mutableStateOf<String?>(null) }
+
+    // One-shot initialization if the page started in UNKNOWN/FAILED and transitions to READY later.
+    LaunchedEffect(state.phase) {
+        if (!initialized && state.phase == SettingsDataPhase.READY) {
+            initialized = true
+            val firstRow = state.rows.firstOrNull { it.selected } ?: state.rows.firstOrNull()
+            if (firstRow != null) {
+                draft = ProviderDraft.from(firstRow)
+                activePillKey = findMatchedPresetForRow(state.rows, firstRow)?.let { "preset:${it.id}" }
+                    ?: "row:${firstRow.id}"
+            } else {
+                val firstPreset = ProviderPreset.BUILTIN.first()
+                draft = presetDraft(firstPreset)
+                activePillKey = "preset:${firstPreset.id}"
+            }
+        }
+    }
+
+    // Correlate catalog fetch result to current request without overwriting existing `draft.model`.
+    val editingCatalog = state.catalog?.takeIf {
+        it.requestId == catalogRequestId &&
+            it.profileId == draft.id.takeIf(String::isNotBlank) &&
+            it.isNew == draft.isNew
+    }
     LaunchedEffect(editingCatalog?.requestId, editingCatalog?.isLoading, editingCatalog?.models) {
-        val current = editing ?: return@LaunchedEffect
         val fact = editingCatalog ?: return@LaunchedEffect
         val ids = fact.models ?: return@LaunchedEffect
         if (fact.isLoading || fact.requestId == appliedCatalogRequestId) return@LaunchedEffect
         appliedCatalogRequestId = fact.requestId
-        val merged = ids.map { id ->
-            current.models.firstOrNull { it.id == id } ?: ProviderModelDraft(id = id)
+        val priorById = draft.models.associateBy { it.id }
+        val nextModels = ids.map { id ->
+            priorById[id] ?: ProviderModelDraft(
+                id = id,
+                imageInput = defaultImageInputForModel(id, draft.endpoint, draft.name),
+            )
+        }.toMutableList()
+        val currentModel = draft.model.trim()
+        val resolvedModel = when {
+            currentModel.isNotEmpty() && !ids.contains(currentModel) -> {
+                val kept = priorById[currentModel] ?: ProviderModelDraft(
+                    id = currentModel,
+                    imageInput = defaultImageInputForModel(currentModel, draft.endpoint, draft.name),
+                )
+                nextModels.add(0, kept)
+                currentModel
+            }
+            currentModel.isNotEmpty() -> currentModel
+            else -> ids.firstOrNull().orEmpty()
         }
-        val selected = current.model.takeIf { it in ids } ?: ids.firstOrNull().orEmpty()
-        draft = current.copy(models = merged, model = selected)
+        draft = draft.copy(models = nextModels, model = resolvedModel)
     }
-    val saveFact = editing?.let { current ->
-        state.providerSave?.takeIf {
-            it.requestId == saveRequestId && it.isNew == current.isNew &&
-                (current.isNew || it.profileId == current.id)
+
+    // Correlate save result to current submission and transition in-place (never pop away from single page).
+    val saveFact = state.providerSave?.takeIf {
+        it.requestId == saveRequestId &&
+            (it.isNew == draft.isNew || it.profileId == draft.id || it.requestId == handledSaveRequestId)
+    }
+    LaunchedEffect(
+        state.providerSave?.requestId,
+        state.providerSave?.isSaving,
+        state.providerSave?.succeeded,
+        state.providerSave?.profileId,
+    ) {
+        val fact = state.providerSave ?: return@LaunchedEffect
+        if (fact.requestId != saveRequestId || fact.isSaving || fact.requestId == handledSaveRequestId) {
+            return@LaunchedEffect
         }
-    }
-    val cancelEditor: () -> Unit = {
-        draft = null
-        saveRequestId = null
-        catalogRequestId = null
-        advanced = false
-    }
-    val leaveEditorLevel: () -> Unit = {
-        if (advanced) advanced = false else cancelEditor()
-    }
-    val submitEditor: () -> Unit = {
-        editing?.let { current ->
-            val requestId = java.util.UUID.randomUUID().toString()
-            saveRequestId = requestId
-            onSave(current, requestId)
-        }
-    }
-    val editorMain = editing != null && !advanced
-    val editorBusy = saveFact?.isSaving == true
-    RouteBackLevel(backLevel, enabled = editing != null) { leaveEditorLevel() }
-    LaunchedEffect(editing?.id, editing?.isNew, saveFact?.requestId, saveFact?.isSaving, saveFact?.succeeded) {
-        if (saveFact?.succeeded == true && !saveFact.isSaving) {
-            draft = null
-            saveRequestId = null
+        handledSaveRequestId = fact.requestId
+        if (fact.succeeded == true) {
+            val savedId = fact.profileId.ifBlank { draft.id }
+            if (draft.isNew && savedId.isNotBlank()) {
+                draft = draft.copy(
+                    id = savedId,
+                    isNew = false,
+                    apiKey = "",
+                    removeStoredKey = false,
+                )
+                val matchedRow = state.rows.firstOrNull { it.id == savedId }
+                val matchedPreset = matchedRow?.let { findMatchedPresetForRow(state.rows, it) }
+                    ?: ProviderPreset.BUILTIN.firstOrNull { preset ->
+                        draft.name.trim().equals(preset.displayName, ignoreCase = true) &&
+                            (draft.endpoint.isBlank() || draft.endpoint.lowercase().contains(preset.hostHint)) &&
+                            findMatchedRowForPreset(state.rows, preset) == null
+                    }
+                activePillKey = matchedPreset?.let { "preset:${it.id}" } ?: "row:$savedId"
+            } else {
+                draft = draft.copy(apiKey = "", removeStoredKey = false)
+            }
+            val pending = selectAfterSave
+            if (pending != null && pending.first == fact.requestId) {
+                selectAfterSave = null
+                val targetId = pending.second?.ifBlank { savedId } ?: savedId
+                if (targetId.isNotBlank()) {
+                    onSelect(targetId)
+                }
+            }
+        } else {
+            if (selectAfterSave?.first == fact.requestId) {
+                selectAfterSave = null
+            }
         }
     }
 
+    RouteBackLevel(
+        backLevel,
+        enabled = editingModelIndex != null,
+        onBack = { editingModelIndex = null },
+    )
+
+    val currentSavedRow = if (draft.isNew) null else state.rows.firstOrNull { it.id == draft.id }
+    val keyStatus = if (draft.isNew) {
+        ProviderKeyStatus.NOT_CONFIGURED
+    } else {
+        currentSavedRow?.keyStatus ?: ProviderKeyStatus.NOT_CONFIGURED
+    }
+    val hasStoredKey = keyStatus == ProviderKeyStatus.CONFIGURED
+    val currentConnectionTest = state.connectionTest?.takeIf {
+        it.isNew == draft.isNew && (draft.isNew || it.profileId == draft.id)
+    }
+
+    val saveInProgress = saveFact?.isSaving == true
+    val fetching = editingCatalog?.isLoading == true
+    val testing = currentConnectionTest?.isTesting == true
+
+    val trimmedQuery = modelQuery.trim()
+    val effectiveModels = effectiveModelsWithQuery(draft, modelQuery)
+    val validationError = validateModels(effectiveModels)
+    val canSave = state.canWrite &&
+        !state.isUnknown &&
+        draft.name.trim().isNotEmpty() &&
+        (draft.endpoint.trim().isNotEmpty() || !draft.isNew) &&
+        effectiveModels.isNotEmpty() &&
+        validationError == null
+
+    val canAddCustomFromQuery = trimmedQuery.isNotEmpty() &&
+        draft.models.none { it.id.equals(trimmedQuery, ignoreCase = true) }
+
+    val filteredModels = if (trimmedQuery.isEmpty()) {
+        draft.models
+    } else {
+        val qLower = trimmedQuery.lowercase()
+        draft.models.filter { m ->
+            m.id.lowercase().contains(qLower) || (m.name?.lowercase()?.contains(qLower) == true)
+        }
+    }
+
+    val selectBuiltInPreset: (ProviderPreset) -> Unit = { preset ->
+        activePillKey = "preset:${preset.id}"
+        saveRequestId = null
+        handledSaveRequestId = null
+        selectAfterSave = null
+        autoSelectNewOnSave = false
+        catalogRequestId = null
+        appliedCatalogRequestId = null
+        editingModelIndex = null
+        showConnectionAdvanced = false
+        modelQuery = ""
+        val existing = findMatchedRowForPreset(state.rows, preset)
+        if (existing != null) {
+            draft = ProviderDraft.from(existing)
+            showModelSearch = false
+            onEdit(existing.id)
+        } else {
+            draft = presetDraft(preset)
+            showModelSearch = preset.models.isEmpty()
+            onAdd()
+        }
+    }
+
+    val selectSavedCustomRow: (ProviderRowView) -> Unit = { row ->
+        activePillKey = "row:${row.id}"
+        draft = ProviderDraft.from(row)
+        saveRequestId = null
+        handledSaveRequestId = null
+        selectAfterSave = null
+        autoSelectNewOnSave = false
+        catalogRequestId = null
+        appliedCatalogRequestId = null
+        editingModelIndex = null
+        showConnectionAdvanced = false
+        showModelSearch = false
+        modelQuery = ""
+        onEdit(row.id)
+    }
+
+    val selectNewCustom: () -> Unit = {
+        activePillKey = "preset:${ProviderPreset.CUSTOM.id}"
+        draft = presetDraft(ProviderPreset.CUSTOM)
+        saveRequestId = null
+        handledSaveRequestId = null
+        selectAfterSave = null
+        autoSelectNewOnSave = false
+        catalogRequestId = null
+        appliedCatalogRequestId = null
+        editingModelIndex = null
+        showConnectionAdvanced = false
+        showModelSearch = true
+        modelQuery = ""
+        onAdd()
+    }
+
+    val addCustomModel: (String) -> Unit = { id ->
+        val clean = id.trim()
+        if (clean.isNotEmpty() && draft.models.none { it.id.equals(clean, ignoreCase = true) }) {
+            val created = ProviderModelDraft(
+                id = clean,
+                imageInput = defaultImageInputForModel(clean, draft.endpoint, draft.name),
+            )
+            draft = draft.copy(
+                models = listOf(created) + draft.models,
+                model = draft.model.ifBlank { clean },
+            )
+            modelQuery = ""
+        }
+    }
+
+    val triggerSave: () -> Unit = {
+        val candidate = resolveDraftForSave(draft, modelQuery)
+        val reqId = UUID.randomUUID().toString()
+        draft = candidate
+        modelQuery = ""
+        saveRequestId = reqId
+        handledSaveRequestId = null
+        if (candidate.isNew && (autoSelectNewOnSave || state.selected == null)) {
+            selectAfterSave = reqId to null
+            autoSelectNewOnSave = false
+        }
+        onSave(candidate, reqId)
+    }
+
+    val setModelAsDefault: (String) -> Unit = { modelId ->
+        val nextDraft = draft.copy(model = modelId)
+        draft = nextDraft
+        if (draft.isNew) {
+            autoSelectNewOnSave = true
+        } else {
+            val savedRow = currentSavedRow
+            val unchangedDraft = savedRow != null &&
+                savedRow.model == modelId &&
+                nextDraft == ProviderDraft.from(savedRow)
+            if (unchangedDraft) {
+                if (!savedRow.selected) {
+                    onSelect(savedRow.id)
+                }
+            } else {
+                val candidate = resolveDraftForSave(nextDraft, modelQuery)
+                val reqId = UUID.randomUUID().toString()
+                draft = candidate
+                modelQuery = ""
+                saveRequestId = reqId
+                handledSaveRequestId = null
+                if (savedRow?.selected != true) {
+                    selectAfterSave = reqId to candidate.id
+                }
+                onSave(candidate, reqId)
+            }
+        }
+    }
+
+    val primaryBuiltInRowIds = ProviderPreset.BUILTIN.mapNotNull { preset ->
+        findMatchedRowForPreset(state.rows, preset)?.id
+    }.toSet()
+    val extraCustomRows = state.rows.filterNot { it.id in primaryBuiltInRowIds }
+
     SettingsSubPageFrame(
-        title = if (embedded) null else UiStrings.MODEL_PROVIDER_TITLE,
+        title = if (embedded) null else pdshLocalize(UiStrings.MODEL_PROVIDER_TITLE),
         embedded = embedded,
         backGlyph = BACK_GLYPH,
         onBack = onBack,
         rootTag = UiPageTags.PROVIDER_ROOT,
-        modifier = if (editing == null) modifier else modifier.clearAndSetSemantics { },
+        trailing = {
+            if (!state.isUnknown) {
+                ProviderCircleIconAction(
+                    icon = PdshIcon.CHECK,
+                    description = pdshLocalize(UiStrings.SAVE),
+                    enabled = canSave && !saveInProgress,
+                    emphasized = true,
+                    onClick = triggerSave,
+                    tag = UiPageTags.PROVIDER_EDITOR_SAVE,
+                )
+            }
+        },
+        modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (state.failure != null) {
                 SessionFailureLine(
                     message = state.failure,
                     tag = UiPageTags.PROVIDER_FAILURE,
-                    // The contract declares no retry label for this page; the
-                    // affordance is the glyph, so the read can still be retried.
                     retryLabel = if (onRetry != null) RETRY_GLYPH else null,
                     onRetry = onRetry,
                 )
@@ -823,685 +1050,1261 @@ public fun ModelProviderSettingsPage(
                     tag = UiPageTags.PROVIDER_UNKNOWN,
                 )
             } else {
-                LazyColumn(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .testTag(UiPageTags.PROVIDER_LIST),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 20.dp),
-                    verticalArrangement = Arrangement.Top,
+                        .testTag(UiPageTags.PROVIDER_EDITOR_ROOT)
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(bottom = HomeMetrics.navButton),
                 ) {
-                    serviceGroup(
-                        state = state,
-                        onStartEngine = onStartEngine,
-                        onOpenNew = {
-                            draft = ProviderDraft.new()
-                            advanced = false
-                            catalogRequestId = null
-                            appliedCatalogRequestId = null
-                            onAdd()
-                        },
-                        onOpen = { row ->
-                            draft = ProviderDraft.from(row)
-                            advanced = false
-                            catalogRequestId = null
-                            appliedCatalogRequestId = null
-                            onEdit(row.id)
-                        },
-                        onSelect = onSelect,
-                        onDeleteRequest = { pendingDelete = it },
+                    if (saveInProgress) {
+                        ProviderProgressLine(UiStrings.PROVIDER_SAVING)
+                    }
+
+                    // Top horizontal provider pill strip (4 built-in + extra saved custom + "+ Custom")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(
+                                horizontal = HomeMetrics.chromeInset,
+                                vertical = tokens.spacing.jsonStack,
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
+                    ) {
+                        ProviderPreset.BUILTIN.forEach { preset ->
+                            val matchedRow = findMatchedRowForPreset(state.rows, preset)
+                            val active = activePillKey == "preset:${preset.id}"
+                            ProviderSwitchPill(
+                                label = preset.title(english),
+                                active = active,
+                                isSelectedDefault = matchedRow?.selected == true,
+                                tag = "pdsh.provider.preset.${preset.id}",
+                                onClick = { selectBuiltInPreset(preset) },
+                                contextMenuSurfaceId = "providerPresetPill",
+                                contextMenuState = ContextMenuRowState.of(
+                                    TokenContextMenuWhen.HAS_SAVED_PROFILE to (matchedRow != null && state.canWrite),
+                                ),
+                                onDeleteFromMenu = matchedRow?.takeIf { state.canWrite }?.let { row ->
+                                    {
+                                        pendingDeleteProfileId = row.id
+                                        confirmDelete = true
+                                    }
+                                },
+                            )
+                        }
+                        extraCustomRows.forEach { row ->
+                            val label = if (row.nameIsFallback) {
+                                pdshLocalize(UiStrings.MODEL_PROVIDER_TITLE)
+                            } else {
+                                row.name
+                            }
+                            ProviderSwitchPill(
+                                label = label,
+                                active = activePillKey == "row:${row.id}",
+                                isSelectedDefault = row.selected,
+                                tag = UiPageTags.PROVIDER_ROW_PREFIX + row.id,
+                                onClick = { selectSavedCustomRow(row) },
+                                contextMenuSurfaceId = "providerCustomPill",
+                                contextMenuState = ContextMenuRowState.of(
+                                    TokenContextMenuWhen.ALWAYS to state.canWrite,
+                                ),
+                                onDeleteFromMenu = if (state.canWrite) {
+                                    {
+                                        pendingDeleteProfileId = row.id
+                                        confirmDelete = true
+                                    }
+                                } else null,
+                            )
+                        }
+                        ProviderSwitchPill(
+                            label = "+ ${ProviderPreset.CUSTOM.title(english)}",
+                            active = activePillKey == "preset:${ProviderPreset.CUSTOM.id}",
+                            isSelectedDefault = false,
+                            tag = "pdsh.provider.preset.${ProviderPreset.CUSTOM.id}",
+                            onClick = selectNewCustom,
+                        )
+                    }
+
+                    // Section 1: Connection
+                    SettingsSectionLabel(
+                        title = pdshText("连接信息", "Connection"),
+                        indent = HomeMetrics.contentInset,
                     )
+                    SettingsGroupCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = tokens.spacing.badgeInsetV),
+                        ) {
+                            ProviderField(
+                                label = pdshText("名称", "Name"),
+                                value = draft.name,
+                                placeholder = pdshText("例如 DeepSeek", "e.g. DeepSeek"),
+                                enabled = state.canWrite,
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                                onValueChange = { draft = draft.copy(name = it) },
+                                tag = PROVIDER_FIELD_TAG_PREFIX + UiStrings.PROVIDER_FIELD_NAME,
+                            )
+                            ProviderField(
+                                label = pdshText("密钥", "API key"),
+                                value = draft.apiKey,
+                                placeholder = if (hasStoredKey) {
+                                    pdshText("已保存，输入以替换", "Saved, enter to replace")
+                                } else {
+                                    pdshText("粘贴或输入 API 密钥", "Paste or enter API key")
+                                },
+                                enabled = state.canWrite,
+                                secure = true,
+                                onValueChange = { draft = draft.copy(apiKey = it, removeStoredKey = false) },
+                                tag = PROVIDER_FIELD_TAG_PREFIX + UiStrings.PROVIDER_KEY_FIELD,
+                                trailing = {
+                                    val pasteDesc = pdshText("粘贴密钥", "Paste API key")
+                                    Box(
+                                        modifier = Modifier
+                                            .size(HomeMetrics.sendButton)
+                                            .clip(CircleShape)
+                                            .clickable(enabled = state.canWrite, role = Role.Button) {
+                                                clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { pasted ->
+                                                    draft = draft.copy(apiKey = pasted, removeStoredKey = false)
+                                                }
+                                            }
+                                            .semantics { contentDescription = pasteDesc }
+                                            .testTag(UiPageTags.PROVIDER_EDITOR_PASTE),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        PdshIconView(
+                                            icon = PdshIcon.CLIPBOARD,
+                                            size = HomeMetrics.processIcon,
+                                            tint = tokens.colors.textSecondary,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                },
+                            )
+                            val savedHost = currentSavedRow?.endpointLabel
+                                ?.removePrefix(UiStrings.PROVIDER_ENDPOINT.substringBefore("%s"))
+                                ?.trim()
+                                ?.takeIf { it.isNotEmpty() }
+                            val endpointPlaceholder = if (!draft.isNew) {
+                                if (savedHost != null) {
+                                    if (english) {
+                                        "Saved ($savedHost), leave blank to keep"
+                                    } else {
+                                        "已保存（$savedHost），留空保持"
+                                    }
+                                } else {
+                                    pdshText("留空保持原地址", "Leave blank to keep saved URL")
+                                }
+                            } else {
+                                ProviderDraft.DEFAULT_ENDPOINT
+                            }
+                            ProviderField(
+                                label = pdshText("接口地址", "API URL"),
+                                value = draft.endpoint,
+                                placeholder = endpointPlaceholder,
+                                enabled = state.canWrite,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    capitalization = KeyboardCapitalization.None,
+                                    autoCorrectEnabled = false,
+                                ),
+                                onValueChange = { draft = draft.copy(endpoint = it) },
+                                tag = PROVIDER_FIELD_TAG_PREFIX + UiStrings.PROVIDER_API_URL,
+                            )
+
+                            // Collapsible "连接与密钥" disclosure
+                            com.phonedsh.ui.disclosure.PdshDisclosure(
+                                expanded = showConnectionAdvanced,
+                                onToggle = { showConnectionAdvanced = !showConnectionAdvanced },
+                                tag = PROVIDER_CONNECTION_ADVANCED_TAG + ".disclosure",
+                                header = {
+                                    com.phonedsh.ui.surface.SettingsRowFrame(
+                                        dividerBelow = false,
+                                        onClick = { showConnectionAdvanced = !showConnectionAdvanced },
+                                        modifier = Modifier.testTag(PROVIDER_CONNECTION_ADVANCED_TAG),
+                                    ) {
+                                        com.phonedsh.ui.surface.SettingsRowLabel(
+                                            text = pdshText("连接与密钥", "Connection & key"),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        PdshIconView(
+                                            icon = if (showConnectionAdvanced) PdshIcon.CHEVRON_UP else PdshIcon.CHEVRON_DOWN,
+                                            size = HomeMetrics.processIcon,
+                                            tint = tokens.colors.textPlaceholder,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                },
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = HomeMetrics.chromeInset,
+                                            end = HomeMetrics.chromeInset,
+                                            bottom = tokens.spacing.cardInset,
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(tokens.spacing.jsonStack),
+                                ) {
+                                    val statusColor = when (keyStatus) {
+                                        ProviderKeyStatus.CONFIGURED -> tokens.colors.success
+                                        ProviderKeyStatus.NOT_CONFIGURED -> tokens.colors.pageWarning
+                                        ProviderKeyStatus.INVALID, ProviderKeyStatus.UNKNOWN -> tokens.colors.danger
+                                    }
+                                    val statusIcon = when (keyStatus) {
+                                        ProviderKeyStatus.CONFIGURED, ProviderKeyStatus.NOT_CONFIGURED -> PdshIcon.KEY
+                                        ProviderKeyStatus.INVALID, ProviderKeyStatus.UNKNOWN -> PdshIcon.WARNING
+                                    }
+                                    val keySummary = when (keyStatus) {
+                                        ProviderKeyStatus.CONFIGURED -> currentSavedRow?.keySuffixLabel?.let { suffix ->
+                                            if (english) "Saved ($suffix)" else "已保存（$suffix）"
+                                        } ?: pdshLocalize(UiStrings.PROVIDER_KEY_SAVED_LINE)
+                                        ProviderKeyStatus.NOT_CONFIGURED -> pdshText("未填密钥", "No key saved")
+                                        ProviderKeyStatus.INVALID, ProviderKeyStatus.UNKNOWN ->
+                                            pdshText("读不到密钥", "Key unreadable")
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
+                                        modifier = Modifier.testTag(UiPageTags.PROVIDER_EDITOR_KEY_STATE),
+                                    ) {
+                                        PdshIconView(
+                                            icon = statusIcon,
+                                            size = HomeMetrics.processIcon,
+                                            tint = statusColor,
+                                            contentDescription = null,
+                                        )
+                                        BasicText(
+                                            text = keySummary,
+                                            style = type.secondary.copy(color = statusColor),
+                                        )
+                                    }
+
+                                    if (hasStoredKey) {
+                                        com.phonedsh.ui.surface.SettingsRowFrame(
+                                            dividerBelow = false,
+                                            role = Role.Switch,
+                                            enabled = state.canWrite,
+                                            onClick = {
+                                                val next = !draft.removeStoredKey
+                                                draft = draft.copy(
+                                                    removeStoredKey = next,
+                                                    apiKey = if (next) "" else draft.apiKey,
+                                                )
+                                            },
+                                            modifier = Modifier.testTag(PROVIDER_DELETE_KEY_TOGGLE_TAG),
+                                        ) {
+                                            com.phonedsh.ui.surface.SettingsRowLabel(
+                                                text = pdshLocalize(UiStrings.PROVIDER_DELETE_SAVED_KEY),
+                                                enabled = state.canWrite,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            SettingsSwitch(checked = draft.removeStoredKey, enabled = state.canWrite)
+                                        }
+                                    }
+
+                                    if (testing) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
+                                                .testTag(UiPageTags.PROVIDER_EDITOR_TEST),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.jsonStack),
+                                        ) {
+                                            PdshIconView(
+                                                icon = PdshIcon.BOLT,
+                                                size = HomeMetrics.processIcon,
+                                                tint = tokens.colors.tertiary,
+                                                contentDescription = null,
+                                            )
+                                            BasicText(
+                                                text = pdshLocalize(UiStrings.PROVIDER_TESTING),
+                                                style = settingsLabelStyle().copy(color = tokens.colors.tertiary),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(HomeMetrics.processIcon),
+                                                color = tokens.colors.textSecondary,
+                                                strokeWidth = tokens.stroke.hairline,
+                                            )
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
+                                                .clickable(
+                                                    enabled = canSave,
+                                                    role = Role.Button,
+                                                ) {
+                                                    onTest(resolveDraftForSave(draft, modelQuery))
+                                                }
+                                                .testTag(UiPageTags.PROVIDER_EDITOR_TEST),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.jsonStack),
+                                        ) {
+                                            PdshIconView(
+                                                icon = PdshIcon.BOLT,
+                                                size = HomeMetrics.processIcon,
+                                                tint = if (canSave) tokens.colors.textPrimary else tokens.colors.tertiary,
+                                                contentDescription = null,
+                                            )
+                                            BasicText(
+                                                text = pdshLocalize(UiStrings.PROVIDER_TEST_CONNECTION),
+                                                style = settingsLabelStyle().copy(
+                                                    color = if (canSave) tokens.colors.textPrimary else tokens.colors.tertiary,
+                                                ),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+
+                                    currentConnectionTest?.message?.let { message ->
+                                        BasicText(
+                                            text = pdshLocalize(message),
+                                            style = settingsFootnoteStyle().copy(
+                                                color = if (currentConnectionTest.succeeded == true) {
+                                                    tokens.colors.textPlaceholder
+                                                } else {
+                                                    tokens.colors.danger
+                                                },
+                                            ),
+                                            modifier = Modifier.testTag(PROVIDER_TEST_RESULT_TAG),
+                                        )
+                                    }
+
+                                    if (!draft.isNew && state.canWrite) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
+                                                .clickable(role = Role.Button) {
+                                        pendingDeleteProfileId = draft.id
+                                        confirmDelete = true
+                                    }
+                                                .testTag(PROVIDER_CONNECTION_DELETE_TAG),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.jsonStack),
+                                        ) {
+                                            BasicText(
+                                                text = pdshText("删除此服务", "Delete Provider"),
+                                                style = settingsLabelStyle().copy(
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = tokens.colors.danger,
+                                                ),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Section 2: Models (header with Fetch + Add, inline "设为默认" / "✓ 默认", tap for Sheet)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = HomeMetrics.contentInset,
+                                end = HomeMetrics.contentInset,
+                                top = HomeMetrics.blockGap,
+                                bottom = HomeMetrics.disclosureGap,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ModelsSectionHeader(title = pdshText("模型", "Models"))
+                        Spacer(modifier = Modifier.weight(1f))
+                        val fetchEnabled = state.canWrite && !fetching && !testing &&
+                            (draft.endpoint.isNotBlank() || !draft.isNew)
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(enabled = fetchEnabled, role = Role.Button) {
+                                    val reqId = UUID.randomUUID().toString()
+                                    catalogRequestId = reqId
+                                    appliedCatalogRequestId = null
+                                    onGetModels(draft, reqId)
+                                }
+                                .testTag(UiPageTags.PROVIDER_EDITOR_FETCH)
+                                .padding(
+                                    horizontal = tokens.spacing.badgeInsetH,
+                                    vertical = tokens.spacing.badgeInsetV,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.copyGap),
+                        ) {
+                            if (fetching) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(tokens.geometry.statusDotDiameter),
+                                    color = tokens.colors.textSecondary,
+                                    strokeWidth = tokens.stroke.hairline,
+                                )
+                            } else {
+                                PdshIconView(
+                                    icon = PdshIcon.REFRESH,
+                                    size = HomeMetrics.processIcon,
+                                    tint = if (fetchEnabled) tokens.colors.textSecondary else tokens.colors.tertiary,
+                                    contentDescription = null,
+                                )
+                            }
+                            BasicText(
+                                text = pdshText("拉取", "Fetch"),
+                                style = settingsFootnoteStyle().copy(
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (fetchEnabled) tokens.colors.textSecondary else tokens.colors.tertiary,
+                                ),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(tokens.spacing.iconText))
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(enabled = state.canWrite, role = Role.Button) {
+                                    showModelSearch = true
+                                }
+                                .testTag(UiPageTags.PROVIDER_EDITOR_ADD_MODEL)
+                                .padding(
+                                    horizontal = tokens.spacing.badgeInsetH,
+                                    vertical = tokens.spacing.badgeInsetV,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.copyGap),
+                        ) {
+                            PdshIconView(
+                                icon = PdshIcon.PLUS,
+                                size = HomeMetrics.processIcon,
+                                tint = if (state.canWrite) tokens.colors.textPrimary else tokens.colors.tertiary,
+                                contentDescription = null,
+                            )
+                            BasicText(
+                                text = pdshText("添加", "Add"),
+                                style = settingsFootnoteStyle().copy(
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (state.canWrite) tokens.colors.textPrimary else tokens.colors.tertiary,
+                                ),
+                            )
+                        }
+                    }
+
+                    SettingsGroupCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = tokens.spacing.badgeInsetV),
+                        ) {
+                            if (draft.models.size > 5 || showModelSearch) {
+                                ProviderSearchFieldRow(
+                                    query = modelQuery,
+                                    placeholder = pdshText("搜索或输入模型 ID", "Search or enter model ID"),
+                                    onQueryChange = { modelQuery = it },
+                                    onDone = { if (canAddCustomFromQuery) addCustomModel(trimmedQuery) },
+                                    tag = PROVIDER_MODEL_SEARCH_TAG,
+                                )
+                            }
+
+                            if (canAddCustomFromQuery) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
+                                        .clickable(role = Role.Button) { addCustomModel(trimmedQuery) }
+                                        .testTag(PROVIDER_MODEL_ADD_CUSTOM_TAG)
+                                        .padding(
+                                            horizontal = HomeMetrics.chromeInset,
+                                            vertical = tokens.spacing.jsonStack,
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(HomeMetrics.navIcon)
+                                            .clip(CircleShape)
+                                            .background(tokens.colors.primaryButton),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        PdshIconView(
+                                            icon = PdshIcon.PLUS,
+                                            size = HomeMetrics.processIcon,
+                                            tint = tokens.colors.primaryButtonInk,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                    BasicText(
+                                        text = if (english) {
+                                            "Add and use \"$trimmedQuery\""
+                                        } else {
+                                            "添加并使用「$trimmedQuery」"
+                                        },
+                                        style = settingsLabelStyle().copy(
+                                            fontWeight = FontWeight.Medium,
+                                            color = tokens.colors.textPrimary,
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+
+                            if (filteredModels.isEmpty() && !canAddCustomFromQuery) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = HomeMetrics.chromeInset,
+                                            vertical = HomeMetrics.blockGap,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    BasicText(
+                                        text = pdshText("还没有模型，点右上角「拉取」或「添加」", "No models yet — tap Fetch or Add"),
+                                        style = settingsFootnoteStyle().copy(color = tokens.colors.textPlaceholder),
+                                    )
+                                }
+                            } else {
+                                filteredModels.forEach { item ->
+                                    val indexInDraft = draft.models.indexOfFirst { it.id == item.id }
+                                    val summary = modelCapabilitySummary(item, english)
+                                    val isActiveDefault = if (!draft.isNew) {
+                                        currentSavedRow?.selected == true && draft.model == item.id
+                                    } else {
+                                        draft.model == item.id
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = HomeMetrics.defaultMinListRowHeight)
+                                            .padding(
+                                                horizontal = HomeMetrics.chromeInset,
+                                                vertical = tokens.spacing.jsonStack,
+                                            ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable(enabled = state.canWrite, role = Role.Button) {
+                                                    if (indexInDraft >= 0) editingModelIndex = indexInDraft
+                                                }
+                                                .testTag("pdsh.provider.model.row.${item.id}"),
+                                            verticalArrangement = Arrangement.spacedBy(tokens.spacing.copyGap),
+                                        ) {
+                                            BasicText(
+                                                text = item.id,
+                                                style = settingsLabelStyle().copy(
+                                                    fontWeight = if (isActiveDefault) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = tokens.colors.textPrimary,
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (summary.isNotEmpty()) {
+                                                BasicText(
+                                                    text = summary,
+                                                    style = settingsFootnoteStyle().copy(
+                                                        color = tokens.colors.textPlaceholder,
+                                                    ),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+
+                                        if (isActiveDefault) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(tokens.colors.userBubble)
+                                                    .border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
+                                                    .testTag("pdsh.provider.model.default.active.${item.id}")
+                                                    .padding(
+                                                        horizontal = tokens.spacing.jsonStack,
+                                                        vertical = tokens.spacing.badgeInsetV,
+                                                    ),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.copyGap),
+                                            ) {
+                                                PdshIconView(
+                                                    icon = PdshIcon.CHECK,
+                                                    size = HomeMetrics.processIcon,
+                                                    tint = tokens.colors.success,
+                                                    contentDescription = null,
+                                                )
+                                                BasicText(
+                                                    text = pdshText("默认", "Default"),
+                                                    style = settingsFootnoteStyle().copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = tokens.colors.textPrimary,
+                                                    ),
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(tokens.colors.userBubble)
+                                                    .border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
+                                                    .clickable(
+                                                        enabled = state.canWrite && !saveInProgress,
+                                                        role = Role.Button,
+                                                    ) {
+                                                        setModelAsDefault(item.id)
+                                                    }
+                                                    .testTag("pdsh.provider.model.default.${item.id}")
+                                                    .padding(
+                                                        horizontal = tokens.spacing.jsonStack,
+                                                        vertical = tokens.spacing.badgeInsetV,
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                BasicText(
+                                                    text = pdshText("设为默认", "Set default"),
+                                                    style = settingsFootnoteStyle().copy(
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = if (state.canWrite && !saveInProgress) {
+                                                            tokens.colors.textPrimary
+                                                        } else {
+                                                            tokens.colors.tertiary
+                                                        },
+                                                    ),
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+
+                                        SettingsChevron(tint = tokens.colors.iconMuted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    editingCatalog?.message?.let { message ->
+                        ProviderFooterLine(text = message)
+                    }
+
+                    saveFact?.message?.let { message ->
+                        BasicText(
+                            text = pdshLocalize(message),
+                            style = settingsFootnoteStyle().copy(
+                                color = if (saveFact.succeeded == true) tokens.colors.secondary else tokens.colors.danger,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(PROVIDER_SAVE_RESULT_TAG)
+                                .padding(
+                                    horizontal = tokens.geometry.pageOuterMarginH,
+                                    vertical = HomeMetrics.disclosureGap,
+                                ),
+                        )
+                    }
+
+                    // Start Local Engine CTA (only while engine is not started)
+                    if (state.canStartEngine) {
+                        Spacer(modifier = Modifier.height(HomeMetrics.blockGap))
+                        HomePrimaryAction(
+                            label = pdshLocalize(UiStrings.PROVIDER_START_ENGINE),
+                            onClick = onStartEngine,
+                            modifier = Modifier.padding(horizontal = tokens.geometry.pageOuterMarginH),
+                        )
+                    }
+
+                    // Bottom delete provider button (all saved providers, even when key is unreadable)
+                    if (!draft.isNew && state.canWrite) {
+                        SettingsGroupCard(modifier = Modifier.padding(top = HomeMetrics.blockGap)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = HomeMetrics.defaultMinListRowHeight)
+                                    .clickable(role = Role.Button) {
+                                        pendingDeleteProfileId = draft.id
+                                        confirmDelete = true
+                                    }
+                                    .testTag(PROVIDER_EDITOR_DELETE_TAG)
+                                    .padding(
+                                        horizontal = HomeMetrics.chromeInset,
+                                        vertical = tokens.spacing.cardInset,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BasicText(
+                                    text = pdshText("删除服务", "Delete Provider"),
+                                    style = settingsLabelStyle().copy(
+                                        fontWeight = FontWeight.Medium,
+                                        color = tokens.colors.danger,
+                                    ),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
-        pendingDelete?.let { row ->
-            AlertDialog(
-                onDismissRequest = { pendingDelete = null },
-                title = { Text(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE) },
-                text = { Text(UiStrings.PROVIDER_DELETE_CONFIRM_TEXT) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            pendingDelete = null
-                            onDelete(row.id)
-                        },
-                    ) {
-                        Text(UiStrings.PROVIDER_DELETE_NAMED.format(row.name))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingDelete = null }) {
-                        Text(UiStrings.CANCEL)
-                    }
-                },
-                containerColor = dialogPalette.container,
-                textContentColor = dialogPalette.content,
-            )
-        }
     }
-    if (editing != null) {
-        // Leave the underlying navigation context visible above the large sheet.
-        val windowHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-        val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val maxEditorHeight = (windowHeight - statusBar - 56.dp).coerceAtLeast(1.dp)
-        PdshSheet(
-            pageId = "modelProvider",
-            chrome = SheetChrome.HomeSheet,
-            onDismissRequest = cancelEditor,
-            innerNavigation = SheetInnerNavigation {
-                if (advanced) { advanced = false; true } else false
+
+    // Per-model capability editor sheet (Vision toggle + Reasoning effort + Delete model)
+    val modelIndex = editingModelIndex
+    if (modelIndex != null && modelIndex in draft.models.indices) {
+        val currentModel = draft.models[modelIndex]
+        val isLegacySingleDeepSeekChat = draft.models.size == 1 &&
+            currentModel.id.trim().equals("deepseek-chat", ignoreCase = true) &&
+            (activePillKey == "preset:${ProviderPreset.DEEPSEEK.id}" ||
+                draft.name.trim().equals(ProviderPreset.DEEPSEEK.displayName, ignoreCase = true))
+        ModelDefinitionEditorSheet(
+            model = currentModel,
+            canDelete = draft.models.size > 1 || isLegacySingleDeepSeekChat,
+            onDismiss = { editingModelIndex = null },
+            onUpdateModel = { updated ->
+                val next = draft.models.toMutableList().also { it[modelIndex] = updated }
+                draft = draft.copy(models = next)
             },
-        ) {
-            SettingsSubPageFrame(
-                modifier = Modifier.heightIn(max = maxEditorHeight),
-                // The large sheet already clears the status bar and draws its grabber.
-                navigationBarModifier = Modifier.consumeWindowInsets(WindowInsets.statusBars).heightIn(min = 44.dp),
-                title = when {
-                    advanced -> UiStrings.PROVIDER_ADVANCED
-                    editing.isNew -> UiStrings.PROVIDER_ADD_SERVICE
-                    else -> UiStrings.PROVIDER_EDITOR_EDIT_TITLE
-                },
-                backGlyph = if (editorMain) UiStrings.CANCEL else BACK_GLYPH,
-                onBack = leaveEditorLevel,
-                trailing = if (editorMain) {
-                    { SettingsNavAction(text = UiStrings.SAVE, onClick = submitEditor, enabled = editing.canSave && !editorBusy) }
-                } else null,
-            ) {
-                if (advanced) {
-                    ProviderAdvancedEditor(
-                        draft = editing,
-                        keyStatus = state.rows.firstOrNull { it.id == editing.id }?.keyStatus
-                            ?: ProviderKeyStatus.NOT_CONFIGURED,
-                        connectionTest = state.connectionTest?.takeIf {
-                            it.isNew == editing.isNew && (editing.isNew || it.profileId == editing.id)
-                        },
-                        onDraftChange = { draft = it },
-                        onTest = { onTest(editing) },
-                    )
-                } else {
-                    ProviderEditor(
-                        draft = editing,
-                        keyStatus = state.rows.firstOrNull { it.id == editing.id }?.keyStatus
-                            ?: ProviderKeyStatus.NOT_CONFIGURED,
-                        connectionTest = state.connectionTest?.takeIf {
-                            it.isNew == editing.isNew && (editing.isNew || it.profileId == editing.id)
-                        },
-                        catalog = editingCatalog,
-                        saveFact = saveFact,
-                        onDraftChange = { draft = it },
-                        onGetModels = {
-                            val requestId = java.util.UUID.randomUUID().toString()
-                            catalogRequestId = requestId
-                            appliedCatalogRequestId = null
-                            onGetModels(editing, requestId)
-                        },
-                        onOpenAdvanced = { advanced = true },
-                    )
+            onDeleteModel = {
+                val updatedDraft = when {
+                    draft.models.size > 1 -> {
+                        val remaining = draft.models.filterIndexed { i, _ -> i != modelIndex }
+                        val nextSelected = if (draft.model == currentModel.id) {
+                            remaining.firstOrNull()?.id.orEmpty()
+                        } else {
+                            draft.model
+                        }
+                        draft.copy(models = remaining, model = nextSelected)
+                    }
+                    isLegacySingleDeepSeekChat -> {
+                        val resetModels = ProviderPreset.DEEPSEEK.models.map { id ->
+                            ProviderModelDraft(
+                                id = id,
+                                imageInput = defaultImageInputForModel(
+                                    id,
+                                    ProviderPreset.DEEPSEEK.baseURL,
+                                    ProviderPreset.DEEPSEEK.displayName,
+                                ),
+                            )
+                        }
+                        draft.copy(
+                            models = resetModels,
+                            model = resetModels.first().id,
+                        )
+                    }
+                    else -> null
                 }
-            }
-        }
-    }
-}
-
-/**
- * The 服务 group, the contract's untitled action group, and 生效方式.
- *
- * Order is the baseline's: services, then the two actions, then when a change
- * applies. The action group has no header of its own in the contract, so its
- * first row (`添加模型服务`) is what identifies it.
- */
-private fun LazyListScope.serviceGroup(
-    state: ModelProviderScreenState,
-    onStartEngine: () -> Unit,
-    onOpenNew: () -> Unit,
-    onOpen: (ProviderRowView) -> Unit,
-    onSelect: (String) -> Unit,
-    onDeleteRequest: (ProviderRowView) -> Unit,
-) {
-    item(key = "header.services") {
-        // The baseline's header is a plain `Text("服务")` on a Section
-        // (`ModelProviderSettingsPage.swift:85-86`): no disclosure, no count. The
-        // Android fold and its `1 项` were the extra control the parity sheet
-        // flagged, so the header is a label now — and because there is no fold,
-        // the rows below are always drawn.
-        SettingsSectionLabel(
-            title = UiStrings.PROVIDER_SERVICES,
-            modifier = Modifier.testTag(UiPageTags.PROVIDER_SERVICES_SECTION),
-        )
-    }
-    run {
-        if (state.rows.isEmpty()) {
-            item(key = "services.empty") {
-                com.phonedsh.ui.surface.SettingsGroupCard {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 214.dp).padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                    ) {
-                        PdshIconView(PdshIcon.DATABASE, 38.dp, LocalUiTokens.current.colors.textSecondary, null)
-                        EmptyHint(title = UiStrings.PROVIDER_EMPTY, hint = UiStrings.PROVIDER_EMPTY_HINT, tag = UiPageTags.PROVIDER_EMPTY)
+                if (updatedDraft != null) {
+                    draft = updatedDraft
+                    editingModelIndex = null
+                    if (!updatedDraft.isNew && state.canWrite) {
+                        val candidate = resolveDraftForSave(updatedDraft, modelQuery)
+                        val reqId = UUID.randomUUID().toString()
+                        draft = candidate
+                        saveRequestId = reqId
+                        handledSaveRequestId = null
+                        onSave(candidate, reqId)
                     }
                 }
-            }
-        }
-        items(items = state.rows, key = { row -> "row.${row.id}" }) { row ->
-            ProviderServiceRow(
-                row = row,
-                canWrite = state.canWrite,
-                onOpen = { onOpen(row) },
-                onSelect = { onSelect(row.id) },
-                onDelete = { onDeleteRequest(row) },
-            )
-        }
-        item(key = "services.footer") {
-            ProviderFooterLine(text = UiStrings.PROVIDER_EFFECT)
-        }
-    }
-    item(key = "actions.add") {
-        com.phonedsh.ui.surface.SettingsGroupCard(Modifier.padding(top = com.phonedsh.ui.surface.SettingsCardGap)) {
-            ProviderRowAction(
-                label = UiStrings.PROVIDER_ADD_SERVICE,
-                onClick = onOpenNew,
-                enabled = state.canWrite,
-                tag = UiPageTags.PROVIDER_ADD,
-            )
-        }
-    }
-    if (state.selected != null) {
-        item(key = "actions.edit-default") {
-            ProviderRowAction(
-                label = UiStrings.PROVIDER_EDIT_DEFAULT,
-                onClick = { state.selected?.let(onOpen) },
-                enabled = state.canWrite,
-            )
-        }
-    }
-    item(key = "apply.hint") {
-        ProviderFooterLine(text = state.restartHint, restartNotice = true)
-    }
-    if (state.canStartEngine) {
-        item(key = "apply.start") {
-            SessionTextAction(
-                label = UiStrings.PROVIDER_START_ENGINE,
-                onClick = onStartEngine,
-                tone = SessionActionTone.ACCENT,
-            )
-        }
-    }
-}
-
-/** One service: name + key state on the first line, supporting lines below. */
-@Composable
-private fun ProviderServiceRow(
-    row: ProviderRowView,
-    canWrite: Boolean,
-    onOpen: () -> Unit,
-    onSelect: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val tokens = LocalUiTokens.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(UiPageTags.PROVIDER_ROW_PREFIX + row.id)
-            .clickable(enabled = canWrite, role = Role.Button, onClick = onSelect)
-            .padding(
-                horizontal = tokens.geometry.pageOuterMarginH,
-                vertical = tokens.spacing.iconText,
-            )
-            .semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
-        ) {
-            // The row's title is the host's name. A service the host never named
-            // wears the page's own label — and only that case declares a fixed
-            // label for this row, because only that case shows one.
-            if (row.nameIsFallback) {
-                BasicText(
-                    text = UiStrings.MODEL_PROVIDER_TITLE,
-                    style = settingsLabelStyle().copy(color = tokens.colors.primary),
-                    modifier = Modifier.weight(1f).clickable(role = Role.Button, onClick = onSelect),
-                )
-            } else {
-                BasicText(
-                    text = row.name,
-                    style = settingsLabelStyle().copy(color = tokens.colors.primary),
-                    modifier = Modifier.weight(1f).clickable(role = Role.Button, onClick = onSelect),
-                )
-            }
-            if (row.selected) {
-                BasicText(
-                    text = if (row.active == true) UiStrings.PROVIDER_DEFAULT else PROVIDER_NEXT_LAUNCH_DEFAULT,
-                    style = settingsFootnoteStyle().copy(color = tokens.colors.accent),
-                )
-            }
-            BasicText(
-                text = row.keyValue,
-                style = settingsFootnoteStyle().copy(color = row.keyTone.ink(tokens)),
-            )
-            // The baseline marks the engine's service with `checkmark.circle.fill`
-            // tinted with the accent (`ModelProviderSettingsPage.swift:129-132`) —
-            // a filled circle with a check in it, not a word. It is drawn rather
-            // than typed so the mark cannot contribute a font line box to the row.
-            if (row.active == true) {
-                SelectedServiceMark()
-            }
-        }
-        row.modelLabel?.let { label ->
-            val effort = row.reasoningEffort?.let(::providerEffortLabel)
-            ProviderFooterLine(text = if (effort != null) "$label · $effort" else label)
-        }
-        row.endpointLabel?.let { label -> ProviderFooterLine(text = label) }
-        row.keySuffixLabel?.let { label -> ProviderFooterLine(text = label) }
-        ProviderFooterLine(text = row.keyHint)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
-        ) {
-            SessionTextAction(
-                label = UiStrings.PROVIDER_EDIT,
-                onClick = onOpen,
-                tone = SessionActionTone.ACCENT,
-                enabled = canWrite,
-            )
-            SessionTextAction(
-                label = UiStrings.PROVIDER_DELETE,
-                onClick = onDelete,
-                tone = SessionActionTone.DANGER,
-                // iOS omits delete when the key cannot be read, so a destructive
-                // action can never erase a credential it could not inspect.
-                enabled = canWrite && row.keyStatus != ProviderKeyStatus.UNKNOWN,
-            )
-        }
-    }
-}
-
-/**
- * The 默认 service's mark: an accent-filled circle with a white check, sized from
- * the row label's own font so no bare length enters this file.
- *
- * `ModelProviderSettingsPage.swift:129-132`:
- * `Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)`.
- */
-@Composable
-private fun SelectedServiceMark() {
-    val tokens = LocalUiTokens.current
-    val diameter = with(LocalDensity.current) { settingsLabelStyle().fontSize.toDp() }
-    Canvas(modifier = Modifier.size(diameter)) {
-        drawCircle(color = tokens.colors.accent)
-        // The glyph's two strokes, in the circle's own coordinate space: a check
-        // from the left third down to the bottom third, then up to the right.
-        val strokeWidth = size.minDimension * CHECK_STROKE_RATIO
-        drawLine(
-            color = tokens.colors.input,
-            start = Offset(size.width * 0.28f, size.height * 0.52f),
-            end = Offset(size.width * 0.44f, size.height * 0.68f),
-            strokeWidth = strokeWidth,
-            cap = StrokeCap.Round,
+            },
         )
-        drawLine(
-            color = tokens.colors.input,
-            start = Offset(size.width * 0.44f, size.height * 0.68f),
-            end = Offset(size.width * 0.72f, size.height * 0.36f),
-            strokeWidth = strokeWidth,
-            cap = StrokeCap.Round,
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = {
+                confirmDelete = false
+                pendingDeleteProfileId = null
+            },
+            title = { Text(pdshLocalize(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE)) },
+            text = { Text(pdshLocalize(UiStrings.PROVIDER_DELETE_CONFIRM_TEXT)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        val deletedId = pendingDeleteProfileId ?: draft.id
+                        pendingDeleteProfileId = null
+                        onDelete(deletedId)
+                        if (draft.id == deletedId) {
+                            val remainingRows = state.rows.filterNot { it.id == deletedId }
+                            val fallbackRow = remainingRows.firstOrNull { it.selected } ?: remainingRows.firstOrNull()
+                            if (fallbackRow != null) {
+                                draft = ProviderDraft.from(fallbackRow)
+                                activePillKey = findMatchedPresetForRow(remainingRows, fallbackRow)?.let { "preset:${it.id}" }
+                                    ?: "row:${fallbackRow.id}"
+                            } else {
+                                val firstPreset = ProviderPreset.BUILTIN.first()
+                                draft = presetDraft(firstPreset)
+                                activePillKey = "preset:${firstPreset.id}"
+                            }
+                            saveRequestId = null
+                            handledSaveRequestId = null
+                            selectAfterSave = null
+                        }
+                    },
+                ) {
+                    Text(pdshText("删除", "Delete"))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        pendingDeleteProfileId = null
+                    },
+                ) {
+                    Text(pdshLocalize(UiStrings.CANCEL))
+                }
+            },
+            containerColor = dialogPalette.container,
+            textContentColor = dialogPalette.content,
         )
     }
 }
 
-/** The check's stroke, as a fraction of the mark's diameter. */
-private const val CHECK_STROKE_RATIO: Float = 0.11f
-
-/** A 13 pt secondary line in the sub-page's footnote rhythm. */
 @Composable
-private fun ProviderFooterLine(text: String, restartNotice: Boolean = false) {
+private fun ModelsSectionHeader(title: String) {
     val tokens = LocalUiTokens.current
     BasicText(
-        text = text,
-        style = settingsFootnoteStyle().copy(color = if (restartNotice) tokens.colors.pageWarning else tokens.colors.secondary),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = tokens.geometry.pageOuterMarginH,
-                vertical = tokens.spacing.badgeInsetV,
-            ),
+        text = title,
+        style = settingsFootnoteStyle().copy(
+            fontWeight = FontWeight.Medium,
+            color = tokens.colors.textSecondary,
+        ),
     )
 }
 
-/**
- * A settings row that is a page action (`添加模型服务` / `编辑默认服务`).
- *
- * The whole row is the tap target and [label] is its visible text, so this is
- * the page's own button wrapper: a call site passes a fixed `UiStrings` label.
- */
+// ---------------------------------------------------------------------------
+// Per-model capability sheet (Vision & Reasoning Effort)
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun ProviderRowAction(
+private fun ModelDefinitionEditorSheet(
+    model: ProviderModelDraft,
+    canDelete: Boolean,
+    onDismiss: () -> Unit,
+    onUpdateModel: (ProviderModelDraft) -> Unit,
+    onDeleteModel: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val english = pdshIsEnglish()
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val maxHeight = (screenHeight - statusBar - HomeMetrics.composerOpenMinHeight)
+        .coerceAtLeast(HomeMetrics.composerOpenMinHeight)
+
+    PdshSheet(
+        pageId = "modelProvider",
+        chrome = SheetChrome.HomeSheet,
+        onDismissRequest = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeight)
+                .background(tokens.colors.page)
+                .navigationBarsPadding()
+                .padding(bottom = HomeMetrics.blockGap),
+        ) {
+            SettingsNavBar(
+                title = model.id,
+                modifier = Modifier
+                    .consumeWindowInsets(WindowInsets.statusBars)
+                    .heightIn(min = HomeMetrics.navButton),
+                trailing = {
+                    ProviderCircleIconAction(
+                        icon = PdshIcon.CHECK,
+                        description = pdshText("完成", "Done"),
+                        enabled = true,
+                        emphasized = true,
+                        onClick = onDismiss,
+                        tag = PROVIDER_MODEL_SHEET_DONE_TAG,
+                    )
+                },
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = tokens.spacing.cardInset),
+                verticalArrangement = Arrangement.spacedBy(HomeMetrics.paragraphGap),
+            ) {
+                SettingsGroupCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = tokens.spacing.badgeInsetV),
+                    ) {
+                        // Image input (Vision) toggle
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = HomeMetrics.homePrimaryButtonHeight)
+                                .clickable(role = Role.Switch) {
+                                    onUpdateModel(model.copy(imageInput = !model.imageInput))
+                                }
+                                .testTag(PROVIDER_MODEL_VISION_TOGGLE_TAG)
+                                .padding(
+                                    horizontal = HomeMetrics.chromeInset,
+                                    vertical = tokens.spacing.jsonStack,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            BasicText(
+                                text = pdshText("图片输入（识图）", "Image input (Vision)"),
+                                style = settingsLabelStyle().copy(color = tokens.colors.textPrimary),
+                                modifier = Modifier.weight(1f),
+                            )
+                            SettingsSwitch(checked = model.imageInput)
+                        }
+
+                        // Reasoning effort chips
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = HomeMetrics.chromeInset,
+                                    vertical = tokens.spacing.cardInset,
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(tokens.spacing.jsonStack),
+                        ) {
+                            BasicText(
+                                text = pdshText("推理强度", "Reasoning effort"),
+                                style = settingsLabelStyle().copy(color = tokens.colors.textPrimary),
+                            )
+                            val efforts = listOf("", "off", "low", "high", "max")
+                            val selectedEffort = model.reasoningEffort.orEmpty().lowercase()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
+                            ) {
+                                efforts.forEach { effort ->
+                                    val active = selectedEffort == effort
+                                    val label = if (effort.isEmpty()) {
+                                        pdshText("默认", "Default")
+                                    } else {
+                                        providerEffortLabel(effort, english)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .height(SettingsMetrics.segmentedHeight)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (active) tokens.colors.primaryButton
+                                                else tokens.colors.userBubble,
+                                            )
+                                            .then(
+                                                if (!active) {
+                                                    Modifier.border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .clickable(role = Role.Button) {
+                                                onUpdateModel(
+                                                    model.copy(reasoningEffort = effort.ifEmpty { null }),
+                                                )
+                                            }
+                                            .testTag("pdsh.provider.model.effort.${effort.ifEmpty { "default" }}")
+                                            .padding(horizontal = tokens.spacing.cardInset),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        BasicText(
+                                            text = label,
+                                            style = settingsFootnoteStyle().copy(
+                                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (active) {
+                                                    tokens.colors.primaryButtonInk
+                                                } else {
+                                                    tokens.colors.textPrimary
+                                                },
+                                            ),
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (canDelete) {
+                    SettingsGroupCard {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = HomeMetrics.defaultMinListRowHeight)
+                                .clickable(role = Role.Button, onClick = onDeleteModel)
+                                .testTag(PROVIDER_MODEL_SHEET_DELETE_TAG)
+                                .padding(
+                                    horizontal = HomeMetrics.chromeInset,
+                                    vertical = tokens.spacing.cardInset,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(
+                                text = pdshText("删除此模型", "Delete Model"),
+                                style = settingsLabelStyle().copy(
+                                    fontWeight = FontWeight.Medium,
+                                    color = tokens.colors.danger,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Reusable UI building blocks (zero bare dp/sp literals)
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ProviderSwitchPill(
     label: String,
+    active: Boolean,
+    isSelectedDefault: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+    contextMenuSurfaceId: String? = null,
+    contextMenuState: ContextMenuRowState = ContextMenuRowState.unconditional,
+    onDeleteFromMenu: (() -> Unit)? = null,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    @Composable
+    fun renderPillBody(pillModifier: Modifier) {
+        Row(
+            modifier = pillModifier
+                .height(SettingsMetrics.segmentedHeight)
+                .clip(CircleShape)
+                .background(if (active) tokens.colors.primaryButton else tokens.colors.userBubble)
+                .then(
+                    if (!active) {
+                        Modifier.border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = tokens.spacing.cardInset),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+        ) {
+            if (isSelectedDefault) {
+                Box(
+                    modifier = Modifier
+                        .size(tokens.geometry.summaryDotDiameter)
+                        .clip(CircleShape)
+                        .background(tokens.colors.success),
+                )
+            }
+            BasicText(
+                text = label,
+                style = settingsFootnoteStyle().copy(
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (active) tokens.colors.primaryButtonInk else tokens.colors.textPrimary,
+                ),
+                maxLines = 1,
+            )
+        }
+    }
+
+    if (contextMenuSurfaceId != null && onDeleteFromMenu != null) {
+        var menuExpanded by remember { mutableStateOf(false) }
+        Box {
+            renderPillBody(
+                Modifier
+                    .clip(CircleShape)
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = { menuExpanded = true },
+                    )
+                    .testTag(tag),
+            )
+            com.phonedsh.ui.theme.PdshDropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(pdshLocalize(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE), style = type.body) },
+                    onClick = {
+                        menuExpanded = false
+                        onDeleteFromMenu()
+                    },
+                    colors = com.phonedsh.ui.theme.pdshMenuItemColors(tokens, destructive = true),
+                )
+            }
+        }
+    } else {
+        renderPillBody(
+            Modifier
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .testTag(tag),
+        )
+    }
+}
+
+@Composable
+private fun ProviderCircleIconAction(
+    icon: PdshIcon,
+    description: String,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
+    emphasized: Boolean = false,
+    tag: String? = null,
+) {
+    val tokens = LocalUiTokens.current
+    val bg = when {
+        emphasized && enabled -> tokens.colors.primaryButton
+        emphasized -> tokens.colors.userBubble
+        else -> tokens.colors.surface
+    }
+    val tint = when {
+        emphasized && enabled -> tokens.colors.primaryButtonInk
+        emphasized -> tokens.colors.iconMuted
+        enabled -> tokens.colors.textPrimary
+        else -> tokens.colors.tertiary
+    }
+    Box(
+        modifier = modifier
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .size(HomeMetrics.sendButton)
+            .clip(CircleShape)
+            .background(bg)
+            .then(
+                if (!emphasized || !enabled) {
+                    Modifier.border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        PdshIconView(
+            icon = icon,
+            size = HomeMetrics.processIcon,
+            tint = tint,
+            contentDescription = null,
+        )
+    }
+}
+
+@Composable
+private fun ProviderSearchFieldRow(
+    query: String,
+    placeholder: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onDone: (() -> Unit)? = null,
     tag: String? = null,
 ) {
     val tokens = LocalUiTokens.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
             .padding(
-                horizontal = tokens.geometry.pageOuterMarginH,
-                vertical = tokens.spacing.badgeInsetV,
+                horizontal = HomeMetrics.chromeInset,
+                vertical = tokens.spacing.jsonStack,
             ),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
     ) {
-        BasicText(
-            text = label,
-            style = settingsLabelStyle().copy(
-                color = if (enabled) tokens.colors.accent else tokens.colors.tertiary,
-            ),
+        PdshIconView(
+            icon = PdshIcon.SEARCH,
+            size = HomeMetrics.processIcon,
+            tint = tokens.colors.textPlaceholder,
+            contentDescription = null,
         )
-    }
-}
-
-/**
- * A labelled switch row.
- *
- * The whole row is the control and [label] is its visible text, so a call site
- * passes a fixed `UiStrings` label (the page's own wrapper idiom). The switch
- * itself is drawn non-interactive: tapping the row is the action.
- */
-@Composable
-private fun ProviderToggleRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val tokens = LocalUiTokens.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
-            .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
-            .padding(
-                horizontal = tokens.geometry.pageOuterMarginH,
-                vertical = tokens.spacing.badgeInsetV,
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                imeAction = if (onDone != null) ImeAction.Done else ImeAction.Search,
             ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicText(
-            text = label,
-            style = settingsLabelStyle().copy(color = tokens.colors.primary),
-            modifier = Modifier.weight(1f),
-        )
-        Switch(checked = checked, onCheckedChange = null)
-    }
-}
-
-/**
- * The editor: the sheet's body, inline (an `AlertDialog` holding text fields
- * never settles under Robolectric, and the baseline's sheet is a full-surface
- * panel on a phone anyway).
- */
-@Composable
-private fun ProviderEditor(
-    draft: ProviderDraft,
-    keyStatus: ProviderKeyStatus,
-    connectionTest: ProviderConnectionTestFact?,
-    catalog: ProviderCatalogFact?,
-    onOpenAdvanced: () -> Unit,
-    saveFact: ProviderSaveFact?,
-    onDraftChange: (ProviderDraft) -> Unit,
-    onGetModels: () -> Unit,
-) {
-    val tokens = LocalUiTokens.current
-    val clipboard = LocalClipboardManager.current
-    val saveInProgress = saveFact?.isSaving == true
-    val fetching = catalog?.isLoading == true
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            // The key field is the last input of this scrolled form; without the
-            // IME inset the viewport still ends under the keyboard and the field
-            // cannot be scrolled clear (spec §5 row `insets`). `imePadding` sits
-            // outside `verticalScroll` so it shrinks the viewport, not the content.
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        if (saveInProgress) ProviderProgressLine(UiStrings.PROVIDER_SAVING)
-        SettingsHairline()
-        SettingsSectionLabel(UiStrings.PROVIDER_SECTION_CONNECTION)
-        com.phonedsh.ui.surface.SettingsGroupCard {
-            ProviderField(
-                label = UiStrings.PROVIDER_FIELD_NAME,
-                value = draft.name,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                onValueChange = { onDraftChange(draft.copy(name = it)) },
-            )
-            ProviderField(
-                label = if (keyStatus == ProviderKeyStatus.CONFIGURED) {
-                    UiStrings.PROVIDER_KEY_FIELD_REPLACE
-                } else {
-                    UiStrings.PROVIDER_KEY_FIELD
-                },
-                value = draft.apiKey,
-                secure = true,
-                onValueChange = { onDraftChange(draft.copy(apiKey = it, removeStoredKey = false)) },
-            )
-            ProviderField(
-                label = UiStrings.PROVIDER_API_URL,
-                value = draft.endpoint,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false,
-                ),
-                onValueChange = { onDraftChange(draft.copy(endpoint = it)) },
-            )
-            SessionTextAction(
-                label = UiStrings.PROVIDER_IMPORT_CLIPBOARD,
-                onClick = {
-                    clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { value ->
-                        onDraftChange(draft.copy(apiKey = value, removeStoredKey = false))
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+            textStyle = settingsValueStyle().copy(color = tokens.colors.textPrimary),
+            cursorBrush = SolidColor(tokens.colors.textPrimary),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        BasicText(
+                            text = placeholder,
+                            style = settingsValueStyle().copy(color = tokens.colors.textPlaceholder),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                },
-                tone = SessionActionTone.ACCENT,
-                modifier = Modifier.padding(horizontal = tokens.geometry.pageOuterMarginH),
-            )
-        }
-        ProviderFooterLine(text = UiStrings.PROVIDER_CONNECTION_FOOTER)
-
-        SettingsSectionLabel(UiStrings.MODEL_LABEL)
-        com.phonedsh.ui.surface.SettingsGroupCard {
-            SessionTextAction(
-                label = if (fetching) UiStrings.PROVIDER_FETCHING else UiStrings.PROVIDER_FETCH,
-                onClick = onGetModels,
-                tone = SessionActionTone.ACCENT,
-                enabled = draft.endpoint.isNotBlank() && !fetching && !saveInProgress,
-                modifier = Modifier
-                    .padding(horizontal = tokens.geometry.pageOuterMarginH)
-                    .testTag(PROVIDER_FETCH_TAG),
-            )
-            ProviderPickerRow(
-                label = UiStrings.PROVIDER_DEFAULT_MODEL,
-                value = draft.model,
-                options = draft.models.map { it.id }.filter { it.isNotBlank() }
-                    .map { ProviderPickerOption(it, it) },
-                onSelect = { onDraftChange(draft.copy(model = it)) },
-            )
-        }
-        catalog?.message?.let { message -> ProviderFooterLine(text = message) }
-        ProviderFooterLine(text = UiStrings.PROVIDER_MODEL_FOOTER)
-
-        com.phonedsh.ui.surface.SettingsGroupCard {
-            ProviderRowAction(
-                label = UiStrings.PROVIDER_ADVANCED,
-                onClick = onOpenAdvanced,
-                modifier = Modifier.testTag(PROVIDER_ADVANCED_TAG),
-            )
-        }
-        ProviderFooterLine(text = UiStrings.PROVIDER_ADVANCED_FOOTER)
-        connectionTest?.message?.let { message ->
-            BasicText(
-                text = message,
-                style = settingsFootnoteStyle().copy(
-                    color = if (connectionTest.succeeded == true) tokens.colors.secondary else tokens.colors.danger,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(PROVIDER_TEST_RESULT_TAG)
-                    .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.badgeInsetV),
-            )
-        }
-        saveFact?.message?.let { message ->
-            BasicText(
-                text = message,
-                style = settingsFootnoteStyle().copy(
-                    color = if (saveFact.succeeded == true) tokens.colors.secondary else tokens.colors.danger,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(PROVIDER_SAVE_RESULT_TAG)
-                    .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.badgeInsetV),
-            )
-        }
-    }
-}
-
-/** The advanced editor is a pushed settings page, matching the iOS NavigationLink. */
-@Composable
-private fun ProviderAdvancedEditor(
-    draft: ProviderDraft,
-    keyStatus: ProviderKeyStatus,
-    connectionTest: ProviderConnectionTestFact?,
-    onDraftChange: (ProviderDraft) -> Unit,
-    onTest: () -> Unit,
-) {
-    val tokens = LocalUiTokens.current
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-    ) {
-        SettingsSectionLabel(UiStrings.PROVIDER_ADVANCED_SECTION)
-        ProviderField(
-            label = if (draft.isNew) UiStrings.PROVIDER_FIELD_ID_NEW else UiStrings.PROVIDER_FIELD_ID,
-            value = draft.id,
-            enabled = draft.isNew,
-            onValueChange = { onDraftChange(draft.copy(id = it)) },
-        )
-        ProviderPickerRow(
-            label = UiStrings.PROVIDER_REASONING_EFFORT,
-            value = draft.reasoningEffort?.let(::providerEffortLabel) ?: UiStrings.PROVIDER_DEFAULT,
-            options = listOf(
-                ProviderPickerOption("", UiStrings.PROVIDER_DEFAULT),
-                ProviderPickerOption("off", UiStrings.PROVIDER_EFFORT_OFF),
-                ProviderPickerOption("low", UiStrings.PROVIDER_EFFORT_LOW),
-                ProviderPickerOption("high", UiStrings.PROVIDER_EFFORT_HIGH),
-                ProviderPickerOption("max", UiStrings.PROVIDER_EFFORT_MAX),
-            ),
-            onSelect = { onDraftChange(draft.copy(reasoningEffort = it.ifEmpty { null })) },
-        )
-        draft.modelValidationError?.let { ProviderFooterLine(text = it) }
-        ProviderFooterLine(text = draft.protocolHint)
-        draft.models.forEachIndexed { index, model ->
-            ProviderModelCard(
-                model = model,
-                onModelChange = { changed ->
-                    onDraftChange(draft.copy(models = draft.models.toMutableList().also { it[index] = changed }))
-                },
-                onDelete = {
-                    onDraftChange(
-                        draft.copy(
-                            models = draft.models.filterIndexed { at, _ -> at != index },
-                            model = if (draft.model == model.id) "" else draft.model,
-                        ),
-                    )
-                },
-            )
-        }
-        ProviderRowAction(
-            label = UiStrings.PROVIDER_ADD_MODEL,
-            onClick = { onDraftChange(draft.copy(models = draft.models + ProviderModelDraft())) },
-        )
-        SettingsSectionLabel(UiStrings.PROVIDER_SECTION_KEY_CONNECTION)
-        ProviderFooterLine(text = keyStatus.keyStatusText())
-        if (keyStatus == ProviderKeyStatus.CONFIGURED) {
-            ProviderToggleRow(
-                label = UiStrings.PROVIDER_DELETE_SAVED_KEY,
-                checked = draft.removeStoredKey,
-                onCheckedChange = { onDraftChange(draft.copy(removeStoredKey = it, apiKey = "")) },
-            )
-        }
-        ProviderFooterLine(text = UiStrings.PROVIDER_KEY_STORE_HINT)
-        SessionTextAction(
-            label = if (connectionTest?.isTesting == true) UiStrings.PROVIDER_TESTING
-                else UiStrings.PROVIDER_TEST_CONNECTION,
-            onClick = onTest,
-            tone = SessionActionTone.ACCENT,
-            enabled = draft.canSave && connectionTest?.isTesting != true,
+                    inner()
+                }
+            },
             modifier = Modifier
-                .padding(horizontal = tokens.geometry.pageOuterMarginH)
-                .testTag(PROVIDER_TEST_TAG),
+                .weight(1f)
+                .then(if (tag != null) Modifier.testTag(tag) else Modifier),
         )
-        connectionTest?.message?.let { message ->
-            BasicText(
-                text = message,
-                style = settingsFootnoteStyle().copy(
-                    color = if (connectionTest.succeeded == true) tokens.colors.secondary else tokens.colors.danger,
-                ),
+        if (query.isNotEmpty()) {
+            val clearDesc = pdshText("清空搜索", "Clear search")
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(PROVIDER_TEST_RESULT_TAG)
-                    .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.badgeInsetV),
-            )
+                    .size(HomeMetrics.tabIcon)
+                    .clip(CircleShape)
+                    .background(tokens.colors.userBubble)
+                    .border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
+                    .clickable(role = Role.Button) { onQueryChange("") }
+                    .semantics { contentDescription = clearDesc },
+                contentAlignment = Alignment.Center,
+            ) {
+                PdshIconView(
+                    icon = PdshIcon.CLOSE,
+                    size = HomeMetrics.processIcon,
+                    tint = tokens.colors.textSecondary,
+                    contentDescription = null,
+                )
+            }
         }
     }
 }
 
-@Composable
-private fun ProviderProgressLine(label: String) {
-    val tokens = LocalUiTokens.current
-    Row(
-        modifier = Modifier.defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
-            .padding(horizontal = tokens.spacing.iconText)
-            .semantics { contentDescription = label },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(tokens.geometry.statusDotDiameter),
-            color = tokens.colors.accent,
-            strokeWidth = tokens.stroke.hairline,
-        )
-        BasicText(label, style = settingsLabelStyle().copy(color = tokens.colors.accent))
-    }
-}
-
-/** One text field of the editor: a fixed label above the field. */
 @Composable
 private fun ProviderField(
     label: String,
     value: String,
+    placeholder: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     secure: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     tag: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     Row(
-        modifier = modifier.fillMaxWidth().heightIn(min = 50.dp)
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = HomeMetrics.homePrimaryButtonHeight)
             .padding(horizontal = tokens.geometry.pageOuterMarginH),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
     ) {
-        BasicText(text = label, style = settingsLabelStyle().copy(color = tokens.colors.textPrimary),
-            modifier = Modifier.widthIn(min = 88.dp))
+        BasicText(
+            text = label,
+            style = settingsLabelStyle().copy(color = tokens.colors.textPrimary),
+            modifier = Modifier.widthIn(min = HomeMetrics.navPillWidth),
+        )
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -1522,208 +2325,150 @@ private fun ProviderField(
                 VisualTransformation.None
             },
             textStyle = settingsValueStyle().copy(
-                color = if (enabled) tokens.colors.primary else tokens.colors.tertiary,
+                color = if (enabled) tokens.colors.textPrimary else tokens.colors.tertiary,
             ),
-            cursorBrush = SolidColor(tokens.colors.accent),
+            cursorBrush = SolidColor(tokens.colors.textPrimary),
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty() && (secure || label == UiStrings.PROVIDER_FIELD_NAME)) {
-                        BasicText(if (secure) "粘贴或输入 API 密钥" else "例如 DeepSeek",
-                            style = settingsValueStyle().copy(color = tokens.colors.textPlaceholder))
+                    if (value.isEmpty()) {
+                        BasicText(
+                            text = placeholder,
+                            style = settingsValueStyle().copy(color = tokens.colors.textPlaceholder),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     field()
                 }
             },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
                 .then(if (secure) Modifier.semantics { password() } else Modifier)
                 .testTag(tag ?: (PROVIDER_FIELD_TAG_PREFIX + label)),
         )
+        trailing?.invoke()
     }
 }
 
-/**
- * A picker row: the label opens a menu of the draft's options.
- *
- * [label] is the row's visible text and the tap target, so a call site passes a
- * fixed `UiStrings` label; the options are data and never become action labels.
- */
 @Composable
-private fun ProviderPickerRow(
-    label: String,
-    value: String,
-    options: List<ProviderPickerOption>,
-    onSelect: (String) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
+private fun ProviderFooterLine(text: String, restartNotice: Boolean = false) {
     val tokens = LocalUiTokens.current
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button) { expanded = true }
-                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
-                .padding(
-                    horizontal = tokens.geometry.pageOuterMarginH,
-                    vertical = tokens.spacing.badgeInsetV,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
-        ) {
-            BasicText(
-                text = label,
-                style = settingsLabelStyle().copy(color = tokens.colors.primary),
-                modifier = Modifier.weight(1f),
-            )
-            BasicText(
-                text = value,
-                style = settingsValueStyle().copy(color = tokens.colors.secondary),
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label) },
-                    onClick = {
-                        expanded = false
-                        onSelect(option.id)
-                    },
-                )
-            }
-        }
+    BasicText(
+        text = pdshLocalize(text),
+        style = settingsFootnoteStyle().copy(
+            color = if (restartNotice) tokens.colors.pageWarning else tokens.colors.secondary,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = tokens.geometry.pageOuterMarginH,
+                vertical = tokens.spacing.badgeInsetV,
+            ),
+    )
+}
+
+@Composable
+private fun ProviderProgressLine(label: String) {
+    val tokens = LocalUiTokens.current
+    val localized = pdshLocalize(label)
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
+            .padding(horizontal = tokens.geometry.pageOuterMarginH)
+            .semantics { contentDescription = localized },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(tokens.geometry.statusDotDiameter),
+            color = tokens.colors.accent,
+            strokeWidth = tokens.stroke.hairline,
+        )
+        BasicText(localized, style = settingsLabelStyle().copy(color = tokens.colors.accent))
     }
 }
 
-private fun providerEffortLabel(raw: String): String = when (raw.lowercase()) {
-    "off", "none", "minimal" -> UiStrings.PROVIDER_EFFORT_OFF
-    "low" -> UiStrings.PROVIDER_EFFORT_LOW
-    "medium", "mid" -> "中"
-    "high" -> UiStrings.PROVIDER_EFFORT_HIGH
-    "max", "maximum" -> UiStrings.PROVIDER_EFFORT_MAX
+private fun modelCapabilitySummary(model: ProviderModelDraft, english: Boolean): String {
+    val parts = mutableListOf<String>()
+    if (model.imageInput) {
+        parts.add(if (english) "Vision" else "识图")
+    }
+    val effort = model.reasoningEffort?.trim().orEmpty()
+    if (effort.isNotEmpty()) {
+        val label = providerEffortLabel(effort, english)
+        if (label.isNotEmpty()) {
+            parts.add(if (english) "Effort $label" else "推理 $label")
+        }
+    }
+    return parts.joinToString(" · ")
+}
+
+private fun providerEffortLabel(raw: String, english: Boolean = false): String = when (raw.lowercase()) {
+    "off", "none", "minimal" -> if (english) "Off" else UiStrings.PROVIDER_EFFORT_OFF
+    "low" -> if (english) "Low" else UiStrings.PROVIDER_EFFORT_LOW
+    "medium", "mid" -> if (english) "Medium" else "中"
+    "high" -> if (english) "High" else UiStrings.PROVIDER_EFFORT_HIGH
+    "max", "maximum" -> if (english) "Max" else UiStrings.PROVIDER_EFFORT_MAX
     else -> raw
 }
 
-/** One 模型目录 entry: its id, its two input capabilities, and its delete row. */
-@Composable
-private fun ProviderModelCard(
-    model: ProviderModelDraft,
-    onModelChange: (ProviderModelDraft) -> Unit,
-    onDelete: () -> Unit,
-) {
-    val tokens = LocalUiTokens.current
-    Column(modifier = Modifier.fillMaxWidth()) {
-        ProviderField(
-            label = UiStrings.PROVIDER_MODEL_ID,
-            value = model.id,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-            ),
-            onValueChange = { onModelChange(model.copy(id = it)) },
-        )
-        ProviderField(
-            label = UiStrings.PROVIDER_FIELD_NAME,
-            value = model.name.orEmpty(),
-            onValueChange = { onModelChange(model.copy(name = it.takeIf(String::isNotBlank))) },
-            tag = "pdsh.provider.model.name",
-        )
-        ProviderField(
-            label = UiStrings.PROVIDER_TOKENS,
-            value = model.contextWindow?.toString().orEmpty(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            onValueChange = { onModelChange(model.copy(contextWindow = it.filter(Char::isDigit).toIntOrNull())) },
-        )
-        ProviderField(
-            label = UiStrings.PROVIDER_MAX_OUTPUT,
-            value = model.maxTokens?.toString().orEmpty(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            onValueChange = { onModelChange(model.copy(maxTokens = it.filter(Char::isDigit).toIntOrNull())) },
-        )
-        ProviderField(
-            label = UiStrings.PROVIDER_EFFORT_FIELD,
-            value = model.reasoningEffort.orEmpty(),
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-            ),
-            onValueChange = { onModelChange(model.copy(reasoningEffort = it.takeIf(String::isNotBlank))) },
-        )
-        ProviderToggleRow(
-            label = UiStrings.PROVIDER_TEXT_INPUT,
-            checked = model.textInput,
-            onCheckedChange = { onModelChange(model.copy(textInput = it)) },
-        )
-        ProviderToggleRow(
-            label = UiStrings.PROVIDER_IMAGE_INPUT,
-            checked = model.imageInput,
-            onCheckedChange = { onModelChange(model.copy(imageInput = it)) },
-        )
-        Row(modifier = Modifier.fillMaxWidth()) {
-            SessionTextAction(
-                label = UiStrings.PROVIDER_DELETE_MODEL,
-                onClick = onDelete,
-                tone = SessionActionTone.DANGER,
-                modifier = Modifier.padding(horizontal = tokens.geometry.pageOuterMarginH),
-            )
-        }
-    }
-}
-
-/** The key-state sentence the editor shows above the key field. */
-private fun ProviderKeyStatus.keyStatusText(): String = when (this) {
-    ProviderKeyStatus.CONFIGURED -> UiStrings.PROVIDER_KEY_SAVED_LINE
-    ProviderKeyStatus.NOT_CONFIGURED -> UiStrings.PROVIDER_KEY_NONE_LINE
-    ProviderKeyStatus.INVALID, ProviderKeyStatus.UNKNOWN -> UiStrings.PROVIDER_KEY_UNREADABLE_LINE
-}
-
-/** Four is the only suffix the page ever shows. */
-internal const val PROVIDER_APPLY_HINT_STOPPED: String = "保存后的配置将在下次启动 App 时生效。"
+/** Hot-apply hints retained for ScreenState compatibility. */
+internal const val PROVIDER_APPLY_HINT_STOPPED: String = "保存或切换配置后，启动本地引擎即可生效。"
 internal const val PROVIDER_APPLY_HINT_RUNNING: String =
-    "保存后的配置将在完全退出并重新打开 App 后生效；当前会话继续使用启动时配置。"
+    "保存或切换配置后会自动应用；若当前有对话运行，将在本轮结束后生效。"
+internal const val PROVIDER_PROTOCOL_ANTHROPIC_RUNTIME_HINT: String =
+    "当前运行时统一使用 Anthropic Messages 协议（请求 /v1/messages，密钥走 x-api-key）；请填写兼容 Anthropic Messages 的接口地址。"
 
 private const val KEY_SUFFIX_LENGTH: Int = 4
-
-/** Below this length, "the last four" would be the whole value. */
 private const val KEY_MASK_MIN_LENGTH: Int = 8
-
-/** A host name, a dotted name or an IPv4 address, with an optional port. */
 private val HOST_PATTERN: Regex = Regex("""^[A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?(?::\d{1,5})?$""")
 
-/** The retry affordance the failure line draws (a glyph, not a contract label). */
 private const val RETRY_GLYPH: String = "↻"
-private const val PROVIDER_TEST_TAG: String = "pdsh.provider.test"
-private const val PROVIDER_FETCH_TAG: String = "pdsh.provider.fetch"
-private const val PROVIDER_ADVANCED_TAG: String = "pdsh.provider.advanced"
-private const val PROVIDER_NEXT_LAUNCH_DEFAULT: String = "下次默认"
+internal const val PROVIDER_CONNECTION_ADVANCED_TAG: String = "pdsh.provider.connection-advanced"
+internal const val PROVIDER_CONNECTION_DELETE_TAG: String = "pdsh.provider.connection-delete"
+internal const val PROVIDER_DELETE_KEY_TOGGLE_TAG: String = "pdsh.provider.delete-key"
+internal const val PROVIDER_MODEL_SEARCH_TAG: String = "pdsh.provider.model.search"
+internal const val PROVIDER_MODEL_ADD_CUSTOM_TAG: String = "pdsh.provider.model.add-custom"
+internal const val PROVIDER_EDITOR_DELETE_TAG: String = "pdsh.provider.editor.delete"
+internal const val PROVIDER_MODEL_VISION_TOGGLE_TAG: String = "pdsh.provider.model.vision-toggle"
+internal const val PROVIDER_MODEL_SHEET_DONE_TAG: String = "pdsh.provider.model.sheet.done"
+internal const val PROVIDER_MODEL_SHEET_DELETE_TAG: String = "pdsh.provider.model.sheet.delete"
 private const val PROVIDER_TEST_RESULT_TAG: String = "pdsh.provider.test-result"
 private const val PROVIDER_SAVE_RESULT_TAG: String = "pdsh.provider.save-result"
 private const val PROVIDER_FIELD_TAG_PREFIX: String = "pdsh.provider.field."
 
-/**
- * The token inventory of this page.
- *
- * `PageTokenReferenceTest`'s page map is owned by the session-pages lane; this
- * declaration is the entry that table has for this file. The equality there is
- * "declared == what the source reads", so the typography roles this file names
- * are part of the list together with the value tokens.
- */
+/** Token inventory pinned by `PageTokenReferenceTest`. */
 internal object ModelProviderSettingsPageTokens {
     val refs: List<String> = listOf(
         UiTokenNames.COLORS_ACCENT,
-        // The 默认 mark's check is drawn in the card's own ground colour, so the
-        // circle reads as a filled accent disc with the page's white through it.
-        UiTokenNames.COLORS_INPUT,
-        UiTokenNames.COLORS_PRIMARY,
-        UiTokenNames.COLORS_SECONDARY,
-        UiTokenNames.COLORS_SUCCESS,
-        UiTokenNames.COLORS_TERTIARY,
+        UiTokenNames.COLORS_BORDER_LIST,
         UiTokenNames.COLORS_DANGER,
+        UiTokenNames.COLORS_ICON_MUTED,
+        UiTokenNames.COLORS_PAGE,
+        UiTokenNames.COLORS_PAGE_WARNING,
+        UiTokenNames.COLORS_PRIMARY,
+        UiTokenNames.COLORS_PRIMARY_BUTTON,
+        UiTokenNames.COLORS_PRIMARY_BUTTON_INK,
+        UiTokenNames.COLORS_SECONDARY,
+        UiTokenNames.COLORS_SESSION_SUCCESS,
+        UiTokenNames.COLORS_SURFACE,
+        UiTokenNames.COLORS_TERTIARY,
+        UiTokenNames.COLORS_TEXT_PLACEHOLDER,
+        UiTokenNames.COLORS_TEXT_PRIMARY,
+        UiTokenNames.COLORS_TEXT_SECONDARY,
+        UiTokenNames.COLORS_USER_BUBBLE,
         UiTokenNames.TYPOGRAPHY_BODY,
         UiTokenNames.TYPOGRAPHY_SECONDARY,
+        UiTokenNames.SPACING_BADGE_INSET_H,
         UiTokenNames.SPACING_BADGE_INSET_V,
+        UiTokenNames.SPACING_CARD_INSET,
+        UiTokenNames.SPACING_COPY_GAP,
         UiTokenNames.SPACING_ICON_TEXT,
+        UiTokenNames.SPACING_JSON_STACK,
         UiTokenNames.GEOMETRY_PAGE_OUTER_MARGIN_H,
         UiTokenNames.GEOMETRY_PAGE_ROW_MIN_HEIGHT,
         UiTokenNames.GEOMETRY_STATUS_DOT_DIAMETER,
+        UiTokenNames.GEOMETRY_SUMMARY_DOT_DIAMETER,
         UiTokenNames.STROKE_HAIRLINE,
     )
 }

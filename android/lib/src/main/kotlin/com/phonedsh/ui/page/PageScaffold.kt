@@ -52,6 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.surface.BACK_GLYPH
+import com.phonedsh.ui.surface.SettingsNavAction
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
@@ -163,7 +166,7 @@ internal fun PageFrame(
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
             ) {
                 BasicText(
-                    text = title,
+                    text = pdshLocalize(title),
                     style = LocalUiType.current.pageTitle.copy(color = tokens.colors.textPrimary),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -171,7 +174,7 @@ internal fun PageFrame(
                 )
                 if (subtitle != null) {
                     BasicText(
-                        text = subtitle,
+                        text = pdshLocalize(subtitle),
                     style = LocalUiType.current.navSubtitle.copy(color = tokens.colors.textSubtle),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -183,13 +186,10 @@ internal fun PageFrame(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onBack != null) {
-                    BasicText(
-                        text = PAGE_BACK_GLYPH,
-                        style = LocalUiType.current.pageTitle.copy(color = tokens.colors.textPrimary),
-                        modifier = Modifier
-                            .clickable(role = Role.Button, onClick = onBack)
-                            .semantics { contentDescription = UiStrings.BACK }
-                            .padding(tokens.spacing.iconText),
+                    SettingsNavAction(
+                        text = BACK_GLYPH,
+                        onClick = onBack,
+                        description = pdshLocalize(UiStrings.BACK),
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -239,7 +239,9 @@ internal fun SectionHeader(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    val state = if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED
+    val localizedTitle = pdshLocalize(title)
+    val state = pdshLocalize(if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED)
+    val toggleLabel = pdshLocalize(if (expanded) UiStrings.COLLAPSED else UiStrings.EXPANDED)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -249,12 +251,12 @@ internal fun SectionHeader(
             .clip(RoundedCornerShape(tokens.radius.codeBlock))
             .clickable(
                 role = Role.Button,
-                onClickLabel = if (expanded) UiStrings.COLLAPSED else UiStrings.EXPANDED,
+                onClickLabel = toggleLabel,
                 onClick = onToggle,
             )
             .semantics(mergeDescendants = true) {
                 stateDescription = state
-                contentDescription = "$title · $state"
+                contentDescription = "$localizedTitle · $state"
             }
             .padding(
                 horizontal = tokens.geometry.pageOuterMarginH,
@@ -272,7 +274,7 @@ internal fun SectionHeader(
             onRotationChanged = onChevronRotationChanged,
         )
         BasicText(
-            text = title,
+            text = localizedTitle,
             style = type.secondary.copy(color = tokens.colors.textSecondary),
             modifier = Modifier
                 .weight(1f)
@@ -280,7 +282,7 @@ internal fun SectionHeader(
         )
         if (trailing != null) {
             BasicText(
-                text = trailing,
+                text = pdshLocalize(trailing),
                 style = type.secondary.copy(color = tokens.colors.textSecondary),
             )
         }
@@ -337,7 +339,7 @@ internal fun InfoRow(
             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             BasicText(
-                text = title,
+                text = pdshLocalize(title),
                 style = type.homeBody.copy(
                     color = if (enabled) tokens.colors.textPrimary else tokens.colors.textTertiary,
                 ),
@@ -345,14 +347,14 @@ internal fun InfoRow(
             )
             if (value != null) {
                 BasicText(
-                    text = value,
+                    text = pdshLocalize(value),
                     style = type.homeBody.copy(color = tone.ink(tokens)),
                 )
             }
         }
         if (subtitle != null) {
             BasicText(
-                text = subtitle,
+                text = pdshLocalize(subtitle),
                 style = type.secondary.copy(color = tokens.colors.textSecondary),
             )
         }
@@ -379,12 +381,14 @@ internal fun EmptyHint(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val localizedTitle = pdshLocalize(title)
+    val localizedHint = hint?.let { pdshLocalize(it) }
     Box(
         modifier = modifier
             .fillMaxSize()
             .testTag(tag)
             .semantics(mergeDescendants = true) {
-                contentDescription = listOfNotNull(title, hint).joinToString(". ")
+                contentDescription = listOfNotNull(localizedTitle, localizedHint).joinToString(". ")
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -392,9 +396,9 @@ internal fun EmptyHint(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
-            BasicText(text = title, style = type.homeBody.copy(color = tokens.colors.textPrimary))
-            if (hint != null) {
-                BasicText(text = hint, style = type.secondary.copy(color = tokens.colors.textSecondary))
+            BasicText(text = localizedTitle, style = type.homeBody.copy(color = tokens.colors.textPrimary))
+            if (localizedHint != null) {
+                BasicText(text = localizedHint, style = type.secondary.copy(color = tokens.colors.textSecondary))
             }
         }
     }

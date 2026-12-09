@@ -2121,6 +2121,8 @@ public fun PdshRecessedMePanel(
         state = SettingsScreenState.from(settings)
             .copy(scheduleCount = facts.automation.snapshot?.schedules?.size, tonoAccount = facts.tonoAccount),
         mode = SettingsPageMode.TAB,
+        recessed = true,
+        showTabBack = false,
         licenseEntries = facts.licenses?.map { license ->
             com.phonedsh.ui.page.AndroidLicenseNotice(
                 name = license.name ?: license.id,
@@ -2131,6 +2133,10 @@ public fun PdshRecessedMePanel(
         onNavigate = { destination ->
             when (destination) {
                 SettingsDestination.ABOUT -> onOpenLocalOverlay(PdshMeLocalOverlay.ABOUT)
+                SettingsDestination.ABOUT_HUB -> onOpenLocalOverlay(PdshMeLocalOverlay.ABOUT_HUB)
+                SettingsDestination.REMOTE_CONNECTIONS -> onOpenLocalOverlay(PdshMeLocalOverlay.REMOTE_CONNECTIONS)
+                SettingsDestination.GENERAL_DISPLAY -> onOpenLocalOverlay(PdshMeLocalOverlay.GENERAL_DISPLAY)
+                SettingsDestination.ENGINE_RUNTIME -> onOpenLocalOverlay(PdshMeLocalOverlay.ENGINE_RUNTIME)
                 SettingsDestination.PERMISSION_DEFAULTS -> onOpenLocalOverlay(PdshMeLocalOverlay.PERMISSION_DEFAULTS)
                 else -> PdshSettingsRows.targetOf(destination)?.let(onNavigate)
             }
@@ -2148,6 +2154,8 @@ public fun PdshRecessedMePanel(
         onOpenArchivedSessions = { onOpenLocalOverlay(PdshMeLocalOverlay.ARCHIVED_SESSIONS) },
         onOpenConnectedComputer = { onNavigate(PdshRoute.ConnectedComputer) },
         connectedComputerValue = connectedComputerValue,
+        currentWorkspaceIsBot = currentWorkspaceIsBot,
+        onSelectWorkspaceMode = onSelectWorkspaceMode,
         onSelectDefaultPermission = { tier -> onSettingsWrite(SettingsWrite.DefaultPermissionTier(tier)) },
         onToggleDeveloperTools = onToggleDeveloperTools,
         onBack = onClose,
@@ -2206,11 +2214,73 @@ public fun PdshMeLocalOverlayScreen(
             )
         }
         PdshMeLocalOverlay.ABOUT -> AboutSurface(facts = facts, onBack = onBack, backLevel = backLevel)
-        PdshMeLocalOverlay.REMOTE_CONNECTIONS,
-        PdshMeLocalOverlay.GENERAL_DISPLAY,
-        PdshMeLocalOverlay.ENGINE_RUNTIME,
-        PdshMeLocalOverlay.ABOUT_HUB,
-        -> AboutSurface(facts = facts, onBack = onBack, backLevel = backLevel)
+        PdshMeLocalOverlay.REMOTE_CONNECTIONS -> {
+            com.phonedsh.ui.page.RemoteConnectionsSettingsPage(
+                languageId = settings.preferences.language?.id,
+                onNavigate = { destination -> PdshSettingsRows.targetOf(destination)?.let(onNavigate) },
+                onBack = onBack,
+            )
+        }
+        PdshMeLocalOverlay.GENERAL_DISPLAY -> {
+            var showDevTools by remember { mutableStateOf(false) }
+            RouteBackLevel(backLevel, showDevTools) { showDevTools = false }
+            if (showDevTools) {
+                DeveloperToolsSurface(
+                    facts = facts,
+                    onBack = { showDevTools = false },
+                    backLevel = backLevel,
+                    onAction = onHostAction,
+                    actionAvailability = facts.actionAvailability,
+                )
+            } else {
+                com.phonedsh.ui.page.GeneralDisplaySettingsPage(
+                    state = settingsState,
+                    onNavigate = { destination ->
+                        if (destination == SettingsDestination.DEV_TOOLS) {
+                            showDevTools = true
+                        } else {
+                            PdshSettingsRows.targetOf(destination)?.let(onNavigate)
+                        }
+                    },
+                    onToggleBackgroundKeepAlive = { value ->
+                        onSettingsWrite(SettingsWrite.BackgroundKeepAlive(value))
+                    },
+                    onSelectBusyEnterMode = { mode -> onSettingsWrite(SettingsWrite.BusyEnter(mode)) },
+                    onSelectPreference = onPreferenceWrite,
+                    onSelectFontFamily = onSelectFontFamily,
+                    onToggleDeveloperTools = onToggleDeveloperTools,
+                    backLevel = backLevel,
+                    onBack = onBack,
+                )
+            }
+        }
+        PdshMeLocalOverlay.ENGINE_RUNTIME -> {
+            com.phonedsh.ui.page.EngineRuntimeSettingsPage(
+                state = settingsState,
+                onNavigate = { destination -> PdshSettingsRows.targetOf(destination)?.let(onNavigate) },
+                onRestartEngine = { onHostAction(PdshHostAction.RestartRuntime) },
+                onBack = onBack,
+            )
+        }
+        PdshMeLocalOverlay.ABOUT_HUB -> {
+            var showAboutDetail by remember { mutableStateOf(false) }
+            RouteBackLevel(backLevel, showAboutDetail) { showAboutDetail = false }
+            if (showAboutDetail) {
+                AboutSurface(
+                    facts = facts,
+                    onBack = { showAboutDetail = false },
+                    backLevel = backLevel,
+                )
+            } else {
+                com.phonedsh.ui.page.AboutHubSettingsPage(
+                    state = settingsState,
+                    onOpenAboutDetail = { showAboutDetail = true },
+                    licenseEntries = licenseEntries,
+                    backLevel = backLevel,
+                    onBack = onBack,
+                )
+            }
+        }
         PdshMeLocalOverlay.PERMISSION_DEFAULTS -> {
             PermissionDefaultsPage(
                 state = PermissionDefaultsState.from(
@@ -2384,6 +2454,10 @@ private fun SettingsRoute(
                     SettingsDestination.PERMISSION_DEFAULTS -> permissionDefaults = true
                     SettingsDestination.ABOUT -> surface = SettingsSurface.ABOUT
                     SettingsDestination.DEV_TOOLS -> surface = SettingsSurface.DEV_TOOLS
+                    SettingsDestination.REMOTE_CONNECTIONS -> planAOverlay = PdshMeLocalOverlay.REMOTE_CONNECTIONS
+                    SettingsDestination.GENERAL_DISPLAY -> planAOverlay = PdshMeLocalOverlay.GENERAL_DISPLAY
+                    SettingsDestination.ENGINE_RUNTIME -> planAOverlay = PdshMeLocalOverlay.ENGINE_RUNTIME
+                    SettingsDestination.ABOUT_HUB -> planAOverlay = PdshMeLocalOverlay.ABOUT_HUB
                     else -> PdshSettingsRows.targetOf(destination)?.let(onNavigate)
                 }
             },
@@ -2400,6 +2474,10 @@ private fun SettingsRoute(
             onOpenArchivedSessions = { archivedSessions = true },
             onOpenConnectedComputer = { onNavigate(PdshRoute.ConnectedComputer) },
             connectedComputerValue = connectedComputerValue,
+            showTabBack = showTabBack,
+            currentWorkspaceIsBot = currentWorkspaceIsBot,
+            onSwitchWorkspaceMode = onSwitchWorkspaceMode,
+            onSelectWorkspaceMode = onSelectWorkspaceMode,
             onSelectDefaultPermission = { tier -> onSettingsWrite(SettingsWrite.DefaultPermissionTier(tier)) },
             onToggleDeveloperTools = onToggleDeveloperTools,
             onBack = onBack,

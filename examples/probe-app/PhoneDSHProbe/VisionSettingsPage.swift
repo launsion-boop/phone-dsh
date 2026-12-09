@@ -30,7 +30,17 @@ struct VisionSettingsPage: View {
                 Text("可以说：用 UI-Venus 查看 Android 屏幕，帮我完成某项操作；或用 Qwen 识别屏幕。")
                 Text("每次观察只发送当前一张截图。动作执行前重新核对屏幕和目标，变化后重新观察。冷启动可能需要等待，最长 600 秒，不自动重复请求或操作。")
             }
-        }.navigationTitle("视觉模型").navigationBarTitleDisplayMode(.inline)
+        }
+        .homeGroupedList()
+        .navigationTitle("视觉模型")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("保存") { save() }
+                    .disabled(busy)
+                    .accessibilityIdentifier("vision.toolbar.save")
+            }
+        }
         .onAppear {
             let saved = VenusSettings.shared.load(); baseURL = saved.baseURL; model = saved.model
         }

@@ -590,7 +590,11 @@ struct NativeShell: View {
                     onOpenSession: {
                         selectedTab = .tasks
                         setPanelState(.chat)
-                    }
+                    },
+                    leadingSafeInset: leadingSafeInset,
+                    bottomSafeInset: bottomInset,
+                    isUnderLayer: true,
+                    topInset: 0
                 )
             }
             .offset(x: parallaxOffset)
