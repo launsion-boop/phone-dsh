@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.surface.SettingsFootnoteRow
 import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsHairline
@@ -116,7 +117,11 @@ public fun TonoAccountPage(
     modifier: Modifier = Modifier,
     onSetCloudTasks: (Boolean) -> Unit = {},
     onClaimCredits: () -> Unit = {},
+    languageId: String? = null,
 ) {
+    fun native(chinese: String, english: String): String =
+        UiStrings.settingsNativeText(languageId, chinese, english)
+
     var phone by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     LaunchedEffect(facts.revision) {
@@ -133,7 +138,7 @@ public fun TonoAccountPage(
         disabledContentColor = tokens.colors.textTertiary,
     )
     SettingsSubPageFrame(
-        title = "Tono 账号",
+        title = native("Tono 账号", "Tono Account"),
         onBack = onBack,
         rootTag = UiPageTags.TONO_ACCOUNT_ROOT,
         modifier = modifier,
@@ -144,20 +149,23 @@ public fun TonoAccountPage(
             verticalArrangement = Arrangement.Top,
         ) {
             if (facts.signedIn) {
-                item(key = "account.header") { SettingsSectionLabel("当前账号") }
+                item(key = "account.header") { SettingsSectionLabel(native("当前账号", "Current Account")) }
                 item(key = "account.card") {
                     SettingsGroupCard {
-                        InfoRow(title = "手机号", value = facts.phoneHint?.let { "尾号 $it" } ?: "已登录")
+                        InfoRow(
+                            title = native("手机号", "Phone"),
+                            value = facts.phoneHint?.let { native("尾号 $it", "Ending in $it") } ?: native("已登录", "Signed in"),
+                        )
                         SettingsHairline(Modifier.padding(horizontal = 16.dp))
-                        InfoRow(title = "需重新验证", value = facts.reverifyAt)
+                        InfoRow(title = native("需重新验证", "Re-verify by"), value = facts.reverifyAt)
                     }
                 }
                 if (facts.creditsShown) {
-                    item(key = "credits.header") { SettingsSectionLabel("积分") }
+                    item(key = "credits.header") { SettingsSectionLabel(native("积分", "Credits")) }
                     item(key = "credits.card") {
                         SettingsGroupCard {
                             InfoRow(
-                                title = "剩余积分",
+                                title = native("剩余积分", "Remaining Credits"),
                                 value = facts.creditsAvailable,
                                 modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CREDITS_AVAILABLE),
                             )
@@ -174,21 +182,29 @@ public fun TonoAccountPage(
                                             .heightIn(min = 46.dp)
                                             .testTag(UiPageTags.TONO_ACCOUNT_CREDITS_CLAIM),
                                     ) {
-                                        Text(text = "领取积分", fontWeight = FontWeight.Medium)
+                                        Text(
+                                            text = native("领取积分", "Claim Credits"),
+                                            fontWeight = FontWeight.Medium,
+                                        )
                                     }
                                 }
                             }
                         }
                     }
                     item(key = "credits.footer") {
-                        SettingsFootnoteRow(text = facts.creditsError ?: "云端模型、语音和网页搜索按用量扣积分。每个账号可以领取一次。")
+                        SettingsFootnoteRow(
+                            text = facts.creditsError ?: native(
+                                "云端模型、语音和网页搜索按用量扣积分。每个账号可以领取一次。",
+                                "Cloud models, voice, and web search use credits by usage. Each account can claim once.",
+                            ),
+                        )
                     }
                 }
                 item(key = "signout") {
                     Box(modifier = Modifier.padding(top = 14.dp)) {
                         SettingsGroupCard {
                             InfoRow(
-                                title = "退出登录",
+                                title = native("退出登录", "Sign Out"),
                                 value = null,
                                 tone = PageTone.DEGRADED,
                                 enabled = !busy,
@@ -199,10 +215,15 @@ public fun TonoAccountPage(
                     }
                 }
                 item(key = "signout.footer") {
-                    SettingsFootnoteRow(text = "退出后，云端模型和网页搜索改用你在「模型服务」和「网页搜索」里粘贴的密钥。")
+                    SettingsFootnoteRow(
+                        text = native(
+                            "退出后，云端模型和网页搜索改用你在「模型服务」和「网页搜索」里粘贴的密钥。",
+                            "After signing out, cloud models and web search fall back to the API keys saved in Model Service and Web Search.",
+                        ),
+                    )
                 }
             } else {
-                item(key = "login.header") { SettingsSectionLabel("手机号登录") }
+                item(key = "login.header") { SettingsSectionLabel(native("手机号登录", "Phone Sign-In")) }
                 item(key = "login.card") {
                     SettingsGroupCard {
                         Column(
@@ -211,7 +232,7 @@ public fun TonoAccountPage(
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            TonoTextField(phone, "手机号", KeyboardType.Phone, UiPageTags.TONO_ACCOUNT_PHONE) { phone = it }
+                            TonoTextField(phone, native("手机号", "Phone number"), KeyboardType.Phone, UiPageTags.TONO_ACCOUNT_PHONE) { phone = it }
                             Button(
                                 onClick = { onRequestCode(phone) },
                                 enabled = !busy,
@@ -222,10 +243,13 @@ public fun TonoAccountPage(
                                     .heightIn(min = 46.dp)
                                     .testTag(UiPageTags.TONO_ACCOUNT_REQUEST_CODE),
                             ) {
-                                Text(text = "获取验证码", fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = native("获取验证码", "Get Code"),
+                                    fontWeight = FontWeight.Medium,
+                                )
                             }
                             if (facts.codeSent) {
-                                TonoTextField(code, "验证码", KeyboardType.NumberPassword, UiPageTags.TONO_ACCOUNT_CODE) { code = it }
+                                TonoTextField(code, native("验证码", "Verification code"), KeyboardType.NumberPassword, UiPageTags.TONO_ACCOUNT_CODE) { code = it }
                                 Button(
                                     onClick = { onSignIn(code) },
                                     enabled = !busy,
@@ -236,7 +260,10 @@ public fun TonoAccountPage(
                                         .heightIn(min = 46.dp)
                                         .testTag(UiPageTags.TONO_ACCOUNT_SIGN_IN),
                                 ) {
-                                    Text(text = "登录", fontWeight = FontWeight.Medium)
+                                    Text(
+                                        text = native("登录", "Sign In"),
+                                        fontWeight = FontWeight.Medium,
+                                    )
                                 }
                             }
                         }
@@ -256,7 +283,7 @@ public fun TonoAccountPage(
                 }
             }
             // 云端任务: the same section signed in or out, as on iOS.
-            item(key = "cloudtasks.header") { SettingsSectionLabel("云端任务") }
+            item(key = "cloudtasks.header") { SettingsSectionLabel(native("云端任务", "Cloud Tasks")) }
             item(key = "cloudtasks.card") {
                 SettingsGroupCard {
                     // The switch and its caption are written here, not in a helper, so the
@@ -283,7 +310,7 @@ public fun TonoAccountPage(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         BasicText(
-                            text = "接收其他设备的任务",
+                            text = native("接收其他设备的任务", "Receive tasks from other devices"),
                             modifier = Modifier.weight(1f),
                             style = type.body.copy(color = if (enabled) tokens.colors.primary else tokens.colors.tertiary),
                         )
@@ -291,14 +318,19 @@ public fun TonoAccountPage(
                     }
                     SettingsHairline(Modifier.padding(horizontal = 16.dp))
                     InfoRow(
-                        title = "状态",
+                        title = native("状态", "Status"),
                         value = facts.cloudTasksStatus,
                         modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_STATUS),
                     )
                 }
             }
             item(key = "cloudtasks.footer") {
-                SettingsFootnoteRow(text = "开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。任务在这台手机上运行，需要权限时仍会照常询问你。")
+                SettingsFootnoteRow(
+                    text = native(
+                        "开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。任务在这台手机上运行，需要权限时仍会照常询问你。",
+                        "When enabled, tasks left for this phone from your other signed-in devices are stored encrypted in the cloud until fetched. Tasks run on this phone and still ask for permissions as usual.",
+                    ),
+                )
             }
         }
     }

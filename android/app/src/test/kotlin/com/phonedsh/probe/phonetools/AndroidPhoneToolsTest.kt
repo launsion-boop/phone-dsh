@@ -224,7 +224,7 @@ class AndroidPhoneToolsTest {
                         LocalNetworkServiceItem(
                             id = "mcp-1",
                             name = "Studio Mac",
-                            url = "https://studio.local:8443/mcp",
+                            url = "https://studio.example.invalid:8443/mcp",
                         ),
                     ),
                 )
@@ -732,7 +732,7 @@ class AndroidPhoneToolsTest {
                             ContactsContract.CommonDataKinds.Email.ADDRESS,
                         ),
                     ).apply {
-                        addRow(arrayOf("1", "alice@example.com"))
+                        addRow(arrayOf("1", "alice@example.invalid"))
                         addRow(arrayOf("2", "bad-email"))
                         createdCursors.add(this)
                     }
@@ -764,7 +764,7 @@ class AndroidPhoneToolsTest {
         assertEquals("Alice", alice.getString("name"))
         assertTrue(alice.getBoolean("masked"))
         assertEquals("***8000", alice.getJSONArray("phones").getString(0))
-        assertEquals("a***@example.com", alice.getJSONArray("emails").getString(0))
+        assertEquals("a***@example.invalid", alice.getJSONArray("emails").getString(0))
         val bob = data1.getJSONArray("items").getJSONObject(1)
         assertEquals("***", bob.getJSONArray("phones").getString(0))
         assertEquals("***", bob.getJSONArray("emails").getString(0))
@@ -779,7 +779,7 @@ class AndroidPhoneToolsTest {
         assertTrue(revealed.getBoolean("ok"))
         assertFalse(revealed.getJSONObject("data").getBoolean("masked"))
         assertEquals("+86 138-0013-8000", revealed.getJSONObject("data").getJSONArray("phones").getString(0))
-        assertEquals("alice@example.com", revealed.getJSONObject("data").getJSONArray("emails").getString(0))
+        assertEquals("alice@example.invalid", revealed.getJSONObject("data").getJSONArray("emails").getString(0))
 
         // cursor == total returns empty page with nextCursor=null
         val atEnd = dispatchJson(tools, "contacts.get", """{"cursor":3,"limit":10}""")

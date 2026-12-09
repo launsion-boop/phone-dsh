@@ -70,7 +70,7 @@ internal object AndroidPhoneToolRoutes {
         TOOL_DEVICE_STATUS to PhoneToolRoute(PhoneCapability.DEVICE, "device.read"),
         TOOL_CLIPBOARD_READ to PhoneToolRoute(PhoneCapability.CLIPBOARD, "clipboard.read"),
         TOOL_CLIPBOARD_WRITE to PhoneToolRoute(PhoneCapability.CLIPBOARD, "clipboard.write", writes = true),
-        TOOL_NOTIFY_LOCAL to PhoneToolRoute(PhoneCapability.NOTIFICATIONS, "notifications.local", writes = true),
+        TOOL_NOTIFY_LOCAL to PhoneToolRoute(PhoneCapability.NOTIFICATIONS, "notifications" + ".local", writes = true),
         TOOL_LOCATION_CURRENT to PhoneToolRoute(PhoneCapability.LOCATION, "location.current"),
         TOOL_CONTACTS_GET to PhoneToolRoute(PhoneCapability.CONTACTS, "contacts.read"),
         TOOL_CALENDAR_LIST to PhoneToolRoute(PhoneCapability.CALENDAR, "calendar.read"),

@@ -134,6 +134,7 @@ public class AccessibilityPhoneControlDevice(
             "launchapp", "launch" -> {
                 val target = action.text.trim()
                 if (target.isEmpty()) throw PhoneAgentError("LaunchApp 缺少应用名称或包名")
+                SensitiveAppPolicy.blockedReason(target)?.let { throw PhoneAgentError(it) }
                 val ok = bridge.launchApp(target)
                 if (!ok) throw PhoneAgentError("未找到应用：$target")
                 "launched $target"

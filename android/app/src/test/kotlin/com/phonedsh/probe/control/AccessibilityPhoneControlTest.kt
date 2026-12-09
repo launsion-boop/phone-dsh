@@ -3,6 +3,10 @@
 package com.phonedsh.probe.control
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
 import com.phonedsh.adb.AdbCommandExecuting
 import com.phonedsh.adb.AdbEndpoint
 import com.phonedsh.adb.AdbShellResult
@@ -26,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class AccessibilityPhoneControlTest {
@@ -33,6 +38,7 @@ class AccessibilityPhoneControlTest {
     @After
     fun resetSdkProvider() {
         AccessibilityPhoneControlService.sdkIntProvider = { android.os.Build.VERSION.SDK_INT }
+        AccessibilityPhoneControlService.foregroundTargetProvider = null
     }
 
     private class FakeAccessibilityBridge(
@@ -363,5 +369,103 @@ class AccessibilityPhoneControlTest {
             cancelled = true
         }
         assertTrue(cancelled)
+    }
+
+    @Test
+    fun activeControlShowsPersistentNotificationAndStopIntentRevokesTask() {
+        val controller = Robolectric.buildService(AccessibilityPhoneControlService::class.java).create()
+        val service = controller.get()
+        val nm = service.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowNm = shadowOf(nm)
+
+        assertTrue(service.beginTask("tok-visible"))
+        assertTrue(service.isControlIndicatorVisible)
+
+        val posted = shadowNm.getNotification(AccessibilityPhoneControlService.CONTROL_NOTIFICATION_ID)
+        assertTrue("Expected persistent active-control notification", posted != null)
+        assertTrue(
+            "Notification must be ongoing",
+            (posted!!.flags and Notification.FLAG_ONGOING_EVENT) != 0,
+        )
+        val title = posted.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        assertTrue("Notification title should identify phoneDSH control: $title", title.contains("phoneDSH"))
+        assertTrue("Notification should expose an actionable Stop button", posted.actions?.isNotEmpty() == true)
+
+        // Tapping Stop fires ACTION_STOP_CONTROL, which immediately revokes the active task and dismisses the notification.
+        service.onStartCommand(Intent(AccessibilityPhoneControlService.ACTION_STOP_CONTROL), 0, 1)
+        assertFalse(service.isControlIndicatorVisible)
+        assertNull(shadowNm.getNotification(AccessibilityPhoneControlService.CONTROL_NOTIFICATION_ID))
+        assertThrows(PhoneAgentError::class.java) {
+            service.performSystemAction("tok-visible", AccessibilityService.GLOBAL_ACTION_BACK)
+        }
+
+        // Starting again and ending normally also dismisses the notification.
+        assertTrue(service.beginTask("tok-end"))
+        assertTrue(service.isControlIndicatorVisible)
+        service.endTask("tok-end")
+        assertFalse(service.isControlIndicatorVisible)
+        assertNull(shadowNm.getNotification(AccessibilityPhoneControlService.CONTROL_NOTIFICATION_ID))
+
+        controller.destroy()
+    }
+
+    @Test
+    fun sensitivePackagesAndSecuritySettingsAreBlockedAcrossAllControlPaths() = runBlocking<Unit> {
+        val controller = Robolectric.buildService(AccessibilityPhoneControlService::class.java).create()
+        val service = controller.get()
+        assertTrue(service.beginTask("tok-sensitive"))
+
+        val blockedTargets = listOf(
+            "com.agilebits.onepassword" to "com.agilebits.onepassword.VaultActivity",
+            "com.x8bit.bitwarden" to "com.x8bit.bitwarden.MainActivity",
+            "keepass2android.keepass2android" to "keepass2android.PasswordActivity",
+            "com.dashlane" to "com.dashlane.MainActivity",
+            "com.lastpass.lpandroid" to "com.lastpass.lpandroid.VaultActivity",
+            "com.eg.android.AlipayGphone" to "com.eg.android.AlipayGphone.PayActivity",
+            "com.google.android.apps.walletnfcrel" to "com.google.android.apps.wallet.MainActivity",
+            "com.chase.sig.android" to "com.chase.sig.android.ChaseActivity",
+            "com.icbc" to "com.icbc.BankActivity",
+            "com.example.mobilebank" to "com.example.mobilebank.HomeActivity",
+            "com.android.keychain" to "com.android.keychain.KeyChainActivity",
+            "com.android.settings" to "com.android.settings.biometrics.fingerprint.FingerprintEnrollIntroduction",
+            "com.android.settings" to "com.android.settings.password.ChooseLockPassword",
+        )
+
+        for ((pkg, cls) in blockedTargets) {
+            assertTrue("Expected blocked reason for $pkg/$cls", SensitiveAppPolicy.blockedReason(pkg, cls) != null)
+            AccessibilityPhoneControlService.foregroundTargetProvider = { pkg to cls }
+
+            assertThrows("Screenshot must block $pkg/$cls", PhoneAgentError::class.java) {
+                runBlocking { service.captureScreenshot("tok-sensitive") }
+            }
+            assertThrows("UI tree read must block $pkg/$cls", PhoneAgentError::class.java) {
+                service.readUiTreeSummary("tok-sensitive")
+            }
+            assertThrows("Tap gesture must block $pkg/$cls", PhoneAgentError::class.java) {
+                runBlocking { service.dispatchTap("tok-sensitive", 100f, 100f) }
+            }
+            assertThrows("Text input must block $pkg/$cls", PhoneAgentError::class.java) {
+                service.inputText("tok-sensitive", "hello")
+            }
+        }
+
+        // Sensitive packages cannot be launched via service or AccessibilityPhoneControlDevice either.
+        assertThrows(PhoneAgentError::class.java) {
+            service.launchApp("com.x8bit.bitwarden")
+        }
+        val bridge = FakeAccessibilityBridge()
+        val device = AccessibilityPhoneControlDevice(bridge, tokenGenerator = { "tok-dev" })
+        device.prepare()
+        assertThrows(PhoneAgentError::class.java) {
+            runBlocking { device.perform(PhoneAction(name = "launchapp", text = "com.agilebits.onepassword")) }
+        }
+        assertFalse(bridge.events.any { it.startsWith("launch:") })
+
+        // Ordinary apps and non-security settings remain allowed.
+        assertNull(SensitiveAppPolicy.blockedReason("com.example.notes", "com.example.notes.MainActivity"))
+        assertNull(SensitiveAppPolicy.blockedReason("com.android.settings", "com.android.settings.Settings"))
+
+        service.endTask("tok-sensitive")
+        controller.destroy()
     }
 }

@@ -4,6 +4,10 @@ package com.phonedsh.probe.control
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,7 +25,9 @@ import com.phonedsh.venus.PhoneAgentError
 import com.phonedsh.venus.PhoneFrame
 import java.io.ByteArrayOutputStream
 import java.util.Collections
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
@@ -60,29 +66,218 @@ public interface AccessibilityControlBridge {
 }
 
 /**
+ * Explicit deny-list of sensitive applications and system security/credential surfaces
+ * that [AccessibilityPhoneControlService] must never screenshot, inspect, drive, or launch.
+ */
+public object SensitiveAppPolicy {
+    private val DENIED_EXACT_PACKAGES: Set<String> = setOf(
+        // Password managers & authenticators
+        "com.agilebits.onepassword",
+        "com.onepassword.android",
+        "com.x8bit.bitwarden",
+        "com.x8bit.bitwarden.beta",
+        "keepass2android.keepass2android",
+        "keepass2android.keepass2android_nonet",
+        "com.kunzisoft.keepass.free",
+        "com.kunzisoft.keepass.libre",
+        "com.kunzisoft.keepass.pro",
+        "com.dashlane",
+        "com.lastpass.lpandroid",
+        "com.lastpass.authenticator",
+        "com.enpass.android",
+        "com.keepersecurity.android",
+        "com.nordpass.android",
+        "proton.android.pass",
+        "com.authy.authy",
+        "com.google.android.apps.authenticator2",
+        "com.azure.authenticator",
+        "com.android.credentialmanager",
+        // Payment & wallet apps
+        "com.eg.android.alipaygphone",
+        "com.unionpay",
+        "com.google.android.apps.walletnfcrel",
+        "com.samsung.android.spay",
+        "com.huawei.wallet",
+        "com.mipay.wallet",
+        "com.paypal.android.p2pmobile",
+        "com.venmo",
+        "com.squareup.cash",
+        // Major banking apps
+        "com.icbc",
+        "com.icbc.im",
+        "com.chinamworld.main",
+        "com.chinamworld.bocmbci",
+        "com.android.bankabc",
+        "cmb.pb",
+        "com.bankcomm.bankcomm",
+        "com.pingan.paces.ccms",
+        "com.chase.sig.android",
+        "com.infonow.bofa",
+        "com.wf.wellsfargomobile",
+        "com.citi.citimobile",
+        "com.htsu.hsbcpersonalbanking",
+        "com.barclays.android.barclaysmobilebanking",
+        "com.revolut.revolut",
+        "co.uk.getmondo",
+        "com.nu.production",
+        // System credential, permission, and package-installer surfaces
+        "com.android.keychain",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+    )
+
+    private val DENIED_PACKAGE_PREFIXES: List<String> = listOf(
+        "keepass2android.",
+        "com.kunzisoft.keepass.",
+        "com.agilebits.onepassword.",
+        "com.onepassword.",
+        "com.x8bit.bitwarden.",
+        "com.android.systemui.biometrics",
+        "com.google.android.gms.auth",
+        "com.google.android.gms.fido",
+        "com.google.android.gms.credential",
+    )
+
+    private val SENSITIVE_PACKAGE_SEGMENTS: Set<String> = setOf(
+        "bank",
+        "banking",
+        "ebank",
+        "mbank",
+        "mobilebank",
+        "netbank",
+        "password",
+        "passman",
+        "keepass",
+        "bitwarden",
+        "1password",
+        "onepassword",
+        "lastpass",
+        "dashlane",
+        "authenticator",
+        "keychain",
+        "biometric",
+        "wallet",
+        "spay",
+        "alipay",
+        "unionpay",
+    )
+
+    private val SETTINGS_PACKAGES: Set<String> = setOf(
+        "com.android.settings",
+        "com.miui.securitycenter",
+        "com.huawei.systemmanager",
+        "com.samsung.android.lool",
+        "com.coloros.safecenter",
+        "com.oplus.safecenter",
+        "com.vivo.permissionmanager",
+    )
+
+    private val SENSITIVE_SETTINGS_KEYWORDS: List<String> = listOf(
+        "security",
+        "biometric",
+        "fingerprint",
+        "face",
+        "lockscreen",
+        "chooselock",
+        "confirmlock",
+        "password",
+        "credential",
+        "cryptkeeper",
+        "trustagent",
+        "deviceadmin",
+        "accessibility",
+        "keyguard",
+        "passkey",
+        "autofill",
+        "screenlock",
+        "pin",
+        "pattern",
+    )
+
+    public fun isSensitivePackage(packageName: String?): Boolean {
+        val pkg = packageName?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (pkg.isEmpty()) return false
+        if (pkg in DENIED_EXACT_PACKAGES) return true
+        if (DENIED_PACKAGE_PREFIXES.any { pkg.startsWith(it) }) return true
+        val segments = pkg.split('.', '_', '-')
+        return segments.any { it in SENSITIVE_PACKAGE_SEGMENTS }
+    }
+
+    public fun isSensitiveSettingsSurface(packageName: String?, className: String?): Boolean {
+        val pkg = packageName?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (pkg !in SETTINGS_PACKAGES) return false
+        val cls = className?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (cls.isEmpty()) return false
+        return SENSITIVE_SETTINGS_KEYWORDS.any { cls.contains(it) }
+    }
+
+    /**
+     * Returns `null` when [packageName]/[className] is permitted for automated control,
+     * or a user-facing denial reason when blocked by the sensitive-app policy.
+     */
+    public fun blockedReason(packageName: String?, className: String? = null): String? {
+        val pkg = packageName?.trim().orEmpty()
+        if (pkg.isEmpty()) return null
+        if (isSensitivePackage(pkg)) {
+            return "出于安全保护，已拒绝在敏感应用（$pkg，如银行/密码管理/支付/系统凭证）中执行截屏或控屏操作 (blocked sensitive package: $pkg)"
+        }
+        if (isSensitiveSettingsSurface(pkg, className)) {
+            return "出于安全保护，已拒绝在系统安全/生物识别/锁屏设置页面（${className.orEmpty()}）中执行截屏或控屏操作 (blocked sensitive settings activity)"
+        }
+        return null
+    }
+}
+
+/**
  * Android native AccessibilityService for zero-peripheral visual screen control.
  *
  * Security invariants:
- * - [onAccessibilityEvent] is intentionally a no-op: zero silent background data collection or actions.
+ * - [onAccessibilityEvent] only tracks the active foreground package/class from
+ *   `TYPE_WINDOW_STATE_CHANGED` for [SensitiveAppPolicy] enforcement (zero content collection).
  * - Every screenshot, UI tree read, gesture, global action, and text entry requires a matching
- *   explicit [activeTaskToken].
+ *   explicit [activeTaskToken] and posts a persistent ongoing notification with a Stop action.
+ * - [SensitiveAppPolicy] blocks banking, password-manager, payment/wallet, and system security/
+ *   biometric settings surfaces from screenshots, UI inspection, gestures, text input, and launch.
  * - [stopCurrentTask], [onInterrupt], [onUnbind], and [onDestroy] immediately clear the active task
- *   token and cancel every suspended continuation.
+ *   token, dismiss the active-control notification, and cancel every suspended continuation.
  */
 public class AccessibilityPhoneControlService : AccessibilityService() {
 
     private val activeTaskToken = AtomicReference<String?>(null)
     private val frameCounter = AtomicInteger(0)
+    private val indicatorVisible = AtomicBoolean(false)
+    private val lastForegroundPackage = AtomicReference<String?>(null)
+    private val lastForegroundClass = AtomicReference<String?>(null)
     private val pendingContinuations: MutableSet<CancellableContinuation<*>> =
         Collections.newSetFromMap(ConcurrentHashMap())
+
+    public val isControlIndicatorVisible: Boolean
+        get() = indicatorVisible.get()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeInstance.set(this)
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_CONTROL) {
+            stopCurrentTask()
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Deliberately empty: no silent background capture or manipulation.
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            val cls = event.className?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            if (pkg != null) {
+                lastForegroundPackage.set(pkg)
+                lastForegroundClass.set(cls)
+            }
+        }
     }
 
     override fun onInterrupt() {
@@ -103,17 +298,24 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
 
     public fun beginTask(taskToken: String): Boolean {
         if (taskToken.isBlank()) return false
-        return activeTaskToken.compareAndSet(null, taskToken)
+        val started = activeTaskToken.compareAndSet(null, taskToken)
+        if (started) {
+            showActiveControlNotification()
+        }
+        return started
     }
 
     public fun endTask(taskToken: String) {
         if (taskToken.isBlank()) return
-        activeTaskToken.compareAndSet(taskToken, null)
+        if (activeTaskToken.compareAndSet(taskToken, null)) {
+            dismissActiveControlNotification()
+        }
     }
 
-    /** Emergency stop: revokes task token and cancels all in-flight gestures/screenshots. */
+    /** Emergency stop: revokes task token, dismisses the active indicator, and cancels all in-flight operations. */
     public fun stopCurrentTask() {
         activeTaskToken.set(null)
+        dismissActiveControlNotification()
         val snapshot = pendingContinuations.toList()
         pendingContinuations.clear()
         val cause = CancellationException("控屏任务已急停")
@@ -130,6 +332,84 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
         }
     }
 
+    internal fun requireAllowedForeground() {
+        val overrideTarget = foregroundTargetProvider?.invoke()
+        val rootPkg = if (overrideTarget != null) {
+            overrideTarget.first
+        } else {
+            runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        }
+        val trackedPkg = overrideTarget?.first ?: lastForegroundPackage.get()
+        val effectivePkg = rootPkg?.takeIf { it.isNotBlank() } ?: trackedPkg
+        val effectiveClass = if (overrideTarget != null) {
+            overrideTarget.second
+        } else if (effectivePkg != null && effectivePkg == trackedPkg) {
+            lastForegroundClass.get()
+        } else {
+            null
+        }
+        val blocked = SensitiveAppPolicy.blockedReason(effectivePkg, effectiveClass)
+        if (blocked != null) {
+            throw PhoneAgentError(blocked)
+        }
+    }
+
+    private fun showActiveControlNotification() {
+        indicatorVisible.set(true)
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (sdkIntProvider() >= Build.VERSION_CODES.O) {
+                val channelName = if (Locale.getDefault().language.equals("en", ignoreCase = true)) {
+                    "Screen Control Active"
+                } else {
+                    "屏幕控制状态"
+                }
+                val channel = NotificationChannel(
+                    CONTROL_NOTIFICATION_CHANNEL_ID,
+                    channelName,
+                    NotificationManager.IMPORTANCE_LOW,
+                )
+                nm.createNotificationChannel(channel)
+            }
+            val stopIntent = Intent(this, AccessibilityPhoneControlService::class.java).apply {
+                action = ACTION_STOP_CONTROL
+            }
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val stopPendingIntent = PendingIntent.getService(this, 0, stopIntent, pendingFlags)
+            val isEn = Locale.getDefault().language.equals("en", ignoreCase = true)
+            val title = if (isEn) {
+                "phoneDSH is controlling the screen — Stop"
+            } else {
+                "phoneDSH 正在控制屏幕 — 点击停止"
+            }
+            val stopLabel = if (isEn) "Stop" else "停止"
+            val builder = if (sdkIntProvider() >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, CONTROL_NOTIFICATION_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+            @Suppress("DEPRECATION")
+            val notification = builder
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle(title)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(stopPendingIntent)
+                .addAction(android.R.drawable.ic_media_pause, stopLabel, stopPendingIntent)
+                .build()
+            nm.notify(CONTROL_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun dismissActiveControlNotification() {
+        indicatorVisible.set(false)
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            nm.cancel(CONTROL_NOTIFICATION_ID)
+        }
+    }
+
     public fun currentScreenSize(): Pair<Int, Int> {
         val metrics = resources.displayMetrics
         val w = metrics.widthPixels.coerceAtLeast(1)
@@ -139,6 +419,7 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
 
     public suspend fun captureScreenshot(taskToken: String): PhoneFrame {
         requireActiveTask(taskToken)
+        requireAllowedForeground()
         if (sdkIntProvider() < Build.VERSION_CODES.R) {
             throw PhoneAgentError(API_BELOW_30_SCREENSHOT_ERROR)
         }
@@ -254,6 +535,7 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
 
     public fun readUiTreeSummary(taskToken: String): String {
         requireActiveTask(taskToken)
+        requireAllowedForeground()
         val root = rootInActiveWindow ?: return ""
         val (w, h) = currentScreenSize()
         val snapshot = snapshotAndRecycle(root, depth = 0)
@@ -296,6 +578,8 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
     }
 
     public suspend fun dispatchTap(taskToken: String, x: Float, y: Float, durationMs: Long = 80L) {
+        requireActiveTask(taskToken)
+        requireAllowedForeground()
         val (cx, cy) = clampPoint(x, y)
         val path = Path().apply { moveTo(cx, cy) }
         val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceAtLeast(1L))
@@ -321,6 +605,8 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
         y2: Float,
         durationMs: Long = 300L,
     ) {
+        requireActiveTask(taskToken)
+        requireAllowedForeground()
         val (sx, sy) = clampPoint(x1, y1)
         val (ex, ey) = clampPoint(x2, y2)
         val path = Path().apply {
@@ -333,6 +619,7 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
 
     private suspend fun dispatchGestureAwait(taskToken: String, gesture: GestureDescription) {
         requireActiveTask(taskToken)
+        requireAllowedForeground()
         suspendCancellableCoroutine<Unit> { cont ->
             pendingContinuations.add(cont)
             cont.invokeOnCancellation { pendingContinuations.remove(cont) }
@@ -369,6 +656,7 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
 
     public fun inputText(taskToken: String, text: String): Boolean {
         requireActiveTask(taskToken)
+        requireAllowedForeground()
         val target = findEditableNode() ?: return false
         try {
             if (target.isPassword) {
@@ -439,6 +727,7 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
     public fun launchApp(appNameOrPackage: String): Boolean {
         val query = appNameOrPackage.trim()
         if (query.isEmpty()) return false
+        SensitiveAppPolicy.blockedReason(query)?.let { throw PhoneAgentError(it) }
         val pm = packageManager
         val directIntent = pm.getLaunchIntentForPackage(query)
         if (directIntent != null) {
@@ -455,6 +744,7 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
             info.loadLabel(pm).toString().contains(query, ignoreCase = true)
         } ?: return false
         val pkg = fuzzy.activityInfo?.packageName ?: return false
+        SensitiveAppPolicy.blockedReason(pkg)?.let { throw PhoneAgentError(it) }
         val intent = pm.getLaunchIntentForPackage(pkg) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(intent)
@@ -480,6 +770,9 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
         public const val JPEG_QUALITY: Int = 80
         public const val SCREENSHOT_RETRY_BACKOFF_MS: Long = 350L
         public const val DOUBLE_TAP_GAP_MS: Long = 100L
+        public const val ACTION_STOP_CONTROL: String = "com.phonedsh.probe.control.ACTION_STOP_CONTROL"
+        public const val CONTROL_NOTIFICATION_CHANNEL_ID: String = "pdsh_screen_control_active"
+        public const val CONTROL_NOTIFICATION_ID: Int = 0x50445348
         public const val API_BELOW_30_SCREENSHOT_ERROR: String =
             "当前 Android 版本低于 Android 11（API 30），无障碍原生截屏不可用；请升级系统或切换本地无线 ADB 控屏后端"
 
@@ -487,6 +780,9 @@ public class AccessibilityPhoneControlService : AccessibilityService() {
 
         @Volatile
         internal var sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT }
+
+        @Volatile
+        internal var foregroundTargetProvider: (() -> Pair<String?, String?>)? = null
 
         public fun current(): AccessibilityPhoneControlService? = activeInstance.get()
     }

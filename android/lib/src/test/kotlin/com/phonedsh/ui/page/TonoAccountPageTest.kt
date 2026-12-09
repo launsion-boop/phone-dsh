@@ -27,7 +27,11 @@ class TonoAccountPageTest {
     private val footer = "开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。" +
         "任务在这台手机上运行，需要权限时仍会照常询问你。"
 
-    private fun show(facts: TonoAccountFacts, onSetCloudTasks: (Boolean) -> Unit = {}) {
+    private fun show(
+        facts: TonoAccountFacts,
+        onSetCloudTasks: (Boolean) -> Unit = {},
+        languageId: String? = "zh",
+    ) {
         compose.setContent {
             PdshTheme {
                 TonoAccountPage(
@@ -37,6 +41,7 @@ class TonoAccountPageTest {
                     onSignIn = {},
                     onSignOut = {},
                     onSetCloudTasks = onSetCloudTasks,
+                    languageId = languageId,
                 )
             }
         }
@@ -99,5 +104,33 @@ class TonoAccountPageTest {
         compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_TOGGLE).performClick()
 
         assertEquals(emptyList<Boolean>(), asked)
+    }
+
+    @Test
+    fun `english mode renders localized CTA buttons when signed out and signed in`() {
+        show(TonoAccountFacts(available = true, codeSent = true), languageId = "en")
+        compose.onNodeWithText("Tono Account").assertExists()
+        compose.onNodeWithText("Phone Sign-In").assertExists()
+        compose.onNodeWithText("Get Code").assertExists()
+        compose.onNodeWithText("Sign In").assertExists()
+    }
+
+    @Test
+    fun `english mode renders localized claim credits and sign out when signed in`() {
+        show(
+            TonoAccountFacts(
+                available = true,
+                signedIn = true,
+                phoneHint = "1234",
+                creditsShown = true,
+                creditsAvailable = "10.00",
+                creditsClaimable = true,
+            ),
+            languageId = "en",
+        )
+        compose.onNodeWithText("Current Account").assertExists()
+        compose.onNodeWithText("Claim Credits").assertExists()
+        scrollTo("Sign Out")
+        compose.onNodeWithText("Sign Out").assertExists()
     }
 }

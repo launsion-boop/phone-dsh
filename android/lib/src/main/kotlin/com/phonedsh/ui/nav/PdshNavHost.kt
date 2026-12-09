@@ -873,6 +873,7 @@ public fun PdshNavHost(
                 onSignOut = { onHostAction(PdshHostAction.TonoAccountSignOut) },
                 onSetCloudTasks = { onHostAction(PdshHostAction.TonoAccountSetCloudTasks(it)) },
                 onClaimCredits = { onHostAction(PdshHostAction.TonoAccountClaimCredits) },
+                languageId = facts.settings.preferences.language?.id,
             )
             is PdshRoute.McpEditor -> McpEditorRoute(route, facts, onBack, onHostAction)
             PdshRoute.Runtime -> RuntimeRoute(facts, onBack, onHostAction, backLevel)

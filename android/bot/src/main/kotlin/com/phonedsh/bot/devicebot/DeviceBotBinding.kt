@@ -88,7 +88,6 @@ public object DeviceBotText {
 
     private val KNOWN_HARDWARE_PREFIXES: List<String> = listOf(
         "xiaozhi link",
-        "xiaozhi-link",
         "xiaozhilink",
         "phoneagent",
         "小智 link",
@@ -140,7 +139,7 @@ public object DeviceBotText {
     }
 
     private fun stripKnownHardwarePrefix(cleaned: String): String? {
-        val lower = cleaned.lowercase(Locale.ROOT)
+        val lower = cleaned.lowercase(Locale.ROOT).replace('-', ' ').replace('_', ' ')
         for (prefix in KNOWN_HARDWARE_PREFIXES) {
             if (!lower.startsWith(prefix)) continue
             if (cleaned.length == prefix.length) return ""

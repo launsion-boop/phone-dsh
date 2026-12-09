@@ -242,7 +242,7 @@ class PhoneAgentTest {
         // 1. VenusConfiguration rejects insecure http, userinfo, query, fragment, multiline model.
         for (bad in listOf(
             VenusConfiguration(baseUrl = "http://vision.example/v1"),
-            VenusConfiguration(baseUrl = "https://user:pass@vision.example/v1"),
+            VenusConfiguration(baseUrl = "https://user:pass@example.invalid/v1"),
             VenusConfiguration(baseUrl = "https://vision.example/v1?x=1"),
             VenusConfiguration(baseUrl = "https://vision.example/v1#frag"),
             VenusConfiguration(baseUrl = "https://vision.example/v1", model = "bad\nmodel"),
