@@ -13,7 +13,7 @@
   "source": {
     "file": "ChatPreferencesPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/ChatPreferencesPage.swift",
-    "lines": 84,
+    "lines": 87,
     "structLine": 7,
     "renderedFrom": [
       "body"
@@ -260,8 +260,8 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPreferencesPage.swift:80",
-      "anchor": "Button(\"完成\") { dismiss() }.fontWeight(.semibold)",
+      "provenance": "ChatPreferencesPage.swift:83",
+      "anchor": ".accessibilityLabel(\"完成\")",
       "extraction": "syntax"
     }
   ],

@@ -2213,8 +2213,8 @@ internal const val SETTINGS_TAB_TAG_PREFIX: String = "pdsh.settings.tab."
  */
 @Composable
 private fun SettingsBarAction(
-    icon: com.phonedsh.ui.icon.PdshIcon,
     label: String,
+    icon: com.phonedsh.ui.icon.PdshIcon,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

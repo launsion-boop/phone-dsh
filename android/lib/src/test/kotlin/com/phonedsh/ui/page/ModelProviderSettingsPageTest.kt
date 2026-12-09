@@ -481,4 +481,26 @@ class ModelProviderSettingsPageTest {
         assertFalse(draft.canSave)
         assertTrue(draft.copy(name = "DeepSeek").canSave)
     }
+
+    @Test
+    fun `custom model ids accept vendor, tag and dated ids and reject spaces or symbols`() {
+        listOf("deepseek-v4-pro", "anthropic/claude-sonnet", "qwen3:32b", "claude-3-5@20240620", "a.b_c+d")
+            .forEach { assertTrue(it, ProviderModelIds.isValid(it)) }
+        listOf("", "two words", "tab\tid", "emoji\uD83D\uDE00", "semi;colon", "x".repeat(ProviderModelIds.MAX_LENGTH + 1))
+            .forEach { assertFalse(it, ProviderModelIds.isValid(it)) }
+    }
+
+    @Test
+    fun `invalid custom model query shows the format hint instead of the add row`() {
+        show(ModelProviderFacts(profiles = listOf(deepSeek)))
+        compose.onNodeWithTag("pdsh.provider.preset.custom").performClick()
+        compose.onNodeWithTag(PROVIDER_MODEL_SEARCH_TAG).performScrollTo().performTextInput("bad id")
+        compose.onAllNodesWithTag(PROVIDER_MODEL_ADD_CUSTOM_TAG).assertCountEquals(0)
+        compose.onNodeWithTag(PROVIDER_MODEL_ID_HINT_TAG).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(PROVIDER_MODEL_SEARCH_TAG).performTextClearance()
+        compose.onNodeWithTag(PROVIDER_MODEL_SEARCH_TAG).performTextInput("vendor/model-2")
+        compose.onNodeWithTag(PROVIDER_MODEL_ADD_CUSTOM_TAG).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("添加自定义模型「vendor/model-2」").assertExists()
+        compose.onAllNodesWithTag(PROVIDER_MODEL_ID_HINT_TAG).assertCountEquals(0)
+    }
 }

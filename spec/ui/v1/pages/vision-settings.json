@@ -7,13 +7,13 @@
   "sectionNote": null,
   "title": {
     "text": "视觉模型",
-    "provenance": "VisionSettingsPage.swift:33",
-    "anchor": "}.navigationTitle(\"视觉模型\").navigationBarTitleDisplayMode(.inline)"
+    "provenance": "VisionSettingsPage.swift:35",
+    "anchor": ".navigationTitle(\"视觉模型\")"
   },
   "source": {
     "file": "VisionSettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/VisionSettingsPage.swift",
-    "lines": 59,
+    "lines": 69,
     "structLine": 5,
     "renderedFrom": [
       "body"
@@ -250,6 +250,20 @@
       "labelAlternatives": [
         "正在检查…"
       ]
+    },
+    {
+      "id": "保存",
+      "label": "保存",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "toolbar",
+      "semantic": "{ save()",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "VisionSettingsPage.swift:39",
+      "anchor": "Button(\"保存\") { save() }",
+      "extraction": "syntax"
     }
   ],
   "presentations": [],
@@ -261,7 +275,7 @@
         {
           "renders": "模型目录中没有所选模型，请重新选择。",
           "when": null,
-          "provenance": "VisionSettingsPage.swift:53",
+          "provenance": "VisionSettingsPage.swift:63",
           "anchor": "guard found.contains(model) else { status = \"模型目录中没有所选模型，请重新选择。\"; models = found"
         }
       ],

@@ -828,6 +828,10 @@ private struct PermissionDefaultsPage: View {
                     }
                     .disabled(!model.canEditDefaultPermission)
                 }
+            } header: {
+                Text(NativeText("默认权限", "Default permission"))
+            } footer: {
+                Text(NativeText("只影响之后新开的会话，当前会话保持不变。", "Only new sessions use this default; the current session is unchanged."))
             }
             if let error = model.permissionCatalogError ?? model.settingsError {
                 Section { Text(error).foregroundStyle(.red) }

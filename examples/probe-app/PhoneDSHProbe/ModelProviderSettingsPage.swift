@@ -53,6 +53,23 @@ private struct ProviderPreset: Identifiable {
     )
 }
 
+/// Custom model IDs accepted from the search field: 1...128 characters of
+/// `[A-Za-z0-9._:/@+-]` (covers vendor/model, model:tag and Vertex `model@date`
+/// IDs). Mirrors `ProviderModelIds.isValid` on Android.
+enum ProviderModelID {
+    static let maxLength = 128
+
+    static func isValid(_ id: String) -> Bool {
+        guard !id.isEmpty, id.count <= maxLength else { return false }
+        return id.unicodeScalars.allSatisfy { scalar in
+            switch scalar {
+            case "a"..."z", "A"..."Z", "0"..."9", ".", "_", "-", ":", "/", "@", "+": return true
+            default: return false
+            }
+        }
+    }
+}
+
 private enum CapsuleSelection: Equatable {
     case preset(String)
     case savedCustom(String)
@@ -134,8 +151,14 @@ struct ModelProviderSettingsPage: View {
 
     private var canAddCustomModelFromQuery: Bool {
         let q = trimmedModelQuery
-        guard !q.isEmpty else { return false }
+        guard ProviderModelID.isValid(q) else { return false }
         return !modelDrafts.contains(where: { $0.id.caseInsensitiveCompare(q) == .orderedSame })
+    }
+
+    /// A typed query that is not a model ID (spaces, control characters, other
+    /// symbols): the add row is replaced by the format hint.
+    private var queryIsInvalidModelID: Bool {
+        !trimmedModelQuery.isEmpty && !ProviderModelID.isValid(trimmedModelQuery)
     }
 
     /// Saved profiles that do not match the built-in DeepSeek preset slot.
@@ -184,26 +207,6 @@ struct ModelProviderSettingsPage: View {
             providerCapsuleSection
             connectionSection
             modelsSection
-
-            if let savedNotice {
-                Section {
-                    Label(savedNotice, systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(HomeSpec.success)
-                }
-                .listRowSeparator(.hidden)
-                .listSectionSeparator(.hidden)
-            }
-
-            if let errorText {
-                Section {
-                    Label(errorText, systemImage: "exclamationmark.triangle")
-                        .font(.system(size: 14))
-                        .foregroundStyle(ChatPage.danger)
-                }
-                .listRowSeparator(.hidden)
-                .listSectionSeparator(.hidden)
-            }
 
             if !model.isStarted {
                 Section {
@@ -338,16 +341,6 @@ struct ModelProviderSettingsPage: View {
                         providerCapsule(title: preset.title, active: active, isGlobalDefault: isGlobalDefault) {
                             selectBuiltInPreset(preset)
                         }
-                        .contextMenu {
-                            if let matched {
-                                Button(role: .destructive) {
-                                    pendingDeleteProfileID = matched.id
-                                    confirmDelete = true
-                                } label: {
-                                    Label(NativeText("删除服务", "Delete Provider"), systemImage: "trash")
-                                }
-                            }
-                        }
                     }
 
                     ForEach(extraCustomProfiles) { profile in
@@ -359,23 +352,21 @@ struct ModelProviderSettingsPage: View {
                         providerCapsule(title: title, active: active, isGlobalDefault: isGlobalDefault) {
                             selectSavedCustom(profile)
                         }
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                pendingDeleteProfileID = profile.id
-                                confirmDelete = true
-                            } label: {
-                                Label(NativeText("删除服务", "Delete Provider"), systemImage: "trash")
-                            }
-                        }
                     }
 
-                    providerCapsule(
-                        title: "+ \(ProviderPreset.custom.title)",
-                        active: selection == .newCustom,
-                        isGlobalDefault: false
-                    ) {
+                    Button {
                         selectNewCustom()
+                    } label: {
+                        let active = selection == .newCustom
+                        Text(NativeText("+ 自定义", "+ Custom"))
+                            .font(.system(size: 14, weight: active ? .semibold : .medium))
+                            .foregroundStyle(active ? HomeSpec.primaryButtonInk : HomeSpec.textPrimary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(active ? HomeSpec.primaryButton : HomeSpec.userBubble, in: Capsule())
                     }
+                    .buttonStyle(.plain)
                 }
                 .padding(.vertical, 2)
             }
@@ -513,8 +504,11 @@ struct ModelProviderSettingsPage: View {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 15))
                                 .foregroundStyle(HomeSpec.textPlaceholder)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(NativeText("清空搜索", "Clear search"))
                     }
                 }
             }
@@ -526,13 +520,17 @@ struct ModelProviderSettingsPage: View {
                     HStack(spacing: 8) {
                         Image(systemName: "plus.circle.fill")
                             .foregroundStyle(HomeSpec.textPrimary)
-                        Text(String(format: NativeText("添加「%@」", "Add “%@”"), trimmedModelQuery))
+                        Text(String(format: NativeText("添加自定义模型「%@」", "Add custom model “%@”"), trimmedModelQuery))
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(HomeSpec.textPrimary)
                             .lineLimit(1)
                     }
                 }
                 .buttonStyle(.plain)
+            } else if queryIsInvalidModelID {
+                Text(NativeText("模型 ID 只能包含字母、数字和 . _ - : / @ +", "Model IDs may only contain letters, digits and . _ - : / @ +"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(HomeSpec.textSecondary)
             }
 
             ForEach(filteredModelDrafts, id: \.id) { item in
@@ -650,7 +648,21 @@ struct ModelProviderSettingsPage: View {
             }
             .textCase(nil)
         } footer: {
-            if let catalogStatus { Text(catalogStatus) }
+            // Save/error status sits in the models footer (Android: the footnote
+            // under the models card), not in untitled sections of its own.
+            VStack(alignment: .leading, spacing: 6) {
+                if let catalogStatus { Text(catalogStatus) }
+                if let savedNotice {
+                    Label(savedNotice, systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HomeSpec.success)
+                }
+                if let errorText {
+                    Label(errorText, systemImage: "exclamationmark.triangle")
+                        .font(.system(size: 14))
+                        .foregroundStyle(ChatPage.danger)
+                }
+            }
         }
         .listRowSeparator(.hidden)
         .listSectionSeparator(.hidden)
@@ -943,7 +955,7 @@ struct ModelProviderSettingsPage: View {
     private var effectiveModelsForSave: [ProviderModelDefinition] {
         var list = modelDrafts
         let q = trimmedModelQuery
-        if !q.isEmpty, !list.contains(where: { $0.id.caseInsensitiveCompare(q) == .orderedSame }) {
+        if ProviderModelID.isValid(q), !list.contains(where: { $0.id.caseInsensitiveCompare(q) == .orderedSame }) {
             list.insert(ProviderModelDefinition.withDefaultCapabilities(
                 id: q,
                 baseURL: draft.baseURL,

@@ -137,7 +137,9 @@ struct ConnectorsPage: View {
                 pendingPush = connector
                 selected = nil
             }
-            .presentationDetents([.medium, .large])
+            // System default (large) detent: the connector detail sheet is retired
+            // by the pushed dual-tab Discover page in the next PR, and its frozen
+            // `pageDetents` slot now belongs to the model-editor sheet (P09).
             .presentationDragIndicator(.visible)
             .presentationBackground(HomeSpec.page)
             .presentationCornerRadius(32)

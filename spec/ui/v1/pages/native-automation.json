@@ -13,7 +13,7 @@
   "source": {
     "file": "NativeAutomationPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeAutomationPage.swift",
-    "lines": 417,
+    "lines": 434,
     "structLine": 8,
     "renderedFrom": [
       "body"
@@ -59,7 +59,7 @@
   ],
   "actions": [
     {
-      "id": "gesture-83",
+      "id": "gesture-87",
       "label": null,
       "labelExpr": null,
       "kind": "gesture",
@@ -68,7 +68,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:83",
+      "provenance": "NativeAutomationPage.swift:87",
       "anchor": ".refreshable { await management.refreshAutomations() }",
       "extraction": "syntax"
     },
@@ -85,7 +85,7 @@
       "provenance": "NativeAutomationPage.swift:28",
       "anchor": "Button(\"新建任务\") { creating = true }",
       "extraction": "syntax",
-      "presents": "sheet-85"
+      "presents": "sheet-89"
     },
     {
       "id": "编辑",
@@ -100,7 +100,7 @@
       "provenance": "NativeAutomationPage.swift:56",
       "anchor": "Button(\"编辑\") { editing = schedule }.tint(.blue)",
       "extraction": "syntax",
-      "presents": "sheet-92"
+      "presents": "sheet-96"
     },
     {
       "id": "删除",
@@ -115,7 +115,7 @@
       "provenance": "NativeAutomationPage.swift:57",
       "anchor": "Button(\"删除\", role: .destructive) { deleting = schedule }",
       "extraction": "syntax",
-      "presents": "confirmationDialog-95"
+      "presents": "confirmationDialog-99"
     },
     {
       "id": "button-70",
@@ -141,8 +141,8 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:74",
-      "anchor": "Button(\"新建\") { creating = true }",
+      "provenance": "NativeAutomationPage.swift:77",
+      "anchor": ".accessibilityLabel(\"新建\")",
       "extraction": "syntax"
     },
     {
@@ -155,8 +155,8 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:79",
-      "anchor": "Button(\"完成\") { dismiss() }",
+      "provenance": "NativeAutomationPage.swift:84",
+      "anchor": ".accessibilityLabel(\"完成\")",
       "extraction": "syntax"
     },
     {
@@ -169,7 +169,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:97",
+      "provenance": "NativeAutomationPage.swift:101",
       "anchor": "Button(\"删除任务\", role: .destructive) {",
       "extraction": "syntax"
     },
@@ -183,7 +183,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:101",
+      "provenance": "NativeAutomationPage.swift:105",
       "anchor": "Button(\"取消\", role: .cancel) { deleting = nil }",
       "extraction": "syntax"
     },
@@ -197,10 +197,10 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:256",
+      "provenance": "NativeAutomationPage.swift:260",
       "anchor": "Toggle(\"修改计划时间\", isOn: $changeTiming)",
       "extraction": "syntax",
-      "presentedBy": "sheet-85"
+      "presentedBy": "sheet-89"
     },
     {
       "id": "规则",
@@ -212,7 +212,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:259",
+      "provenance": "NativeAutomationPage.swift:263",
       "anchor": "Picker(\"规则\", selection: $rule) {",
       "extraction": "syntax",
       "items": [
@@ -225,7 +225,7 @@
         "自定义时间表"
       ],
       "style": "default",
-      "presentedBy": "sheet-85"
+      "presentedBy": "sheet-89"
     },
     {
       "id": "取消",
@@ -237,10 +237,10 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:278",
-      "anchor": "ToolbarItem(placement: .cancellationAction) { Button(\"取消\") { dismiss() }.leading",
+      "provenance": "NativeAutomationPage.swift:286",
+      "anchor": ".accessibilityLabel(\"取消\")",
       "extraction": "syntax",
-      "presentedBy": "sheet-85"
+      "presentedBy": "sheet-89"
     },
     {
       "id": "保存",
@@ -252,13 +252,13 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:280",
-      "anchor": "Button(saving ? \"保存中…\" : \"保存\") { save() }",
+      "provenance": "NativeAutomationPage.swift:299",
+      "anchor": ".accessibilityLabel(saving ? \"保存中\" : \"保存\")",
       "extraction": "syntax",
       "labelAlternatives": [
-        "保存中…"
+        "保存中"
       ],
-      "presentedBy": "sheet-85"
+      "presentedBy": "sheet-89"
     },
     {
       "id": "查看投递记录",
@@ -305,7 +305,7 @@
   ],
   "presentations": [
     {
-      "id": "sheet-85",
+      "id": "sheet-89",
       "kind": "sheet",
       "title": null,
       "destination": "ScheduleEditorPage",
@@ -313,15 +313,15 @@
         "creating"
       ],
       "span": [
-        85,
-        91
+        89,
+        95
       ],
-      "provenance": "NativeAutomationPage.swift:85",
+      "provenance": "NativeAutomationPage.swift:89",
       "anchor": ".sheet(isPresented: $creating) {",
       "triggered": true
     },
     {
-      "id": "sheet-92",
+      "id": "sheet-96",
       "kind": "sheet",
       "title": null,
       "destination": "ScheduleEditorPage",
@@ -329,15 +329,15 @@
         "editing"
       ],
       "span": [
-        92,
-        94
+        96,
+        98
       ],
-      "provenance": "NativeAutomationPage.swift:92",
+      "provenance": "NativeAutomationPage.swift:96",
       "anchor": ".sheet(item: $editing) { schedule in",
       "triggered": true
     },
     {
-      "id": "confirmationDialog-95",
+      "id": "confirmationDialog-99",
       "kind": "confirmationDialog",
       "title": "删除此自动化任务？",
       "destination": null,
@@ -345,10 +345,10 @@
         "deleting"
       ],
       "span": [
-        95,
-        102
+        99,
+        106
       ],
-      "provenance": "NativeAutomationPage.swift:95",
+      "provenance": "NativeAutomationPage.swift:99",
       "anchor": ".confirmationDialog(\"删除此自动化任务？\", isPresented: Binding(",
       "triggered": true
     }
@@ -394,58 +394,58 @@
   "subpages": [
     {
       "name": "ScheduleDetailPage",
-      "line": 111,
+      "line": 115,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "提醒",
-          "provenance": "NativeAutomationPage.swift:123"
+          "provenance": "NativeAutomationPage.swift:127"
         },
         {
           "title": "投递记录",
-          "provenance": "NativeAutomationPage.swift:130"
+          "provenance": "NativeAutomationPage.swift:134"
         },
         {
           "title": "错误",
-          "provenance": "NativeAutomationPage.swift:144"
+          "provenance": "NativeAutomationPage.swift:148"
         }
       ],
-      "provenance": "NativeAutomationPage.swift:111"
+      "provenance": "NativeAutomationPage.swift:115"
     },
     {
       "name": "ScheduleHistoryPage",
-      "line": 173,
+      "line": 177,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "错误",
-          "provenance": "NativeAutomationPage.swift:198"
+          "provenance": "NativeAutomationPage.swift:202"
         }
       ],
-      "provenance": "NativeAutomationPage.swift:173"
+      "provenance": "NativeAutomationPage.swift:177"
     },
     {
       "name": "ScheduleEditorPage",
-      "line": 208,
+      "line": 212,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "任务内容",
-          "provenance": "NativeAutomationPage.swift:248"
+          "provenance": "NativeAutomationPage.swift:252"
         },
         {
           "title": "计划时间",
-          "provenance": "NativeAutomationPage.swift:254"
+          "provenance": "NativeAutomationPage.swift:258"
         },
         {
           "title": "错误",
-          "provenance": "NativeAutomationPage.swift:272"
+          "provenance": "NativeAutomationPage.swift:276"
         }
       ],
-      "provenance": "NativeAutomationPage.swift:208"
+      "provenance": "NativeAutomationPage.swift:212"
     }
   ],
   "unreachable": [],

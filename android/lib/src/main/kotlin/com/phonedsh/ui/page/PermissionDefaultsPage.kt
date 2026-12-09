@@ -43,6 +43,9 @@ public fun PermissionDefaultsPage(
         ) {
             item(key = "permission-defaults") {
                 Column {
+                    com.phonedsh.ui.surface.SettingsSectionLabel(
+                        title = com.phonedsh.ui.i18n.pdshText("默认权限", "Default permission"),
+                    )
                     SettingsGroupCard {
                         state.statusMessage?.let { message ->
                             androidx.compose.foundation.text.BasicText(

@@ -7,13 +7,13 @@
   "sectionNote": null,
   "title": {
     "text": "SSH",
-    "provenance": "SSHSettingsPage.swift:107",
+    "provenance": "SSHSettingsPage.swift:105",
     "anchor": ".navigationTitle(\"SSH\")"
   },
   "source": {
     "file": "SSHSettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SSHSettingsPage.swift",
-    "lines": 194,
+    "lines": 201,
     "structLine": 85,
     "renderedFrom": [
       "body"
@@ -75,12 +75,6 @@
         "kind": "first-clickable-row",
         "label": "添加连接",
         "provenance": "SSHSettingsPage.swift:101"
-      },
-      "footer": {
-        "text": "聊天中使用 ssh 别名 命令，或 scp 本地文件 别名:远程路径。密码和私钥保存在钥匙串中。命令执行和文件传输由 iPhone 直接连接服务器。",
-        "labelExpr": null,
-        "provenance": "SSHSettingsPage.swift:103",
-        "anchor": "Text(\"聊天中使用 ssh 别名 命令，或 scp 本地文件 别名:远程路径。密码和私钥保存在钥匙串中。命令执行和文件传输由 iPhone 直接连接服务器。"
       }
     }
   ],

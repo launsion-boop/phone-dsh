@@ -653,7 +653,7 @@ private fun effectiveModelsWithQuery(
     pendingQuery: String,
 ): List<ProviderModelDraft> {
     val q = pendingQuery.trim()
-    if (q.isEmpty() || draft.models.any { it.id.equals(q, ignoreCase = true) }) {
+    if (!ProviderModelIds.isValid(q) || draft.models.any { it.id.equals(q, ignoreCase = true) }) {
         return draft.models
     }
     val added = ProviderModelDraft(
@@ -884,8 +884,10 @@ public fun ModelProviderSettingsPage(
         effectiveModels.isNotEmpty() &&
         validationError == null
 
-    val canAddCustomFromQuery = trimmedQuery.isNotEmpty() &&
+    val canAddCustomFromQuery = ProviderModelIds.isValid(trimmedQuery) &&
         draft.models.none { it.id.equals(trimmedQuery, ignoreCase = true) }
+    // A typed query that is not a model ID: the add row becomes the format hint.
+    val queryIsInvalidModelId = trimmedQuery.isNotEmpty() && !ProviderModelIds.isValid(trimmedQuery)
 
     val filteredModels = if (trimmedQuery.isEmpty()) {
         draft.models
@@ -1120,7 +1122,7 @@ public fun ModelProviderSettingsPage(
                             )
                         }
                         ProviderSwitchPill(
-                            label = "+ ${ProviderPreset.CUSTOM.title(english)}",
+                            label = pdshText("+ 自定义", "+ Custom"),
                             active = activePillKey == "preset:${ProviderPreset.CUSTOM.id}",
                             isSelectedDefault = false,
                             tag = "pdsh.provider.preset.${ProviderPreset.CUSTOM.id}",
@@ -1536,11 +1538,7 @@ public fun ModelProviderSettingsPage(
                                         )
                                     }
                                     BasicText(
-                                        text = if (english) {
-                                            "Add and use \"$trimmedQuery\""
-                                        } else {
-                                            "添加并使用「$trimmedQuery」"
-                                        },
+                                        text = pdshText("添加自定义模型「$trimmedQuery」", "Add custom model “$trimmedQuery”"),
                                         style = settingsLabelStyle().copy(
                                             fontWeight = FontWeight.Medium,
                                             color = tokens.colors.textPrimary,
@@ -1549,6 +1547,23 @@ public fun ModelProviderSettingsPage(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                            }
+
+                            if (queryIsInvalidModelId) {
+                                BasicText(
+                                    text = pdshText(
+                                        "模型 ID 只能包含字母、数字和 . _ - : / @ +",
+                                        "Model IDs may only contain letters, digits and . _ - : / @ +",
+                                    ),
+                                    style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag(PROVIDER_MODEL_ID_HINT_TAG)
+                                        .padding(
+                                            horizontal = HomeMetrics.chromeInset,
+                                            vertical = tokens.spacing.jsonStack,
+                                        ),
+                                )
                             }
 
                             if (filteredModels.isEmpty() && !canAddCustomFromQuery) {
@@ -2114,47 +2129,20 @@ private fun ProviderSwitchPill(
         }
     }
 
-    if (contextMenuSurfaceId != null && onDeleteFromMenu != null) {
-        var menuExpanded by remember { mutableStateOf(false) }
-        Box {
-            renderPillBody(
-                Modifier
-                    .clip(CircleShape)
-                    .combinedClickable(
-                        role = Role.Button,
-                        onClick = onClick,
-                        onLongClick = { menuExpanded = true },
-                    )
-                    .testTag(tag),
-            )
-            com.phonedsh.ui.theme.PdshDropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text(pdshLocalize(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE), style = type.body) },
-                    onClick = {
-                        menuExpanded = false
-                        onDeleteFromMenu()
-                    },
-                    colors = com.phonedsh.ui.theme.pdshMenuItemColors(tokens, destructive = true),
-                )
-            }
-        }
-    } else {
-        renderPillBody(
-            Modifier
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onClick)
-                .testTag(tag),
-        )
-    }
+    renderPillBody(
+        Modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(tag),
+    )
 }
 
 @Composable
 private fun ProviderCircleIconAction(
-    icon: PdshIcon,
+    // The accessible name leads, like the other page-layer button wrappers, so the
+    // P09 page-structure gate reads 保存 / 完成 as the iOS toolbar actions.
     description: String,
+    icon: PdshIcon,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -2435,6 +2423,19 @@ internal const val PROVIDER_MODEL_SHEET_DONE_TAG: String = "pdsh.provider.model.
 internal const val PROVIDER_MODEL_SHEET_DELETE_TAG: String = "pdsh.provider.model.sheet.delete"
 private const val PROVIDER_TEST_RESULT_TAG: String = "pdsh.provider.test-result"
 private const val PROVIDER_SAVE_RESULT_TAG: String = "pdsh.provider.save-result"
+internal const val PROVIDER_MODEL_ID_HINT_TAG: String = "pdsh.provider.model-id-hint"
+
+/**
+ * Custom model IDs accepted from the search field: 1..128 characters of
+ * `[A-Za-z0-9._:/@+-]` (covers vendor/model, model:tag and Vertex `model@date`
+ * IDs). Mirrors `ProviderModelID.isValid` in `ModelProviderSettingsPage.swift`.
+ */
+internal object ProviderModelIds {
+    const val MAX_LENGTH: Int = 128
+    private val ALLOWED = Regex("[A-Za-z0-9._:/@+\\-]+")
+
+    fun isValid(id: String): Boolean = id.isNotEmpty() && id.length <= MAX_LENGTH && ALLOWED.matches(id)
+}
 private const val PROVIDER_FIELD_TAG_PREFIX: String = "pdsh.provider.field."
 
 /** Token inventory pinned by `PageTokenReferenceTest`. */

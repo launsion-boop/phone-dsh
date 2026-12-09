@@ -9,7 +9,7 @@
   "source": {
     "file": "NativeWorkbenchPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeWorkbenchPage.swift",
-    "lines": 43,
+    "lines": 45,
     "structLine": 6,
     "renderedFrom": [
       "body"
@@ -52,8 +52,8 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeWorkbenchPage.swift:35",
-      "anchor": "Button(\"完成\") { onClose?(); dismiss() }",
+      "provenance": "NativeWorkbenchPage.swift:38",
+      "anchor": ".accessibilityLabel(\"完成\")",
       "extraction": "syntax"
     },
     {
