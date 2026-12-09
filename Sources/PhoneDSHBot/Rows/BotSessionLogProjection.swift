@@ -541,12 +541,16 @@ public struct BotSessionLogProjector: Sendable {
                     awaitingCard = false
                     continue
                 }
-                awaitingCard = false
                 // The text prefix is only a fallback for pre-source records;
                 // a record that carries `source` is never classified by text.
                 let injected = source == nil && isInjected(rawText)
                 guard role == "user", surfaceOp == .append, !visibleRawText.isEmpty,
                       !injected, sourceKind == nil || sourceKind == "user" else { continue }
+                // Only a real user message clears card wrap-up suppression;
+                // injected runtime-context / system-reminder user/message frames
+                // between tool/result and the final step must NOT unmask trailing prose.
+                awaitingCard = false
+                suppressTrailingText = false
                 // Another Bot's immediate message already has its agent-comm
                 // row; it is not a user bubble.
                 if origin.kind == .agent { continue }
@@ -636,6 +640,10 @@ public struct BotSessionLogProjector: Sendable {
                     let status = approvalStatus(text)
                     let resultFields = parseArguments(text)
                     let scope = stringValue(resultFields["scope"])
+                    if let resolvedApprovalID = nonEmpty(resultFields, "approvalID")
+                        ?? nonEmpty(resultFields, "approvalId") {
+                        call.body["approvalID"] = .string(resolvedApprovalID)
+                    }
                     call.body["status"] = .string(status)
                     if let scope { call.body["scope"] = .string(scope) }
                     call.body["resultText"] = .string(text)
@@ -661,7 +669,9 @@ public struct BotSessionLogProjector: Sendable {
                 toolFinals.removeValue(forKey: callID)
                 let displayed = text.hasPrefix("已顯示") || text.hasPrefix("已显示") || text.hasPrefix("Displayed")
                 let toolName = toolNames[callID] ?? stringValue(event.data["name"]) ?? ""
-                if displayed && (toolName.hasSuffix("ask_user") || toolName.hasSuffix("show_next_steps")) {
+                if displayed && (toolName.hasSuffix("ask_user")
+                    || toolName.hasSuffix("show_next_steps")
+                    || toolName.hasSuffix(BotDeviceDiscoveryToolNames.discoverDevices)) {
                     awaitingCard = true
                 }
             case "turn/end":
@@ -995,10 +1005,16 @@ public struct BotSessionLogProjector: Sendable {
                 var row = BotRow(id: id, botID: botID, seq: old?.seq ?? input.seq, updatedSeq: old?.updatedSeq ?? 0,
                                  kind: input.kind, role: input.role, body: input.body, provenance: provenance,
                                  streaming: false, createdAt: old?.createdAt ?? input.createdAt)
-                // A verifier report updates the existing Task card in place:
-                // keep the step list and earlier fields, then overlay the new
-                // status/verification so the card does not lose its shape.
-                if let old, old.body.cardType == .task, row.body.cardType == .task {
+                // A verifier report updates the existing Task card in place,
+                // and `approval.decided` updates the existing `approval.requested`
+                // row with only decision/status fields: keep earlier fields
+                // (task steps, or approval `digest`/`action`/`detail`/`command`)
+                // then overlay the new values so resolved approval cards keep
+                // their label and continue deduplicating synthetic `RequestApproval`
+                // `tool/call` rows.
+                if let old,
+                   (old.body.cardType == .task && row.body.cardType == .task)
+                   || (old.body.type == .approval && row.body.type == .approval) {
                     var merged = old.body.additionalProperties
                     for (key, value) in row.body.additionalProperties { merged[key] = value }
                     row.body.additionalProperties = merged
@@ -1034,6 +1050,46 @@ public struct BotSessionLogProjector: Sendable {
                 tombstones[id] = tombstone
                 progressRows = progressRows.filter { $0.value != id }
                 changes.append(.delete(id: id, updatedSeq: cursor))
+            }
+        }
+        // When the host recorded an authoritative `approval.requested` row
+        // (with a real `approvalID` and `digest`) for a `RequestApproval` tool
+        // call, drop the synthetic session-log `tool/call` duplicate so the UI
+        // never shows two identical approval cards or double-counts pending
+        // approvals. Session-only replays without `approval.requested` keep the
+        // synthetic row untouched.
+        let hostApprovals = rows.values.filter {
+            $0.body.type == .approval && stringValue($0.body["digest"])?.isEmpty == false
+        }
+        if !hostApprovals.isEmpty {
+            var duplicateIDs: Set<String> = []
+            for candidate in rows.values where candidate.body.type == .approval
+                && stringValue(candidate.body["digest"]) == nil
+                && candidate.provenance.trust == BotRowProvenance.model {
+                let candidateAction = stringValue(candidate.body["action"]) ?? ""
+                let candidateDetail = stringValue(candidate.body["detail"]) ?? ""
+                let candidateCommand = stringValue(candidate.body["command"]) ?? ""
+                let candidateApprovalID = stringValue(candidate.body["approvalID"])
+                let matched = hostApprovals.contains { host in
+                    if let hostID = stringValue(host.body["approvalID"]),
+                       let candidateApprovalID, hostID == candidateApprovalID {
+                        return true
+                    }
+                    let hostAction = stringValue(host.body["action"]) ?? ""
+                    let hostDetail = stringValue(host.body["detail"]) ?? ""
+                    let hostCommand = stringValue(host.body["command"]) ?? ""
+                    return hostAction == candidateAction
+                        && hostDetail == candidateDetail
+                        && hostCommand == candidateCommand
+                        && abs(host.createdAt - candidate.createdAt) <= 60_000
+                }
+                if matched {
+                    duplicateIDs.insert(candidate.id)
+                }
+            }
+            if !duplicateIDs.isEmpty {
+                for id in duplicateIDs { rows.removeValue(forKey: id) }
+                changes.removeAll { duplicateIDs.contains($0.id) }
             }
         }
         return BotRowProjectionSnapshot(rows: rows.values.sorted(by: rowOrder),

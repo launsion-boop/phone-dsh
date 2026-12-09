@@ -717,6 +717,8 @@ test('device app tools are App-owned: the Worker proposes no effect and never ca
     ['XiaozhiFirmwareBuild', { directory: '/ws/imports/xiaozhi-src' }],
     ['XiaozhiFirmwareStatus', {}],
     ['XiaozhiFirmwareFlash', { elfSha256: '1'.repeat(64) }],
+    // Device discovery (`DiscoverDevices`, tool-contracts.md §12) is App-owned read/auto.
+    ['DiscoverDevices', { query: 'living room tv', categories: ['tv'] }],
   ]
   for (const [name, args] of cases) {
     assert.deepEqual(phoneEffectsForApproval(`mcp__phone__${name}`, args), [])
@@ -726,7 +728,8 @@ test('device app tools are App-owned: the Worker proposes no effect and never ca
   // No widening: near names stay unclassified (ask, session scope).
   for (const near of ['DeviceAppStageX', 'DeviceAppInstallAll', 'deviceappstage', 'DeviceApp', 'XDeviceAppInstall',
     'DeviceAppListX', 'DeviceAppRemoveAll', 'deviceappremove', 'XDeviceAppList',
-    'XiaozhiFirmwareFlashAll', 'xiaozhifirmwareflash', 'XiaozhiFirmware', 'XXiaozhiSourceExport']) {
+    'XiaozhiFirmwareFlashAll', 'xiaozhifirmwareflash', 'XiaozhiFirmware', 'XXiaozhiSourceExport',
+    'DiscoverDevicesAll', 'discoverdevices', 'XDiscoverDevices']) {
     for (const full of [near, `mcp__phone__${near}`]) {
       const effects = phoneEffectsForApproval(full, {})
       assert.equal(effects.length, 1, full)

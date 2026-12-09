@@ -415,3 +415,19 @@ classification in `golden/tool-effects.phone.json`.
   of its own. The device-app tools (§10) are not
   listed for a `xiaozhi:` Bot.
 
+## 12. Device discovery tool (phone-only additive host tool: `DiscoverDevices`)
+
+Owned by P26 for the Bot surface; card payload shape is owned by [cards.md](cards.md) §10.
+
+- `DiscoverDevices {query?, categories?, timeout_ms?}`:
+  - `query`: optional string (trimmed, max 80 UTF-16 units); used for ranking/highlighting only — MUST NEVER skip live discovery.
+  - `categories`: optional array subset of `["tv", "ble", "lan"]` (default `["tv", "ble", "lan"]`; unknown category → `invalid_arguments`).
+  - `timeout_ms`: optional integer in `1000..10000` (default `4000`).
+- Registration seam: installed as an additive host tool on the Bot MCP runtime (`setDeviceDiscoveryTools`), excluded from static `p0Names` / `allDefinitions` counts so upstream P0/P1 goldens stay unchanged.
+- Principal & authorization:
+  - Effect: `read`/`auto`, operation `device.discovery.read`, resource `device:discovery`.
+  - Allowed only on user-origin `chat` turns; hidden/background/non-chat principals (`routine`, `task`, `verifier`) fail closed with `permission_denied`.
+  - Strictly read-only: discovery never connects, pairs, or creates a Bot (`device-bot.md` §1); pairing and `createDeviceBot` happen only after an explicit user tap on the native `device_connect` card.
+- Worker approval gate: `DiscoverDevices` is listed in `AUTO_TOOLS` as an App-owned read-only tool so the Worker raises no approval card of its own.
+- Side effects: executes live parallel discovery across requested `categories`, merges with bound devices from `DeviceBotRegistry`, writes one durable `card.presented` event (`cardType: "device_connect"`), and suppresses trailing assistant text / `SendToUser` for the remainder of the turn.
+

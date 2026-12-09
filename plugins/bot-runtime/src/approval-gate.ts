@@ -75,6 +75,10 @@ const AUTO_TOOLS = new Set([
   // are host-classified auto effects; Flash raises the App's own once-only card. A Worker
   // effect would be rejected as `stale:always_scope`.
   'XiaozhiSourceExport', 'XiaozhiFirmwareBuild', 'XiaozhiFirmwareStatus', 'XiaozhiFirmwareFlash',
+  // Device discovery (`DiscoverDevices`, spec/bot/v1/tool-contracts.md §12) is an
+  // App-owned read-only host tool that renders a native `device_connect` card;
+  // it never pairs or creates a Bot on its own and needs no Worker approval card.
+  'DiscoverDevices',
 ])
 // PR59's native-MCP "BLE tools" (`spec/v1/native-mcp.md`), forwarded by the
 // Bot server as `mcp__phone__ble_*`. PR59's per-connection grant is the real

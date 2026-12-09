@@ -321,4 +321,63 @@ final class BotProfileStoreTests: XCTestCase {
             XCTAssertEqual(error, .invalidID)
         }
     }
+
+    func testBootstrapDeviceHubPresetSeedsOnceAfterMainAndNeverResurrectsAfterDelete() async throws {
+        // 1. Brand-new install: seeds `device-hub` right after `main` and records `seededPresets`.
+        let directory = try ProfileTestSupport.temporaryDirectory("device-hub-seed")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = store(at: directory, clock: TestClock(100))
+
+        _ = try await store.bootstrapMainIfNeeded(legacyName: nil)
+        let seeded = try await store.bootstrapDeviceHubPresetIfNeeded()
+        XCTAssertEqual(seeded?.id, BotProfile.deviceHubPresetID)
+        XCTAssertEqual(seeded?.name, "我的设备")
+        XCTAssertEqual(seeded?.fishColor, .teal)
+        XCTAssertEqual(seeded?.fishHairstyle, .bob)
+        XCTAssertEqual(seeded?.nameExplicit, false)
+        XCTAssertEqual(seeded?.description, BotProfile.deviceHubDefaultDescription)
+
+        let roster1 = try await store.roster()
+        XCTAssertEqual(roster1.bots.map(\.id), ["main", "device-hub"])
+        XCTAssertEqual(roster1.mainBotID, "main")
+
+        let settingsAfterSeed = try readObject(settingsURL(directory))
+        XCTAssertEqual(settingsAfterSeed["mainAgentId"] as? String, "main")
+        XCTAssertEqual(settingsAfterSeed["seededPresets"] as? [String], ["device-hub"])
+
+        // 2. Second launch is idempotent (no duplicate).
+        let secondCall = try await store.bootstrapDeviceHubPresetIfNeeded()
+        XCTAssertEqual(secondCall?.id, "device-hub")
+        let roster2 = try await store.roster()
+        XCTAssertEqual(roster2.bots.map(\.id), ["main", "device-hub"])
+
+        // 3. Normal deletable Bot: after deleting `device-hub`, subsequent bootstrap MUST NOT resurrect it.
+        let deletion = try await store.deleteBot(id: "device-hub")
+        XCTAssertEqual(deletion.removed.id, "device-hub")
+        XCTAssertEqual(deletion.mainBotID, "main")
+        let afterDelete = try await store.bootstrapDeviceHubPresetIfNeeded()
+        XCTAssertNil(afterDelete)
+        let roster3 = try await store.roster()
+        XCTAssertEqual(roster3.bots.map(\.id), ["main"])
+
+        // 4. Existing install upgrade (has `main` + custom Bot, plus unknown key in runtime-settings.json):
+        //    inserts `device-hub` at index 1 right after `main` and preserves unknown settings keys.
+        let upgradeDir = try ProfileTestSupport.temporaryDirectory("device-hub-upgrade")
+        defer { try? FileManager.default.removeItem(at: upgradeDir) }
+        let upgradeStore = self.store(at: upgradeDir, clock: TestClock(200))
+        _ = try await upgradeStore.bootstrapMainIfNeeded(legacyName: nil)
+        let custom = try await upgradeStore.createBot(name: "写作助手", fishColor: .blue, fishHairstyle: .long, description: nil)
+
+        var existingSettings = try readObject(settingsURL(upgradeDir))
+        existingSettings["futureFlag"] = true
+        let settingsData = try JSONSerialization.data(withJSONObject: existingSettings, options: [.sortedKeys])
+        try settingsData.write(to: settingsURL(upgradeDir))
+
+        _ = try await upgradeStore.bootstrapDeviceHubPresetIfNeeded()
+        let upgradedRoster = try await upgradeStore.roster()
+        XCTAssertEqual(upgradedRoster.bots.map(\.id), ["main", "device-hub", custom.id])
+        let upgradedSettings = try readObject(settingsURL(upgradeDir))
+        XCTAssertEqual(upgradedSettings["futureFlag"] as? Bool, true)
+        XCTAssertEqual(upgradedSettings["seededPresets"] as? [String], ["device-hub"])
+    }
 }

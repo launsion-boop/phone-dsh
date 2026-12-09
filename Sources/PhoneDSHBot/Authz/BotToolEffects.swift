@@ -141,6 +141,19 @@ public enum BotToolEffectClassifier {
         switch bareName {
         case "bluetooth.scan", "network.browse":
             return BotDeviceToolProvider.discoveryEffect(for: bareName)
+        case BotDeviceDiscoveryToolNames.discoverDevices:
+            return BotToolEffect(
+                tool: bareName,
+                operation: "device.discovery.read",
+                resource: "device:discovery",
+                target: "device:discovery",
+                mutability: .read,
+                policy: .auto,
+                label: language == .zh ? "扫描附近设备" : "Discover nearby devices",
+                detail: language == .zh
+                    ? "扫描附近可连接的蓝牙、电视和局域网设备；只读扫描，不会自动配对或创建 Bot。"
+                    : "Scans nearby Bluetooth, TV, and LAN devices; read-only and never pairs or creates a Bot automatically.",
+                isMcp: isMcp)
         case "ble_devices", "ble_read", "ble_alert", "ble_link_tools", "ble_link_call", "ble_link_result":
             // Tool names come from PR59's `spec/v1/native-mcp.md` "BLE tools"
             // (forwarded as `mcp__phone__ble_*`). The real authorization gate is

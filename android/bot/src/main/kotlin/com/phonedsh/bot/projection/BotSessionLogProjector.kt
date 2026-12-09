@@ -192,12 +192,12 @@ public class BotSessionLogProjector {
                         awaitingCard = false
                         continue
                     }
-                    awaitingCard = false
                     val injected = userSource == null && isInjected(rawText)
                     val eligible = role == "user" && surfaceOp == BotSurfaceOp.Append &&
                         visibleRawText.isNotEmpty() && !injected &&
                         (sourceKind == null || sourceKind == "user")
                     if (!eligible) continue
+                    awaitingCard = false
                     if (origin.kind == BotTurnOriginKind.AGENT) continue
                     val visibleText = if (origin.held) {
                         stripHeldMessages(visibleRawText)
@@ -354,7 +354,9 @@ public class BotSessionLogProjector {
                     val toolName = toolNames[callID]
                         ?: stringValue(record.data["name"]) ?: ""
                     if (displayed &&
-                        (toolName.endsWith("ask_user") || toolName.endsWith("show_next_steps"))
+                        (toolName.endsWith("ask_user") ||
+                            toolName.endsWith("show_next_steps") ||
+                            toolName.endsWith("DiscoverDevices"))
                     ) {
                         awaitingCard = true
                     }
@@ -795,8 +797,12 @@ public class BotSessionLogProjector {
                         createdAt = old?.createdAt ?: input.createdAt,
                         chatActionNonce = input.chatActionNonce,
                     )
-                    if (old != null && old.body.cardType == BotWidgetCardType.TASK &&
-                        row.body.cardType == BotWidgetCardType.TASK
+                    if (old != null && (
+                            (old.body.cardType == BotWidgetCardType.TASK &&
+                                row.body.cardType == BotWidgetCardType.TASK) ||
+                                (old.body.type == BotRowBodyType.APPROVAL &&
+                                    row.body.type == BotRowBodyType.APPROVAL)
+                            )
                     ) {
                         val merged = LinkedHashMap(old.body.additionalProperties)
                         merged.putAll(row.body.additionalProperties)
@@ -849,6 +855,47 @@ public class BotSessionLogProjector {
                     progressRows = HashMap(progressRows.filterValues { it != id })
                     changes.add(BotRowChange.Delete(id, cursor))
                 }
+            }
+        }
+        // When the host recorded an authoritative `approval.requested` row
+        // (with a real `approvalID` and `digest`) for a `RequestApproval` tool
+        // call, drop the synthetic session-log `tool/call` duplicate so the UI
+        // never shows two identical approval cards or double-counts pending
+        // approvals. Session-only replays without `approval.requested` keep the
+        // synthetic row untouched.
+        val hostApprovals = rows.values.filter {
+            it.body.type == BotRowBodyType.APPROVAL &&
+                !stringValue(it.body["digest"]).isNullOrEmpty()
+        }
+        if (hostApprovals.isNotEmpty()) {
+            val duplicateIDs = HashSet<String>()
+            for (candidate in rows.values) {
+                if (candidate.body.type != BotRowBodyType.APPROVAL) continue
+                if (stringValue(candidate.body["digest"]) != null) continue
+                if (candidate.provenance.trust != BotRowProvenance.MODEL) continue
+                val candidateAction = stringValue(candidate.body["action"]) ?: ""
+                val candidateDetail = stringValue(candidate.body["detail"]) ?: ""
+                val candidateCommand = stringValue(candidate.body["command"]) ?: ""
+                val candidateApprovalID = stringValue(candidate.body["approvalID"])
+                val matched = hostApprovals.any { host ->
+                    val hostID = stringValue(host.body["approvalID"])
+                    if (hostID != null && candidateApprovalID != null && hostID == candidateApprovalID) {
+                        true
+                    } else {
+                        val hostAction = stringValue(host.body["action"]) ?: ""
+                        val hostDetail = stringValue(host.body["detail"]) ?: ""
+                        val hostCommand = stringValue(host.body["command"]) ?: ""
+                        hostAction == candidateAction &&
+                            hostDetail == candidateDetail &&
+                            hostCommand == candidateCommand &&
+                            kotlin.math.abs(host.createdAt - candidate.createdAt) <= 60_000L
+                    }
+                }
+                if (matched) duplicateIDs.add(candidate.id)
+            }
+            if (duplicateIDs.isNotEmpty()) {
+                for (id in duplicateIDs) rows.remove(id)
+                changes.removeAll { it.id in duplicateIDs }
             }
         }
         return BotRowProjectionSnapshot(

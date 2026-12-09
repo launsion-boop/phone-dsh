@@ -3761,7 +3761,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
     }
 
     private func isQuestionTool(_ name: String) -> Bool {
-        ["ask_user", "show_next_steps"].contains { bare in
+        ["ask_user", "show_next_steps", BotDeviceDiscoveryToolNames.discoverDevices].contains { bare in
             name == bare || name.hasSuffix("__\(bare)")
         }
     }

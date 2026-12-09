@@ -201,3 +201,21 @@ so the Worker's model-visible failure text does not fork. `<path>` is `options[<
   `SendToUser`. The flag itself never appears in the card payload or the `card.presented` event.
 - The durable `card.presented` event adds `card`, `id` (`card-<uuid>`), `tool` and `callId` around
   the same payload; a failed build writes no event (`BotMCPRuntime.swift:1368-1396`).
+
+## 10. `device_connect` (phone-only additive card, emitted by `DiscoverDevices`)
+
+- Owned by P26/P27 as a phone-only additive `cardType` (`isPhoneP0 = false`, excluded from upstream P0 golden counts so existing P0 vectors stay unchanged).
+- Built strictly by the host (`DiscoverDevices` execution — never model-constructed):
+  - `cardType`: `"device_connect"`
+  - `title`: non-empty string (default `"发现附近设备"`)
+  - `query`: optional trimmed user query (≤ 80 UTF-16 units)
+  - `scannedCategories`: array of scanned category keys (`"tv"`, `"ble"`, `"lan"`)
+  - `connected`: array of at most 16 already-bound/connected devices (`{id, name, category, transport, botId, online, endpoint?}`)
+  - `candidates`: array of at most 16 live-discovered unbound devices (`{id, name, category, transport, address?, port?, peripheralId?, connectable}`)
+  - `troubleshooting`: optional array of at most 4 compact recovery items (`{code, label, action?}`, `label` ≤ 32 chars, `action` ∈ `["open_manual_adb", "open_discover", "rescan"]`), populated only when `candidates` is empty and filtered to `scannedCategories`.
+- Allowed `category` values: `"tv"`, `"ble"`, `"lan"`, `"board"`, `"passport"`, `"metalio"`.
+- Allowed `transport` values: `"adb"`, `"ble"`, `"lan_mcp"`, `"open_device"`.
+- Multi-device & live-scan invariant: `DiscoverDevices` MUST always execute live discovery across `scannedCategories` even when matching devices are already connected, and emit both `connected[]` (`去对话`) and `candidates[]` (`连接`) together on the same card without collapsing multiple devices of the same type.
+- Display projection (`BotDisplayContract`): `surface = "device-connect-card"`, `wireType = "widget"`, `hasData = true` whenever `connected`, `candidates`, or `troubleshooting` is non-empty.
+- On success, `DiscoverDevices` returns fixed text `已显示附近设备卡片；回合应在此结束，等待用户选择。` and suppresses subsequent assistant text and `SendToUser` for the rest of the turn.
+- Compatibility: older consumers encountering unknown `cardType: "device_connect"` safely ignore it; no SQLite schema version bump is required.

@@ -18,12 +18,13 @@
             "type": "object",
             "required": ["cardType"],
             "properties": {
-              "cardType": {"enum": ["question", "steps", "attachment", "document", "progress", "checklist", "link", "table", "callout", "info", "payload", "library"]},
+              "cardType": {"enum": ["question", "steps", "attachment", "document", "progress", "checklist", "link", "table", "callout", "info", "payload", "library", "device_connect"]},
               "title": {"type": "string"}, "name": {"type": "string"}, "summary": {"type": "string"},
               "description": {"type": "string"}, "caption": {"type": "string"}, "path": {"type": "string"},
               "url": {"type": "string"}, "fileName": {"type": "string"}, "docKind": {"type": "string"},
               "docTypeLabel": {"type": "string"}, "kindLabel": {"type": "string"}, "label": {"type": "string"},
               "value": {"type": "string"}, "question": {"type": "string"}, "helpText": {"type": "string"},
+              "query": {"type": "string"},
               "tocNote": {"type": "string"}, "requestId": {"type": "string"}, "state": {"type": "string"},
               "eta": {"type": "string"}, "cardKey": {"type": "string", "maxLength": 64},
               "note": {"type": "string"}, "body": {"type": "string"}, "tone": {"type": "string"},
@@ -37,6 +38,8 @@
               "steps": {"type": "array"}, "options": {"type": "array"}, "rows": {"type": "array"},
               "payloads": {"type": "array"}, "items": {"type": "array"}, "products": {"type": "array"},
               "columns": {"type": "array"}, "links": {"type": "array"}, "bullets": {"type": "array"},
+              "scannedCategories": {"type": "array"}, "connected": {"type": "array"},
+              "candidates": {"type": "array"}, "troubleshooting": {"type": "array"},
               "gift": {"type": "object"}, "canvas": {"type": "object"}, "data": {"type": "object"},
               "action": {"type": "object"}
             },

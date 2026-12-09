@@ -10,7 +10,7 @@
     "updatedSeq": {"type": "integer", "minimum": 0},
     "kind": {"enum": ["message", "sendMessage", "event"]},
     "role": {"type": "string"},
-    "body": {"type": "object", "required": ["type"], "properties": {"type": {"enum": ["text", "widget", "attachment", "approval", "automation", "notice", "deleted"]}, "cardType": {"enum": ["question", "steps", "task", "document", "progress", "checklist", "link", "table", "callout", "info", "payload", "library"]}, "cardKey": {"type": "string", "maxLength": 64}}, "additionalProperties": true},
+    "body": {"type": "object", "required": ["type"], "properties": {"type": {"enum": ["text", "widget", "attachment", "approval", "automation", "notice", "deleted"]}, "cardType": {"enum": ["question", "steps", "task", "document", "progress", "checklist", "link", "table", "callout", "info", "payload", "library", "device_connect"]}, "cardKey": {"type": "string", "maxLength": 64}}, "additionalProperties": true},
     "provenance": {"type": "object", "required": ["eventIDs", "trust", "tainted"], "properties": {"eventIDs": {"type": "array", "items": {"type": "string"}}, "trust": {"type": "string"}, "tainted": {"type": "boolean"}}, "additionalProperties": false},
     "streaming": {"type": "boolean"},
     "createdAt": {"type": "integer", "minimum": 0}

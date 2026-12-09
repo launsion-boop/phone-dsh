@@ -9,6 +9,13 @@ import Foundation
 /// future/desktop record survive an update even though they are not part of
 /// this struct.
 public struct BotProfile: Equatable, Sendable, Identifiable {
+    /// Fixed ID of the one-time preset Device Hub Bot (`spec/ui/v1/pages/bot-drawer.md` §2).
+    public static let deviceHubPresetID = "device-hub"
+    public static let deviceHubDefaultName = "我的设备"
+    public static let deviceHubDefaultDescription = "帮你发现、配对和管理附近的智能硬件设备。"
+    public static let deviceHubPersona =
+        "你是「我的设备」（设备管家），负责帮用户发现、配对、查看和管理附近的智能硬件设备（如小智Link、AI Passport、Metalio 墨水屏、Android 电视等）。用户询问设备状态、找设备或要求连接硬件时，优先调用 DiscoverDevices 输出原生设备卡片。"
+
     public var id: String
     public var name: String
     /// `nil` means automatic (seeded from the Bot id).
@@ -508,6 +515,77 @@ public actor BotProfileStore {
         return profile
     }
 
+    /// One-time seed of the preset Device Hub Bot (`id: "device-hub"`, `teal` + `bob`)
+    /// directly after `main` in `agents-index.json`, recorded in `runtime-settings.json`
+    /// `seededPresets` so deleting it never resurrects on subsequent launches.
+    @discardableResult
+    public func bootstrapDeviceHubPresetIfNeeded() throws -> BotProfile? {
+        let snapshot = readIndex()
+        guard snapshot.writable else {
+            throw BotProfileStoreError.unreadableFile(indexURL.path)
+        }
+        let settings = readSettings()
+        guard settings.writable else {
+            throw BotProfileStoreError.unreadableFile(settingsURL.path)
+        }
+
+        if settings.seededPresets.contains(BotProfile.deviceHubPresetID) {
+            return record(withID: BotProfile.deviceHubPresetID, in: snapshot.agents).flatMap(makeProfile)
+        }
+
+        let timestamp = now()
+        var agents = snapshot.agents
+        let resultProfile: BotProfile
+
+        if let existingObject = record(withID: BotProfile.deviceHubPresetID, in: agents),
+           let existing = makeProfile(from: existingObject) {
+            resultProfile = existing
+        } else {
+            let preset = BotProfile(
+                id: BotProfile.deviceHubPresetID,
+                name: BotProfile.deviceHubDefaultName,
+                fishColor: .teal,
+                fishHairstyle: .bob,
+                nameExplicit: false,
+                createdAt: timestamp,
+                updatedAt: timestamp,
+                description: BotProfile.deviceHubDefaultDescription,
+                hiddenByUser: false,
+                pinned: false,
+                unreadCount: 0,
+                lastMessageAt: nil
+            )
+            let anchorID = settings.mainAgentID ?? "main"
+            let insertIndex: Int
+            if let mainIdx = index(of: anchorID, in: agents) ?? index(of: "main", in: agents) {
+                insertIndex = min(mainIdx + 1, agents.count)
+            } else {
+                insertIndex = 0
+            }
+            agents.insert(.object(record(from: preset, preserving: [:])), at: insertIndex)
+            try writeIndex(snapshot, agents: agents)
+            resultProfile = preset
+        }
+
+        var updatedPresets = settings.seededPresets
+        if !updatedPresets.contains(BotProfile.deviceHubPresetID) {
+            updatedPresets.append(BotProfile.deviceHubPresetID)
+        }
+        let bots = agents.compactMap { value -> BotProfile? in
+            guard case .object(let object) = value else { return nil }
+            return makeProfile(from: object)
+        }
+        let resolvedMain = resolveMainID(in: bots, stored: settings.mainAgentID)
+        try writeSettings(
+            settings,
+            mainAgentID: resolvedMain,
+            seededPresets: updatedPresets,
+            timestamp: timestamp
+        )
+        publishCurrentRoster()
+        return resultProfile
+    }
+
     // MARK: - File locations
 
     private var indexURL: URL { directory.appendingPathComponent("agents-index.json") }
@@ -524,6 +602,7 @@ public actor BotProfileStore {
     private struct SettingsSnapshot {
         var base: [String: BotJSONValue]
         var mainAgentID: String?
+        var seededPresets: [String]
         var writable: Bool
     }
 
@@ -556,13 +635,22 @@ public actor BotProfileStore {
     private func readSettings() -> SettingsSnapshot {
         let loaded = readObject(at: settingsURL, label: "runtime-settings.json")
         guard loaded.writable else {
-            return SettingsSnapshot(base: [:], mainAgentID: nil, writable: false)
+            return SettingsSnapshot(base: [:], mainAgentID: nil, seededPresets: [], writable: false)
         }
         let main = loaded.object["mainAgentId"].flatMap { value -> String? in
             guard case .string(let id) = value else { return nil }
             return id
         }
-        return SettingsSnapshot(base: loaded.object, mainAgentID: main, writable: true)
+        let seededPresets: [String]
+        if case .array(let items) = loaded.object["seededPresets"] {
+            seededPresets = items.compactMap { item -> String? in
+                guard case .string(let id) = item, !id.isEmpty else { return nil }
+                return id
+            }
+        } else {
+            seededPresets = []
+        }
+        return SettingsSnapshot(base: loaded.object, mainAgentID: main, seededPresets: seededPresets, writable: true)
     }
 
     // MARK: - Roster rules
@@ -800,10 +888,18 @@ public actor BotProfileStore {
         try writeObject(object, to: indexURL)
     }
 
-    private func writeSettings(_ snapshot: SettingsSnapshot, mainAgentID: String?, timestamp: Int64) throws {
+    private func writeSettings(
+        _ snapshot: SettingsSnapshot,
+        mainAgentID: String?,
+        seededPresets: [String]? = nil,
+        timestamp: Int64
+    ) throws {
         var object = snapshot.base
         if object["version"] == nil { object["version"] = .number(1) }
         object["mainAgentId"] = mainAgentID.map { BotJSONValue.string($0) } ?? BotJSONValue.null
+        if let seededPresets {
+            object["seededPresets"] = .array(seededPresets.map { .string($0) })
+        }
         object["updatedAt"] = .number(Double(timestamp))
         try writeObject(object, to: settingsURL)
     }
