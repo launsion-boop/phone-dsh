@@ -3292,8 +3292,9 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         return result
     }
 
-    /// Runs `configuration.inactiveVFSPathsToPrune` while no Worker is running
-    /// (cold start after WAL recovery, or parked/restart before overlay repack).
+    /// Runs `configuration.inactiveVFSPathsToPrune` after every Worker connection
+    /// is closed (cold start after WAL recovery, or parked/restart after
+    /// `prepareForReboot()` and before overlay repack).
     /// Best-effort: logs and continues if pruning fails so boot is never blocked.
     private func pruneInactiveVFSPathsIfNeeded(log: WorkspaceLog,
                                                authority: FenceAuthority) async {

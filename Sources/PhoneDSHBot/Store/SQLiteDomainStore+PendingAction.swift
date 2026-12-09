@@ -143,11 +143,9 @@ extension SQLiteDomainStore {
         try ensureOpen()
         guard !botID.isEmpty else { return 0 }
         return try withTransaction {
-            try database.execute(
+            try database.executeReturningChanges(
                 "DELETE FROM bot_pending_actions WHERE bot_id = ?",
                 bindings: [.text(botID)])
-            return Int(try database.query("SELECT changes() AS changed")
-                .first?["changed"]?.integer ?? 0)
         }
     }
 
@@ -158,18 +156,27 @@ extension SQLiteDomainStore {
     public func pruneOrphanedPendingActions(retainingBotIDs: Set<String>) throws -> Int {
         try ensureOpen()
         guard !retainingBotIDs.isEmpty else { return 0 }
+        let retained = retainingBotIDs.sorted()
+        let maxBindBatch = 900
         return try withTransaction {
-            let rows = try database.query(
+            if retained.count <= maxBindBatch {
+                let placeholders = Array(repeating: "?", count: retained.count).joined(separator: ", ")
+                return try database.executeReturningChanges(
+                    "DELETE FROM bot_pending_actions WHERE bot_id NOT IN (\(placeholders))",
+                    bindings: retained.map(SQLiteValue.text))
+            }
+            let orphanBotIDs = try database.query(
                 "SELECT DISTINCT bot_id FROM bot_pending_actions")
+                .compactMap { $0["bot_id"]?.text }
+                .filter { !retainingBotIDs.contains($0) }
+            guard !orphanBotIDs.isEmpty else { return 0 }
             var removed = 0
-            for row in rows {
-                guard let botID = row["bot_id"]?.text,
-                      !retainingBotIDs.contains(botID) else { continue }
-                try database.execute(
-                    "DELETE FROM bot_pending_actions WHERE bot_id = ?",
-                    bindings: [.text(botID)])
-                removed += Int(try database.query("SELECT changes() AS changed")
-                    .first?["changed"]?.integer ?? 0)
+            for start in stride(from: 0, to: orphanBotIDs.count, by: maxBindBatch) {
+                let chunk = orphanBotIDs[start..<min(start + maxBindBatch, orphanBotIDs.count)]
+                let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
+                removed += try database.executeReturningChanges(
+                    "DELETE FROM bot_pending_actions WHERE bot_id IN (\(placeholders))",
+                    bindings: chunk.map(SQLiteValue.text))
             }
             return removed
         }
@@ -215,7 +222,8 @@ extension SQLiteDomainStore {
                 bindings = []
             }
             let rows = try database.query(sql, bindings: bindings)
-            var removed = 0
+            var targets: [(botID: String, nonce: String)] = []
+            targets.reserveCapacity(rows.count)
             for row in rows {
                 guard let rowBotID = row["bot_id"]?.text,
                       let nonce = row["nonce"]?.text,
@@ -234,12 +242,26 @@ extension SQLiteDomainStore {
                 } else {
                     shouldPrune = false
                 }
-                guard shouldPrune else { continue }
-                try database.execute(
-                    "DELETE FROM bot_pending_actions WHERE bot_id = ? AND nonce = ?",
-                    bindings: [.text(rowBotID), .text(nonce)])
-                removed += Int(try database.query("SELECT changes() AS changed")
-                    .first?["changed"]?.integer ?? 0)
+                if shouldPrune {
+                    targets.append((botID: rowBotID, nonce: nonce))
+                }
+            }
+            guard !targets.isEmpty else { return 0 }
+            let maxPairBatch = 450
+            var removed = 0
+            for start in stride(from: 0, to: targets.count, by: maxPairBatch) {
+                let chunk = targets[start..<min(start + maxPairBatch, targets.count)]
+                let predicates = Array(repeating: "(bot_id = ? AND nonce = ?)", count: chunk.count)
+                    .joined(separator: " OR ")
+                var deleteBindings: [SQLiteValue] = []
+                deleteBindings.reserveCapacity(chunk.count * 2)
+                for target in chunk {
+                    deleteBindings.append(.text(target.botID))
+                    deleteBindings.append(.text(target.nonce))
+                }
+                removed += try database.executeReturningChanges(
+                    "DELETE FROM bot_pending_actions WHERE \(predicates)",
+                    bindings: deleteBindings)
             }
             return removed
         }

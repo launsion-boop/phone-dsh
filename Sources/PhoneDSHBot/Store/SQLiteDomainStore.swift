@@ -194,6 +194,13 @@ final class SQLiteDatabase: @unchecked Sendable {
         guard result == SQLITE_DONE else { throw Self.error(handle: handle, result: result) }
     }
 
+    @discardableResult
+    func executeReturningChanges(_ sql: String, bindings: [SQLiteValue] = []) throws -> Int {
+        try execute(sql, bindings: bindings)
+        guard let handle else { throw SQLiteDomainStoreError.closed }
+        return Int(sqlite3_changes(handle))
+    }
+
     func query(_ sql: String, bindings: [SQLiteValue] = []) throws -> [[String: SQLiteValue]] {
         guard let handle else { throw SQLiteDomainStoreError.closed }
         let statement = try preparedStatement(sql)
