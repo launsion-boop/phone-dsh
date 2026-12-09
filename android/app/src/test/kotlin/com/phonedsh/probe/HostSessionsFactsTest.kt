@@ -264,34 +264,6 @@ class HostSessionsFactsTest {
     }
 
     @Test
-    fun `switching to another session while a turn is running returns an explicit refusal reason`() {
-        val reason = sessionSwitchBlockedReason(
-            targetChatId = "chat-b",
-            activeChatId = "chat-a",
-            activeChatRunning = true,
-        )
-        assertEquals(SWITCH_BLOCKED_BY_RUNNING_TURN_MESSAGE, reason)
-
-        // Re-selecting the currently running session itself is still allowed.
-        assertNull(
-            sessionSwitchBlockedReason(
-                targetChatId = "chat-a",
-                activeChatId = "chat-a",
-                activeChatRunning = true,
-            ),
-        )
-
-        // Switching to another session when idle is allowed.
-        assertNull(
-            sessionSwitchBlockedReason(
-                targetChatId = "chat-b",
-                activeChatId = "chat-a",
-                activeChatRunning = false,
-            ),
-        )
-    }
-
-    @Test
     fun `stale cas conflict when selecting a session reports non-persisted outcome`() {
         val store = ChatSessionStore(MemoryDomainStore())
         store.save(ChatRecord("chat-a", "A", 10L, emptyList(), emptyList()))

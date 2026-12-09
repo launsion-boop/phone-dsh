@@ -1832,17 +1832,15 @@ internal fun onboardingReducedMotion(context: Context): Boolean =
 
 /**
  * The provider console page where a user creates an API key, or null when none is known
- * (the "Where do I find it?" link is then hidden). Onboarding only offers DeepSeek models.
- *
- * DeepSeek's key console lives on a host that is not in `scripts/ci/hygiene-allow.txt` yet, so
- * no page is registered and the link stays hidden until that host is allow-listed; registering
- * it is then a one-line change here and in `OnboardingTestFlowView.providerKeyPageURL`.
+ * (the "Where do I find it?" link is then hidden). Mirrors `OnboardingTestFlowView.providerKeyPageURL`.
  */
 internal fun onboardingProviderKeyPageUrl(model: String): String? =
     PROVIDER_KEY_PAGES.entries.firstOrNull { model.startsWith(it.key) }?.value
 
-/** Model-id prefix → https key page. Empty until a provider console host is allow-listed. */
-private val PROVIDER_KEY_PAGES: Map<String, String> = emptyMap()
+/** Model-id prefix → official provider key console URL (allow-listed in hygiene-allow.txt). */
+private val PROVIDER_KEY_PAGES: Map<String, String> = mapOf(
+    "deepseek" to "https://platform.deepseek.com/api_keys",
+)
 
 private fun openExternalUrl(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

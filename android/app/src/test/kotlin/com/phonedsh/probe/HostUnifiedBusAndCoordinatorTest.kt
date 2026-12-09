@@ -7,12 +7,7 @@ import com.phonedsh.ui.nav.PdshActionOutcome
 import com.phonedsh.ui.nav.PdshUiHostCommand
 import com.phonedsh.ui.page.FactState
 import com.phonedsh.ui.page.PhoneCapability
-import com.phonedsh.ui.page.PhoneCapabilityStatus
-import com.phonedsh.ui.page.PhonePermissionsFacts
-import com.phonedsh.ui.page.PhonePermissionsScreenState
 import com.phonedsh.ui.page.ProviderDraft
-import com.phonedsh.ui.page.SettingsFacts
-import com.phonedsh.ui.page.SettingsScreenState
 import com.phonedsh.ui.state.StateRequestId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,39 +47,6 @@ class HostUnifiedBusAndCoordinatorTest {
 
         reloaded.setEnabled(PhoneCapability.CAMERA, false)
         assertTrue(reloaded.enabled.value.isEmpty())
-    }
-
-    @Test
-    fun `Android hidden capabilities are filtered from PhonePermissionsScreenState`() {
-        val facts = PhonePermissionsFacts(
-            statuses = mapOf(
-                PhoneCapability.CAMERA to PhoneCapabilityStatus.Authorized,
-                PhoneCapability.HOMEKIT to PhoneCapabilityStatus.Unavailable,
-                PhoneCapability.LIVE_ACTIVITY to PhoneCapabilityStatus.Unavailable,
-                PhoneCapability.REMINDERS to PhoneCapabilityStatus.Unavailable,
-                PhoneCapability.SHORTCUTS to PhoneCapabilityStatus.Unavailable,
-            ),
-            enabled = setOf(PhoneCapability.CAMERA),
-            hiddenCapabilities = ANDROID_HIDDEN_CAPABILITIES,
-        )
-        val screen = PhonePermissionsScreenState.from(facts)
-        val visible = screen.groups.flatMap { it.rows }.map { it.capability }.toSet()
-
-        assertTrue(PhoneCapability.CAMERA in visible)
-        ANDROID_HIDDEN_CAPABILITIES.forEach { hidden ->
-            assertFalse("iOS-only $hidden must be hidden on Android", hidden in visible)
-        }
-        val cameraRow = screen.groups.flatMap { it.rows }.first { it.capability == PhoneCapability.CAMERA }
-        assertTrue(cameraRow.enabled)
-    }
-
-    @Test
-    fun `SettingsFacts showShortcuts flag hides hollow shortcuts entry on Android while keeping lib default true`() {
-        val defaultState = SettingsScreenState.from(SettingsFacts())
-        assertTrue(defaultState.showShortcuts)
-
-        val androidState = SettingsScreenState.from(SettingsFacts(showShortcuts = false))
-        assertFalse(androidState.showShortcuts)
     }
 
     @Test

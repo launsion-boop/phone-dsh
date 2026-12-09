@@ -292,9 +292,10 @@ struct OnboardingTestFlowView: View {
 
     /// The provider console page where a user creates an API key, or nil when none is known
     /// (the "Where do I find it?" link is then hidden). Mirrors Android
-    /// `onboardingProviderKeyPageUrl`: empty until a provider console host is allow-listed in
-    /// `scripts/ci/hygiene-allow.txt`.
-    private static let providerKeyPages: [String: String] = [:]
+    /// `onboardingProviderKeyPageUrl` (allow-listed in `scripts/ci/hygiene-allow.txt`).
+    private static let providerKeyPages: [String: String] = [
+        "deepseek": "https://platform.deepseek.com/api_keys"
+    ]
 
     static func providerKeyPageURL(forModel model: String) -> URL? {
         providerKeyPages.first { model.hasPrefix($0.key) }.flatMap { URL(string: $0.value) }

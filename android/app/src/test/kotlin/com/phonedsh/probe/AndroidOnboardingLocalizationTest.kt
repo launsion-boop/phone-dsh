@@ -70,13 +70,9 @@ class AndroidOnboardingLocalizationTest {
     }
 
     @Test
-    fun `key help link only targets an https page and is hidden when none is known`() {
-        // No provider console host is allow-listed yet, so the link must stay hidden rather
-        // than open a guessed or non-https page.
-        listOf("deepseek-flash", "deepseek-v4-pro", "unknown-model").forEach { model ->
-            val url = onboardingProviderKeyPageUrl(model)
-            if (url != null) assertTrue("key page must be https: $url", url.startsWith("https://"))
-        }
+    fun `key help link targets the official DeepSeek console and is hidden when unknown`() {
+        assertEquals("https://platform.deepseek.com/api_keys", onboardingProviderKeyPageUrl("deepseek-flash"))
+        assertEquals("https://platform.deepseek.com/api_keys", onboardingProviderKeyPageUrl("deepseek-v4-pro"))
         assertNull(onboardingProviderKeyPageUrl("unknown-model"))
     }
 
