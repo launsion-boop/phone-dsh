@@ -9,6 +9,7 @@ import { restrictedPresetForSessionId } from '../../lifecycle-gate/src/restricte
 import { BOT_VOLATILE_CONTEXT_TOOL } from './volatile-mcp.ts'
 import { callerCatalogUrl, installCallerCatalog } from './caller-catalog.ts'
 import type { CallerCatalogConfig } from './caller-catalog.ts'
+import { OPTIONAL_ACTIVITY_TOOLS } from './activity-intent.ts'
 
 export const PHONE_TOOL_PREFIX = 'mcp__phone__'
 export const NATIVE_PHONE_TOOL_PREFIX = 'mcp__phone__android_'
@@ -103,7 +104,7 @@ export function argsDigest(value: unknown): string {
 export function dispatchArguments(value: unknown, toolName?: string): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return {}
   const record = value as Record<string, unknown>
-  if ((toolName === 'write' || toolName === 'edit') && 'activity' in record) {
+  if (toolName !== undefined && OPTIONAL_ACTIVITY_TOOLS.has(toolName) && 'activity' in record) {
     const { activity: _activity, ...rest } = record
     return rest
   }

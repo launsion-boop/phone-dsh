@@ -18,7 +18,7 @@ const TOOL_NAMES = ['read', 'write', 'edit', 'glob', 'grep', 'web_search', 'web_
 // File-mutation tools keep `activity` optional in the model-facing JSON schema
 // so a model that omits it never triggers a schema rejection; UI falls back to
 // same-step prose or `在写文件 · <basename>` / `在改文件 · <basename>`.
-const OPTIONAL_ACTIVITY_TOOLS: ReadonlySet<string> = new Set(['write', 'edit'])
+export const OPTIONAL_ACTIVITY_TOOLS: ReadonlySet<string> = new Set(['write', 'edit'])
 const BASH_TOOL = 'bash' as const
 type ToolName = typeof TOOL_NAMES[number]
 type ShadowName = ToolName | typeof BASH_TOOL
