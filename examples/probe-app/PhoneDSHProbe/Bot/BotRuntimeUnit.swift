@@ -627,6 +627,8 @@ final class BotRuntimeUnit {
         switch frame.kind {
         case .streamStart:
             if !liveRunning { liveRunning = true }
+        case .reasoningStarted, .toolCallProgress:
+            if !liveRunning { liveRunning = true }
         case .textDelta:
             break
         case .event(let event):

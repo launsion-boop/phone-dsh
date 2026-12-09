@@ -2407,18 +2407,24 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
             } else {
                 recoveredCwd = await remoteSessionCwd(recovered.sessionId)
             }
-            if recoveredCwd == root, try await validateRemoteSession(recovered.sessionId, attempts: 100) {
-                // The transport may have been replaced while the validation
-                // request was outstanding; never claim against the new Worker
-                // from a recovery that belonged to the old one.
-                try Task.checkCancellation()
-                // Self-heal a living Bot's active main session if a prior build
-                // archived it erroneously; `unarchiveSession` is idempotent and
-                // writes nothing when the session is not archived.
-                _ = await unarchiveRemoteSession(recovered.sessionId)
-                let principal = try await issueAndClaimSession(recovered.sessionId, kind: .chat)
-                try await recordRuntimeStarted(recovered.sessionId, principal: principal, cwd: root)
-                return recovered.sessionId
+            if recoveredCwd == root {
+                let validation = try await validateRemoteSessionStatus(recovered.sessionId, attempts: 100)
+                if validation.valid {
+                    // The transport may have been replaced while the validation
+                    // request was outstanding; never claim against the new Worker
+                    // from a recovery that belonged to the old one.
+                    try Task.checkCancellation()
+                    // Self-heal a living Bot's active main session only when the
+                    // remote page actually reports it archived (avoiding extra
+                    // `workspace/unarchiveSession` RPCs on normal recovery, which
+                    // P26 session-lifecycle golden vectors assert remain empty).
+                    if validation.archived {
+                        _ = await unarchiveRemoteSession(recovered.sessionId)
+                    }
+                    let principal = try await issueAndClaimSession(recovered.sessionId, kind: .chat)
+                    try await recordRuntimeStarted(recovered.sessionId, principal: principal, cwd: root)
+                    return recovered.sessionId
+                }
             }
             // The old chat session belongs to another cwd (the pre-root
             // `/dsh/workspace`, or a damaged/legacy header). DSH has no
@@ -2600,13 +2606,20 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         userSourceRefs[sessionId]
     }
 
-    /// Builds a D6-safe (`<= 64` chars) rolled main session ID even when `botId`
-    /// is a 36-char UUID (`gb-<prefix>-<12hex>`, capped at 64 chars).
+    /// Builds a D6-safe (`<= 64` chars) rolled main session ID. Normal IDs
+    /// (`main`, `agent-<16hex>`) keep the frozen `gb-<botId>-<uuid>` format;
+    /// longer IDs (e.g. a 36-char UUID) compact the suffix to 12 hex chars so
+    /// the resulting identifier never exceeds the 64-character D6 limit.
     internal static func makeRebuiltMainSessionID(botId: String,
                                                   suffix: String = UUID().uuidString) -> String {
         let safe = BotWorkspaceLayout.safePathComponent(botId)
+        let loweredSuffix = suffix.lowercased()
+        let full = "gb-\(safe)-\(loweredSuffix)"
+        if full.count <= 64 {
+            return full
+        }
         let compactSuffix = String(
-            suffix.lowercased().replacingOccurrences(of: "-", with: "").prefix(12))
+            loweredSuffix.replacingOccurrences(of: "-", with: "").prefix(12))
         let maxPrefix = max(1, 64 - 3 - 1 - compactSuffix.count)
         let prefix = String(safe.prefix(maxPrefix))
         return "gb-\(prefix)-\(compactSuffix)"
@@ -2621,6 +2634,10 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
     /// swallowing it into `false` would hide the retryable cause behind a
     /// "could not resume" rebuild.
     private func validateRemoteSession(_ sessionId: String, attempts: Int = 1) async throws -> Bool {
+        try await validateRemoteSessionStatus(sessionId, attempts: attempts).valid
+    }
+
+    private func validateRemoteSessionStatus(_ sessionId: String, attempts: Int = 1) async throws -> (valid: Bool, archived: Bool) {
         for attempt in 0..<max(1, attempts) {
             do {
                 let page = try await boundedTransportCall("session/page", args: .object(["request": .object([
@@ -2628,23 +2645,29 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
                     "throughSeq": .number(-1), "maxMessages": .number(1),
                 ])]), sessionId: sessionId,
                     defaultMilliseconds: BotTransportDeadline.recoveryMilliseconds)
+                let archivedFlag = (page["archived"]?.boolValue ?? false)
+                    || (page["session"]?["archived"]?.boolValue ?? false)
+                    || (page["isArchived"]?.boolValue ?? false)
+                    || (page["session"]?["isArchived"]?.boolValue ?? false)
+                    || (page["archivedAt"] != nil && page["archivedAt"] != .null)
+                    || (page["session"]?["archivedAt"] != nil && page["session"]?["archivedAt"] != .null)
                 if let returned = page["sessionId"]?.stringValue ?? page["session"]?["sessionId"]?.stringValue {
-                    return returned == sessionId
+                    return (returned == sessionId, archivedFlag)
                 }
-                return true
+                return (true, archivedFlag)
             } catch let error as BotMCPError {
                 throw error
             } catch let error as DSHRemoteError where error.code == "session/not-found" && attempt + 1 < attempts {
                 do {
                     try await Task.sleep(nanoseconds: 50_000_000)
                 } catch {
-                    return false
+                    return (false, false)
                 }
             } catch {
-                return false
+                return (false, false)
             }
         }
-        return false
+        return (false, false)
     }
 
     private func ensureRoutineSession(_ routineId: String) async throws -> String {

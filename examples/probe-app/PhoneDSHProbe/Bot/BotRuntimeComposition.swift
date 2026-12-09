@@ -581,6 +581,12 @@ final class BotRuntimeComposition {
         #endif
         rosterModel.start()
         composition.startRosterObservation()
+        // Reap orphaned pending rows from deleted Bots and stale already-committed
+        // rows from prior sessions before replaying on bind.
+        let liveBotIDs = Set(roster.bots.map(\.id))
+        _ = try? await store.pruneOrphanedPendingActions(retainingBotIDs: liveBotIDs)
+        _ = try? await store.pruneCommittedPendingActions(
+            cardAnswerOlderThanMS: botProductionNowMilliseconds() - BotPendingActionReplayWindow.maxAgeMilliseconds)
         let selectedUnit = try await composition.ensureUnit(
             for: rosterModel.selectedBotID ?? selectedCandidate,
             reason: "prepare")
@@ -1206,12 +1212,32 @@ final class BotRuntimeComposition {
     /// Enters the composition's actor from the runtime's Sendable failure
     /// callback. `forceRetry` only starts the scheduler's next attempt; the
     /// scheduler owns its bounded completion and retries.
+    /// Optional hook to restart a stalled Worker incarnation before rebinding.
+    var onTransportStallRestart: (@MainActor (String) async -> Bool)?
+    private var lastTransportStallRestartAt: Date?
+    private var transportStallRestartInFlight = false
+
     private func handleTransportFailure(botID: String) async {
         BotRebindDiagnostics.emit(
             "bot-rebind step=transport-stall bot=\(botID)")
         // During the manual rebind window the manual path owns the reattach;
         // a stalled automatic transport must not start a competing bind.
         guard !suppressesWorkerBootRebind else { return }
+        if let restart = onTransportStallRestart {
+            let now = Date()
+            let cooledDown = lastTransportStallRestartAt.map { now.timeIntervalSince($0) >= 30 } ?? true
+            if cooledDown && !transportStallRestartInFlight {
+                transportStallRestartInFlight = true
+                lastTransportStallRestartAt = now
+                defer { transportStallRestartInFlight = false }
+                BotRebindDiagnostics.emit(
+                    "bot-rebind step=transport-stall-restart event=start bot=\(botID)")
+                let restarted = await restart(botID)
+                BotRebindDiagnostics.emit(
+                    "bot-rebind step=transport-stall-restart event=end bot=\(botID) ok=\(restarted ? 1 : 0)")
+                if restarted { return }
+            }
+        }
         await workerRecovery.forceRetry()
     }
 
@@ -1971,6 +1997,7 @@ final class BotRuntimeComposition {
             BotDeletionStep(name: "clear-held") { [weak self] in
                 guard let self else { return }
                 try await self.clearWakeInbox(for: botID)
+                _ = try await self.domain.clearPendingActions(botID: botID)
             },
             BotDeletionStep(name: "erase-memory") { [weak self] in
                 guard let self else { return }

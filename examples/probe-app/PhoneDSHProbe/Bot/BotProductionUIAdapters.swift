@@ -59,6 +59,10 @@ extension BotLiveFrame {
             self = .streamStart
         case .textDelta(let text):
             self = .textDelta(text)
+        case .reasoningStarted, .toolCallProgress:
+            // Activity-only liveness/progress signals; ignored by the
+            // text-stream UI adapter when no dedicated indicator is bound.
+            return nil
         case .event(let event):
             guard let data = try? JSONEncoder().encode(event),
                   let value = try? JSONValue.parse(data) else { return nil }

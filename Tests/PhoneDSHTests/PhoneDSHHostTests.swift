@@ -2637,6 +2637,70 @@ final class PhoneDSHHostTests: XCTestCase {
         try await host.stop()
     }
 
+    func testRecoveredJournaledStepIsPreservedUntilRunningEpochCloseThenPruned() async throws {
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+
+        let sessionID = "recovered-journal-prune-session"
+        let toolKey = "xl1-" + String(repeating: "d", count: 32)
+        let dispatched = try JSONSerialization.data(
+            withJSONObject: producerJournalRecord(
+                "dispatched", key: toolKey, callID: "call-rec-1"))
+        let completed = try JSONSerialization.data(
+            withJSONObject: producerJournalRecord(
+                "completed", key: toolKey, callID: "call-rec-1"))
+
+        // Simulate a prior process that journaled + completed a step and
+        // wrote its StepMachine projection before exiting without pruning.
+        do {
+            let logConfig = WorkspaceLogConfiguration(root: fixture.workspace)
+            let journalLog = try JournalLog(
+                configuration: logConfig,
+                bootID: Data((0..<16).map { UInt8($0) }))
+            let body1 = JournalBody(jseq: 1, sessionID: sessionID, record: dispatched)
+            let body2 = JournalBody(jseq: 2, sessionID: sessionID, record: completed)
+            _ = try await journalLog.append(body1)
+            _ = try await journalLog.append(body2)
+            let steps = try StepMachine(root: fixture.workspace)
+            _ = try await steps.observeJournal(body1)
+            _ = try await steps.observeJournal(body2)
+            _ = try await steps.fsyncPendingLogs()
+        }
+
+        let stepFile = fixture.workspace
+            .appendingPathComponent("steps", isDirectory: true)
+            .appendingPathComponent(sessionID, isDirectory: true)
+            .appendingPathComponent("\(toolKey).json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stepFile.path))
+
+        // Cold boot into Running: prior-process journal records must NOT be
+        // pruned before a running level-2 epoch close completes.
+        let engine = MockEngine(worker: MockWorker())
+        let host = try makeHost(fixture, engine: engine)
+        try await host.start()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stepFile.path),
+                      "recovered step must survive cold start before a running epoch close")
+
+        // Write a VFS mutation on an unrelated path so the periodic epoch close
+        // seals a real epoch while `recovered-journal-prune-session` emits zero
+        // new JournalAck frames in this process.
+        try await engine.worker.writeFile(
+            path: "/dsh/workspace/unrelated.txt",
+            data: Data("ok".utf8))
+        try await engine.worker.waitForAck(1)
+        let outcome = await host.performPeriodicEpochCloseForTesting()
+        guard case .closed = outcome else {
+            return XCTFail("expected periodic epoch close to close epoch, got \(outcome)")
+        }
+
+        // Now `log.journalDurableJseq` covers the recovered session after F_FULLFSYNC
+        // while `state == .running`, so the epoch-close observer prunes the terminal step.
+        try await waitUntil {
+            !FileManager.default.fileExists(atPath: stepFile.path)
+        }
+        try await host.stop()
+    }
+
     private func writePersistedHostState(_ fixture: FacadeFixture, state: String,
                                          updatedAt: Date) throws {
         let milliseconds = Int64((updatedAt.timeIntervalSince1970 * 1000).rounded())

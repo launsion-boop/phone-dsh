@@ -790,11 +790,17 @@ actor BotProductionRowService {
         let botID = environment.botID
         let pending: [BotUserAction]
         do {
+            let nowMS = botProductionNowMilliseconds()
+            // Reap already-committed pending rows before replay so stale
+            // nonces never linger in `bot_pending_actions`.
+            _ = try? await environment.domain.pruneCommittedPendingActions(
+                botID: botID,
+                cardAnswerOlderThanMS: nowMS - BotPendingActionReplayWindow.maxAgeMilliseconds)
             // §10.5: only recent chat sends are replayed automatically; older
             // rows and other kinds stay retained without starting a turn.
             pending = BotPendingActionReplayWindow.replayable(
                 try await environment.domain.pendingActionRecords(botID: botID),
-                nowMS: botProductionNowMilliseconds())
+                nowMS: nowMS)
         } catch {
             report.loadFailed = true
             report.lastErrorType = Self.errorTypeToken(error)

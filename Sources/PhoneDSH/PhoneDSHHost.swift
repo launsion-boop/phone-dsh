@@ -4560,11 +4560,10 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         await runtime.loopback.stop()
         if interruptedSessions.isEmpty {
             // No frame can arrive now; let the handlers that were already
-            // dispatching finish so the seal observes their WAL tail, then
-            // clear closed connections and any orphaned API tokens before the
-            // next resume.
+            // dispatching finish so the seal observes their WAL tail. The
+            // unconditional `prepareForReboot()` after seal clears closed
+            // connections and orphaned API tokens before the next resume.
             _ = await runtime.coordinator.waitForInboundWritesToQuiesce()
-            await runtime.coordinator.prepareForReboot()
         } else {
             // The interrupted exit left the non-quiescent old connection in
             // the table. Close it and wait for its receive loop before the
@@ -4884,26 +4883,11 @@ public actor PhoneDSHHost: PhoneDSHHosting {
                                                   text: line.text)))
         case .terminated(let count):
             terminations = max(terminations, count)
-            #if DEBUG
-            DebugTelemetryBridge.record("worker.process_terminated", fields: [
-                "termination_count": count,
-                "parking": parking,
-                "foreground": isForeground,
-                "ok": false,
-            ])
-            #endif
             eventBus.send(.webContentTerminated(count))
             if !parking { await recoverAfterTermination(count) }
         case .restarted(let report):
             publishRestart(report)
-        case .bootReady:
-            #if DEBUG
-            DebugTelemetryBridge.record("worker.boot_ready", fields: [
-                "terminations": terminations,
-                "ok": true,
-            ])
-            #endif
-        case .loaded:
+        case .bootReady, .loaded:
             break
         }
     }
@@ -4916,12 +4900,6 @@ public actor PhoneDSHHost: PhoneDSHHosting {
     /// copy and passes through unchanged.
     private func publishRestart(_ report: WebEngineRestartReport) {
         guard publishedRestartBootIDs.insert(report.bootID).inserted else { return }
-        #if DEBUG
-        DebugTelemetryBridge.record("worker.restarted", fields: [
-            "boot_id": report.bootID,
-            "reason": String(describing: report.reason),
-        ])
-        #endif
         eventBus.send(.restarted(report))
     }
 
@@ -5632,21 +5610,10 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         epochCloseStorageObserverID = await log.addEpochCloseObserver {
             [weak self] _ in
             guard let self else { return }
-            if let responseLog {
-                await self.reclaimResponseLogAfterEpochClose(log: log,
-                                                             responseLog: responseLog,
-                                                             stepMachine: stepMachine,
-                                                             tracker: tracker)
-            }
-            // Also prune terminal steps covered by `log.journalDurableJseq`
-            // (including recovered sessions from prior launches that did not
-            // emit a fresh per-session `JournalAck` in this epoch).
-            _ = try? await stepMachine.fsyncPendingLogs()
-            let loadedSteps = await stepMachine.allRecords()
-            let abandoned = Set(loadedSteps
-                .filter { $0.state == .abandoned }.map(\.stepKey))
-            _ = try? await stepMachine.pruneTerminalSteps(
-                referencedStepKeys: abandoned)
+            await self.handleEpochCloseStorageCleanup(log: log,
+                                                      responseLog: responseLog,
+                                                      stepMachine: stepMachine,
+                                                      tracker: tracker)
         }
     }
 
@@ -5657,19 +5624,52 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         Task { await log.removeEpochCloseObserver(id) }
     }
 
+    /// Runs both response-log reclamation (gateway-security.md §11) and
+    /// terminal step pruning (budgets.md §8) behind the same lifecycle guard.
+    /// Neither runs while `.draining`, `.starting`, or outside controller
+    /// `.running` (e.g. during a Recovering replay window before recovery
+    /// settles, or across a planned-restart / park close).
+    private func handleEpochCloseStorageCleanup(
+        log: WorkspaceLog,
+        responseLog: ResponseLog?,
+        stepMachine: StepMachine,
+        tracker: JournalDurabilityTracker) async {
+        if state == .draining || state == .starting { return }
+        if let runtime, await runtime.machine.currentState() != .running { return }
+        if let responseLog {
+            await reclaimResponseLogAfterEpochClose(log: log,
+                                                    responseLog: responseLog,
+                                                    stepMachine: stepMachine,
+                                                    tracker: tracker)
+        }
+        await pruneTerminalStepsAfterEpochClose(stepMachine: stepMachine)
+    }
+
+    private func pruneTerminalStepsAfterEpochClose(stepMachine: StepMachine) async {
+        // Also prune terminal steps covered by `log.journalDurableJseq`
+        // (including recovered sessions from prior launches that did not
+        // emit a fresh per-session `JournalAck` in this epoch). Silence is
+        // part of budgets.md §8, so failures are logged rather than surfaced
+        // as fatal errors or silently swallowed.
+        do {
+            _ = try await stepMachine.fsyncPendingLogs()
+            let loadedSteps = await stepMachine.allRecords()
+            let abandoned = Set(loadedSteps
+                .filter { $0.state == .abandoned }.map(\.stepKey))
+            _ = try await stepMachine.pruneTerminalSteps(
+                referencedStepKeys: abandoned)
+        } catch {
+            NSLog("phone-dsh: epoch-close terminal step pruning failed: %@",
+                  String(describing: error))
+        }
+    }
+
     private func reclaimResponseLogAfterEpochClose(
         log: WorkspaceLog,
         responseLog: ResponseLog,
         stepMachine: StepMachine,
         tracker: JournalDurabilityTracker) async {
-        // gateway-security.md §11 (PC-20261112-w3): an entry may be removed only
-        // when its producing step is journaled and level-2 durable and the host
-        // is not Recovering. A planned restart closes the epoch while the facade
-        // is still Draining (before the controller enters Recovering), so the
-        // deletion must also stay closed across that edge or the committed
-        // response would be gone before the Recovering replay window opens.
-        if state == .draining || state == .starting { return }
-        if let runtime, await runtime.machine.currentState() != .running { return }
+        // Caller already guarded `state != .draining/.starting` and controller `.running`.
         let trackedDurable = await tracker.snapshot()
         // W3 does not edit StepMachine (its owning unit did): the host derives
         // the same fact from the public records. Every loaded step must be
