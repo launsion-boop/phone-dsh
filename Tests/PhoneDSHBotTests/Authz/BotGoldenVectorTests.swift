@@ -54,8 +54,9 @@ final class BotGoldenVectorTests: XCTestCase {
         // 29 upstream vectors + DeviceAppStage and DeviceAppInstall (device-app-v1.1 overlay)
         // + DeviceAppList, DeviceAppRemove and two invalid-argument DeviceAppRemove vectors
         // (device-app-v1.5 overlay) + XiaozhiSourceExport, XiaozhiFirmwareBuild,
-        // XiaozhiFirmwareStatus and XiaozhiFirmwareFlash (xiaozhi-firmware-v1) = 39.
-        XCTAssertEqual(vector.valid.count + vector.invalid.count, 39)
+        // XiaozhiFirmwareStatus and XiaozhiFirmwareFlash (xiaozhi-firmware-v1)
+        // + DiscoverDevices (device-hub discovery overlay) = 40.
+        XCTAssertEqual(vector.valid.count + vector.invalid.count, 40)
         for call in vector.valid + vector.invalid {
             let actual = BotToolEffectClassifier.effect(for: call.name, arguments: call.args, language: .zh)
             XCTAssertEqual(BotToolEffectClassifier.policy(for: call.name, arguments: call.args),

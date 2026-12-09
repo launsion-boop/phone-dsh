@@ -216,9 +216,9 @@ public object BotToolEffectClassifier {
                 policy = BotToolPolicy.AUTO,
                 label = if (language == BotToolLanguage.ZH) "扫描附近设备" else "Discover nearby devices",
                 detail = if (language == BotToolLanguage.ZH) {
-                    "只读扫描附近的电视、蓝牙和局域网设备，不会自动配对或创建设备 Bot。"
+                    "扫描附近可连接的蓝牙、电视和局域网设备；只读扫描，不会自动配对或创建 Bot。"
                 } else {
-                    "Read-only scan for nearby TV, Bluetooth, and LAN devices; never pairs or creates a Bot."
+                    "Scans nearby Bluetooth, TV, and LAN devices; read-only and never pairs or creates a Bot automatically."
                 },
                 known = true,
                 isMcp = isMcp,

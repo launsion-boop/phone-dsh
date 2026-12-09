@@ -455,7 +455,11 @@ private fun BotHeader(
                     Modifier.size(BotChatMetrics.HEADER_AVATAR_PT.dp),
                 )
                 BasicText(
-                    text = state.botName,
+                    text = com.phonedsh.ui.bot.state.localizedBotDisplayName(
+                        botId = state.context.botID,
+                        rawName = state.botName,
+                        isEnglish = false,
+                    ),
                     style = LocalUiType.current.body.copy(
                         fontSize = BotChatMetrics.HEADER_NAME_SIZE_PT.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -600,7 +604,14 @@ private fun BotEmptyState(
         )
         Spacer(Modifier.height(BotChatMetrics.EMPTY_GAP_PT.dp))
         BasicText(
-            text = BotChatCopy.EMPTY_TITLE.replace("{name}", state.botName),
+            text = BotChatCopy.EMPTY_TITLE.replace(
+                "{name}",
+                com.phonedsh.ui.bot.state.localizedBotDisplayName(
+                    botId = state.context.botID,
+                    rawName = state.botName,
+                    isEnglish = false,
+                ),
+            ),
             style = LocalUiType.current.body.copy(
                 fontSize = BotChatMetrics.EMPTY_TITLE_SIZE_PT.sp,
                 lineHeight = BotChatMetrics.EMPTY_TITLE_LINE_PT.sp,

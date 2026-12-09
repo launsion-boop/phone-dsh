@@ -590,4 +590,60 @@ class BotDeviceDiscoveryToolsTest {
             ((candidates[0] as JsonObject).members["id"] as JsonString).value,
         )
     }
+
+    @Test
+    fun sharedGoldenFixturesDriveRealKotlinDefinitionsAndParser() {
+        val candidates = listOf(
+            java.io.File("../../spec/bot/v1/golden"),
+            java.io.File("../spec/bot/v1/golden"),
+            java.io.File("spec/bot/v1/golden"),
+        )
+        val goldenDir = candidates.firstOrNull { it.isDirectory }
+        assertTrue("Expected spec/bot/v1/golden directory", goldenDir != null)
+
+        // (1) tool-catalog.phone.json -> deviceDiscovery.tools matches BotDeviceDiscoveryToolDefinitions.all
+        val catalogObj = com.phonedsh.agentcore.JsonValue.parse(
+            java.io.File(goldenDir, "tool-catalog.phone.json").readText(Charsets.UTF_8),
+        ) as JsonObject
+        val section = catalogObj.members["deviceDiscovery"] as JsonObject
+        val goldenTools = (section.members["tools"] as JsonArray).values
+        assertEquals(BotDeviceDiscoveryToolDefinitions.all.size, goldenTools.size)
+        for ((expectedVal, actual) in goldenTools.zip(BotDeviceDiscoveryToolDefinitions.all)) {
+            val expected = expectedVal as JsonObject
+            assertEquals((expected.members["name"] as JsonString).value, actual.name)
+            assertEquals((expected.members["description"] as JsonString).value, actual.description)
+            assertEquals(expected.members["inputSchema"], actual.inputSchema)
+        }
+
+        // (2) card-payload.phone.json -> deviceConnect.valid & invalid drive real request parser + BotRowBody codec
+        val cardsObj = com.phonedsh.agentcore.JsonValue.parse(
+            java.io.File(goldenDir, "card-payload.phone.json").readText(Charsets.UTF_8),
+        ) as JsonObject
+        val dc = cardsObj.members["deviceConnect"] as JsonObject
+        val validCases = (dc.members["valid"] as JsonArray).values
+        val invalidCases = (dc.members["invalid"] as JsonArray).values
+        assertTrue(validCases.isNotEmpty())
+        assertTrue(invalidCases.isNotEmpty())
+        for (item in validCases) {
+            val obj = item as JsonObject
+            val args = obj.members["args"]!!
+            BotDeviceConnectCardBuilder.parseRequest(args)
+            val result = obj.members["result"] as JsonObject
+            val card = result.members["card"] as JsonObject
+            val withType = JsonObject(linkedMapOf("type" to JsonString("widget")) + card.members)
+            val body = com.phonedsh.bot.rows.BotRowBody.fromJson(withType)
+            assertEquals(com.phonedsh.bot.rows.BotWidgetCardType.DEVICE_CONNECT, body.cardType)
+        }
+        for (item in invalidCases) {
+            val obj = item as JsonObject
+            val args = obj.members["args"]!!
+            var threw = false
+            try {
+                BotDeviceConnectCardBuilder.parseRequest(args)
+            } catch (_: Exception) {
+                threw = true
+            }
+            assertTrue("Expected invalid deviceConnect args to fail closed: $args", threw)
+        }
+    }
 }

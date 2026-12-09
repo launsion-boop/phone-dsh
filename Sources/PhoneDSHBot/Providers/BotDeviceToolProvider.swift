@@ -84,7 +84,6 @@ public enum BotDeviceConnectRoute: String, Equatable, Hashable, Identifiable, Se
     case directADB = "direct_adb"
     case directBLE = "direct_ble"
     case openMetalioQR = "open_metalio_qr"
-    case openMetaPassConnect = "open_metapass_connect"
     case openLANMCPConnect = "open_lan_mcp_connect"
 
     public var id: String { rawValue }
@@ -229,7 +228,7 @@ public enum BotDeviceConnectCardBuilder {
     public static let maxTroubleshootingLabelLength = 32
 
     public static let allowedCategories: Set<String> = [
-        "tv", "ble", "lan", "board", "passport", "metalio",
+        "tv", "ble", "lan", "board", "metalio",
     ]
     public static let allowedTransports: Set<String> = [
         "adb", "ble", "lan_mcp", "open_device",
@@ -239,7 +238,7 @@ public enum BotDeviceConnectCardBuilder {
     ]
 
     /// Strict supported-protocol-only BLE hardware filter (req #257).
-    /// Returns the normalized device category (`"board"`, `"passport"`, `"metalio"`,
+    /// Returns the normalized device category (`"board"`, `"metalio"`,
     /// or `"ble"` for verified PhoneDSH Link peripherals), or `nil` for unsupported
     /// generic nearby BLE peripherals (e.g. headphones, watches, `BH1098_BLE_YZ`).
     public static func supportedBLECategory(
@@ -250,9 +249,6 @@ public enum BotDeviceConnectCardBuilder {
         let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if lower.hasPrefix("tonolink") || lower.hasPrefix("phoneagent") || lower.contains("xiaozhi") {
             return "board"
-        }
-        if lower.hasPrefix("metapass") || lower.hasPrefix("dshbot-pass") || lower.contains("ai passport") || lower.contains("aipassport") {
-            return "passport"
         }
         if lower.hasPrefix("metalio") {
             return "metalio"
@@ -278,8 +274,8 @@ public enum BotDeviceConnectCardBuilder {
     }
 
     /// Classifies a LAN mDNS/HTTP candidate into its concrete PhoneDSH hardware category & transport.
-    /// Ensures Metalio E-Ink (`metalio-*.local` / `Metalio*`) and AI Passport (`metapass` / `passport`)
-    /// are surfaced as `open_device` rather than generic `lan_mcp` (req #267).
+    /// Ensures Metalio E-Ink (`metalio-*.local` / `Metalio*`)
+    /// is surfaced as `open_device` rather than generic `lan_mcp` (req #267).
     public static func classifyLANCandidate(
         name: String,
         host: String
@@ -288,13 +284,6 @@ public enum BotDeviceConnectCardBuilder {
         let lowerHost = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if lowerName.contains("metalio") || lowerHost.hasPrefix("metalio") || lowerHost.contains("metalio") {
             return ("metalio", "open_device")
-        }
-        if lowerName.contains("metapass")
-            || lowerName.contains("passport")
-            || lowerHost.contains("metapass")
-            || lowerHost.contains("passport")
-            || lowerHost.contains("dshbot-pass") {
-            return ("passport", "open_device")
         }
         return ("lan", "lan_mcp")
     }
@@ -319,15 +308,9 @@ public enum BotDeviceConnectCardBuilder {
         if cat == "metalio" {
             return .openMetalioQR
         }
-        if cat == "passport" {
-            return .openMetaPassConnect
-        }
         let inferred = classifyLANCandidate(name: name, host: address ?? "")
         if inferred.category == "metalio" {
             return .openMetalioQR
-        }
-        if inferred.category == "passport" {
-            return .openMetaPassConnect
         }
         return .openLANMCPConnect
     }
@@ -633,12 +616,12 @@ public enum BotDeviceConnectCardBuilder {
     }
 
     /// Extracts a normalized lowercase hostname from a raw host, host:port, URL, or
-    /// prefixed device id (`metalio:...`, `lan:...`, `passport:...`) for host-level dedup (#273).
+    /// prefixed device id (`metalio:...`, `lan:...`) for host-level dedup (#273).
     public static func normalizedLANHost(from raw: String?) -> String? {
         guard let raw else { return nil }
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !text.isEmpty else { return nil }
-        for prefix in ["metalio:", "passport:", "metapass:", "lan:"] {
+        for prefix in ["metalio:", "lan:"] {
             if text.hasPrefix(prefix) {
                 text = String(text.dropFirst(prefix.count))
                 break
@@ -670,7 +653,7 @@ public enum BotDeviceConnectCardBuilder {
     private static func isHostDedupedLANDevice(category: String, transport: String) -> Bool {
         let cat = category.lowercased()
         let trans = transport.lowercased()
-        return cat == "metalio" || cat == "passport" || cat == "lan"
+        return cat == "metalio" || cat == "lan"
             || trans == "open_device" || trans == "lan_mcp"
     }
 

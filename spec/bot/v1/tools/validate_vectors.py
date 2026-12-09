@@ -5988,6 +5988,18 @@ def main() -> int:
     for index, case in enumerate(phone["invalid"]):
         if case["result"].get("ok") is not False:
             raise AssertionError(f"card-payload.phone.invalid[{index}]: expected fail-closed result")
+    device_connect = phone.get("deviceConnect")
+    if not isinstance(device_connect, dict):
+        raise AssertionError("card-payload.phone: missing deviceConnect section")
+    check(device_connect["valid"], "card-payload.schema.json", "card-payload.phone.deviceConnect.valid")
+    for index, case in enumerate(device_connect["valid"]):
+        if case.get("tool") != "DiscoverDevices" or case["result"].get("card", {}).get("cardType") != "device_connect":
+            raise AssertionError(f"card-payload.phone.deviceConnect.valid[{index}]: expected DiscoverDevices/device_connect")
+    for index, case in enumerate(device_connect["invalid"]):
+        if case["result"].get("ok") is not False:
+            raise AssertionError(f"card-payload.phone.deviceConnect.invalid[{index}]: expected fail-closed result")
+    for index, case in enumerate(device_connect["schemaInvalid"]):
+        rejects([case], "card-payload.schema.json", f"card-payload.phone.deviceConnect.schemaInvalid[{index}]")
     check(load("llm-ledger.json")["valid"], "llm-ledger.schema.json", "llm-ledger")
     ledger_phone = load("llm-ledger.phone.json")
     check(ledger_phone["valid"], "llm-ledger.schema.json", "llm-ledger.phone")

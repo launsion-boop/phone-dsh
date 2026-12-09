@@ -213,9 +213,12 @@ so the Worker's model-visible failure text does not fork. `<path>` is `options[<
   - `connected`: array of at most 16 already-bound/connected devices (`{id, name, category, transport, botId, online, endpoint?}`)
   - `candidates`: array of at most 16 live-discovered unbound devices (`{id, name, category, transport, address?, port?, peripheralId?, connectable}`)
   - `troubleshooting`: optional array of at most 4 compact recovery items (`{code, label, action?}`, `label` ≤ 32 chars, `action` ∈ `["open_manual_adb", "open_discover", "rescan"]`), populated only when `candidates` is empty and filtered to `scannedCategories`.
-- Allowed `category` values: `"tv"`, `"ble"`, `"lan"`, `"board"`, `"passport"`, `"metalio"`.
+- Allowed `category` values: `"tv"`, `"ble"`, `"lan"`, `"board"`, `"metalio"`.
 - Allowed `transport` values: `"adb"`, `"ble"`, `"lan_mcp"`, `"open_device"`.
 - Multi-device & live-scan invariant: `DiscoverDevices` MUST always execute live discovery across `scannedCategories` even when matching devices are already connected, and emit both `connected[]` (`去对话`) and `candidates[]` (`连接`) together on the same card without collapsing multiple devices of the same type.
 - Display projection (`BotDisplayContract`): `surface = "device-connect-card"`, `wireType = "widget"`, `hasData = true` whenever `connected`, `candidates`, or `troubleshooting` is non-empty.
 - On success, `DiscoverDevices` returns fixed text `已显示附近设备卡片；回合应在此结束，等待用户选择。` and suppresses subsequent assistant text and `SendToUser` for the rest of the turn.
-- Compatibility: older consumers encountering unknown `cardType: "device_connect"` safely ignore it; no SQLite schema version bump is required.
+- Compatibility (forward-only for persisted `device_connect` rows; no SQLite schema version bump):
+  - **old data → new**: compatible; pre-existing persisted rows and sessions replay identically.
+  - **new → new**: both Swift and Kotlin hosts produce and decode `cardType: "device_connect"`.
+  - **new data → old (rollback)**: Swift `BotWidgetCardType` is a closed `String`-backed `Codable` enum, so builds predating `device_connect` fail to decode persisted `BotRowBody` records whose `cardType` is `"device_connect"`; rolling back past this change requires clearing or skipping persisted `device_connect` rows.

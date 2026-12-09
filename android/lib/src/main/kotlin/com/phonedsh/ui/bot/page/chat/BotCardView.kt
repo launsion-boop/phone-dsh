@@ -85,6 +85,7 @@ internal fun BotCardView(
             BotUICardKind.TASK -> BotTaskCardView(row)
             BotUICardKind.ATTACHMENT -> BotAttachmentCardView(row, onOpenPath, onOpenDocument)
             BotUICardKind.DOCUMENT -> BotDocumentCardView(row, onOpenDocument)
+            BotUICardKind.DEVICE_CONNECT -> BotDeviceConnectCardView(row)
             else -> BotWorkCardView(
                 row, card, state, onChecklistProgress, onChecklistSend, onApproval, onOpenUrl,
                 onInteraction,
@@ -558,3 +559,156 @@ internal fun firstString(body: BotRowBody, vararg keys: String): String? =
 /** First non-empty string member of a raw JSON object. */
 internal fun firstString(members: Map<String, JsonValue>, vararg keys: String): String? =
     JsonSupport.firstString(members, *keys)
+
+// MARK: - Device Connect (`spec/bot/v1/cards.md` §10)
+
+@Composable
+internal fun BotDeviceConnectCardView(
+    row: BotRow,
+    isEnglish: Boolean = false,
+) {
+    val tokens = LocalUiTokens.current
+    val rawTitle = JsonSupport.string(row.body["title"])?.trim()?.takeIf { it.isNotEmpty() } ?: "发现附近设备"
+    val title = if (isEnglish && rawTitle == "发现附近设备") "Nearby devices" else rawTitle
+    val connected = ((row.body["connected"] as? com.phonedsh.agentcore.JsonArray)?.values.orEmpty())
+        .mapNotNull { it as? JsonObject }
+    val candidates = ((row.body["candidates"] as? com.phonedsh.agentcore.JsonArray)?.values.orEmpty())
+        .mapNotNull { it as? JsonObject }
+    val troubleshooting = ((row.body["troubleshooting"] as? com.phonedsh.agentcore.JsonArray)?.values.orEmpty())
+        .mapNotNull { it as? JsonObject }
+
+    BotCardSurface(
+        accentTone = BotCardTone.CHOICE,
+        modifier = Modifier.testTag("bot.card.device_connect.${row.id}"),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
+            ) {
+                PdshIconView(
+                    icon = PdshIcon.INFO,
+                    size = BotChatMetrics.ICON_13_PT.dp,
+                    tint = botToneInk(BotCardTone.CHOICE),
+                    contentDescription = null,
+                )
+                BasicText(
+                    text = title,
+                    style = botTitleStyle().copy(color = tokens.colors.textPrimary),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (connected.isNotEmpty()) {
+                BasicText(
+                    text = if (isEnglish) "Connected devices" else "已连接设备",
+                    style = botMetaStyle().copy(
+                        fontWeight = FontWeight.Medium,
+                        color = tokens.colors.textSecondary,
+                    ),
+                )
+                connected.forEach { item ->
+                    val botId = JsonSupport.string(item.members["botId"]).orEmpty()
+                    val rawName = JsonSupport.string(item.members["name"])
+                        ?: JsonSupport.string(item.members["id"]).orEmpty()
+                    val displayName = com.phonedsh.ui.bot.state.localizedBotDisplayName(
+                        botId = botId,
+                        rawName = rawName,
+                        isEnglish = isEnglish,
+                    )
+                    val endpoint = JsonSupport.string(item.members["endpoint"])
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
+                    ) {
+                        BasicText(
+                            text = displayName,
+                            style = botRowStyle(FontWeight.Medium).copy(color = tokens.colors.textPrimary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!endpoint.isNullOrBlank()) {
+                            BasicText(
+                                text = endpoint,
+                                style = botMetaStyle().copy(color = tokens.colors.textSecondary),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            if (candidates.isNotEmpty()) {
+                if (connected.isNotEmpty()) BotCardDivider()
+                BasicText(
+                    text = if (isEnglish) "Nearby devices" else "附近设备",
+                    style = botMetaStyle().copy(
+                        fontWeight = FontWeight.Medium,
+                        color = tokens.colors.textSecondary,
+                    ),
+                )
+                candidates.forEach { item ->
+                    val rawName = JsonSupport.string(item.members["name"])
+                        ?: JsonSupport.string(item.members["id"]).orEmpty()
+                    val displayName = com.phonedsh.ui.bot.state.localizedBotDisplayName(
+                        botId = "",
+                        rawName = rawName,
+                        isEnglish = isEnglish,
+                    )
+                    val address = JsonSupport.string(item.members["address"])
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
+                    ) {
+                        BasicText(
+                            text = displayName,
+                            style = botRowStyle(FontWeight.Medium).copy(color = tokens.colors.textPrimary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!address.isNullOrBlank()) {
+                            BasicText(
+                                text = address,
+                                style = botMetaStyle().copy(color = tokens.colors.textSecondary),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            if (candidates.isEmpty() && troubleshooting.isNotEmpty()) {
+                if (connected.isNotEmpty()) BotCardDivider()
+                BasicText(
+                    text = if (isEnglish) "No new nearby devices found" else "暂未发现附近新设备",
+                    style = botMetaStyle().copy(
+                        fontWeight = FontWeight.Medium,
+                        color = tokens.colors.textSecondary,
+                    ),
+                )
+                troubleshooting.forEach { item ->
+                    val code = JsonSupport.string(item.members["code"]).orEmpty()
+                    val rawLabel = JsonSupport.string(item.members["label"]).orEmpty()
+                    val label = com.phonedsh.ui.bot.state.localizedDeviceTroubleshootingLabel(
+                        code = code,
+                        rawLabel = rawLabel,
+                        isEnglish = isEnglish,
+                    )
+                    if (label.isNotEmpty()) {
+                        BasicText(
+                            text = "· $label",
+                            style = botMetaStyle().copy(color = tokens.colors.textSecondary),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

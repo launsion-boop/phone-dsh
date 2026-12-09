@@ -54,6 +54,8 @@ struct BotCardView: View {
             BotAttachmentCardView(row: row, actions: actions)
         case .document:
             BotDocumentCardView(row: row, actions: actions)
+        case .deviceConnect:
+            BotDeviceConnectCardView(row: row, card: card)
         case .progress, .checklist, .link, .approval, .automation, .notice:
             BotWorkCardView(row: row, card: card, model: model, actions: actions)
         }
@@ -709,5 +711,102 @@ private struct BotCardOpenAffordance: View {
             .font(.system(size: HomeSpec.processSize, weight: .medium))
             .foregroundStyle(HomeSpec.textPrimary)
             .frame(minWidth: 44, minHeight: 44)
+    }
+}
+
+// MARK: - Device Connect (`spec/bot/v1/cards.md` §10)
+
+private struct BotDeviceConnectCardView: View {
+    let row: BotUIRow
+    let card: BotUICardContent
+    @Environment(\.botCardTheme) private var theme
+
+    private var title: String {
+        card.body["title"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "发现附近设备"
+    }
+
+    private var connected: [[String: BotJSONValue]] {
+        (card.body["connected"]?.array ?? []).compactMap(\.object)
+    }
+
+    private var candidates: [[String: BotJSONValue]] {
+        (card.body["candidates"]?.array ?? []).compactMap(\.object)
+    }
+
+    private var troubleshooting: [[String: BotJSONValue]] {
+        (card.body["troubleshooting"]?.array ?? []).compactMap(\.object)
+    }
+
+    var body: some View {
+        BotCardSurface(category: .choice) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(BotCardCategory.choice.ink(theme: theme))
+                    Text(title)
+                        .botCardTitle()
+                }
+                if !connected.isEmpty {
+                    Text("已连接设备")
+                        .botCardEyebrow()
+                    ForEach(Array(connected.enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(item["online"]?.bool == true ? Color.green : HomeSpec.textPlaceholder)
+                                .frame(width: 7, height: 7)
+                            Text(item["name"]?.string ?? item["id"]?.string ?? "设备")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(HomeSpec.textPrimary)
+                                .lineLimit(1)
+                            Spacer()
+                            if let endpoint = item["endpoint"]?.string, !endpoint.isEmpty {
+                                Text(endpoint)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(HomeSpec.textSecondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                if !candidates.isEmpty {
+                    if !connected.isEmpty { Divider() }
+                    Text("附近设备")
+                        .botCardEyebrow()
+                    ForEach(Array(candidates.enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 8) {
+                            Text(item["name"]?.string ?? item["id"]?.string ?? "设备")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(HomeSpec.textPrimary)
+                                .lineLimit(1)
+                            Spacer()
+                            if let address = item["address"]?.string, !address.isEmpty {
+                                Text(address)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(HomeSpec.textSecondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                if candidates.isEmpty, !troubleshooting.isEmpty {
+                    if !connected.isEmpty { Divider() }
+                    Text("暂未发现附近新设备")
+                        .botCardEyebrow()
+                    ForEach(Array(troubleshooting.enumerated()), id: \.offset) { _, item in
+                        if let label = item["label"]?.string, !label.isEmpty {
+                            HStack(alignment: .top, spacing: 6) {
+                                Text("·")
+                                    .foregroundStyle(HomeSpec.textSecondary)
+                                Text(label)
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(HomeSpec.textSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("bot.card.device_connect.\(row.id)")
     }
 }

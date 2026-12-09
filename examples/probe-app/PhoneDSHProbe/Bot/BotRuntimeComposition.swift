@@ -361,8 +361,9 @@ final class BotRuntimeComposition {
             // insertion order and get its pointer repaired to its first Bot;
             // never append a synthetic "main" record to it.
             _ = try await profileStore.bootstrapMainIfNeeded(legacyName: legacyName)
-            roster = try await profileStore.roster()
         }
+        _ = try? await profileStore.bootstrapDeviceHubPresetIfNeeded()
+        roster = try await profileStore.roster()
         let defaults = UserDefaults.standard
         let restored = BotMainPointerRouting.restoredSelection(
             selectedBotID ?? defaults.string(forKey: BotSelectionDefaults.key),
@@ -406,6 +407,9 @@ final class BotRuntimeComposition {
         let volatile = BotDomainVolatileContextProvider(
             memory: baseMemory, routines: machine,
             personaAsync: DeviceAppWiring.decoratePersona { botId, _, _ in
+                if botId == BotProfile.deviceHubPresetID {
+                    return BotProfile.deviceHubPersona
+                }
                 let profile = try? await profileStore.profile(id: botId)
                 let name = profile?.name ?? (botId == mainBotID ? "大肥鱼" : botId)
                 return "你的名字是\(name)。用户问起名字时如实回答。"
@@ -573,6 +577,7 @@ final class BotRuntimeComposition {
         composition.installDeviceTaskResultDelivery()
         await runtime.registerTeamTools(BotTeamTools(host: composition))
         await runtime.registerFishActionTool()
+        await runtime.setDeviceDiscoveryTools(DeviceDiscoveryWiring(profileStore: profileStore))
         #if canImport(PhoneDSHBLE) && canImport(UIKit)
         await DeviceAppLiveWiring.attach(runtime: runtime, domain: store)
         #endif

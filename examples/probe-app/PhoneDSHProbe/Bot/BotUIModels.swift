@@ -648,6 +648,7 @@ struct BotUILink: Equatable, Identifiable {
 
 enum BotUICardKind: String {
     case question, steps, task, attachment, document, progress, checklist, link
+    case deviceConnect = "device_connect"
     case approval, automation, notice
 }
 
@@ -660,7 +661,7 @@ struct BotUICardContent {
         switch body.type {
         case "widget":
             guard let rawKind = body.cardType, let kind = BotUICardKind(rawValue: rawKind),
-                  [.question, .steps, .task, .document, .progress, .checklist, .link].contains(kind) else { return nil }
+                  [.question, .steps, .task, .document, .progress, .checklist, .link, .deviceConnect].contains(kind) else { return nil }
             return valid(kind: kind, body: body) ? BotUICardContent(kind: kind, body: body) : nil
         case "attachment":
             if let declared = body.cardType, declared != "attachment" { return nil }
@@ -696,6 +697,11 @@ struct BotUICardContent {
             return !(body["title"]?.string ?? "").isEmpty && !BotUIChecklistItem.parseList(body["items"]).isEmpty
         case .link:
             return !BotUILink.parseList(body["links"]).isEmpty
+        case .deviceConnect:
+            let connected = body["connected"]?.array ?? []
+            let candidates = body["candidates"]?.array ?? []
+            let troubleshooting = body["troubleshooting"]?.array ?? []
+            return !connected.isEmpty || !candidates.isEmpty || !troubleshooting.isEmpty
         case .approval:
             let status = body["status"]?.string ?? body["ask"]?.object?["status"]?.string ?? "pending"
             let action = body.string("action", "title", "text") ?? body["ask"]?.object?["action"]?.string ?? ""
@@ -745,6 +751,7 @@ enum BotUIRendering {
         case .progress: return "progress-card"
         case .checklist: return "checklist-card"
         case .link: return "link-card"
+        case .deviceConnect: return "device-connect-card"
         case .approval: return "approval-card"
         case .automation: return "automation-row"
         case .notice: return "notice"

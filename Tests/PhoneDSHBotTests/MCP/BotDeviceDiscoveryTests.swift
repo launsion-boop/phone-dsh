@@ -384,8 +384,6 @@ final class BotDeviceDiscoveryTests: XCTestCase {
         // Supported PhoneDSH hardware protocols pass
         XCTAssertEqual(BotDeviceConnectCardBuilder.supportedBLECategory(name: "PhoneAgent-731A"), "board")
         XCTAssertEqual(BotDeviceConnectCardBuilder.supportedBLECategory(name: "TonoLink-02"), "board")
-        XCTAssertEqual(BotDeviceConnectCardBuilder.supportedBLECategory(name: "AI Passport-01"), "passport")
-        XCTAssertEqual(BotDeviceConnectCardBuilder.supportedBLECategory(name: "MetaPass-A1"), "passport")
         XCTAssertEqual(BotDeviceConnectCardBuilder.supportedBLECategory(name: "Metalio-4Plus"), "metalio")
         XCTAssertEqual(BotDeviceConnectCardBuilder.supportedBLECategory(name: "PDSH-DevBoard"), "ble")
         XCTAssertEqual(
@@ -440,14 +438,6 @@ final class BotDeviceDiscoveryTests: XCTestCase {
         XCTAssertEqual(metalioByHost.category, "metalio")
         XCTAssertEqual(metalioByHost.transport, "open_device")
 
-        // AI Passport / MetaPass over LAN classifies as ("passport", "open_device")
-        let passport = BotDeviceConnectCardBuilder.classifyLANCandidate(
-            name: "AI Passport",
-            host: "dshbot-pass.local"
-        )
-        XCTAssertEqual(passport.category, "passport")
-        XCTAssertEqual(passport.transport, "open_device")
-
         // Generic LAN MCP service stays ("lan", "lan_mcp")
         let lanMCP = BotDeviceConnectCardBuilder.classifyLANCandidate(
             name: "Office MCP",
@@ -476,15 +466,6 @@ final class BotDeviceDiscoveryTests: XCTestCase {
                 address: "metalio-000001.local"
             ),
             .openMetalioQR
-        )
-        XCTAssertEqual(
-            BotDeviceConnectCardBuilder.connectRoute(
-                category: "passport",
-                transport: "open_device",
-                name: "AI Passport",
-                address: "dshbot-pass.local"
-            ),
-            .openMetaPassConnect
         )
         XCTAssertEqual(
             BotDeviceConnectCardBuilder.connectRoute(
@@ -595,5 +576,43 @@ final class BotDeviceDiscoveryTests: XCTestCase {
         )
         XCTAssertEqual(offlineMerged.connected.count, 1)
         XCTAssertEqual(offlineMerged.candidates.map(\.id), [liveMetalio.id])
+    }
+
+    func testSharedGoldenFixturesDriveRealSwiftDefinitionsAndParser() throws {
+        // (1) tool-catalog.phone.json -> deviceDiscovery.tools matches BotDeviceDiscoveryToolDefinitions.all
+        let catalogRoot = try BotJSONValue.parse(try BotGoldenFixture.rawData("tool-catalog.phone"))
+        let goldenTools = try XCTUnwrap(catalogRoot["deviceDiscovery"]?["tools"]?.arrayValue)
+        XCTAssertEqual(goldenTools.count, BotDeviceDiscoveryToolDefinitions.all.count)
+        for (expected, actual) in zip(goldenTools, BotDeviceDiscoveryToolDefinitions.all) {
+            XCTAssertEqual(actual.name, expected["name"]?.stringValue)
+            XCTAssertEqual(actual.description, expected["description"]?.stringValue)
+            XCTAssertEqual(actual.inputSchema, expected["inputSchema"])
+        }
+
+        // (2) card-payload.phone.json -> deviceConnect.valid & invalid drive real request parser + BotRowBody codec
+        let cardsRoot = try BotJSONValue.parse(try BotGoldenFixture.rawData("card-payload.phone"))
+        let deviceConnect = try XCTUnwrap(cardsRoot["deviceConnect"])
+        let validCases = try XCTUnwrap(deviceConnect["valid"]?.arrayValue)
+        let invalidCases = try XCTUnwrap(deviceConnect["invalid"]?.arrayValue)
+        XCTAssertFalse(validCases.isEmpty)
+        XCTAssertFalse(invalidCases.isEmpty)
+        for item in validCases {
+            let args = try XCTUnwrap(item["args"])
+            _ = try BotDeviceConnectCardBuilder.parseRequest(args)
+            var cardObj = try XCTUnwrap(item["result"]?["card"]?.objectValue)
+            cardObj["type"] = .string("widget")
+            let data = try JSONEncoder().encode(BotJSONValue.object(cardObj))
+            let decoded = try JSONDecoder().decode(BotRowBody.self, from: data)
+            XCTAssertEqual(decoded.cardType, .deviceConnect)
+            var displayInput = cardObj
+            displayInput["kind"] = .string("card")
+            let projected = BotDisplayContract.project(displayInput, profile: .phoneP0)
+            XCTAssertEqual(projected.surface, "device-connect-card")
+            XCTAssertTrue(projected.renderable)
+        }
+        for item in invalidCases {
+            let args = try XCTUnwrap(item["args"])
+            XCTAssertThrowsError(try BotDeviceConnectCardBuilder.parseRequest(args))
+        }
     }
 }

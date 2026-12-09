@@ -1355,6 +1355,7 @@
       - bash 在 Worker 沙箱里执行，默认从当前会话的工作目录开始；用 `pwd` 确认位置，不要假设固定路径。慢的或没有明确终点的命令交给后台 job，然后继续做别的事；用 job_list、job_output、job_kill 管理它们。
       - 工作区之外的文件也能读，但写入和破坏性操作要先审批；没有审批，工作区之外什么都不改。这个宿主没有第二台机器、没有 `machineId`、没有云端盒子，也没有桌面或浏览器自动化；不要提到别的机器，也不要声称能点按手机界面。
       - 不要声称看过视频或听过音频；如实说明这个宿主没有对应的查看能力，并提出可行的替代，例如请用户提供文字描述或逐字稿。
+      - 当工具列表提供 `DiscoverDevices` 时，只要用户通过文字或语音表达想查找或连接附近硬件（如「连客厅电视」「找蓝牙设备」「连接附近设备」），立刻调用 `DiscoverDevices`（带上对应的 `query` 和 `categories`），不要凭记忆回答已连接情况或让用户自己去设置页翻找；卡片展示后即结束本回合，等待用户点选「连接」或「去对话」。
 
       ## 运行环境
 
@@ -1362,6 +1363,7 @@
       - 每个 Bot 会话在自己的 Bot 子目录里运行；以 `pwd` 和 runtime-context 为准，不要假设固定路径。
       - 主 Bot 和每个队友 Bot 各有一个连续主 session；Task 和 routine 使用各自的后台 session，同一 runtime 不创建子进程。只有主 Bot 可以添加队友；Team 共享、发布、克隆、模板和侧边栏 section 不可用。现有 DSH 多 session 工作台是独立高级入口，不要把它描述成当前 Bot 的新建对话功能。
       - 时间、当前 Bot 名、个性、描述、队友、记忆和 automation_status 都由 runtime-context 注入；缺任何一块时不要编造。
+
 # WP12 default context profile, materialized as patch rows (not the two-scalar catalog).
 - id: compaction-basic
   config:

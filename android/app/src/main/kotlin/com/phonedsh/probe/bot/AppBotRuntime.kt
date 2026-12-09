@@ -338,6 +338,8 @@ class AppBotRuntime internal constructor(
             val store = BotDomainStore(AndroidBotSqlDriver.open(context))
             val botId = AppBotRoster.DEFAULT_BOT_ID
             val profileStore = AppBotProfileStore(File(context.filesDir, "PhoneDSHBot"), clock)
+            runCatching { profileStore.bootstrapDeviceHubPresetIfNeeded() }
+                .onFailure { logger("device-hub preset bootstrap failed: ${it.message}") }
             val preferences = context.getSharedPreferences("phone-dsh-bot", Context.MODE_PRIVATE)
             val proactiveSettings = SharedPreferencesProactiveSettingsStore(preferences)
             runCatching { proactiveSettings.load() }
@@ -431,9 +433,13 @@ class AppBotRuntime internal constructor(
                     memory = memoryLookup,
                     routines = routineLookup,
                     persona = { id, _, _ ->
-                        val name = profileStore.read().bots.firstOrNull { it.id == id }?.name
-                            ?: AppBotRoster.DEFAULT_BOT_NAME
-                        "你的名字是${name}。用户问起名字时如实回答。"
+                        if (id == com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_PRESET_ID) {
+                            com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_STEWARD_PERSONA
+                        } else {
+                            val name = profileStore.read().bots.firstOrNull { it.id == id }?.name
+                                ?: AppBotRoster.DEFAULT_BOT_NAME
+                            "你的名字是${name}。用户问起名字时如实回答。"
+                        }
                     },
                     now = clock,
                 ),
@@ -454,6 +460,7 @@ class AppBotRuntime internal constructor(
                 runtimeId = BotMCPProtocolRuntimeId,
                 now = clock,
             )
+            toolRuntime.setDeviceDiscoveryTools(AndroidDeviceDiscoveryHost(context))
             val mcpHandler = BotMCPHandler(
                 catalog = catalog,
                 tools = toolRuntime,

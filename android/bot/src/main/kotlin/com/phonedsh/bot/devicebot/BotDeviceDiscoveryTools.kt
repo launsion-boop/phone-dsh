@@ -27,13 +27,13 @@ public object BotDeviceDiscoveryToolDefinitions {
 
     public val discoverDevices: BotMCPToolDefinition = BotMCPToolDefinition(
         name = BotDeviceDiscoveryToolNames.DISCOVER_DEVICES,
-        description = "Actively scan nearby connectable hardware (Android TV / ADB, Bluetooth / BLE, and LAN devices) and merge with already-bound devices to display an interactive device_connect card in chat.",
+        description = "Run a live read-only scan for nearby connectable devices (Android TV / ADB, Bluetooth / BLE hardware, LAN MCP / open devices), merge with already-connected device Bots, and present a native device_connect card in chat. Always runs live discovery even if a device is already bound. Never pairs or creates a Bot automatically; stop the turn after the card is presented.",
         inputSchema = obj(
             "type" to JsonString("object"),
             "properties" to obj(
                 "query" to obj(
                     "type" to JsonString("string"),
-                    "maxLength" to JsonNumber("80"),
+                    "description" to JsonString("Optional user query used to rank/highlight matching devices (never skips live discovery). Max 80 UTF-16 units."),
                 ),
                 "categories" to obj(
                     "type" to JsonString("array"),
@@ -41,11 +41,13 @@ public object BotDeviceDiscoveryToolDefinitions {
                         "type" to JsonString("string"),
                         "enum" to JsonArray(listOf(JsonString("tv"), JsonString("ble"), JsonString("lan"))),
                     ),
+                    "description" to JsonString("Device categories to scan live. Defaults to [\"tv\", \"ble\", \"lan\"]."),
                 ),
                 "timeout_ms" to obj(
                     "type" to JsonString("integer"),
                     "minimum" to JsonNumber("1000"),
                     "maximum" to JsonNumber("10000"),
+                    "description" to JsonString("Live scan budget in milliseconds (1000..10000, default 4000)."),
                 ),
             ),
             "additionalProperties" to JsonBool(false),
@@ -172,7 +174,7 @@ public object BotDeviceConnectCardBuilder {
     public const val MAX_TROUBLESHOOTING_LABEL: Int = 32
 
     public val ALLOWED_ITEM_CATEGORIES: Set<String> =
-        setOf("tv", "ble", "lan", "board", "passport", "metalio")
+        setOf("tv", "ble", "lan", "board", "metalio")
     public val ALLOWED_TRANSPORTS: Set<String> =
         setOf("adb", "ble", "lan_mcp", "open_device")
     public val ALLOWED_TROUBLESHOOTING_ACTIONS: Set<String> =
@@ -190,7 +192,10 @@ public object BotDeviceConnectCardBuilder {
                 when {
                     trimmed.isEmpty() -> null
                     trimmed.length > BotDeviceDiscoveryRequest.MAX_QUERY_UTF16 ->
-                        trimmed.substring(0, BotDeviceDiscoveryRequest.MAX_QUERY_UTF16)
+                        throw BotMCPToolException(
+                            "invalid_arguments",
+                            "query 最多 ${BotDeviceDiscoveryRequest.MAX_QUERY_UTF16} 字。",
+                        )
                     else -> trimmed
                 }
             }
@@ -210,7 +215,7 @@ public object BotDeviceConnectCardBuilder {
                     parsed.add(value)
                 }
                 if (parsed.isEmpty()) {
-                    BotDeviceDiscoveryRequest.DEFAULT_CATEGORIES
+                    throw BotMCPToolException("invalid_arguments", "categories 必须是非空数组。")
                 } else {
                     parsed.toList()
                 }
@@ -419,7 +424,7 @@ public object BotDeviceConnectCardBuilder {
      */
     internal fun extractNormalizedHost(raw: String?): String? {
         var value = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-        for (prefix in listOf("metalio:", "lan:", "adb:tv:", "tv:", "passport:")) {
+        for (prefix in listOf("metalio:", "lan:", "adb:tv:", "tv:")) {
             if (value.startsWith(prefix)) {
                 value = value.removePrefix(prefix)
                 break
@@ -457,8 +462,8 @@ public object BotDeviceConnectCardBuilder {
         if (q.contains("蓝牙") || q.contains("ble") || q.contains("手环") || q.contains("link")) {
             categoryHints += listOf("ble", "board")
         }
-        if (q.contains("墨水") || q.contains("metalio") || q.contains("pass") || q.contains("局域网") || q.contains("wifi")) {
-            categoryHints += listOf("lan", "passport", "metalio")
+        if (q.contains("墨水") || q.contains("metalio") || q.contains("局域网") || q.contains("wifi")) {
+            categoryHints += listOf("lan", "metalio")
         }
         val tokens = q.split(Regex("[\\s,，、]+")).filter { it.isNotEmpty() }
         return items.withIndex().sortedWith(

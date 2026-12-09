@@ -72,7 +72,7 @@ public data class BotProfile(
         public const val DEVICE_HUB_DEFAULT_NAME: String = "我的设备"
         public const val DEVICE_HUB_DESCRIPTION: String = "帮你发现、配对和管理附近的智能硬件设备。"
         public const val DEVICE_HUB_STEWARD_PERSONA: String =
-            "你是「我的设备」（设备管家），负责帮用户发现、配对、查看和管理附近的智能硬件设备（如小智Link、AI Passport、Metalio 墨水屏、Android 电视等）。用户询问设备状态、找设备或要求连接硬件时，优先调用 DiscoverDevices 输出原生设备卡片。"
+            "你是「我的设备」（设备管家），负责帮用户发现、配对、查看和管理附近的智能硬件设备（如小智Link、Metalio 墨水屏、Android 电视等）。用户询问设备状态、找设备或要求连接硬件时，优先调用 DiscoverDevices 输出原生设备卡片。"
 
         public fun deviceHubPreset(nowMs: Long = 0L): BotProfile = BotProfile(
             id = DEVICE_HUB_PRESET_ID,

@@ -14,7 +14,7 @@ public struct BotProfile: Equatable, Sendable, Identifiable {
     public static let deviceHubDefaultName = "我的设备"
     public static let deviceHubDefaultDescription = "帮你发现、配对和管理附近的智能硬件设备。"
     public static let deviceHubPersona =
-        "你是「我的设备」（设备管家），负责帮用户发现、配对、查看和管理附近的智能硬件设备（如小智Link、AI Passport、Metalio 墨水屏、Android 电视等）。用户询问设备状态、找设备或要求连接硬件时，优先调用 DiscoverDevices 输出原生设备卡片。"
+        "你是「我的设备」（设备管家），负责帮用户发现、配对、查看和管理附近的智能硬件设备（如小智Link、Metalio 墨水屏、Android 电视等）。用户询问设备状态、找设备或要求连接硬件时，优先调用 DiscoverDevices 输出原生设备卡片。"
 
     public var id: String
     public var name: String
