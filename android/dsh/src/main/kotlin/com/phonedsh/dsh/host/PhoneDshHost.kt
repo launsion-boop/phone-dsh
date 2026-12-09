@@ -1214,9 +1214,13 @@ class DefaultPhoneDshHost(
                 } else if (ControllerEffect.START_WORKER in record.effects) {
                     startWorker(record.signal)
                 }
-                if (record.to == HostState.RECOVERING) {
+                if (record.to == HostState.RECOVERING &&
+                    ControllerEffect.RESTART_WORKER !in record.effects &&
+                    ControllerEffect.RE_RUN_RECOVERY !in record.effects
+                ) {
                     // Re-check lease when entering Recovering in case StateFlow conflated a rapid
                     // Running -> Stopped -> Running transition before the engine collector resumed.
+                    // Skip when RESTART_WORKER or RE_RUN_RECOVERY is stopping the old Worker asynchronously.
                     maybeVerifyLease()
                 }
                 if (record.from == HostState.BACKOFF && record.to != HostState.BACKOFF) {

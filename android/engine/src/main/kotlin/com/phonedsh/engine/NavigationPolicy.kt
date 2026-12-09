@@ -70,9 +70,13 @@ class NavigationPolicy(
     /**
      * Evaluates `WebViewClient.shouldOverrideUrlLoading`: returns `true` (block)
      * for every target outside the loopback [origin], including [directModelOrigin].
+     *
+     * Main-frame and sub-frame navigations share the same loopback-only rule so
+     * neither a top-level document nor a sub-frame can navigate off [origin].
      */
+    @Suppress("UNUSED_PARAMETER")
     fun shouldOverrideUrlLoading(url: String?, isForMainFrame: Boolean = true): Boolean =
-        if (isForMainFrame) !isNavigationAllowed(url) else !isNavigationAllowed(url)
+        !isNavigationAllowed(url)
 
     private fun matchesOrigin(url: String, allowedOrigin: String): Boolean {
         if (url == allowedOrigin) return true

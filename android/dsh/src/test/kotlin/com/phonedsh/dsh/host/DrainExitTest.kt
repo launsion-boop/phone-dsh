@@ -372,7 +372,10 @@ class DrainExitTest {
                     assertEquals("iteration $iteration must close epoch once", 1, wal.closeCalls)
                     assertFalse("iteration $iteration must finish drain", host.isDrainInFlight())
 
-                    platform.engine.setState(RUNNING)
+                    // A restarted engine binds a fresh loopback port; using a distinct Running
+                    // state prevents StateFlow equality conflation when Dispatchers.Default has
+                    // not yet collected the intermediate Stopped/Starting transitions.
+                    platform.engine.setState(EngineHostState.Running("http://127.0.0.1:41235", 41235))
                     withTimeout(5_000) { host.state.first { it == HostState.RUNNING } }
                     assertEquals(Admission.OPEN, host.controller.admission)
 

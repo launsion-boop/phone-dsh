@@ -1015,7 +1015,7 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         GatewaySession(
             transport = HttpUrlConnectionGatewayTransport(),
             credentialProvider = GatewayCredentialProvider { scope ->
-                _runtimeSnapshot.value.modelCredential?.resolve(scope) ?: GatewayCredential.None
+                runtimeSnapshot.value.modelCredential?.resolve(scope) ?: GatewayCredential.None
             },
             egress = AllowListEgressPolicy(listOf(grant)),
         )
@@ -1028,33 +1028,18 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     private val ordinaryHttpEgress = GatewayHttpEgress(gateway)
 
     /**
-     * Dynamic runtime configuration snapshot (BUG-AND-712).
+     * Dynamic runtime configuration & hot-reload coordinator (BUG-AND-712).
      *
-     * Replaces the cold-start frozen `val`s (`launchConfig`, `modelCredential`,
-     * `modelProxy`, `webSearchPlan`, `webSearchEgress`, `modelRoute`, `workerPageParams`)
-     * so saving/switching a provider, API key, WebSearch mode, or Tono account reloads
-     * the Worker cleanly without force-killing the process.
+     * Owns the re-evaluable [RuntimeLaunchSnapshot], [SwitchableDemoEngine], and
+     * turn-safe / background-safe hot-reload transitions.
      */
-    private val _runtimeSnapshot = MutableStateFlow(evaluateRuntimeSnapshot(ProbeLaunchConfig.active()))
-    internal val runtimeSnapshot: StateFlow<RuntimeLaunchSnapshot> = _runtimeSnapshot.asStateFlow()
-
-    /** The snapshot currently loaded into the active [DemoEngine] instance. */
-    private val _appliedRuntimeSnapshot = MutableStateFlow(_runtimeSnapshot.value)
-    internal val appliedRuntimeSnapshot: StateFlow<RuntimeLaunchSnapshot> = _appliedRuntimeSnapshot.asStateFlow()
-
-    /** True when a config change landed during an active turn and will apply once idle. */
-    private val _pendingConfigRestart = MutableStateFlow(false)
-    internal val pendingConfigRestart: StateFlow<Boolean> = _pendingConfigRestart.asStateFlow()
-
-    private val runtimeReloadMutex = Mutex()
-
-    private val launchConfig: ProbeLaunchConfig get() = _runtimeSnapshot.value.launchConfig
-    private val webSearchPlan: WebSearchLaunchPlan get() = _runtimeSnapshot.value.webSearchPlan
-    private val modelRoute: ModelRouteFact get() = _runtimeSnapshot.value.modelRoute
+    private val launchConfig: ProbeLaunchConfig get() = runtimeSnapshot.value.launchConfig
+    private val webSearchPlan: WebSearchLaunchPlan get() = runtimeSnapshot.value.webSearchPlan
+    private val modelRoute: ModelRouteFact get() = runtimeSnapshot.value.modelRoute
 
     private val httpEgress = AppBotMcpEgress(
         LoopbackHttpEgress { request ->
-            (_runtimeSnapshot.value.webSearchEgress ?: ordinaryHttpEgress).handle(request)
+            (runtimeSnapshot.value.webSearchEgress ?: ordinaryHttpEgress).handle(request)
         },
     )
 
@@ -1158,16 +1143,24 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         )
     }
 
-    private val engine: SwitchableDemoEngine = SwitchableDemoEngine(
-        scope = viewModelScope,
-        initial = buildDemoEngine(_runtimeSnapshot.value),
-        rebuildEngine = {
-            val latest = _runtimeSnapshot.value
-            _appliedRuntimeSnapshot.value = latest
-            _pendingConfigRestart.value = false
-            buildDemoEngine(latest)
-        },
+    private val runtimeLaunch: RuntimeLaunchCoordinator = RuntimeLaunchCoordinator(
+        engineScope = viewModelScope,
+        reloadScope = { turnScope },
+        initialSnapshot = evaluateRuntimeSnapshot(ProbeLaunchConfig.active()),
+        evaluateSnapshot = ::evaluateRuntimeSnapshot,
+        buildEngine = ::buildDemoEngine,
+        log = LogcatHostLog,
     )
+
+    internal val runtimeSnapshot: StateFlow<RuntimeLaunchSnapshot>
+        get() = runtimeLaunch.runtimeSnapshot
+    internal val appliedRuntimeSnapshot: StateFlow<RuntimeLaunchSnapshot>
+        get() = runtimeLaunch.appliedRuntimeSnapshot
+    internal val pendingConfigRestart: StateFlow<Boolean>
+        get() = runtimeLaunch.pendingConfigRestart
+
+    private val engine: SwitchableDemoEngine
+        get() = runtimeLaunch.engine
 
     private val clock = AndroidClock()
     private val durability = AndroidDurability()
@@ -1689,7 +1682,7 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                     appForeground && !userStoppedEngine && host.ready.value && controller.admission == Admission.OPEN
                 },
                 targetModel = {
-                    val launch = _runtimeSnapshot.value.launchConfig
+                    val launch = runtimeSnapshot.value.launchConfig
                     val model = launch.modelName.trim()
                     if (model.isEmpty()) {
                         null
@@ -2865,6 +2858,36 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             mutableChat.value.running ||
             (appBotRuntimeDelegate.isInitialized() && appBotRuntime?.hasAnyBusyTurn() == true)
 
+    private val runtimeLaunchHooks = object : RuntimeLaunchCoordinator.HostHooks {
+        override fun isAnyTurnBusy(): Boolean = this@ProbeEngineViewModel.isAnyTurnBusy()
+        override fun canStartAfterSwap(): Boolean = appForeground && !userStoppedEngine
+        override fun isUserStoppedEngine(): Boolean = userStoppedEngine
+        override fun stopHost() = host.stop()
+        override fun startHost() = host.start()
+        override suspend fun awaitHostReady() { host.ready.first { it } }
+        override fun resetHostFailure() { host.resetFailure() }
+        override suspend fun awaitHostRunning() {
+            host.state.first { it == com.phonedsh.controller.HostState.RUNNING }
+        }
+        override fun cancelChatPreparation() { chatPreparationJob?.cancel() }
+        override fun clearChatError() {
+            mutableChat.update { current ->
+                if (current.error != null) current.copy(error = null, bannerDismissed = false) else current
+            }
+        }
+        override fun onWorkerReloaded() {
+            if (appBotRuntimeDelegate.isInitialized()) {
+                appBotRuntime?.onWorkerReloaded()
+            }
+        }
+        override fun onDeferredToForeground() {
+            coldLaunchRequested = false
+            onWorkerReloaded()
+        }
+        override fun onStartAfterSwapMarked() { coldLaunchRequested = true }
+        override fun prepareChatSession() = this@ProbeEngineViewModel.prepareChatSession()
+    }
+
     /**
      * Re-evaluates the dynamic [RuntimeLaunchSnapshot] from disk/account stores and hot-reloads
      * the Worker when the effective model/search configuration changed (BUG-AND-712).
@@ -2872,164 +2895,27 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      * When a turn is in flight, marks [pendingConfigRestart] and restarts smoothly once idle.
      */
     internal fun reloadRuntimeConfig(forceReload: Boolean = false) {
-        val refreshed = ProbeLaunchConfig.refresh()
-        val next = evaluateRuntimeSnapshot(refreshed)
-        _runtimeSnapshot.value = next
-        val changed = forceReload || next.workerFingerprint != _appliedRuntimeSnapshot.value.workerFingerprint
-        if (!changed) return
-        if (next.modelRoute.routable) {
-            mutableChat.update { current ->
-                if (current.error != null) current.copy(error = null, bannerDismissed = false) else current
-            }
-        }
-        val currentEngineState = engine.state.value
-        if (currentEngineState is EngineHostState.Stopped || currentEngineState is EngineHostState.Failed) {
-            engine.markRebuildPending()
-            if (engine.swapWhenStopped()) {
-                _appliedRuntimeSnapshot.value = next
-                _pendingConfigRestart.value = false
-                LogcatHostLog.info("runtime config updated while stopped: ${modelRouteLine(next.modelRoute)}")
-            }
-            return
-        }
-        if (isAnyTurnBusy()) {
-            _pendingConfigRestart.value = true
-            LogcatHostLog.info("runtime config changed mid-turn; deferring worker reload until idle")
-            return
-        }
-        launchHotReload(forceReload = forceReload)
+        runtimeLaunch.reloadRuntimeConfig(hooks = runtimeLaunchHooks, forceReload = forceReload)
     }
 
     private fun triggerPendingConfigReloadIfIdle() {
-        if (!_pendingConfigRestart.value) return
-        if (isAnyTurnBusy()) return
-        launchHotReload(forceReload = true)
-    }
-
-    private fun launchHotReload(forceReload: Boolean) {
-        turnScope.launch {
-            runtimeReloadMutex.withLock {
-                if (isAnyTurnBusy()) {
-                    _pendingConfigRestart.value = true
-                    return@withLock
-                }
-                val target = _runtimeSnapshot.value
-                if (!forceReload &&
-                    !_pendingConfigRestart.value &&
-                    target.workerFingerprint == _appliedRuntimeSnapshot.value.workerFingerprint
-                ) {
-                    return@withLock
-                }
-                chatPreparationJob?.cancel()
-                LogcatHostLog.info("hot-reloading runtime config: ${modelRouteLine(target.modelRoute)}")
-                try {
-                    val swapped = executeHotReloadTransition(
-                        stopHost = { host.stop() },
-                        engine = engine,
-                        stopTimeoutMillis = HOT_RELOAD_STOP_TIMEOUT_MILLIS,
-                        canStartAfterSwap = { appForeground && !userStoppedEngine },
-                        onPendingRestart = { _pendingConfigRestart.value = true },
-                        onSwapCommitted = {
-                            _appliedRuntimeSnapshot.value = _runtimeSnapshot.value
-                            _pendingConfigRestart.value = false
-                        },
-                        onDeferredToForeground = {
-                            if (!userStoppedEngine) {
-                                coldLaunchRequested = false
-                                if (appBotRuntimeDelegate.isInitialized()) {
-                                    appBotRuntime?.onWorkerReloaded()
-                                }
-                            }
-                        },
-                        onStartAfterSwap = {
-                            if (!userStoppedEngine && appForeground) {
-                                coldLaunchRequested = true
-                                host.start()
-                                withTimeout(HOST_READY_TIMEOUT_MILLIS) { host.ready.first { it } }
-                                host.resetFailure()
-                                withTimeout(ENGINE_READY_TIMEOUT_MILLIS) {
-                                    host.state.first { it == com.phonedsh.controller.HostState.RUNNING }
-                                    engine.state.first { it is EngineHostState.Running }
-                                }
-                                mutableChat.update { it.copy(error = null, bannerDismissed = false) }
-                                if (appBotRuntimeDelegate.isInitialized()) {
-                                    appBotRuntime?.onWorkerReloaded()
-                                }
-                                prepareChatSession()
-                            }
-                        },
-                    )
-                    if (!swapped) {
-                        LogcatHostLog.warn("runtime hot-reload deferred: engine did not stop or swap; keeping pending restart")
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    LogcatHostLog.warn("runtime hot-reload failed: ${failure.javaClass.simpleName}")
-                }
-            }
-        }
+        runtimeLaunch.triggerPendingConfigReloadIfIdle(hooks = runtimeLaunchHooks)
     }
 
     internal fun restartChatEngine() {
         stopChat()
         chatPreparationJob?.cancel()
-        val refreshed = evaluateRuntimeSnapshot(ProbeLaunchConfig.refresh())
-        _runtimeSnapshot.value = refreshed
-        turnScope.launch {
-            runtimeReloadMutex.withLock {
-                try {
-                    host.stop()
-                    withTimeoutOrNull(HOT_RELOAD_STOP_TIMEOUT_MILLIS) {
-                        engine.state.first { it is EngineHostState.Stopped || it is EngineHostState.Failed }
-                    }
-                    val latest = _runtimeSnapshot.value
-                    engine.markRebuildPending()
-                    if (engine.swapWhenStopped()) {
-                        _appliedRuntimeSnapshot.value = latest
-                        _pendingConfigRestart.value = false
-                    }
-                    userStoppedEngine = false
-                    host.start()
-                    withTimeout(HOST_READY_TIMEOUT_MILLIS) { host.ready.first { it } }
-                    host.resetFailure()
-                    withTimeout(ENGINE_READY_TIMEOUT_MILLIS) {
-                        host.state.first { it == com.phonedsh.controller.HostState.RUNNING }
-                        engine.state.first { it is EngineHostState.Running }
-                    }
-                    mutableChat.update { it.copy(error = null, bannerDismissed = false) }
-                    prepareChatSession()
-                } catch (cancelled: CancellationException) { throw cancelled
-                } catch (failure: Exception) {
-                    mutableChat.update { it.copy(error = "引擎还没恢复，请查看运行状态后重试。", bannerDismissed = false) }
-                }
-            }
-        }
+        runtimeLaunch.restartEngine(
+            hooks = runtimeLaunchHooks,
+            onBeforeStart = { userStoppedEngine = false },
+            onFailure = {
+                mutableChat.update { it.copy(error = "引擎还没恢复，请查看运行状态后重试。", bannerDismissed = false) }
+            },
+        )
     }
 
-    /**
-     * The one line that records this launch's model route.
-     *
-     * Its counterpart is the Worker's refusal (`plugins/worker-entry/src/model-route.ts`):
-     * the host publishes `PDSH_MODEL_ROUTE`, the Worker refuses on `none`, and
-     * this line is what makes the two halves verifiable in one logcat capture.
-     */
-    private fun modelRouteLine(routeFact: ModelRouteFact = modelRoute): String = buildString {
-        append("model route: ").append(routeFact.route.wire)
-        append(" (Worker env ").append(ModelRouteFact.ENV).append('=')
-        append(routeFact.route.wire)
-        routeFact.missing?.let {
-            append(", ").append(ModelRouteFact.MISSING_ENV).append('=').append(it.wire)
-        }
-        append("); ")
-        when (routeFact.route) {
-            ModelRoute.HOST_EDGE -> append("model requests are answered by the host edge")
-            ModelRoute.DIRECT -> append("the Worker talks to the launch's base URL directly")
-            ModelRoute.NONE -> append(routeFact.missing!!.sentence)
-                .append(": the Worker refuses model requests locally instead of ")
-                .append("falling back to the public DeepSeek API")
-        }
-    }
+    private fun modelRouteLine(routeFact: ModelRouteFact = modelRoute): String =
+        RuntimeLaunchCoordinator.modelRouteLine(routeFact)
 
     /**
      * The turn-failure text, with this launch's route fact appended when it has none.
@@ -3321,7 +3207,7 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         files: List<String> = emptyList(),
         sessionTitles: List<String> = emptyList(),
     ): ChatScreenState {
-        val currentSnapshot = _runtimeSnapshot.value
+        val currentSnapshot = runtimeSnapshot.value
         val currentLaunch = currentSnapshot.launchConfig
         val providerNeedsSetup = currentSnapshot.modelRoute.route == ModelRoute.NONE ||
             (currentLaunch.modelProxy && currentLaunch.effectiveKeyStatus() == ProviderKeyStatus.NOT_CONFIGURED)
@@ -5583,8 +5469,6 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             processHost.peek()?.reloadRuntimeConfig(forceReload = forceReload)
         }
 
-        private const val HOT_RELOAD_STOP_TIMEOUT_MILLIS: Long = 10_000L
-
         /** Subdirectory of filesDir that owns the WAL (wal.md §1's `xl`). */
         const val WORKSPACE_DIRECTORY = "xl"
 
@@ -5871,259 +5755,6 @@ private object LogcatHostLog : HostLog {
  * Reporting [NotifierAvailability.DISABLED] is what makes that visible: the host
  * logs the degraded presentation path instead of silently dropping a notice.
  */
-/**
- * Dynamic, re-evaluable runtime configuration snapshot (BUG-AND-712).
- *
- * Captures every launch-derived dependency that the Worker, model proxy, and
- * WebSearch egress consume, plus a non-secret [workerFingerprint] so hot-reload
- * triggers whenever model/key/search/account configuration changes.
- */
-internal data class RuntimeLaunchSnapshot(
-    val launchConfig: ProbeLaunchConfig,
-    val modelCredential: GatewayCredentialProvider?,
-    val modelProxy: LoopbackModelProxy?,
-    val webSearchPlan: WebSearchLaunchPlan,
-    val webSearchEgress: LoopbackHttpEgress?,
-    val modelRoute: ModelRouteFact,
-    val workerPageParams: Map<String, String>,
-    val workerFingerprint: String,
-    val directModelOrigin: String? = null,
-)
-
-/**
- * Pure builder for [RuntimeLaunchSnapshot], shared between [ProbeEngineViewModel]
- * and JVM unit tests.
- */
-internal fun buildRuntimeLaunchSnapshot(
-    config: ProbeLaunchConfig,
-    singleFileLimitBytes: Long? = null,
-    ordinaryHttpEgress: LoopbackHttpEgress? = null,
-    credentialProvider: GatewayCredentialProvider? = config.modelCredentialProvider(),
-    webSearchSettingsStore: WebSearchSettingsStore? = WebSearchSettingsStore.active(),
-    accountCovers: (String) -> Boolean = { base ->
-        TonoAccountKeySource.usesAccount(base, TonoAccountHost.activeSession())
-    },
-    modelKeyState: (String) -> ApiKeyState = { account -> ApiKeyStore.activeState(account) },
-    onDirectLaunch: () -> Unit = {},
-): RuntimeLaunchSnapshot {
-    val base = config.deepseekBaseUrl
-    val directModelOrigin: String? = if (!config.modelProxy) {
-        com.phonedsh.loopback.normalizeDirectModelOrigin(base)
-    } else {
-        null
-    }
-    val proxy: LoopbackModelProxy? = if (base == null || credentialProvider == null || !config.modelProxy) {
-        if (!config.modelProxy) onDirectLaunch()
-        null
-    } else {
-        LoopbackModelProxy(baseUrl = base, credentialProvider = credentialProvider)
-    }
-    val searchPlan: WebSearchLaunchPlan = WebSearchLaunchPlan.resolve(
-        settings = webSearchSettingsStore?.read() ?: WebSearchSettingsRead.Absent,
-        independentKey = { webSearchSettingsStore?.keyState() ?: ApiKeyState.Absent },
-        accountCovers = accountCovers,
-        proxyRequested = config.modelProxy,
-        official = {
-            OfficialWebSearchLaunch.resolve(
-                baseUrl = config.deepseekBaseUrl,
-                proxyRequested = proxy != null,
-                credentialAccount = config.credentialAccount,
-                keyState = config.credentialAccount?.let(modelKeyState),
-            )
-        },
-    )
-    val searchEgress: LoopbackHttpEgress? = when (searchPlan) {
-        is WebSearchLaunchPlan.Official -> ordinaryHttpEgress?.let { fallback ->
-            OfficialDeepSeekWebToolsEgress(
-                keys = ModelKeySource {
-                    val store = ApiKeyStore.active() ?: throw CredentialUnavailableException()
-                    store.readKey(searchPlan.launch.credentialAccount)
-                },
-                transport = HttpUrlConnectionGatewayTransport(),
-                fallback = fallback,
-            )
-        }
-        is WebSearchLaunchPlan.Independent -> ordinaryHttpEgress?.let { fallback ->
-            IndependentSearchWebToolsEgress(
-                base = searchPlan.base,
-                keys = ModelKeySource {
-                    val store = WebSearchSettingsStore.active() ?: throw CredentialUnavailableException()
-                    store.readKey()
-                }.let { stored ->
-                    TonoAccountHost.activeSession()?.let { TonoAccountKeySource.overlay(searchPlan.base, it, stored) }
-                        ?: stored
-                },
-                transport = HttpUrlConnectionGatewayTransport(),
-                fallback = fallback,
-            )
-        }
-        is WebSearchLaunchPlan.Off -> null
-    }
-    val route = ModelRouteFact.forLaunch(
-        baseUrl = config.deepseekBaseUrl,
-        proxyRequested = config.modelProxy,
-        credentialAvailable = credentialProvider != null,
-    )
-    val hostEnv = config.workerEnvironment(
-        modelProxyMounted = proxy != null,
-        singleFileLimitBytes = singleFileLimitBytes,
-    )
-    val envMembers = linkedMapOf<String, JsonValue>()
-    if (hostEnv != null) {
-        val parsed = JsonValue.parse(hostEnv) as? JsonObject
-        if (parsed != null) envMembers.putAll(parsed.members)
-    }
-    for ((name, value) in route.workerEnvironment()) envMembers[name] = JsonString(value)
-    for ((name, value) in searchPlan.environment) envMembers[name] = JsonString(value)
-    val envJson = JsonObject(envMembers).toJsonString()
-    val keyFact = config.keyFact()
-    val fingerprint = listOf(
-        envJson,
-        config.deepseekBaseUrl.orEmpty(),
-        config.credentialAccount.orEmpty(),
-        config.providerProfileId.orEmpty(),
-        config.modelProxy.toString(),
-        directModelOrigin.orEmpty(),
-        (proxy != null).toString(),
-        searchPlan.toString(),
-        keyFact.status.name,
-        keyFact.suffix.orEmpty(),
-    ).joinToString("\u001f")
-    return RuntimeLaunchSnapshot(
-        launchConfig = config,
-        modelCredential = credentialProvider,
-        modelProxy = proxy,
-        webSearchPlan = searchPlan,
-        webSearchEgress = searchEgress,
-        modelRoute = route,
-        workerPageParams = mapOf("env" to envJson),
-        workerFingerprint = fingerprint,
-        directModelOrigin = directModelOrigin,
-    )
-}
-
-/**
- * Delegating [DemoEngine] wrapper that allows rebuilding the underlying engine with
- * a fresh [RuntimeLaunchSnapshot] while preserving one stable set of [StateFlow]s
- * for [DefaultPhoneDshHost] and the UI, and strictly enforcing the single-WebView
- * invariant (swaps happen only while the previous engine is Stopped or Failed).
- */
-internal class SwitchableDemoEngine(
-    private val scope: CoroutineScope,
-    initial: DemoEngine,
-    private val rebuildEngine: () -> DemoEngine,
-) : DemoEngine {
-    private val lock = Any()
-    @Volatile
-    private var delegate: DemoEngine = initial
-    private var rebuildPending: Boolean = false
-    private val collectorJobs = ArrayList<Job>()
-
-    private val _state = MutableStateFlow<EngineState>(initial.state.value)
-    private val _channel = MutableStateFlow(initial.channel.value)
-    private val _handshake = MutableStateFlow<HandshakeSummary?>(initial.handshake.value)
-
-    override val state: StateFlow<EngineState> = _state.asStateFlow()
-    override val channel: StateFlow<ChannelStatus> = _channel.asStateFlow()
-    override val handshake: StateFlow<HandshakeSummary?> = _handshake.asStateFlow()
-
-    init {
-        synchronized(lock) { attachLocked(initial) }
-    }
-
-    override fun view(): View? = delegate.view()
-
-    override fun kernelReport(): WebViewKernelReport? = delegate.kernelReport()
-
-    override fun start() {
-        val target = synchronized(lock) {
-            if (rebuildPending && isStoppedState(delegate.state.value)) {
-                rebuildPending = false
-                val next = rebuildEngine()
-                attachLocked(next)
-                next
-            } else {
-                delegate
-            }
-        }
-        target.start()
-    }
-
-    override fun stop() {
-        delegate.stop()
-    }
-
-    fun markRebuildPending() {
-        synchronized(lock) { rebuildPending = true }
-    }
-
-    /**
-     * Swaps to a freshly rebuilt [DemoEngine] only when the current delegate is
-     * already [EngineHostState.Stopped] or [EngineHostState.Failed].
-     */
-    fun swapWhenStopped(): Boolean = synchronized(lock) {
-        if (!isStoppedState(delegate.state.value)) return@synchronized false
-        rebuildPending = false
-        val next = rebuildEngine()
-        attachLocked(next)
-        true
-    }
-
-    private fun isStoppedState(state: EngineState): Boolean =
-        state is EngineHostState.Stopped || state is EngineHostState.Failed
-
-    private fun attachLocked(next: DemoEngine) {
-        collectorJobs.forEach { it.cancel() }
-        collectorJobs.clear()
-        delegate = next
-        _state.value = next.state.value
-        _channel.value = next.channel.value
-        _handshake.value = next.handshake.value
-        collectorJobs.add(scope.launch(start = CoroutineStart.UNDISPATCHED) { next.state.collect { _state.value = it } })
-        collectorJobs.add(scope.launch(start = CoroutineStart.UNDISPATCHED) { next.channel.collect { _channel.value = it } })
-        collectorJobs.add(scope.launch(start = CoroutineStart.UNDISPATCHED) { next.handshake.collect { _handshake.value = it } })
-    }
-}
-
-/**
- * Performs the stop -> wait -> swap -> restart transition for a runtime hot-reload.
- *
- * When waiting for the engine to stop times out OR [SwitchableDemoEngine.swapWhenStopped]
- * returns `false`, this helper invokes [onPendingRestart] and returns `false` WITHOUT
- * invoking [onSwapCommitted] or [onStartAfterSwap].
- */
-internal suspend fun executeHotReloadTransition(
-    stopHost: () -> Unit,
-    engine: SwitchableDemoEngine,
-    stopTimeoutMillis: Long,
-    canStartAfterSwap: () -> Boolean = { true },
-    onPendingRestart: () -> Unit,
-    onSwapCommitted: () -> Unit,
-    onDeferredToForeground: () -> Unit = {},
-    onStartAfterSwap: suspend () -> Unit,
-): Boolean {
-    stopHost()
-    val stopped = withTimeoutOrNull(stopTimeoutMillis) {
-        engine.state.first { it is EngineHostState.Stopped || it is EngineHostState.Failed }
-    }
-    if (stopped == null) {
-        onPendingRestart()
-        return false
-    }
-    engine.markRebuildPending()
-    if (!engine.swapWhenStopped()) {
-        onPendingRestart()
-        return false
-    }
-    onSwapCommitted()
-    if (canStartAfterSwap()) {
-        onStartAfterSwap()
-    } else {
-        onDeferredToForeground()
-    }
-    return true
-}
-
 private object DisabledNotifier : Notifier {
     override val availability: NotifierAvailability = NotifierAvailability.DISABLED
 
