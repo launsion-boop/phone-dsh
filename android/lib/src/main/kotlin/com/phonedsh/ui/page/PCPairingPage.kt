@@ -122,11 +122,11 @@ public fun PCPairingPage(
     SettingsSubPageFrame(
         title = UiStrings.PC_PAIRING_TITLE,
         leadingAction = {
-            SessionTextAction(
-                label = UiStrings.DISMISS,
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CLOSE,
                 onClick = onClose,
-                tone = SessionActionTone.ACCENT,
-                modifier = Modifier.testTag(PCPairingPageTags.CLOSE),
+                a11yLabel = UiStrings.DISMISS,
+                tag = PCPairingPageTags.CLOSE,
             )
         },
         rootTag = PCPairingPageTags.ROOT,
@@ -233,11 +233,11 @@ public fun PCPairingPage(
                         style = LocalUiType.current.headline.copy(color = LocalUiTokens.current.colors.textPrimary),
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
-                    SessionTextAction(
-                        label = UiStrings.CANCEL,
+                    com.phonedsh.ui.surface.SettingsNavIconAction(
+                        icon = com.phonedsh.ui.icon.PdshIcon.CLOSE,
                         onClick = onCancelScanner,
-                        tone = SessionActionTone.ACCENT,
-                        modifier = Modifier.testTag(PCPairingPageTags.SCANNER_CANCEL),
+                        a11yLabel = UiStrings.CANCEL,
+                        tag = PCPairingPageTags.SCANNER_CANCEL,
                     )
                 }
                 if (scannerContent != null) {
@@ -573,7 +573,7 @@ internal fun PcPrimaryButton(
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
-            text = label,
+            text = com.phonedsh.ui.i18n.pdshLocalize(label),
             style = type.homeBody.copy(
                 color = tokens.colors.primaryButtonInk,
                 fontWeight = FontWeight.SemiBold,

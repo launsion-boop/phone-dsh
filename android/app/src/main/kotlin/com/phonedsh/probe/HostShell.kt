@@ -833,6 +833,11 @@ internal fun HostShell(
     pendingMailSend?.let { pending ->
         MailSendConfirmDialog(pending, onAnswer = mailConnector::answer)
     }
+    LaunchedEffect(preferences.language) {
+        val langId = preferences.language.id
+        gmailConnector.setLanguage(langId)
+        githubConnector.setLanguage(langId)
+    }
     // 云端任务: the process-owned phone task queue (cloud-tasks.md §7); the page shows
     // its switch and status line inside the Tono account facts.
     val cloudTasks = remember { com.phonedsh.probe.cloudtasks.CloudTaskCenter.get(context) }
@@ -2187,6 +2192,7 @@ internal fun HostShell(
                                 androidAdb.handle(action)
                             } else if (action is PdshHostAction.GmailConnector) {
                                 // The page owns its notices; no host note.
+                                gmailConnector.setLanguage(preferences.language.id)
                                 gmailConnector.handle(action.action)
                             } else if (action is PdshHostAction.MailConnector) {
                                 // The page owns its error line; no host note.
@@ -2194,6 +2200,7 @@ internal fun HostShell(
                             } else if (action is PdshHostAction.TencentDocsConnector) {
                                 tencentDocsConnector.handle(action.action)
                             } else if (action is PdshHostAction.GitHubConnector) {
+                                githubConnector.setLanguage(preferences.language.id)
                                 githubConnector.handle(action.action)
                             } else if (action.wire.startsWith("tonoAccount.")) {
                                 // The page owns its status line; no host note.

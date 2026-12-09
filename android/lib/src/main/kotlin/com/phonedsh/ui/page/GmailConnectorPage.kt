@@ -334,7 +334,13 @@ private fun GmailMessagePage(
     SettingsSubPageFrame(
         title = native("邮件正文", "Message"),
         rootTag = GmailConnectorPageTags.MESSAGE,
-        trailing = { SettingsNavAction(text = native("完成", "Done"), onClick = onDone) },
+        trailing = {
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                onClick = onDone,
+                a11yLabel = native("完成", "Done"),
+            )
+        },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             SelectionContainer {

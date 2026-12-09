@@ -1029,8 +1029,11 @@ struct DevicePanelPage: View {
                 .navigationTitle("采用设备面板描述")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("完成") { showingAdoption = false }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button { showingAdoption = false } label: {
+                            Image(systemName: "checkmark")
+                        }
+                        .accessibilityLabel("完成")
                     }
                 }
         }

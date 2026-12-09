@@ -930,6 +930,23 @@ public fun PdshNavHost(
                         add(com.phonedsh.ui.page.DiscoverConnector.TENCENT_DOCS)
                     }
                 },
+                onBack = if (target.stackDepth > 1) onBack else null,
+                deviceStatus = com.phonedsh.ui.page.DiscoverDeviceStatusSummary(
+                    bluetoothDevices = facts.bluetooth.devices,
+                    connectedComputerValue = connectedComputerValue,
+                    androidAdb = facts.androidAdb,
+                    sshConnections = facts.ssh.connections,
+                ),
+                onOpenDevice = { device ->
+                    when (device) {
+                        com.phonedsh.ui.page.DiscoverDevice.XIAOZHI_LINK,
+                        com.phonedsh.ui.page.DiscoverDevice.BLUETOOTH_PERIPHERALS,
+                        -> onNavigate(PdshRoute.Bluetooth)
+                        com.phonedsh.ui.page.DiscoverDevice.COMPUTER -> onNavigate(PdshRoute.ConnectedComputer)
+                        com.phonedsh.ui.page.DiscoverDevice.ANDROID_TV -> onNavigate(PdshRoute.AndroidAdb)
+                        com.phonedsh.ui.page.DiscoverDevice.SSH_HOST -> onNavigate(PdshRoute.Ssh)
+                    }
+                },
             )
             is PdshRoute.MailConnector -> com.phonedsh.ui.page.MailConnectorPage(
                 providerId = route.providerId,
@@ -2663,6 +2680,7 @@ private fun BluetoothRoute(
         onGrantAlert = { id, on -> onHostAction(PdshHostAction.BluetoothGrant(id, alert = on)) },
         onRead = { id, profile -> onHostAction(PdshHostAction.BluetoothRead(id, profile)) },
         onAlert = { id, level -> onHostAction(PdshHostAction.BluetoothAlert(id, level)) },
+        backLevel = backLevel,
     )
 }
 
