@@ -591,6 +591,8 @@ public fun PdshNavHost(
     botNextSteps: com.phonedsh.ui.bot.state.BotNextStepsMetrics? = null,
     onEgressSettings: ((EgressSettingsAction) -> Unit)? = null,
     onBotDrawerVisibility: (Boolean) -> Unit = {},
+    onOpenMeetingRecording: (() -> Unit)? = null,
+    meetingRecordingSummary: String? = null,
     lostSendsBanner: (@Composable () -> Unit)? = null,
 ) {
     val route = nav.current
@@ -777,6 +779,8 @@ public fun PdshNavHost(
                 agentPresets = agentPresets,
                 agentPresetActions = agentPresetActions,
                 connectedComputerValue = connectedComputerValue,
+                onOpenMeetingRecording = onOpenMeetingRecording,
+                meetingRecordingSummary = meetingRecordingSummary,
             )
             PdshRoute.Discover -> com.phonedsh.ui.page.ConnectorsPage(
                 onOpen = { connector ->
@@ -1908,6 +1912,8 @@ private fun SettingsRoute(
     agentPresetActions: AgentPresetActions = AgentPresetActions(),
     /** 已连接的电脑's trailing value; `null` keeps the row's honest 未知. */
     connectedComputerValue: String? = null,
+    onOpenMeetingRecording: (() -> Unit)? = null,
+    meetingRecordingSummary: String? = null,
 ) {
     // 新会话默认权限 is the settings sheet's own child page in the baseline, so it
     // is a local page swap here, not a route the stack owns.
@@ -2026,6 +2032,8 @@ private fun SettingsRoute(
             onOpenPluginsTools = { onNavigate(PdshRoute.Configuration) },
             onOpenFolders = { onNavigate(PdshSettingsRows.targetOf(PdshSettingsRows.HostRow.FOLDERS)) },
             onOpenArchivedSessions = { archivedSessions = true },
+            onOpenMeetingRecording = onOpenMeetingRecording,
+            meetingRecordingSummary = meetingRecordingSummary,
             onOpenConnectedComputer = { onNavigate(PdshRoute.ConnectedComputer) },
             connectedComputerValue = connectedComputerValue,
             onSelectDefaultPermission = { tier -> onSettingsWrite(SettingsWrite.DefaultPermissionTier(tier)) },

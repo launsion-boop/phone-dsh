@@ -78,6 +78,7 @@ struct PhoneDSHProbeApp: App {
         }
         Self.seedProviderFromEnvironment()
         Self.seedVisionFromFile()
+        MeetingASRSettings.seedFromLaunchEnvironmentIfPresent()
         #endif
     }
 

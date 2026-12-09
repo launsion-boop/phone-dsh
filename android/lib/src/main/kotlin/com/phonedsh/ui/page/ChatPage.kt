@@ -2758,6 +2758,7 @@ private fun ComposerDock(
                     onPickReference(value)
                 })
             }
+            com.phonedsh.ui.surface.LiveVoiceCaptionDock()
         }
         if (pendingQuestion != null) {
             val plan = pendingQuestion.questionItems.singleOrNull()?.takeIf {

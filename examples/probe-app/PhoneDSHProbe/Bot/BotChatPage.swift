@@ -3,6 +3,7 @@
 #if canImport(ProbeKit)
 import ProbeKit
 #endif
+import PhoneDSHBLE
 import PhoneDSHBot
 import PhotosUI
 import SwiftUI
@@ -38,6 +39,8 @@ struct BotChatPage: View {
 
     @State private var sourceRow: BotUIRow?
     @State private var documentRow: BotUIRow?
+    @State private var meetingStore = MeetingRecordingStore.shared
+    @State private var timelineMeetingToOpen: MeetingDirectory?
     /// The attachment card's native preview. A path the host cannot resolve
     /// never reaches this state: `canOpenPath` hides the button instead.
     @State private var previewTarget: PreviewTarget?
@@ -130,6 +133,11 @@ struct BotChatPage: View {
             header
             transcript.modifier(XiaozhiChatProgressSlot(botID: model.context.botID)).modifier(BotSignInBannerSlot()).safeAreaInset(edge: .top, spacing: 0) { CloudCreditsBanner() } // tono-account.md §11
             activityBubbleBand
+            LiveVoiceCaptionDock(
+                streamingOutputText: model.streamingText ?? "",
+                horizontalInset: HomeSpec.chromeInset,
+                bottomInset: 6
+            )
             composerDock
         }
         .background(HomeSpec.page.ignoresSafeArea())
@@ -144,6 +152,18 @@ struct BotChatPage: View {
         }
         .sheet(item: $previewTarget) { target in
             BotFilePreviewSheet(target: target)
+        }
+        .sheet(item: $timelineMeetingToOpen) { dir in
+            NavigationStack {
+                MeetingDetailView(directory: dir)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button(NativeText("完成", "Done")) {
+                                timelineMeetingToOpen = nil
+                            }
+                        }
+                    }
+            }
         }
         .alert("无法定位消息", isPresented: Binding(
             get: { model.deepLinkError != nil },
@@ -561,6 +581,38 @@ struct BotChatPage: View {
         ForEach(sections.trailing) { row in
             transcriptRow(row)
                 .id(row.id)
+        }
+        ForEach(meetingStore.sessionTimelineMeetingIDs, id: \.self) { meetingID in
+            let snap = meetingStore.timelineSnapshot(for: meetingID)
+            let item = meetingStore.meetings.first(where: { $0.id == meetingID })
+            if snap != nil || item != nil {
+                BotContentWidth {
+                    MeetingTimelineCardView(
+                        meetingID: meetingID,
+                        snapshot: snap,
+                        item: item,
+                        onOpenDetail: {
+                            if let dir = meetingStore.directory(for: meetingID) {
+                                timelineMeetingToOpen = dir
+                            }
+                        },
+                        onRetry: {
+                            if let dir = meetingStore.directory(for: meetingID) {
+                                meetingStore.retryTranscriptionAndSummary(for: dir)
+                            }
+                        },
+                        onDismiss: {
+                            meetingStore.dismissTimelineCard(for: meetingID)
+                        }
+                    )
+                    .environment(\.botCardTheme, BotCardTheme(appearance: model.appearance))
+                    .tint(BotCardTheme(appearance: model.appearance).accent)
+                }
+                .padding(.horizontal, HomeSpec.contentInset)
+                .padding(.vertical, HomeSpec.blockGap / 2)
+                .id("meeting-timeline-\(meetingID)")
+                .transition(.opacity)
+            }
         }
         // One-point tail probe: its minY in the scroll container's coordinate
         // space tells the page whether the reader is still at the tail. It

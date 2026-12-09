@@ -451,6 +451,25 @@ internal fun HostShell(
     val bleDevices = remember { AndroidBleDevices.get(context) }
     BindBluetoothHost(bleDevices)
     val bluetoothFacts by bleDevices.facts.collectAsState()
+    var showMeetingRecording by remember { mutableStateOf(false) }
+    val meetingRecordingController = remember(context) {
+        com.phonedsh.probe.meeting.AndroidMeetingRecordingController.get(context)
+    }
+    val meetingRecordingUi by meetingRecordingController.state.collectAsState()
+    val meetingRecordingSummary: String? = when {
+        meetingRecordingUi.activeRecording != null -> "录音中"
+        meetingRecordingUi.sessions.isNotEmpty() -> meetingRecordingUi.sessions.size.toString()
+        else -> null
+    }
+    DisposableEffect(bleDevices, meetingRecordingController) {
+        bleDevices.setTonoLinkMeetingDeviceHandler { device, deviceName ->
+            meetingRecordingController.connectToBluetoothDevice(device, deviceName)
+            showMeetingRecording = true
+        }
+        onDispose {
+            bleDevices.setTonoLinkMeetingDeviceHandler(null)
+        }
+    }
     // SSH 主机: the process-wide saved connections (docs/native-ssh.md).
     val sshSettings = remember { SshSettingsStore.get(context) }
     val sshFacts by sshSettings.facts.collectAsState()
@@ -1382,6 +1401,8 @@ internal fun HostShell(
                     PdshNavHost(
                         nav = nav,
                         facts = shownFacts,
+                        onOpenMeetingRecording = { showMeetingRecording = true },
+                        meetingRecordingSummary = meetingRecordingSummary,
                         lostSendsBanner = {
                             val lost by engine.lostSends.collectAsState()
                             LostSendBanner(lost, chatUi.workerSessionId) { rpcId, target ->
@@ -2172,6 +2193,19 @@ internal fun HostShell(
                             navigateFromDrawer(PdshRoute.PcSessionHistory(machineId, sessionId, title))
                         }
                     },
+                )
+            }
+            if (showMeetingRecording) {
+                androidx.activity.compose.BackHandler(enabled = true) {
+                    if (meetingRecordingUi.selectedDetail != null) {
+                        meetingRecordingController.closeMeetingDetail()
+                    } else {
+                        showMeetingRecording = false
+                    }
+                }
+                com.phonedsh.probe.meeting.MeetingRecordingScreen(
+                    controller = meetingRecordingController,
+                    onDismiss = { showMeetingRecording = false },
                 )
             }
         }

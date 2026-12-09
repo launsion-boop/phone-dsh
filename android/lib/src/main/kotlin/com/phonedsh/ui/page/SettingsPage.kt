@@ -1169,6 +1169,8 @@ public fun SettingsPage(
     onOpenPluginsTools: (() -> Unit)? = null,
     onOpenFolders: (() -> Unit)? = null,
     onOpenArchivedSessions: (() -> Unit)? = null,
+    onOpenMeetingRecording: (() -> Unit)? = null,
+    meetingRecordingSummary: String? = null,
     onSelectDefaultPermission: ((PermissionTier) -> Unit)? = null,
     licenseEntries: List<AndroidLicenseNotice>? = null,
     backLevel: com.phonedsh.ui.nav.PdshBackLevel? = null,
@@ -1309,6 +1311,8 @@ public fun SettingsPage(
                 onOpenPluginsTools = onOpenPluginsTools,
                 onOpenFolders = onOpenFolders,
                 onOpenArchivedSessions = onOpenArchivedSessions,
+                onOpenMeetingRecording = onOpenMeetingRecording,
+                meetingRecordingSummary = meetingRecordingSummary,
                 onOpenLocalPage = { page = it },
                 onRestartEngine = onRestartEngine,
             )
@@ -1378,6 +1382,8 @@ private fun SettingsIndexList(
     onOpenPluginsTools: (() -> Unit)?,
     onOpenFolders: (() -> Unit)?,
     onOpenArchivedSessions: (() -> Unit)?,
+    onOpenMeetingRecording: (() -> Unit)?,
+    meetingRecordingSummary: String?,
     onOpenLocalPage: (SettingsIndexPage) -> Unit,
     onRestartEngine: (() -> Unit)?,
     onSelectDefaultPermission: ((PermissionTier) -> Unit)?,
@@ -1425,6 +1431,10 @@ private fun SettingsIndexList(
         // Models, schedules and devices (`:302-314`).
         SettingsIndexSection("me.common", "", listOf(
             SettingsIndexEntry("me.modelProvider", native("模型服务", UiStrings.MODEL_PROVIDER_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.CPU, providerValue, callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) }),
+            SettingsIndexEntry("me.meetingRecording", native("会议录音与纪要", "Meeting recording"), com.phonedsh.ui.icon.PdshIcon.WAVEFORM,
+                value = meetingRecordingSummary,
+                enabled = onOpenMeetingRecording != null,
+                callback = onOpenMeetingRecording),
             SettingsIndexEntry("me.schedules", native("定时任务", "Scheduled tasks"), com.phonedsh.ui.icon.PdshIcon.LIST,
                 value = state.scheduleCount?.takeIf { it > 0 }?.toString(),
                 callback = { onNavigate(SettingsDestination.SCHEDULES) }),
@@ -1486,6 +1496,10 @@ private fun SettingsIndexList(
             SettingsIndexEntry("shortcuts", native("快捷键", UiStrings.SETTINGS_ROW_SHORTCUTS_EN), com.phonedsh.ui.icon.PdshIcon.COMMAND, callback = { onNavigate(SettingsDestination.SHORTCUTS) }),
         )),
         SettingsIndexSection("sessionsFiles", native(UiStrings.SETTINGS_SECTION_SESSIONS_FILES, UiStrings.SETTINGS_SECTION_SESSIONS_FILES_EN), listOf(
+            SettingsIndexEntry("meetingRecording", native("会议录音与纪要", "Meeting recording"), com.phonedsh.ui.icon.PdshIcon.WAVEFORM,
+                value = meetingRecordingSummary,
+                enabled = onOpenMeetingRecording != null,
+                callback = onOpenMeetingRecording),
             SettingsIndexEntry("folders", native("文件夹", "Folders"), com.phonedsh.ui.icon.PdshIcon.FOLDER, folderValue,
                 enabled = onOpenFolders != null, callback = onOpenFolders),
             SettingsIndexEntry("archivedSessions", native(UiStrings.SETTINGS_ROW_ARCHIVED_SESSIONS, UiStrings.SETTINGS_ROW_ARCHIVED_SESSIONS_EN), com.phonedsh.ui.icon.PdshIcon.ARCHIVE, archivedValue,

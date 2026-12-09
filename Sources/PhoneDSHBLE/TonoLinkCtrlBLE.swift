@@ -26,15 +26,28 @@ import Foundation
     private var otaData: CBCharacteristic?
     private var audio: CBCharacteristic?
     /// Opus packets of a `listen` turn (`audio` notify, F0A3): `[seq u16 LE][flags][listen id][Opus]`.
-    /// Subscribed only once this is set before `connect`, so OTA/debug links never receive audio.
+    /// Subscribed only once this (or `onMeetingAudio`) is set before `connect`, so OTA/debug links never receive audio.
     public var onAudio: ((Data) -> Void)?
+    /// Meeting recording binary frames (`audio` notify, F0A3, magic `0xA5 0x52`).
+    public var onMeetingAudio: ((Data) -> Void)?
     public var isAudioSubscribed: Bool { audio?.isNotifying == true }
     private var pending: (seq: UInt16, lines: [TonoLinkCtrlLine], continuation: CheckedContinuation<TonoLinkCtrlReply, Error>)?
     private var writable: CheckedContinuation<Void, Error>?
     /// Notifications that answer no pending request (`ota at`, `ota err`, `st …`).
     public var onLine: ((TonoLinkCtrlLine) -> Void)?
+    /// Secondary observer for unsolicited `status` lines (`ev rec_*`, `st ...`) used by meeting recording.
+    public var onMeetingLine: ((TonoLinkCtrlLine) -> Void)?
     /// Each time `status` notifications (re)start, including after a reconnect or a restore.
     public var onReady: (() -> Void)?
+    /// Secondary ready callback used by meeting recording for reconnect recovery.
+    public var onMeetingReady: (() -> Void)?
+
+    /// Subscribes to `audio` notifications if already connected and not yet notifying.
+    public func ensureAudioSubscribed() {
+        if let peripheral, let audio, isConnected, !audio.isNotifying {
+            peripheral.setNotifyValue(true, for: audio)
+        }
+    }
 
     /// A long-lived link (the voice turn, tonolink-board.md §4.1): CoreBluetooth state
     /// restoration under this identifier, and after a drop or a connect timeout a parked
@@ -106,6 +119,36 @@ import Foundation
         reset(TonoLinkUSBOTAError("Bluetooth disconnected"))
     }
 
+    /// Switches this ctrl link to target a specific board (e.g. a newly connected `PhoneAgent-XXXX`),
+    /// cancelling any stale parked connection to an older offline peripheral.
+    public func retarget(peripheralID newID: UUID?, nameHint newName: String? = nil) {
+        if let newName, !newName.isEmpty {
+            self.nameHint = newName
+        }
+        if isConnected {
+            let sameID = newID != nil && peripheral?.identifier == newID
+            let sameName = newName != nil && peripheralName?.caseInsensitiveCompare(newName!) == .orderedSame
+            if sameID || sameName {
+                ensureAudioSubscribed()
+                return
+            }
+        }
+        if let existing = peripheral, existing.identifier != newID {
+            central?.cancelPeripheralConnection(existing)
+        }
+        central?.stopScan()
+        peripheral = nil
+        cmd = nil
+        status = nil
+        otaData = nil
+        audio = nil
+        peripheralID = newID
+        if let newName, !newName.isEmpty {
+            peripheralName = newName
+        }
+        failConnect(TonoLinkUSBOTAError("Retargeting Bluetooth board"))
+    }
+
     // MARK: - Connection
 
     private func poweredOn() async throws {
@@ -124,7 +167,9 @@ import Foundation
     private func locate() {
         guard let central else { return }
         let connected = central.retrieveConnectedPeripherals(withServices: [CBUUID(string: TonoLinkCtrlService.service)])
-        if let match = connected.first(where: { peripheralID != nil ? $0.identifier == peripheralID : matches($0.name) }) {
+        if let match = connected.first(where: { peripheralID != nil ? $0.identifier == peripheralID : matches($0.name) })
+            ?? connected.first(where: { matches($0.name) })
+            ?? connected.first(where: { $0.name?.hasPrefix("PhoneAgent") == true }) {
             open(match); return
         }
         // A long-lived link parks a connect to the known board instead of scanning
@@ -230,13 +275,13 @@ import Foundation
         guard let status, cmd != nil else { failConnect(error ?? TonoLinkUSBOTAError("ctrl characteristics missing")); return }
         // Subscribing requires encryption; iOS pairs here if the board is not bonded yet.
         peripheral.setNotifyValue(true, for: status)
-        if onAudio != nil, let audio { peripheral.setNotifyValue(true, for: audio) }
+        if (onAudio != nil || onMeetingAudio != nil), let audio { peripheral.setNotifyValue(true, for: audio) }
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard characteristic.uuid == CBUUID(string: TonoLinkCtrlService.status) else { return }
         if let error { failConnect(error); return }
-        if characteristic.isNotifying { ready?.resume(); ready = nil; onReady?() }
+        if characteristic.isNotifying { ready?.resume(); ready = nil; onReady?(); onMeetingReady?() }
     }
 
     // MARK: - Commands
@@ -247,12 +292,22 @@ import Foundation
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         if characteristic.uuid == CBUUID(string: TonoLinkCtrlService.audio) {
-            if let value = characteristic.value { onAudio?(value) }
+            if let value = characteristic.value {
+                if TonoLinkMeetingFrame.hasMagic(value), let onMeetingAudio {
+                    onMeetingAudio(value)
+                } else {
+                    onAudio?(value)
+                }
+            }
             return
         }
         guard characteristic.uuid == CBUUID(string: TonoLinkCtrlService.status), let value = characteristic.value else { return }
         let line = TonoLinkCtrlLine.parse(value)
-        guard var request = pending, line.seq == request.seq else { onLine?(line); return }
+        guard var request = pending, line.seq == request.seq else {
+            onLine?(line)
+            onMeetingLine?(line)
+            return
+        }
         if case .ack(let ack) = line {
             pending = nil
             request.continuation.resume(returning: TonoLinkCtrlReply(ack: ack, lines: request.lines))

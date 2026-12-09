@@ -61,14 +61,29 @@ final class ComposerVoiceInput: NSObject, AVSpeechSynthesizerDelegate {
                 input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
                     request.append(buffer)
                 }
+                let voiceSessionID = VoiceSessionStore.shared.beginListening()
                 task = recognizer.recognitionTask(with: request) { [weak self] result, error in
                     Task { @MainActor in
-                        guard let self, self.generation == id else { return }
-                        if let result, result.isFinal {
+                        guard let self, self.generation == id else {
+                            VoiceSessionStore.shared.endListening(sessionID: voiceSessionID)
+                            return
+                        }
+                        if let result {
                             let text = result.bestTranscription.formattedString
-                            self.cancel()
-                            if !text.isEmpty { onText(text) }
+                            if result.isFinal {
+                                VoiceSessionStore.shared.endListening(sessionID: voiceSessionID)
+                                self.cancel()
+                                if !text.isEmpty { onText(text) }
+                            } else if !text.isEmpty {
+                                LiveVoiceCaptionStore.shared.updatePartial(
+                                    text: text,
+                                    for: .voice(voiceSessionID),
+                                    direction: .input,
+                                    sourceLabel: "语音输入"
+                                )
+                            }
                         } else if error != nil {
+                            VoiceSessionStore.shared.endListening(sessionID: voiceSessionID)
                             self.cancel(); self.status = "语音识别未完成，请重试。"
                         }
                     }

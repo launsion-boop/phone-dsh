@@ -323,6 +323,10 @@ public fun BotChatPage(
                 }
             }
         }
+        com.phonedsh.ui.surface.LiveVoiceCaptionDock(
+            streamingOutputText = state.streamingText.orEmpty(),
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
         BotComposer(
             state = state,
             onDraftChange = onDraftChange,

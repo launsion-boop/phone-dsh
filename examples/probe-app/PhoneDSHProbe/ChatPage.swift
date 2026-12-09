@@ -2868,7 +2868,14 @@ struct ChatPage: View {
             // (or executes a command that declares no input).
             if slashMenuVisible { slashCommandMenu }
             if referenceToken != nil { referenceMenu }
+            LiveVoiceCaptionDock(streamingOutputText: liveStreamingOutputText)
         })
+    }
+
+    private var liveStreamingOutputText: String {
+        guard model.turnRunning else { return "" }
+        guard let item = model.items.last(where: { $0.streaming && !$0.text.isEmpty }) else { return "" }
+        return item.text
     }
 
     private var composer: some View {

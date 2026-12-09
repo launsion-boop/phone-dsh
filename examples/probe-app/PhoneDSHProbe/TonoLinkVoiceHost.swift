@@ -30,6 +30,8 @@ import ProbeKit
     /// The ctrl link carries one command at a time, so light changes run one after another and the
     /// next `listen` waits for them (a light must never make a turn fail).
     private var lightChain: Task<Void, Never>?
+    /// Serializes meeting-recording ctrl commands so ack/pull/mark/pause/stop never collide.
+    private var meetingCmdChain: Task<Void, Never>?
     private var holdsKeepAlive = false
     private let player = VoicePCMPlayer()
     private let tts = CloudTTSClient()
@@ -54,6 +56,32 @@ import ProbeKit
         supervisor = Task { [weak self] in await self?.supervise() }
     }
 
+    /// Immediately attaches or retargets the `5DBD66EC` ctrl + `audio` F0A3 link to a specific
+    /// `PhoneAgent-*` board (e.g. a newly connected board when an older remembered UUID is offline).
+    func connectToBoard(peripheralID: UUID?, name: String?) {
+        start()
+        guard let link = ctrl else { return }
+        if link.isConnected {
+            let sameID = peripheralID != nil && link.peripheralID == peripheralID
+            let sameName = name != nil && link.peripheralName?.caseInsensitiveCompare(name!) == .orderedSame
+            if sameID || sameName {
+                link.ensureAudioSubscribed()
+                MeetingRecordingStore.shared.updateConnection(connected: true, boardName: link.peripheralName ?? name)
+                return
+            }
+        }
+        log("retargeting ctrl link to \(name ?? "?") id=\(peripheralID?.uuidString ?? "nil")")
+        link.retarget(peripheralID: peripheralID, nameHint: name ?? Self.boardNamePrefix)
+        Task { [weak self] in
+            guard let self, let activeLink = self.ctrl else { return }
+            do {
+                try await activeLink.connect(timeout: .seconds(8))
+            } catch {
+                self.log("direct retarget connect failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
     /// One long-lived, restorable link to the user's board (callmate's recipe): iOS keeps a
     /// parked connect while the app is suspended and wakes it for the board's `ev wake`.
     private func supervise() async {
@@ -64,13 +92,17 @@ import ProbeKit
         log("voice link board=\(board?.uuidString ?? "none (scan by name)")")
         let link = TonoLinkCtrlBLE(nameHint: Self.boardNamePrefix, peripheralID: board, restoreIdentifier: Self.restoreIdentifier)
         link.onAudio = { [weak self] data in self?.receiveAudio(data) }
+        link.onMeetingAudio = { data in MeetingRecordingStore.shared.handleAudioFrameData(data) }
         link.onLine = { [weak self] line in self?.receive(line) }
+        link.onMeetingLine = { line in MeetingRecordingStore.shared.handleStatusLine(line) }
         link.onReady = { [weak self] in self?.linkReady(link) }
+        link.onMeetingReady = { MeetingRecordingStore.shared.handleBoardReady(name: link.peripheralName) }
         ctrl = link
         var beat = 0
         var disconnectedSince: Date?
         while !Task.isCancelled {
             if !link.isConnected {
+                MeetingRecordingStore.shared.updateConnection(connected: false, boardName: link.peripheralName)
                 let since = disconnectedSince ?? Date()
                 disconnectedSince = since
                 let foreground = UIApplication.shared.applicationState == .active
@@ -127,6 +159,12 @@ import ProbeKit
     /// True while the board's link is up: a wake may arrive, so the chat host stays alive in the background.
     var isArmed: Bool { ctrl?.isConnected == true }
 
+    /// The BLE name of the board currently connected to the voice ctrl link, if connected.
+    var activeBoardName: String? {
+        guard let ctrl, ctrl.isConnected, let name = ctrl.peripheralName, !name.isEmpty else { return nil }
+        return name
+    }
+
     /// Taken while the app is in the foreground and kept while armed, and also through a board
     /// drop while the App is hidden: iOS refuses to switch a background app to the
     /// playAndRecord profile ('!int'), so a background turn on AirPlay must find it set.
@@ -136,11 +174,35 @@ import ProbeKit
         state = "等待「你好小智」（\(link.peripheralName ?? "board")）"
         log("connected \(link.peripheralName ?? "?") app=\(UIApplication.shared.applicationState.rawValue)")
         if let name = link.peripheralName { DeviceBotRegistry.shared.boardConnected(name: name) }
+        MeetingRecordingStore.shared.updateConnection(connected: true, boardName: link.peripheralName)
+        link.ensureAudioSubscribed()
         setKeepAlive(true)
         armSpeakerIfForeground()
         // The board is back (this link only comes up when it is present): bring its Link tools back too.
         BLEDeviceStore.shared.reconnectRemembered()
         Task { await prefetchHere() }
+    }
+
+    /// Sends one serialized meeting-recording command over the active BLE ctrl link.
+    func sendMeetingCommand(_ line: Data, seq: UInt16, timeout: Duration = .seconds(3)) async throws -> TonoLinkCtrlAck {
+        guard let ctrl, ctrl.isConnected else {
+            throw TonoLinkUSBOTAError("Link 设备未连接")
+        }
+        let previous = meetingCmdChain
+        var result: Result<TonoLinkCtrlAck, Error>!
+        let current = Task { @MainActor in
+            await previous?.value
+            await lightChain?.value
+            do {
+                let ack = try await ctrl.command(line, seq: seq, timeout: timeout)
+                result = .success(ack)
+            } catch {
+                result = .failure(error)
+            }
+        }
+        meetingCmdChain = current
+        await current.value
+        return try result.get()
     }
 
     func armSpeakerIfForeground() {
@@ -182,6 +244,7 @@ import ProbeKit
     }
 
     private func receiveAudio(_ data: Data) {
+        guard case .listen = TonoLinkAudioDemux.classify(data) else { return }
         guard audio != nil else { return }
         let packet = TonoLinkVoicePacket.parse(data, turnID: turnID)
         tally.record(packet)
@@ -299,7 +362,23 @@ import ProbeKit
         // Recognition connects while 我在 plays. The board records right after 我在 (people start
         // talking at once); its packets wait in this turn's stream (700 = 14 s, more than the board's
         // 12 s turn) and are forwarded only after `started`, so they never run ahead of real time.
-        var session = CloudASRSession(credential: credential, turnID: id)
+        let voiceSessionID = VoiceSessionStore.shared.beginListening()
+        defer { VoiceSessionStore.shared.endListening(sessionID: voiceSessionID) }
+        let onCaption: @Sendable (String, Bool) -> Void = { text, isFinal in
+            Task { @MainActor in
+                if isFinal {
+                    VoiceSessionStore.shared.endListening(sessionID: voiceSessionID)
+                } else {
+                    LiveVoiceCaptionStore.shared.updatePartial(
+                        text: text,
+                        for: .voice(voiceSessionID),
+                        direction: .input,
+                        sourceLabel: "小智Link"
+                    )
+                }
+            }
+        }
+        var session = CloudASRSession(credential: credential, turnID: id, onTranscriptUpdate: onCaption)
         asr = session
         await session.open()
         do { try await speakHere(credential: credential, timing: { self.note("here_fetch_ms", ms()) }) }
@@ -322,7 +401,7 @@ import ProbeKit
         if !(await session.ready()), await session.handshakeStatus == 401,
            let renewed = await renewedCredential(after: credential) {
             credential = renewed
-            session = CloudASRSession(credential: credential, turnID: id)
+            session = CloudASRSession(credential: credential, turnID: id, onTranscriptUpdate: onCaption)
             asr = session
             await session.open()
         }
@@ -636,8 +715,12 @@ import ProbeKit
     }
 
     func speak(_ text: String, credential: String) async throws {
-        for chunk in CloudVoiceSpeech.chunks(CloudVoiceSpeech.speakable(text)) {
+        let speakable = CloudVoiceSpeech.speakable(text)
+        let speakSessionID = VoiceSessionStore.shared.beginSpeaking(text: "")
+        defer { VoiceSessionStore.shared.endSpeaking(sessionID: speakSessionID) }
+        for chunk in CloudVoiceSpeech.chunks(speakable) {
             try Task.checkCancellation()
+            VoiceSessionStore.shared.updateSpeaking(sessionID: speakSessionID, text: chunk)
             var current = credential
             do {
                 for try await pcm in tts.stream(chunk, credential: current) { try player.play(pcm) }

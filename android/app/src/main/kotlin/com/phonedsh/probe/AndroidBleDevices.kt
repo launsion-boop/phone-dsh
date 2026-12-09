@@ -41,6 +41,13 @@ import kotlinx.coroutines.launch
  */
 @SuppressLint("MissingPermission") // every platform call is guarded by connectPermitted()
 internal class AndroidBleDevices(private val context: Context) {
+    @Volatile
+    private var onTonoLinkMeetingDeviceConnected: ((BluetoothDevice, String) -> Unit)? = null
+
+    fun setTonoLinkMeetingDeviceHandler(handler: ((BluetoothDevice, String) -> Unit)?) {
+        onTonoLinkMeetingDeviceConnected = handler
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(BluetoothFacts(available = false, status = "打开此页后可扫描"))
@@ -191,6 +198,17 @@ internal class AndroidBleDevices(private val context: Context) {
                 if (!current(conn, gatt) || conn.phase != BluetoothDevicePhase.CONNECTING) return@post
                 if (status != BluetoothGatt.GATT_SUCCESS) { close(conn, "服务发现失败（GATT 状态 $status）"); publish(); return@post }
                 conn.connectDeadline?.let { main.removeCallbacks(it) }; conn.connectDeadline = null
+                val meetingHandler = onTonoLinkMeetingDeviceConnected
+                if (meetingHandler != null &&
+                    gatt.getService(com.phonedsh.domain.device.tonolink.meeting.MeetingGattSpec.SERVICE_UUID) != null
+                ) {
+                    val targetDevice = conn.device
+                    val targetName = conn.name
+                    close(conn, "已连上 Link，正在打开会议录音…")
+                    publish()
+                    meetingHandler(targetDevice, targetName)
+                    return@post
+                }
                 conn.profiles.clear()
                 for (service in gatt.services) for (characteristic in service.characteristics) {
                     val profile = StandardBleProfile.matching(service.uuid, characteristic.uuid) ?: continue
