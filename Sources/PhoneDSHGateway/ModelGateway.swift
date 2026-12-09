@@ -93,6 +93,14 @@ public struct ModelGatewayConfiguration: Equatable, Sendable {
     /// parameters do not affect the classification. Empty disables POST
     /// retries, including for requests to ``allowedUpstreamHosts``.
     public var replaySafeModelEndpoints: Set<String>
+    /// Configured model provider base URLs whose model-protocol write routes
+    /// (Messages, Files API upload/delete, `count_tokens`, Responses,
+    /// completions — matching `ModelProviderEndpointPaths` and Android
+    /// `LoopbackModelProxy`) belong to the host's model edge rather than
+    /// ordinary Bot tool egress. Adding a base here does NOT widen automatic
+    /// 429/5xx POST retries (``replaySafeModelEndpoints`` stays separate) and
+    /// does NOT exempt unrelated paths on the same host.
+    public var modelProtocolBaseURLs: Set<String>
     /// Bounded response log size; least recently used entries are evicted.
     public var responseLogQuotaBytes: Int
     /// Request headers that participate in the response-log key.
@@ -116,12 +124,14 @@ public struct ModelGatewayConfiguration: Equatable, Sendable {
 
     public init(allowedUpstreamHosts: Set<String> = [],
                 replaySafeModelEndpoints: Set<String> = [],
+                modelProtocolBaseURLs: Set<String> = [],
                 responseLogQuotaBytes: Int = ModelGatewayConfiguration.defaultResponseLogQuotaBytes,
                 responseLogHeaderNames: Set<String> = ["accept", "content-type"],
                 backoff: ModelGatewayBackoffPolicy = ModelGatewayBackoffPolicy(),
                 upstreamRequestTimeout: TimeInterval = 60) {
         self.allowedUpstreamHosts = allowedUpstreamHosts
         self.replaySafeModelEndpoints = replaySafeModelEndpoints
+        self.modelProtocolBaseURLs = modelProtocolBaseURLs
         self.responseLogQuotaBytes = max(0, responseLogQuotaBytes)
         self.responseLogHeaderNames = Set(responseLogHeaderNames.map { $0.lowercased() })
         self.backoff = backoff
@@ -745,6 +755,11 @@ public actor ModelGateway {
         coordinator.localSession()
     }
 
+    /// Internal observation point for the tool egress fast-fail regression.
+    nonisolated func currentToolSessionForTesting() -> URLSession? {
+        coordinator.toolSession()
+    }
+
     /// Cancels in-flight work and invalidates the one URLSession. Idempotent.
     public func shutdown() {
         guard !isShutdown else { return }
@@ -837,6 +852,13 @@ public actor ModelGateway {
             return
         }
 
+        // The exact-MCP grant is a second authorizer, not ordinary tool
+        // egress: the Bot MCP control routes (/approval, /identity/*, /mcp)
+        // and user connectors have their own credential gate, and asking for
+        // a network-write card for the approval request itself would recurse.
+        // Capture the admission once per exchange.
+        let admittedByMCPGrant = egressAuthorizer?.allowsEgressHost(url) ?? false
+
         // Model-purpose execution point (P26 §2.10, PC-20261113). Staged
         // semantics: purpose present -> the one frozen enforcer decides, and a
         // denial ends the exchange before the Bot approval seam, the
@@ -844,9 +866,15 @@ public actor ModelGateway {
         // any socket; purpose absent -> one host-internal `purpose_absent`
         // diagnostic and the exchange is byte-for-byte the baseline. It never
         // fails closed for absence and never invents a default purpose.
+        //
+        // Presence never skips the enforcer (even on an exact-MCP route). Only
+        // the `.absent` diagnostic + one-shot latch is gated on `!admittedByMCPGrant`
+        // so boot-time loopback Bot MCP handshakes on 127.0.0.1 do not log
+        // `purpose_absent host=127.0.0.1` or consume the latch before a real
+        // model request arrives.
         switch modelPurpose.decide(request) {
         case .absent:
-            if purposeAbsentOnce.claim() {
+            if !admittedByMCPGrant, purposeAbsentOnce.claim() {
                 upstreamDiagnostics.recordPurposeAbsent(host: url.host ?? "")
             }
         case .allowed:
@@ -856,32 +884,37 @@ public actor ModelGateway {
             return
         }
 
-        // The exact-MCP grant is a second authorizer, not ordinary tool
-        // egress: the Bot MCP control routes (/approval, /identity/*, /mcp)
-        // and user connectors have their own credential gate, and asking for
-        // a network-write card for the approval request itself would recurse.
-        // Capture the admission once per exchange.
-        let admittedByMCPGrant = egressAuthorizer?.allowsEgressHost(url) ?? false
-
         // Bot egress write approval (spec/v1/gateway-security.md §5): only the
         // four network-write methods, never an exact MCP route, never a
-        // configured model-inference endpoint. The approval runs before the
-        // allow-list enforcement, the response log, any credential resolution,
-        // any redirect and any socket. A deployment without the Bot seam
-        // leaves this branch off.
+        // configured model-inference / model-protocol endpoint (including
+        // Files API upload/delete, `count_tokens`, Responses, completions) or
+        // the configured official DeepSeek Search/Fetch route. The approval
+        // runs before the allow-list enforcement, the response log, any
+        // credential resolution, any redirect and any socket. A deployment
+        // without the Bot seam leaves this branch off.
+        let isConfiguredModelWrite = Self.isReplaySafeRequest(
+            method: method, url: url,
+            replaySafeModelEndpoints: configuration.replaySafeModelEndpoints)
+            || Self.isModelProtocolRequest(
+                method: method, url: url,
+                modelProtocolBaseURLs: configuration.modelProtocolBaseURLs)
+            || (officialDeepSeekWebCredentialProvider != nil
+                && OfficialDeepSeekWebRoute.matchesScope(url)
+                && OfficialDeepSeekWebRoute.admits(method: method, url: url))
         var refusesBotEgressRedirects = false
         if !admittedByMCPGrant,
            Self.isBotEgressWriteMethod(method),
-           !Self.isReplaySafeRequest(method: method, url: url,
-                                     replaySafeModelEndpoints: configuration.replaySafeModelEndpoints),
+           !isConfiguredModelWrite,
            let approver = botEgressApprover {
             let request = BotEgressWriteRequest(
                 method: method, url: url, hostAllowed: hostAllowed)
             let approval = Task { await approver.approveBotEgressWrite(request) }
             // A Worker disconnect cancels the pending card; workerRestarted
             // and the durable expiry remain the other terminal paths.
-            downstream.onCancellation { approval.cancel() }
-            switch await approval.value {
+            let approvalCancelToken = downstream.onCancellation { approval.cancel() }
+            let decision = await approval.value
+            downstream.removeCancellationHandler(approvalCancelToken)
+            switch decision {
             case .allow:
                 // The caller may have timed out while the user was deciding.
                 // Do not turn a dead request into a real upstream write: the
@@ -1020,16 +1053,33 @@ public actor ModelGateway {
                 credential: credential,
                 admittedByMCPGrant: admittedByMCPGrant)
             let sensitive = sensitiveKind != nil
+            // Sensitive responses and gateways without a response log are never
+            // recorded for replay/resume. If the downstream consumer already
+            // disconnected, do not open a new upstream socket or linger in-flight.
+            let recordsResponse = !sensitive && responseLog != nil
+            if !recordsResponse && downstream.isCancelled {
+                downstream.finish()
+                return
+            }
             let redactedValues = Self.credentialSecretValues(credential)
             let upstreamRequest = makeURLRequest(request, method: method, url: url,
                                                  credential: credential, officialWeb: webProvider != nil)
             metricsStore.addRequestBytes(request.body.count)
             let carriesHostCredential = Self.credentialCarriesSecret(credential)
+            let waitsForConnectivity = isConfiguredModelWrite
+                || carriesHostCredential
+                || admittedByMCPGrant
+                || webProvider != nil
             let attempt = coordinator.begin(
                 upstreamRequest,
                 carriesHostCredential: carriesHostCredential,
                 credential: carriesHostCredential ? credential : nil,
-                refuseRedirects: refusesBotEgressRedirects)
+                refuseRedirects: refusesBotEgressRedirects,
+                waitsForConnectivity: waitsForConnectivity)
+            let attemptCancelToken: UInt64? = recordsResponse
+                ? nil
+                : downstream.onCancellation { attempt.cancel() }
+            defer { downstream.removeCancellationHandler(attemptCancelToken) }
 
             var headReceived = false
             var headForwarded = false
@@ -1081,10 +1131,7 @@ public actor ModelGateway {
                     identityRetries += 1
                     attempt.cancel()
                     metricsStore.recordRetry()
-                    do {
-                        try await clock.sleep(for: delay)
-                    } catch {
-                        downstream.finish(throwing: ModelGatewayError.upstreamFailed("retry cancelled"))
+                    guard await sleepBeforeRetry(delay, downstream: downstream) else {
                         return
                     }
                     policyResend = true
@@ -1235,10 +1282,7 @@ public actor ModelGateway {
 
             if shouldRetry {
                 metricsStore.recordRetry()
-                do {
-                    try await clock.sleep(for: retryDelay ?? 0)
-                } catch {
-                    downstream.finish(throwing: ModelGatewayError.upstreamFailed("retry cancelled"))
+                guard await sleepBeforeRetry(retryDelay ?? 0, downstream: downstream) else {
                     return
                 }
                 continue
@@ -1288,10 +1332,7 @@ public actor ModelGateway {
                    attemptNumber < maximumAttempts {
                     metricsStore.recordRetry()
                     let delay = configuration.backoff.delay(forRetry: attemptNumber, retryAfter: nil)
-                    do {
-                        try await clock.sleep(for: delay)
-                    } catch {
-                        downstream.finish(throwing: ModelGatewayError.upstreamFailed("retry cancelled"))
+                    guard await sleepBeforeRetry(delay, downstream: downstream) else {
                         return
                     }
                     continue
@@ -1327,6 +1368,39 @@ public actor ModelGateway {
             downstream.finish()
             return
         }
+    }
+
+    /// Sleeps for `delay` before starting the next retry attempt, cancelling
+    /// immediately if the downstream consumer disconnects. Returns `false`
+    /// (having already finished `downstream`) when the retry must not proceed.
+    private nonisolated func sleepBeforeRetry(
+        _ delay: TimeInterval,
+        downstream: GatewayDownstream
+    ) async -> Bool {
+        if downstream.isCancelled {
+            downstream.finish()
+            return false
+        }
+        let sleepTask = Task { [clock] in
+            try await clock.sleep(for: delay)
+        }
+        let token = downstream.onCancellation { sleepTask.cancel() }
+        defer { downstream.removeCancellationHandler(token) }
+        do {
+            try await sleepTask.value
+        } catch {
+            if downstream.isCancelled {
+                downstream.finish()
+            } else {
+                downstream.finish(throwing: ModelGatewayError.upstreamFailed("retry cancelled"))
+            }
+            return false
+        }
+        if downstream.isCancelled {
+            downstream.finish()
+            return false
+        }
+        return true
     }
 
     // MARK: - Cloud-origin inspection
@@ -1422,6 +1496,10 @@ public actor ModelGateway {
         while true {
             if downstream.isCancelled {
                 downstream.finish()
+                return
+            }
+            if coordinator.isShutDown {
+                downstream.finish(throwing: ModelGatewayError.shuttingDown)
                 return
             }
             switch await log.replay(key: key, offset: offset) {
@@ -1836,6 +1914,77 @@ public actor ModelGateway {
                     == port(url, scheme: requestScheme)
             }
         default: return false
+        }
+    }
+
+    /// True when the request targets a real model-protocol write operation
+    /// under one of the host's configured model provider base URLs (matching
+    /// `ModelProviderEndpointPaths` on iOS and `LoopbackModelProxy` on Android).
+    ///
+    /// Admits only exact protocol routes on the exact scheme/host/effective-port:
+    /// - `POST`: `<root>/messages`, `<root>/messages/count_tokens`, `<root>/files`,
+    ///   `<base>/files`, `<base>/chat/completions`, `<base>/completions`,
+    ///   `<base>/responses`, `<base>/responses/<id>`
+    /// - `DELETE`: `<root>/files/<id>`, `<base>/files/<id>`
+    /// where `<root>` is `<base>/v1` (reusing `<base>` if it already ends in `/v1`).
+    /// Unrelated paths on the same host return `false` and stay subject to Bot
+    /// egress write approval.
+    nonisolated static func isModelProtocolRequest(method: String,
+                                                   url: URL,
+                                                   modelProtocolBaseURLs: Set<String>) -> Bool {
+        guard !modelProtocolBaseURLs.isEmpty else { return false }
+        let upperMethod = method.uppercased()
+        guard upperMethod == "POST" || upperMethod == "DELETE" else { return false }
+        guard let requestScheme = url.scheme?.lowercased(),
+              requestScheme == "https" || requestScheme == "http",
+              let requestHost = url.host?.lowercased(), !requestHost.isEmpty else { return false }
+        let requestPort = url.port ?? (requestScheme == "https" ? 443 : 80)
+        let requestPath = ModelGatewayCredentialRouting.normalizedPath(url.path)
+
+        return modelProtocolBaseURLs.contains { rawBase in
+            guard let baseComponents = URLComponents(string: rawBase),
+                  baseComponents.user == nil, baseComponents.password == nil,
+                  baseComponents.query == nil, baseComponents.fragment == nil,
+                  let baseURL = baseComponents.url,
+                  let baseScheme = baseURL.scheme?.lowercased(),
+                  baseScheme == requestScheme,
+                  let baseHost = baseURL.host?.lowercased(),
+                  baseHost == requestHost else { return false }
+            let basePort = baseURL.port ?? (baseScheme == "https" ? 443 : 80)
+            guard basePort == requestPort else { return false }
+
+            let base = ModelGatewayCredentialRouting.normalizedPath(baseURL.path)
+            let root: String
+            if base == "/" {
+                root = "/v1"
+            } else if base.hasSuffix("/v1") {
+                root = base
+            } else {
+                root = base + "/v1"
+            }
+            let normalizedRootFiles = ModelGatewayCredentialRouting.normalizedPath(root + "/files")
+            let normalizedBaseFiles = ModelGatewayCredentialRouting.normalizedPath(base + "/files")
+            let normalizedBaseResponses = ModelGatewayCredentialRouting.normalizedPath(base + "/responses")
+
+            switch upperMethod {
+            case "POST":
+                let exact: Set<String> = Set([
+                    root + "/messages",
+                    root + "/messages/count_tokens",
+                    root + "/files",
+                    base + "/files",
+                    base + "/chat/completions",
+                    base + "/completions",
+                    base + "/responses",
+                ].map { ModelGatewayCredentialRouting.normalizedPath($0) })
+                if exact.contains(requestPath) { return true }
+                return requestPath.hasPrefix(normalizedBaseResponses + "/")
+            case "DELETE":
+                return requestPath.hasPrefix(normalizedRootFiles + "/")
+                    || requestPath.hasPrefix(normalizedBaseFiles + "/")
+            default:
+                return false
+            }
         }
     }
 

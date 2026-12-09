@@ -142,13 +142,53 @@ struct BotLiveTurn: Equatable {
     /// Row-projection polls since `turn/end`; the live view gives way to the
     /// durable rows once they carry this turn (or after a few polls).
     var pollsSinceEnd = 0
+    /// Tool call IDs seen on the live stream that have not yet returned a
+    /// matching `tool/result`. Prevents `applyDurablePresentation` from
+    /// settling `live` mid-tool-call during long commands.
+    private(set) var pendingToolCallIDs: Set<String> = []
+    var hasPendingToolCalls: Bool { !pendingToolCallIDs.isEmpty }
     /// `tool/call` metadata needed to correlate the successful final card.
     private var toolFinals: [String: Bool] = [:]
+    /// True when this live turn received the turn's `turn/start` event from the
+    /// beginning (so `segments` covers every assistant message of `turn`).
+    /// When `false` (re-attached mid-turn after a rebind/resume), `displayRows`
+    /// keeps earlier durable answers of `turn` instead of hiding them.
+    private(set) var sawTurnStart = false
+    /// True once durable `presentation()` observed this turn open. A later
+    /// durable `runningTurnID == nil` then proves `turn/end` reached disk even
+    /// if live `tool/result` / `turn/end` frames were dropped.
+    var observedInDurable = false
     /// Journal seqs already folded into this live turn. A live observer can be
     /// re-attached across a park/resume, and the resumed stream replays the
     /// open turn from its first record; without this guard the replay appends
     /// duplicate segments and duplicate `ChatItem` ids.
-    private var seenSeqs: Set<Int> = []
+    private(set) var seenSeqs: Set<Int> = []
+
+    /// Whether this live turn already renders the given durable assistant row
+    /// (so `displayRows` should suppress the durable copy to avoid duplicates
+    /// without hiding earlier steps when attached mid-turn).
+    func suppressesDurableAnswer(_ row: BotUIRow) -> Bool {
+        guard let liveTurn = turn, row.body["turn"]?.int == liveTurn else { return false }
+        if sawTurnStart { return true }
+        if let suffix = row.id.split(separator: "-").last,
+           let eventSeq = Int(suffix),
+           seenSeqs.contains(eventSeq) {
+            return true
+        }
+        if let rowText = row.body["text"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rowText.isEmpty {
+            if buffer.trimmingCharacters(in: .whitespacesAndNewlines) == rowText {
+                return true
+            }
+            for segment in segments {
+                if case .text(let text) = segment,
+                   text.trimmingCharacters(in: .whitespacesAndNewlines) == rowText {
+                    return true
+                }
+            }
+        }
+        return false
+    }
 
     mutating func apply(event: JSONValue) {
         guard let type = event["type"]?.stringValue else { return }
@@ -157,6 +197,9 @@ struct BotLiveTurn: Equatable {
         if turn == nil { turn = data["turn"]?.intValue }
         switch type {
         case "turn/start":
+            sawTurnStart = true
+            observedInDurable = false
+            pendingToolCallIDs = []
             startedAt = event["time"]?.numberValue.map { Date(timeIntervalSince1970: $0 / 1_000) }
             suppressesText = false
             toolFinals = [:]
@@ -187,9 +230,11 @@ struct BotLiveTurn: Equatable {
             }
             buffer = ""
         case "tool/call":
+            buffer = ""
             let callID = data["callId"]?.stringValue ?? ""
             let name = data["name"]?.stringValue ?? ""
             if !callID.isEmpty {
+                pendingToolCallIDs.insert(callID)
                 if let arguments = data["arguments"],
                    Self.isFinalContentCard(name: name, arguments: arguments) {
                     toolFinals[callID] = true
@@ -214,8 +259,12 @@ struct BotLiveTurn: Equatable {
                 }
             }
         case "tool/result":
+            buffer = ""
             let callID = data["message"]?["toolCallId"]?.stringValue
                 ?? data["callId"]?.stringValue ?? ""
+            if !callID.isEmpty {
+                pendingToolCallIDs.remove(callID)
+            }
             let failed = data["message"]?["isError"]?.boolValue == true || data["error"] != nil
             if !failed, toolFinals[callID] == true {
                 suppressesText = true
@@ -224,6 +273,7 @@ struct BotLiveTurn: Equatable {
             records.append(event)
             tools = BotTurnProcessProjector.processItems(records)
         case "turn/end":
+            pendingToolCallIDs = []
             records.append(event)
             tools = BotTurnProcessProjector.processItems(records)
             if !suppressesText, !buffer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

@@ -20,16 +20,21 @@
 package com.phonedsh.ui.surface
 
 import android.content.ActivityNotFoundException
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -38,11 +43,18 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -120,9 +132,34 @@ internal fun MarkdownLinkFailureNotice(modifier: Modifier = Modifier) {
 }
 
 /**
+ * Bounded LRU parse cache shared across `LazyColumn` recycling so scrolling a
+ * transcript back and forth never re-parses Markdown on the UI thread (mirroring
+ * iOS `NativeMarkdownParseCache.shared`).
+ */
+private object MarkdownParseCache {
+    private const val MAX_ENTRIES = 128
+    private val lock = Any()
+    private val cache = object : LinkedHashMap<String, List<MarkdownBlock>>(MAX_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MarkdownBlock>>?): Boolean =
+            size > MAX_ENTRIES
+    }
+
+    fun parse(markdown: String): List<MarkdownBlock> {
+        synchronized(lock) {
+            cache[markdown]?.let { return it }
+        }
+        val parsed = parseMarkdownOrPlain(markdown)
+        synchronized(lock) {
+            cache[markdown] = parsed
+        }
+        return parsed
+    }
+}
+
+/**
  * Renders one answer body.
  *
- * @param markdown the projected answer text, parsed once per value.
+ * @param markdown the projected answer text, parsed once per value (LRU-cached across scroll recycling).
  * @param modifier the row's placement.
  */
 @Composable
@@ -133,8 +170,11 @@ public fun MarkdownBody(
     onOpenResource: ((String) -> Unit)? = null,
     variant: MarkdownVariant = MarkdownVariant.NORMAL,
     imageSource: MarkdownImageSource? = null,
+    cacheParse: Boolean = true,
 ) {
-    val blocks = remember(markdown) { parseMarkdownOrPlain(markdown) }
+    val blocks = remember(markdown, cacheParse) {
+        if (cacheParse) MarkdownParseCache.parse(markdown) else parseMarkdownOrPlain(markdown)
+    }
     MarkdownBlocks(
         blocks = blocks,
         modifier = modifier,
@@ -160,16 +200,32 @@ internal fun MarkdownBlocks(
 ) {
     Column(
         modifier = modifier.fillMaxWidth().testTag(MARKDOWN_BODY_TAG),
-        verticalArrangement = Arrangement.spacedBy(
-            if (variant == MarkdownVariant.COMPACT) ChatMetrics.MARKDOWN_COMPACT_BLOCK_SPACING_PT.dp
-            else ChatMetrics.MARKDOWN_BLOCK_SPACING_PT.dp,
-        ),
     ) {
-        blocks.forEach { block -> MarkdownBlockView(block, onOpenFile, onOpenResource, variant, imageSource) }
+        blocks.forEachIndexed { index, block ->
+            if (index > 0) {
+                val prev = blocks[index - 1]
+                val gap = when {
+                    variant == MarkdownVariant.COMPACT -> ChatMetrics.MARKDOWN_COMPACT_BLOCK_SPACING_PT.dp
+                    block is MarkdownBlock.Heading -> 14.dp
+                    prev is MarkdownBlock.Paragraph && block is MarkdownBlock.ListBlock -> 7.dp
+                    prev is MarkdownBlock.Heading -> 6.dp
+                    else -> 10.dp
+                }
+                Spacer(Modifier.height(gap))
+            }
+            MarkdownBlockView(
+                block = block,
+                onOpenFile = onOpenFile,
+                onOpenResource = onOpenResource,
+                variant = variant,
+                imageSource = imageSource,
+                listDepth = 0,
+            )
+        }
     }
 }
 
-/** One block, dispatched exactly as `NativeMarkdownBlockView` dispatches (`:51-118`). */
+/** One block, dispatched with modern mobile typography and spacing. */
 @Composable
 private fun MarkdownBlockView(
     block: MarkdownBlock,
@@ -177,6 +233,7 @@ private fun MarkdownBlockView(
     onOpenResource: ((String) -> Unit)?,
     variant: MarkdownVariant,
     imageSource: MarkdownImageSource?,
+    listDepth: Int = 0,
 ) {
     val tokens = LocalUiTokens.current
     when (block) {
@@ -217,109 +274,229 @@ private fun MarkdownBlockView(
             variant = variant,
         )
 
-        is MarkdownBlock.ListBlock -> Column(
-            modifier = Modifier.fillMaxWidth().padding(start = listIndent(variant)),
-            verticalArrangement = Arrangement.spacedBy(listSpacing(variant)),
-        ) {
-            block.items.forEachIndexed { index, item ->
-                Column(verticalArrangement = Arrangement.spacedBy(listSpacing(variant))) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            if (variant == MarkdownVariant.COMPACT) ChatMetrics.MARKDOWN_COMPACT_LIST_ITEM_GAP_PT.dp
-                            else ChatMetrics.MESSAGE_LIST_SPACING_PT.dp,
-                        ),
-                    ) {
-                        val marker = when {
-                            item.checked == true -> MARKER_CHECKED
-                            item.checked == false -> MARKER_UNCHECKED
-                            block.ordered -> "${block.start + index}."
-                            else -> MARKER_BULLET
-                        }
-                        BasicText(
-                            text = marker,
-                            style = markdownBodyStyle(variant).copy(color = tokens.colors.secondary),
-                            modifier = Modifier
-                                .widthIn(
-                                    min = if (block.ordered) {
-                                        ChatMetrics.MARKDOWN_ORDERED_MARKER_MIN_WIDTH_PT.dp
-                                    } else {
-                                        ChatMetrics.MARKDOWN_BULLET_MARKER_MIN_WIDTH_PT.dp
-                                    },
+        is MarkdownBlock.ListBlock -> {
+            val startPad = when {
+                variant == MarkdownVariant.COMPACT -> ChatMetrics.MARKDOWN_LIST_COMPACT_INDENT_PT.dp
+                listDepth == 0 -> 2.dp
+                else -> 14.dp
+            }
+            val itemGap = if (variant == MarkdownVariant.COMPACT) {
+                ChatMetrics.MARKDOWN_COMPACT_LIST_STACK_SPACING_PT.dp
+            } else {
+                6.dp
+            }
+            val markerGap = if (variant == MarkdownVariant.COMPACT) 6.dp else 8.dp
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(start = startPad),
+                verticalArrangement = Arrangement.spacedBy(itemGap),
+            ) {
+                block.items.forEachIndexed { index, item ->
+                    Column(verticalArrangement = Arrangement.spacedBy(itemGap)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(markerGap),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            when {
+                                item.checked != null -> TaskCheckboxMarker(
+                                    checked = item.checked,
+                                    compact = variant == MarkdownVariant.COMPACT,
+                                    accentColor = tokens.colors.accent,
+                                    borderColor = tokens.colors.secondary.copy(alpha = 0.45f),
                                 )
-                                .wrapContentWidth(androidx.compose.ui.Alignment.End)
-                                .padding(top = ChatMetrics.MARKDOWN_MARKER_TOP_INSET_PT.dp),
-                        )
-                        val image = item.imageBlock
-                        if (image != null) {
-                            MarkdownImageBlock(
-                                source = image.source,
-                                alt = image.alt,
-                                title = image.title,
-                                imageSource = imageSource,
-                                variant = variant,
-                            )
-                        } else {
-                            MarkdownInlineText(
-                                inlines = item.inlines,
-                                style = markdownBodyStyle(variant),
+                                block.ordered -> BasicText(
+                                    text = "${block.start + index}.",
+                                    style = markdownBodyStyle(variant).copy(
+                                        color = tokens.colors.secondary,
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    modifier = Modifier
+                                        .widthIn(min = if (variant == MarkdownVariant.COMPACT) 16.dp else 20.dp)
+                                        .wrapContentWidth(Alignment.End),
+                                )
+                                else -> BulletDotMarker(
+                                    depth = listDepth,
+                                    compact = variant == MarkdownVariant.COMPACT,
+                                    color = tokens.colors.secondary,
+                                )
+                            }
+                            val image = item.imageBlock
+                            if (image != null) {
+                                MarkdownImageBlock(
+                                    source = image.source,
+                                    alt = image.alt,
+                                    title = image.title,
+                                    imageSource = imageSource,
+                                    variant = variant,
+                                )
+                            } else {
+                                MarkdownInlineText(
+                                    inlines = item.inlines,
+                                    style = markdownBodyStyle(variant),
+                                    modifier = Modifier.weight(1f),
+                                    onOpenFile = onOpenFile,
+                                    onOpenResource = onOpenResource,
+                                    variant = variant,
+                                )
+                            }
+                        }
+                        item.children.forEach { child ->
+                            MarkdownBlockView(
+                                block = child,
                                 onOpenFile = onOpenFile,
                                 onOpenResource = onOpenResource,
                                 variant = variant,
+                                imageSource = imageSource,
+                                listDepth = listDepth + 1,
                             )
                         }
-                    }
-                    item.children.forEach { child ->
-                        MarkdownBlockView(child, onOpenFile, onOpenResource, variant, imageSource)
                     }
                 }
             }
         }
 
-        // iOS draws a 2 pt rule at the leading edge and insets the children by 14
-        // (`NativeMarkdownBody.swift:96-99`). unverified geometry: the 2 pt summary
-        // dot is the only 2 pt token; the 14 pt inset has no token either.
-        is MarkdownBlock.Quote -> Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    val width = ChatMetrics.MARKDOWN_QUOTE_BAR_WIDTH_PT.dp.toPx()
-                    drawRect(
-                        color = tokens.colors.caption,
-                        size = Size(width, size.height),
-                        topLeft = Offset.Zero,
+        is MarkdownBlock.Quote -> {
+            val quoteShape = RoundedCornerShape(
+                topStart = 2.dp,
+                bottomStart = 2.dp,
+                topEnd = 8.dp,
+                bottomEnd = 8.dp,
+            )
+            val barColor = tokens.colors.secondary.copy(alpha = 0.45f)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(quoteShape)
+                    .background(tokens.colors.code)
+                    .drawBehind {
+                        val width = 3.dp.toPx()
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset.Zero,
+                            size = Size(width, size.height),
+                            cornerRadius = CornerRadius(width / 2f, width / 2f),
+                        )
+                    }
+                    .padding(
+                        start = if (variant == MarkdownVariant.COMPACT) 10.dp else 13.dp,
+                        end = if (variant == MarkdownVariant.COMPACT) 8.dp else 10.dp,
+                        top = if (variant == MarkdownVariant.COMPACT) 4.dp else 8.dp,
+                        bottom = if (variant == MarkdownVariant.COMPACT) 4.dp else 8.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (variant == MarkdownVariant.COMPACT) 4.dp else 6.dp,
+                ),
+            ) {
+                block.blocks.forEach { child ->
+                    MarkdownBlockView(
+                        block = child,
+                        onOpenFile = onOpenFile,
+                        onOpenResource = onOpenResource,
+                        variant = variant,
+                        imageSource = imageSource,
+                        listDepth = listDepth,
                     )
                 }
-                .padding(
-                    start = if (variant == MarkdownVariant.COMPACT) {
-                        ChatMetrics.MARKDOWN_QUOTE_COMPACT_INSET_PT.dp
-                    } else {
-                        ChatMetrics.MARKDOWN_QUOTE_INSET_PT.dp
-                    },
-                ),
-            verticalArrangement = Arrangement.spacedBy(
-                if (variant == MarkdownVariant.COMPACT) ChatMetrics.MARKDOWN_QUOTE_COMPACT_CHILD_GAP_PT.dp
-                else ChatMetrics.MARKDOWN_QUOTE_CHILD_GAP_PT.dp,
-            ),
-        ) {
-            block.blocks.forEach { child ->
-                MarkdownBlockView(child, onOpenFile, onOpenResource, variant, imageSource)
             }
         }
 
         MarkdownBlock.Rule -> Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    vertical = if (variant == MarkdownVariant.COMPACT) {
-                        ChatMetrics.MARKDOWN_RULE_COMPACT_INSET_V_PT.dp
-                    } else {
-                        ChatMetrics.MARKDOWN_RULE_INSET_V_PT.dp
-                    },
-                )
-                .height(ChatMetrics.MARKDOWN_RULE_HEIGHT_PT.dp)
+                .padding(vertical = if (variant == MarkdownVariant.COMPACT) 3.dp else 4.dp)
+                .height(1.dp)
                 .background(tokens.colors.border),
         )
+    }
+}
+
+/** Crisp vector bullet dot aligned with the first text line's optical center. */
+@Composable
+private fun BulletDotMarker(
+    depth: Int,
+    compact: Boolean,
+    color: Color,
+) {
+    val lineBoxHeight = if (compact) 18.dp else 24.dp
+    val slotWidth = if (compact) 8.dp else 10.dp
+    val dotDiameter = if (compact) 4.dp else 5.dp
+    Canvas(
+        modifier = Modifier
+            .width(slotWidth)
+            .height(lineBoxHeight),
+    ) {
+        val radius = dotDiameter.toPx() / 2f
+        val center = Offset(size.width / 2f, size.height / 2f)
+        when {
+            depth == 0 -> drawCircle(color = color, radius = radius, center = center)
+            depth == 1 -> drawCircle(
+                color = color,
+                radius = radius,
+                center = center,
+                style = Stroke(width = 1.25.dp.toPx()),
+            )
+            else -> {
+                val side = radius * 1.8f
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(center.x - side / 2f, center.y - side / 2f),
+                    size = Size(side, side),
+                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
+                )
+            }
+        }
+    }
+}
+
+/** Crisp vector checkbox for GFM task list items. */
+@Composable
+private fun TaskCheckboxMarker(
+    checked: Boolean,
+    compact: Boolean,
+    accentColor: Color,
+    borderColor: Color,
+) {
+    val lineBoxHeight = if (compact) 18.dp else 24.dp
+    val boxSize = if (compact) 13.dp else 15.dp
+    Box(
+        modifier = Modifier
+            .width(boxSize)
+            .height(lineBoxHeight),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(boxSize)) {
+            val corner = 4.dp.toPx()
+            if (checked) {
+                drawRoundRect(
+                    color = accentColor,
+                    cornerRadius = CornerRadius(corner, corner),
+                )
+                val path = Path().apply {
+                    moveTo(size.width * 0.24f, size.height * 0.52f)
+                    lineTo(size.width * 0.43f, size.height * 0.71f)
+                    lineTo(size.width * 0.77f, size.height * 0.31f)
+                }
+                drawPath(
+                    path = path,
+                    color = Color.White,
+                    style = Stroke(
+                        width = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            } else {
+                val strokePx = 1.25.dp.toPx()
+                drawRoundRect(
+                    color = borderColor,
+                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = CornerRadius(corner, corner),
+                    style = Stroke(width = strokePx),
+                )
+            }
+        }
     }
 }
 
@@ -337,11 +514,7 @@ internal fun markdownBodyStyle(variant: MarkdownVariant = MarkdownVariant.NORMAL
     }
 }
 
-/**
- * Heading roles. iOS uses 24/22/20/17/body-bold (`NativeMarkdownBody.swift:120-129`).
- * The available JSON-backed roles are used until the remaining owner-specific
- * heading metrics are added to ChatMetrics.
- */
+/** Balanced mobile heading hierarchy inside chat bubbles and previews. */
 @Composable
 private fun headingStyle(level: Int, variant: MarkdownVariant): TextStyle {
     val tokens = LocalUiTokens.current
@@ -356,25 +529,32 @@ private fun headingStyle(level: Int, variant: MarkdownVariant): TextStyle {
     return when (level) {
         1 -> type.homeBody.copy(
             color = tokens.colors.primary,
-            fontSize = ChatMetrics.MARKDOWN_H1_SIZE_PT.sp,
+            fontSize = 20.sp,
+            lineHeight = 27.sp,
             fontWeight = FontWeight.Bold,
         )
         2 -> type.homeBody.copy(
             color = tokens.colors.primary,
-            fontSize = ChatMetrics.MARKDOWN_H2_SIZE_PT.sp,
+            fontSize = 18.sp,
+            lineHeight = 25.sp,
             fontWeight = FontWeight.Bold,
         )
         3 -> type.homeBody.copy(
             color = tokens.colors.primary,
-            fontSize = ChatMetrics.MARKDOWN_H3_SIZE_PT.sp,
+            fontSize = 16.5.sp,
+            lineHeight = 23.sp,
             fontWeight = FontWeight.SemiBold,
         )
         4 -> type.homeBody.copy(
             color = tokens.colors.primary,
-            fontSize = ChatMetrics.MARKDOWN_H4_SIZE_PT.sp,
+            fontSize = 15.5.sp,
+            lineHeight = 22.sp,
             fontWeight = FontWeight.SemiBold,
         )
-        else -> type.homeBody.copy(color = tokens.colors.primary, fontWeight = FontWeight.SemiBold)
+        else -> type.homeBody.copy(
+            color = tokens.colors.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
@@ -383,6 +563,8 @@ private fun headingStyle(level: Int, variant: MarkdownVariant): TextStyle {
 private fun cellStyle(align: MarkdownTableAlign?, header: Boolean, variant: MarkdownVariant): TextStyle {
     val tokens = LocalUiTokens.current
     return markdownBodyStyle(variant).copy(
+        fontSize = if (variant == MarkdownVariant.COMPACT) 12.sp else 14.sp,
+        lineHeight = if (variant == MarkdownVariant.COMPACT) TextUnit.Unspecified else 20.sp,
         fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
         color = tokens.colors.primary,
         textAlign = when (align) {
@@ -394,11 +576,9 @@ private fun cellStyle(align: MarkdownTableAlign?, header: Boolean, variant: Mark
 }
 
 /**
- * A GFM table (`NativeMarkdownTable`): header row on the selector fill, one
- * hairline under every cell, every column the same weight.
- *
- * iOS picks between a grid and per-row cards with `ViewThatFits` (`:145-149`).
- * Android uses the minimum grid width to choose the matching representation.
+ * A crisp rounded GFM table card (`MARKDOWN_TABLE_TAG`): header row on subtle
+ * banner tint, hairline dividers, zero-subcomposition layout (smooth inside
+ * `LazyColumn`), horizontal scroll when 3+ columns need breathing room.
  */
 @Composable
 internal fun MarkdownTable(
@@ -411,116 +591,66 @@ internal fun MarkdownTable(
 ) {
     val tokens = LocalUiTokens.current
     val columns = maxOf(header.size, rows.maxOfOrNull { it.size } ?: 0)
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().testTag(MARKDOWN_TABLE_TAG)) {
-        val minimumGridWidth = ChatMetrics.MARKDOWN_TABLE_COLUMN_MIN_WIDTH_PT.dp * columns.toFloat()
-        if (minimumGridWidth > maxWidth) {
-            MarkdownTableCards(header, rows, columns, onOpenFile, onOpenResource, variant)
-        } else {
-            @Composable
-            fun row(cells: List<List<MarkdownInline>>, isHeader: Boolean) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().background(
-                        // NativeChatTheme.selector (`NativeMarkdownBody.swift:224`).
-                        if (isHeader) tokens.colors.approvalCard else Color.Transparent,
-                    ),
-                ) {
-                    for (index in 0 until columns) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .widthIn(
-                                    min = ChatMetrics.MARKDOWN_TABLE_COLUMN_MIN_WIDTH_PT.dp,
-                                    max = ChatMetrics.MARKDOWN_TABLE_COLUMN_MAX_WIDTH_PT.dp,
-                                )
-                                // Native grid cells use 16/10 in body mode and 8/4 in compact.
-                                .padding(
-                                    horizontal = if (variant == MarkdownVariant.COMPACT) {
-                                        ChatMetrics.MARKDOWN_TABLE_COMPACT_CELL_INSET_H_PT.dp
-                                    } else {
-                                        ChatMetrics.MARKDOWN_TABLE_CELL_INSET_H_PT.dp
-                                    },
-                                    vertical = if (variant == MarkdownVariant.COMPACT) {
-                                        ChatMetrics.MARKDOWN_TABLE_COMPACT_CELL_INSET_V_PT.dp
-                                    } else {
-                                        ChatMetrics.MARKDOWN_TABLE_CELL_INSET_V_PT.dp
-                                    },
-                                )
-                                .drawBehind {
-                                    val stroke = tokens.stroke.hairline.toPx()
-                                    drawLine(
-                                        color = tokens.colors.border,
-                                        start = Offset(0f, size.height - stroke / 2),
-                                        end = Offset(size.width, size.height - stroke / 2),
-                                        strokeWidth = stroke,
-                                    )
-                                },
-                        ) {
-                            MarkdownInlineText(
-                                inlines = cells.getOrNull(index).orEmpty(),
-                                style = cellStyle(alignments.getOrNull(index), isHeader, variant),
-                                onOpenFile = onOpenFile,
-                                onOpenResource = onOpenResource,
-                                variant = variant,
-                            )
-                        }
+    if (columns <= 0) return
+    val tableShape = RoundedCornerShape(10.dp)
+    val cellPadH = if (variant == MarkdownVariant.COMPACT) 8.dp else 12.dp
+    val cellPadV = if (variant == MarkdownVariant.COMPACT) 5.dp else 8.dp
+    val scrollable = columns >= 3
+
+    @Composable
+    fun TableRow(cells: List<List<MarkdownInline>>, isHeader: Boolean, isLast: Boolean) {
+        Row(
+            modifier = Modifier
+                .then(if (scrollable) Modifier.width(IntrinsicSize.Max) else Modifier.fillMaxWidth())
+                .background(if (isHeader) tokens.colors.codeBanner else tokens.colors.surface)
+                .drawBehind {
+                    if (!isLast) {
+                        val stroke = tokens.stroke.hairline.toPx()
+                        drawLine(
+                            color = tokens.colors.border,
+                            start = Offset(0f, size.height - stroke / 2f),
+                            end = Offset(size.width, size.height - stroke / 2f),
+                            strokeWidth = stroke,
+                        )
                     }
+                },
+        ) {
+            for (index in 0 until columns) {
+                val cellModifier = if (scrollable) {
+                    Modifier.widthIn(min = 96.dp, max = 220.dp)
+                } else {
+                    Modifier.weight(1f)
                 }
-            }
-            Column(modifier = Modifier.fillMaxWidth()) {
-                row(header, isHeader = true)
-                rows.forEach { row(it, isHeader = false) }
+                Box(
+                    modifier = cellModifier.padding(horizontal = cellPadH, vertical = cellPadV),
+                ) {
+                    MarkdownInlineText(
+                        inlines = cells.getOrNull(index).orEmpty(),
+                        style = cellStyle(alignments.getOrNull(index), isHeader, variant),
+                        onOpenFile = onOpenFile,
+                        onOpenResource = onOpenResource,
+                        variant = variant,
+                    )
+                }
             }
         }
     }
-}
 
-@Composable
-private fun MarkdownTableCards(
-    header: List<List<MarkdownInline>>,
-    rows: List<List<List<MarkdownInline>>>,
-    columns: Int,
-    onOpenFile: ((String) -> Unit)?,
-    onOpenResource: ((String) -> Unit)?,
-    variant: MarkdownVariant,
-) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(ChatMetrics.MARKDOWN_TABLE_CARD_GAP_PT.dp),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(MARKDOWN_TABLE_TAG)
+            .clip(tableShape)
+            .border(tokens.stroke.hairline, tokens.colors.border, tableShape),
     ) {
-        rows.forEach { cells ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        tokens.colors.approvalCard,
-                        RoundedCornerShape(ChatMetrics.MARKDOWN_TABLE_CARD_RADIUS_PT.dp),
-                    )
-                    .padding(ChatMetrics.MARKDOWN_TABLE_CARD_INSET_PT.dp),
-                verticalArrangement = Arrangement.spacedBy(ChatMetrics.MARKDOWN_TABLE_FIELD_GAP_PT.dp),
-            ) {
-                for (index in 0 until columns) {
-                    Column(verticalArrangement = Arrangement.spacedBy(ChatMetrics.MARKDOWN_TABLE_LABEL_VALUE_GAP_PT.dp)) {
-                        MarkdownInlineText(
-                            inlines = header.getOrNull(index).orEmpty(),
-                            style = type.caption.copy(
-                                color = tokens.colors.secondary,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            onOpenFile = onOpenFile,
-                            onOpenResource = onOpenResource,
-                            variant = variant,
-                        )
-                        MarkdownInlineText(
-                            inlines = cells.getOrNull(index).orEmpty(),
-                            style = markdownBodyStyle(variant).copy(color = tokens.colors.primary),
-                            onOpenFile = onOpenFile,
-                            onOpenResource = onOpenResource,
-                            variant = variant,
-                        )
-                    }
-                }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        ) {
+            TableRow(header, isHeader = true, isLast = rows.isEmpty())
+            rows.forEachIndexed { idx, rowCells ->
+                TableRow(rowCells, isHeader = false, isLast = idx == rows.lastIndex)
             }
         }
     }
@@ -671,7 +801,7 @@ private fun AnnotatedString.Builder.appendInlines(
             is MarkdownInline.Text -> withStyle(span) { append(part.text) }
             is MarkdownInline.Strong -> appendInlines(
                 part.children,
-                span.merge(SpanStyle(fontWeight = FontWeight.SemiBold)),
+                span.merge(SpanStyle(fontWeight = FontWeight.Bold)),
                 codeFontFamily,
                 codeFontSize,
                 tokens,
@@ -776,23 +906,4 @@ private fun AnnotatedString.Builder.appendInlines(
             is MarkdownInline.Math -> withStyle(span) { append(part.latex) }
         }
     }
-}
-
-private const val MARKER_BULLET: String = "•"
-private const val MARKER_CHECKED: String = "[x]"
-private const val MARKER_UNCHECKED: String = "[ ]"
-
-// NativeMarkdownBody.swift compact variant: VStack spacing 4, list spacing 2,
-// list item HStack spacing 8, fixed inline-code font 13.
-
-private fun listIndent(variant: MarkdownVariant) = if (variant == MarkdownVariant.COMPACT) {
-    ChatMetrics.MARKDOWN_LIST_COMPACT_INDENT_PT.dp
-} else {
-    ChatMetrics.MARKDOWN_LIST_INDENT_PT.dp
-}
-
-private fun listSpacing(variant: MarkdownVariant) = if (variant == MarkdownVariant.COMPACT) {
-    ChatMetrics.MARKDOWN_COMPACT_LIST_STACK_SPACING_PT.dp
-} else {
-    ChatMetrics.MESSAGE_LIST_SPACING_PT.dp
 }

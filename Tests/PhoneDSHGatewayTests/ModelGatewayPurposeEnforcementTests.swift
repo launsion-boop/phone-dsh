@@ -239,4 +239,104 @@ final class ModelGatewayPurposeEnforcementTests: XCTestCase {
             $0.lowercased().contains("purpose")
         })
     }
+
+    private struct ExactPathEgressAuthorizer: EgressHostAuthorizing {
+        let allowedPath: String
+
+        func allowsEgressHost(_ url: URL) -> Bool {
+            url.path == allowedPath
+        }
+    }
+
+    /// Exact-MCP routes admitted by `egressAuthorizer` (such as the loopback
+    /// Bot MCP server on 127.0.0.1 during boot) are control/tool endpoints, not
+    /// model inference requests: they must not log `purpose_absent` and must
+    /// not burn the one-shot latch before a real model request arrives.
+    func testExactMCPRouteDoesNotEmitOrConsumePurposeAbsentDiagnostic() async throws {
+        let server = try makeServer()
+        _ = try await server.start()
+        let credentials = makeCredentials()
+        let lines = LockedBox<[String]>([])
+        let diagnostics = GatewayUpstreamDiagnostics(sink: { line in
+            lines.mutate { $0.append(line) }
+        })
+        let configuration = ModelGatewayConfiguration(
+            allowedUpstreamHosts: ["127.0.0.1:\(server.port)"],
+            responseLogQuotaBytes: 1_000_000,
+            backoff: ModelGatewayBackoffPolicy(initialDelay: 0,
+                                               multiplier: 2,
+                                               maximumDelay: 60,
+                                               jitterFraction: 0,
+                                               maximumAttempts: 2),
+            upstreamRequestTimeout: 5)
+        let gateway = ModelGateway(
+            configuration: configuration,
+            credentialProvider: credentials,
+            clock: ManualGatewayClock(),
+            egressAuthorizer: ExactPathEgressAuthorizer(allowedPath: "/mcp"),
+            modelPurposeProvider: nil,
+            upstreamDiagnostics: diagnostics)
+        addTeardownBlock { await gateway.shutdown() }
+
+        let mcpRequest = GatewayRequest(
+            method: "POST",
+            url: URL(string: "http://127.0.0.1:\(server.port)/mcp")!,
+            headers: ["content-type": "application/json"],
+            body: Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.utf8))
+        let mcpResponse = try await collectGatewayResponse(gateway.handle(mcpRequest))
+        XCTAssertEqual(mcpResponse.status, 200)
+        XCTAssertTrue(
+            lines.value.filter { $0.contains("purpose_absent") }.isEmpty,
+            "exact-MCP control routes must not emit purpose_absent: \(lines.value)")
+
+        // A real non-MCP model request afterward still hits the execution point
+        // and records the one-shot diagnostic once.
+        let modelResponse = try await collectGatewayResponse(
+            gateway.handle(request(port: server.port)))
+        XCTAssertEqual(modelResponse.status, 200)
+        XCTAssertEqual(
+            lines.value.filter { $0.contains("purpose_absent") },
+            ["gateway-purpose purpose_absent host=127.0.0.1"])
+    }
+
+    /// Presence never skips the enforcer (P26 §2.10): even when a URL is
+    /// admitted by `egressAuthorizer`, explicit denied purpose evidence must
+    /// still refuse the exchange with `EPURPOSE_MODEL_DENIED` before
+    /// credential resolution and before any socket is opened.
+    func testExactMCPRouteStillEnforcesExplicitDeniedPurpose() async throws {
+        let server = try makeServer()
+        _ = try await server.start()
+        let credentials = makeCredentials()
+        let configuration = ModelGatewayConfiguration(
+            allowedUpstreamHosts: ["127.0.0.1:\(server.port)"],
+            responseLogQuotaBytes: 1_000_000,
+            backoff: ModelGatewayBackoffPolicy(initialDelay: 0,
+                                               multiplier: 2,
+                                               maximumDelay: 60,
+                                               jitterFraction: 0,
+                                               maximumAttempts: 2),
+            upstreamRequestTimeout: 5)
+        let gateway = ModelGateway(
+            configuration: configuration,
+            credentialProvider: credentials,
+            clock: ManualGatewayClock(),
+            egressAuthorizer: ExactPathEgressAuthorizer(allowedPath: "/mcp"),
+            modelPurposeProvider: FixedPurposeProvider(
+                BotModelRequest(purpose: .triage, model: "deepseek-v4-pro")))
+        addTeardownBlock { await gateway.shutdown() }
+
+        let mcpRequest = GatewayRequest(
+            method: "POST",
+            url: URL(string: "http://127.0.0.1:\(server.port)/mcp")!,
+            headers: ["content-type": "application/json"],
+            body: Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.utf8))
+        let error = try await expectGatewayFailure(gateway.handle(mcpRequest))
+        let denial = try XCTUnwrap(error as? BotModelPurposeError,
+                                   "exact-MCP route must still enforce explicit denied purpose, got \(error)")
+        XCTAssertEqual(denial.code, "EPURPOSE_MODEL_DENIED")
+        XCTAssertEqual(denial.purpose, .triage)
+        XCTAssertEqual(server.requestCount, 0, "denied purpose must not open a socket")
+        XCTAssertEqual(credentials.resolutionCount, 0,
+                       "denied purpose must stop before credential resolution")
+    }
 }

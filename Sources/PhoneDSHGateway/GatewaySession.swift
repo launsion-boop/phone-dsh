@@ -251,6 +251,7 @@ final class GatewaySessionCoordinator: NSObject, URLSessionDataDelegate, URLSess
     private var timings: [ObjectIdentifier: GatewayUpstreamTiming] = [:]
     private var sessionStorage: URLSession?
     private var localSessionStorage: URLSession?
+    private var toolSessionStorage: URLSession?
     private var lastReuse: Bool?
     private var shutDown = false
     let delegateQueue: OperationQueue
@@ -283,17 +284,19 @@ final class GatewaySessionCoordinator: NSObject, URLSessionDataDelegate, URLSess
     func makeSession(timeout: TimeInterval) -> URLSession {
         let session = buildSession(timeout: timeout)
         let localSession = buildLocalSession(timeout: timeout)
+        let toolSession = buildToolSession(timeout: timeout)
         lock.lock()
         sessionStorage = session
         localSessionStorage = localSession
+        toolSessionStorage = toolSession
         lock.unlock()
         return session
     }
 
-    /// Swaps both URLSessions without entering the gateway's shutdown state.
+    /// Swaps all URLSessions without entering the gateway's shutdown state.
     ///
     /// The new sessions are built before the lock is taken, so a concurrent
-    /// `begin` sees exactly the old pair or exactly the new pair. The old
+    /// `begin` sees exactly the old set or exactly the new set. The old
     /// sessions are invalidated after the swap: a request already on the wire
     /// is cancelled (park drained/cancelled them), while every new request
     /// uses the fresh, prewarmed pool.
@@ -306,16 +309,22 @@ final class GatewaySessionCoordinator: NSObject, URLSessionDataDelegate, URLSess
         }
         let old = sessionStorage
         let oldLocal = localSessionStorage
+        let oldTool = toolSessionStorage
         let session = buildSession(timeout: timeout)
         let localSession = buildLocalSession(timeout: timeout)
+        let toolSession = buildToolSession(timeout: timeout)
         sessionStorage = session
         localSessionStorage = localSession
+        toolSessionStorage = toolSession
         lock.unlock()
         if let old, old !== session {
             sessionInvalidator(old)
         }
         if let oldLocal, oldLocal !== localSession {
             sessionInvalidator(oldLocal)
+        }
+        if let oldTool, oldTool !== toolSession {
+            sessionInvalidator(oldTool)
         }
         return session
     }
@@ -355,6 +364,22 @@ final class GatewaySessionCoordinator: NSObject, URLSessionDataDelegate, URLSess
         return URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
     }
 
+    /// Non-model external tool egress pool (e.g. `bash curl` / `web_fetch` to
+    /// arbitrary public hosts). Blocked or unreachable hosts must fail fast
+    /// instead of lingering in `waitsForConnectivity` for 600 s and leaking
+    /// inflight `/v1/http` connections after the Worker tool already timed out.
+    private func buildToolSession(timeout: TimeInterval) -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.waitsForConnectivity = false
+        configuration.httpMaximumConnectionsPerHost = 8
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = min(max(1, timeout), 25)
+        configuration.timeoutIntervalForResource = min(max(1, timeout), 60)
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
+    }
+
     /// `127.0.0.1`, `::1` and `localhost` are the App's own listeners. URL
     /// serialization may keep the IPv6 brackets, so both spellings match.
     static func isLoopbackHost(_ host: String?) -> Bool {
@@ -376,23 +401,33 @@ final class GatewaySessionCoordinator: NSObject, URLSessionDataDelegate, URLSess
         return localSessionStorage
     }
 
-    /// The session a request to `url` will use.
-    func session(for url: URL) -> URLSession? {
+    func toolSession() -> URLSession? {
         lock.lock()
         defer { lock.unlock() }
-        return Self.isLoopbackHost(url.host) ? localSessionStorage : sessionStorage
+        return toolSessionStorage
+    }
+
+    /// The session a request to `url` will use.
+    func session(for url: URL, waitsForConnectivity: Bool = true) -> URLSession? {
+        lock.lock()
+        defer { lock.unlock() }
+        if Self.isLoopbackHost(url.host) { return localSessionStorage }
+        return waitsForConnectivity ? sessionStorage : toolSessionStorage
     }
 
     func invalidate() {
         lock.lock()
         let session = sessionStorage
         let localSession = localSessionStorage
+        let toolSession = toolSessionStorage
         sessionStorage = nil
         localSessionStorage = nil
+        toolSessionStorage = nil
         shutDown = true
         lock.unlock()
         if let session { sessionInvalidator(session) }
         if let localSession { sessionInvalidator(localSession) }
+        if let toolSession { sessionInvalidator(toolSession) }
     }
 
     var isShutDown: Bool {
@@ -404,14 +439,21 @@ final class GatewaySessionCoordinator: NSObject, URLSessionDataDelegate, URLSess
     func begin(_ request: URLRequest,
                carriesHostCredential: Bool = false,
                credential: Credential? = nil,
-               refuseRedirects: Bool = false) -> UpstreamAttempt {
+               refuseRedirects: Bool = false,
+               waitsForConnectivity: Bool = true) -> UpstreamAttempt {
         let attempt = UpstreamAttempt()
         if refuseRedirects { attempt.setRefusesRedirects(true) }
         // Hold the lock across session lookup and task creation so a resume
         // session swap cannot invalidate the session between the two.
         lock.lock()
-        let selected = Self.isLoopbackHost(request.url?.host)
-            ? localSessionStorage : sessionStorage
+        let selected: URLSession?
+        if Self.isLoopbackHost(request.url?.host) {
+            selected = localSessionStorage
+        } else if waitsForConnectivity {
+            selected = sessionStorage
+        } else {
+            selected = toolSessionStorage
+        }
         guard let session = selected else {
             lock.unlock()
             attempt.complete(error: URLError(.cannotConnectToHost))
@@ -732,7 +774,8 @@ final class GatewayDownstream: @unchecked Sendable {
     private var cancelled = false
     private var terminated = false
     private var finished = false
-    private var cancellationHandlers: [@Sendable () -> Void] = []
+    private var nextCancellationToken: UInt64 = 1
+    private var cancellationHandlers: [(token: UInt64, handler: @Sendable () -> Void)] = []
 
     init(_ continuation: AsyncThrowingStream<GatewayResponseChunk, Error>.Continuation) {
         self.continuation = continuation
@@ -749,9 +792,9 @@ final class GatewayDownstream: @unchecked Sendable {
         var handlers: [@Sendable () -> Void] = []
         if case .cancelled = termination {
             cancelled = true
-            handlers = cancellationHandlers
-            cancellationHandlers.removeAll()
+            handlers = cancellationHandlers.map(\.handler)
         }
+        cancellationHandlers.removeAll()
         terminated = true
         lock.unlock()
         for handler in handlers { handler() }
@@ -759,19 +802,31 @@ final class GatewayDownstream: @unchecked Sendable {
 
     /// Runs `handler` when the consumer cancels the stream. An already
     /// cancelled downstream invokes it immediately; a normally finished one
-    /// never does.
-    func onCancellation(_ handler: @escaping @Sendable () -> Void) {
+    /// never does. Returns a token callers can pass to
+    /// ``removeCancellationHandler(_:)`` once the guarded operation completes.
+    @discardableResult
+    func onCancellation(_ handler: @escaping @Sendable () -> Void) -> UInt64? {
         lock.lock()
         if cancelled {
             lock.unlock()
             handler()
-            return
+            return nil
         }
-        guard !terminated else {
+        guard !terminated, !finished else {
             lock.unlock()
-            return
+            return nil
         }
-        cancellationHandlers.append(handler)
+        let token = nextCancellationToken
+        nextCancellationToken &+= 1
+        cancellationHandlers.append((token: token, handler: handler))
+        lock.unlock()
+        return token
+    }
+
+    func removeCancellationHandler(_ token: UInt64?) {
+        guard let token else { return }
+        lock.lock()
+        cancellationHandlers.removeAll { $0.token == token }
         lock.unlock()
     }
 
@@ -791,6 +846,7 @@ final class GatewayDownstream: @unchecked Sendable {
             return
         }
         finished = true
+        cancellationHandlers.removeAll()
         lock.unlock()
         if let error {
             continuation.finish(throwing: error)
