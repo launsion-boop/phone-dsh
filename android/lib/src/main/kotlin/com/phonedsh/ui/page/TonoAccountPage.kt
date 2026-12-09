@@ -19,7 +19,12 @@
 // preference, the registration and every pull; the page only reports the tap.
 package com.phonedsh.ui.page
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,10 +32,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,14 +49,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import com.phonedsh.ui.surface.SETTINGS_CLOSE_GLYPH
+import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.surface.SettingsFootnoteRow
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsHairline
 import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.SettingsSubPageFrame
 import com.phonedsh.ui.surface.settingsValueStyle
@@ -111,41 +124,60 @@ public fun TonoAccountPage(
         code = ""
     }
     val busy = facts.busy || !facts.available
+    val tokens = LocalUiTokens.current
+    val ctaShape = RoundedCornerShape(12.dp)
+    val ctaColors = ButtonDefaults.buttonColors(
+        containerColor = tokens.colors.primaryButton,
+        contentColor = tokens.colors.primaryButtonInk,
+        disabledContainerColor = tokens.colors.borderList,
+        disabledContentColor = tokens.colors.textTertiary,
+    )
     SettingsSubPageFrame(
-        backGlyph = SETTINGS_CLOSE_GLYPH,
-        largeTitle = "Tono 账号",
+        title = "Tono 账号",
         onBack = onBack,
         rootTag = UiPageTags.TONO_ACCOUNT_ROOT,
         modifier = modifier,
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(UiPageTags.TONO_ACCOUNT_LIST),
+            contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.Top,
         ) {
             if (facts.signedIn) {
                 item(key = "account.header") { SettingsSectionLabel("当前账号") }
-                item(key = "account.phone") {
-                    InfoRow(title = "手机号", value = facts.phoneHint?.let { "尾号 $it" } ?: "已登录")
+                item(key = "account.card") {
+                    SettingsGroupCard {
+                        InfoRow(title = "手机号", value = facts.phoneHint?.let { "尾号 $it" } ?: "已登录")
+                        SettingsHairline(Modifier.padding(horizontal = 16.dp))
+                        InfoRow(title = "需重新验证", value = facts.reverifyAt)
+                    }
                 }
-                item(key = "account.reverify") { InfoRow(title = "需重新验证", value = facts.reverifyAt) }
                 if (facts.creditsShown) {
                     item(key = "credits.header") { SettingsSectionLabel("积分") }
-                    item(key = "credits.available") {
-                        InfoRow(
-                            title = "剩余积分",
-                            value = facts.creditsAvailable,
-                            modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CREDITS_AVAILABLE),
-                        )
-                    }
-                    if (facts.creditsClaimable) {
-                        item(key = "credits.claim") {
+                    item(key = "credits.card") {
+                        SettingsGroupCard {
                             InfoRow(
-                                title = "领取积分",
-                                value = null,
-                                enabled = !busy && !facts.creditsClaiming,
-                                modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CREDITS_CLAIM),
-                                onClick = onClaimCredits,
+                                title = "剩余积分",
+                                value = facts.creditsAvailable,
+                                modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CREDITS_AVAILABLE),
                             )
+                            if (facts.creditsClaimable) {
+                                SettingsHairline(Modifier.padding(horizontal = 16.dp))
+                                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                    Button(
+                                        onClick = onClaimCredits,
+                                        enabled = !busy && !facts.creditsClaiming,
+                                        shape = ctaShape,
+                                        colors = ctaColors,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 46.dp)
+                                            .testTag(UiPageTags.TONO_ACCOUNT_CREDITS_CLAIM),
+                                    ) {
+                                        Text(text = "领取积分", fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
                         }
                     }
                     item(key = "credits.footer") {
@@ -153,48 +185,64 @@ public fun TonoAccountPage(
                     }
                 }
                 item(key = "signout") {
-                    InfoRow(
-                        title = "退出登录",
-                        value = null,
-                        tone = PageTone.DEGRADED,
-                        enabled = !busy,
-                        modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_SIGN_OUT),
-                        onClick = onSignOut,
-                    )
+                    Box(modifier = Modifier.padding(top = 14.dp)) {
+                        SettingsGroupCard {
+                            InfoRow(
+                                title = "退出登录",
+                                value = null,
+                                tone = PageTone.DEGRADED,
+                                enabled = !busy,
+                                modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_SIGN_OUT),
+                                onClick = onSignOut,
+                            )
+                        }
+                    }
                 }
                 item(key = "signout.footer") {
                     SettingsFootnoteRow(text = "退出后，云端模型和网页搜索改用你在「模型服务」和「网页搜索」里粘贴的密钥。")
                 }
             } else {
                 item(key = "login.header") { SettingsSectionLabel("手机号登录") }
-                item(key = "login.phone") {
-                    TonoTextField(phone, "手机号", KeyboardType.Phone, UiPageTags.TONO_ACCOUNT_PHONE) { phone = it }
-                }
-                item(key = "login.request") {
-                    InfoRow(
-                        title = "获取验证码",
-                        value = null,
-                        enabled = !busy,
-                        modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_REQUEST_CODE),
-                        onClick = { onRequestCode(phone) },
-                    )
-                }
-                if (facts.codeSent) {
-                    item(key = "login.code") {
-                        TonoTextField(code, "验证码", KeyboardType.NumberPassword, UiPageTags.TONO_ACCOUNT_CODE) { code = it }
-                    }
-                    item(key = "login.submit") {
-                        InfoRow(
-                            title = "登录",
-                            value = null,
-                            enabled = !busy,
-                            modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_SIGN_IN),
-                            onClick = { onSignIn(code) },
-                        )
+                item(key = "login.card") {
+                    SettingsGroupCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            TonoTextField(phone, "手机号", KeyboardType.Phone, UiPageTags.TONO_ACCOUNT_PHONE) { phone = it }
+                            Button(
+                                onClick = { onRequestCode(phone) },
+                                enabled = !busy,
+                                shape = ctaShape,
+                                colors = ctaColors,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 46.dp)
+                                    .testTag(UiPageTags.TONO_ACCOUNT_REQUEST_CODE),
+                            ) {
+                                Text(text = "获取验证码", fontWeight = FontWeight.Medium)
+                            }
+                            if (facts.codeSent) {
+                                TonoTextField(code, "验证码", KeyboardType.NumberPassword, UiPageTags.TONO_ACCOUNT_CODE) { code = it }
+                                Button(
+                                    onClick = { onSignIn(code) },
+                                    enabled = !busy,
+                                    shape = ctaShape,
+                                    colors = ctaColors,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 46.dp)
+                                        .testTag(UiPageTags.TONO_ACCOUNT_SIGN_IN),
+                                ) {
+                                    Text(text = "登录", fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
                     }
                 }
                 item(key = "login.status") {
-                    val tokens = LocalUiTokens.current
                     BasicText(
                         text = facts.status,
                         style = settingsValueStyle().copy(
@@ -209,45 +257,45 @@ public fun TonoAccountPage(
             }
             // 云端任务: the same section signed in or out, as on iOS.
             item(key = "cloudtasks.header") { SettingsSectionLabel("云端任务") }
-            item(key = "cloudtasks.toggle") {
-                // The switch and its caption are written here, not in a helper, so the
-                // row's label stays a literal beside the control it names.
-                val tokens = LocalUiTokens.current
-                val type = LocalUiType.current
-                val enabled = facts.available && !facts.cloudTasksBusy
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_TOGGLE)
-                        .then(
-                            if (enabled) {
-                                Modifier.toggleable(
-                                    value = facts.cloudTasksEnabled,
-                                    role = Role.Switch,
-                                    onValueChange = onSetCloudTasks,
-                                )
-                            } else {
-                                Modifier.semantics(mergeDescendants = true) { disabled() }
-                            },
+            item(key = "cloudtasks.card") {
+                SettingsGroupCard {
+                    // The switch and its caption are written here, not in a helper, so the
+                    // row's label stays a literal beside the control it names.
+                    val type = LocalUiType.current
+                    val enabled = facts.available && !facts.cloudTasksBusy
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_TOGGLE)
+                            .then(
+                                if (enabled) {
+                                    Modifier.toggleable(
+                                        value = facts.cloudTasksEnabled,
+                                        role = Role.Switch,
+                                        onValueChange = onSetCloudTasks,
+                                    )
+                                } else {
+                                    Modifier.semantics(mergeDescendants = true) { disabled() }
+                                },
+                            )
+                            .heightIn(min = tokens.geometry.pageRowMinHeight)
+                            .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.iconText),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(
+                            text = "接收其他设备的任务",
+                            modifier = Modifier.weight(1f),
+                            style = type.body.copy(color = if (enabled) tokens.colors.primary else tokens.colors.tertiary),
                         )
-                        .heightIn(min = tokens.geometry.pageRowMinHeight)
-                        .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.iconText),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BasicText(
-                        text = "接收其他设备的任务",
-                        modifier = Modifier.weight(1f),
-                        style = type.body.copy(color = if (enabled) tokens.colors.primary else tokens.colors.tertiary),
+                        Switch(checked = facts.cloudTasksEnabled, onCheckedChange = null, enabled = enabled)
+                    }
+                    SettingsHairline(Modifier.padding(horizontal = 16.dp))
+                    InfoRow(
+                        title = "状态",
+                        value = facts.cloudTasksStatus,
+                        modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_STATUS),
                     )
-                    Switch(checked = facts.cloudTasksEnabled, onCheckedChange = null, enabled = enabled)
                 }
-            }
-            item(key = "cloudtasks.status") {
-                InfoRow(
-                    title = "状态",
-                    value = facts.cloudTasksStatus,
-                    modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_STATUS),
-                )
             }
             item(key = "cloudtasks.footer") {
                 SettingsFootnoteRow(text = "开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。任务在这台手机上运行，需要权限时仍会照常询问你。")
@@ -256,7 +304,7 @@ public fun TonoAccountPage(
     }
 }
 
-/** One plain input row; not an action for the structure gate. */
+/** One bordered input field inside a grouped card; not an action for the structure gate. */
 @Composable
 private fun TonoTextField(
     value: String,
@@ -266,6 +314,7 @@ private fun TonoTextField(
     onValueChange: (String) -> Unit,
 ) {
     val tokens = LocalUiTokens.current
+    val shape = RoundedCornerShape(10.dp)
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -276,13 +325,18 @@ private fun TonoTextField(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(tag)
-            .heightIn(min = tokens.geometry.pageRowMinHeight)
-            .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.iconText),
+            .clip(shape)
+            .background(tokens.colors.page)
+            .border(1.dp, tokens.colors.borderList, shape)
+            .heightIn(min = 46.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         decorationBox = { inner ->
-            if (value.isEmpty()) {
-                BasicText(text = placeholder, style = settingsValueStyle().copy(color = tokens.colors.tertiary))
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) {
+                    BasicText(text = placeholder, style = settingsValueStyle().copy(color = tokens.colors.tertiary))
+                }
+                inner()
             }
-            inner()
         },
     )
 }

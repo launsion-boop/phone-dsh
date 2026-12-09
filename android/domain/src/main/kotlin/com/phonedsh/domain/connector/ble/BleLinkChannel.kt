@@ -10,19 +10,19 @@ package com.phonedsh.domain.connector.ble
  * Calls must be serialized by the owner. Each returned Write is one write with
  * response; no subsequent write is emitted until that exact write succeeds.
  */
-internal class BleLinkChannel(private val generation: Long, private val writeLimit: Int) {
-    internal sealed interface Effect {
-        class Write(val generation: Long, val requestId: Int, val token: Long, val bytes: ByteArray) : Effect
-        class Ready(val peer: BleLinkCodec.Peer) : Effect
-        class Complete(val requestId: Int, val body: ByteArray) : Effect
-        class Nak(val requestId: Int, val body: ByteArray) : Effect
-        class Event(val body: ByteArray) : Effect
-        class Reject(val reason: Rejection) : Effect
-        class Unknown(val requestId: Int) : Effect
-        data object Disconnect : Effect
+public class BleLinkChannel(private val generation: Long, private val writeLimit: Int) {
+    public sealed interface Effect {
+        public class Write(val generation: Long, val requestId: Int, val token: Long, val bytes: ByteArray) : Effect
+        public class Ready(val peer: BleLinkCodec.Peer) : Effect
+        public class Complete(val requestId: Int, val body: ByteArray) : Effect
+        public class Nak(val requestId: Int, val body: ByteArray) : Effect
+        public class Event(val body: ByteArray) : Effect
+        public class Reject(val reason: Rejection) : Effect
+        public class Unknown(val requestId: Int) : Effect
+        public data object Disconnect : Effect
     }
 
-    internal enum class Rejection { NOT_READY, BUSY, EXHAUSTED, TOOLS_UNSUPPORTED, INVALID_REQUEST }
+    public enum class Rejection { NOT_READY, BUSY, EXHAUSTED, TOOLS_UNSUPPORTED, INVALID_REQUEST }
 
     private enum class State { NEW, NEGOTIATING, READY, CLOSED }
     private class Pending(
