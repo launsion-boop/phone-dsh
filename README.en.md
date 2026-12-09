@@ -1,5 +1,7 @@
 <p align="center"><img src="docs/assets/logo.png" alt="Phone DSH" width="200"></p>
 
+> **Note:** The Chinese [README.md](README.md) is authoritative for the latest dual-platform architecture, core capabilities, and open hardware integration guides.
+
 # Phone DSH — Jointly open-sourced by Xiaozhi & Tono AI Team
 
 Run DeepSeek Harness, unmodified, on your phone.
