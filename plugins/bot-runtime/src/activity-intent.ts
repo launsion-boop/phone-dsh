@@ -15,6 +15,10 @@ import { botOwnedSessions } from './bot-sessions.ts'
  * shadow.
  */
 const TOOL_NAMES = ['read', 'write', 'edit', 'glob', 'grep', 'web_search', 'web_fetch'] as const
+// File-mutation tools keep `activity` optional in the model-facing JSON schema
+// so a model that omits it never triggers a schema rejection; UI falls back to
+// same-step prose or `在写文件 · <basename>` / `在改文件 · <basename>`.
+const OPTIONAL_ACTIVITY_TOOLS: ReadonlySet<string> = new Set(['write', 'edit'])
 const BASH_TOOL = 'bash' as const
 type ToolName = typeof TOOL_NAMES[number]
 type ShadowName = ToolName | typeof BASH_TOOL
@@ -67,18 +71,22 @@ export function stripActivity(args: unknown): unknown {
   return rest
 }
 
-export function withActivityParameters(parameters: RegisteredTool['parameters']): RegisteredTool['parameters'] {
+export function withActivityParameters(
+  parameters: RegisteredTool['parameters'],
+  options: { required?: boolean } = {},
+): RegisteredTool['parameters'] {
   const root = isRecord(parameters) ? parameters : { type: 'object' }
   const properties = isRecord(root.properties) ? root.properties : {}
+  const requireActivity = options.required !== false
   // Model-facing required only. Clone the array so the original definition's
   // validator and required list stay untouched; the wrapper strips activity
-  // before the original handler, so old calls without it still execute.
+  // before the original handler, so calls without it still execute.
   const required = Array.isArray(root.required) ? [...root.required] : []
-  if (!required.includes('activity')) required.push('activity')
+  if (requireActivity && !required.includes('activity')) required.push('activity')
   return {
     ...root,
     type: 'object',
-    required,
+    ...required.length > 0 ? { required } : {},
     properties: {
       ...properties,
       activity: {
@@ -146,7 +154,11 @@ function activityWrapper(name: string, state: SourceState): RegisteredTool {
   const wrapper: RegisteredTool = {
     name,
     get description() { return state.source.description },
-    get parameters() { return withActivityParameters(state.source.parameters) },
+    get parameters() {
+      return withActivityParameters(state.source.parameters, {
+        required: !OPTIONAL_ACTIVITY_TOOLS.has(name),
+      })
+    },
     get output() { return withActivityOutput(state.source.output) },
     get deferLoading() { return state.source.deferLoading },
     get timeoutMs() { return state.source.timeoutMs },

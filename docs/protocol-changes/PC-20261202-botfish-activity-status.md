@@ -33,7 +33,7 @@ contract_revision: activity-evidence-v3.7
 
 | 項目 | Before → After／依據條款 |
 | --- | --- |
-| fields／encoding／number domain／limits／default／null | Bot 作用域工具 wrapper 將必填 `activity`（`string`, `minLength: 1`, `maxLength: 19`）從 5 個原生讀搜工具擴展至 7 個（新增精確工具名 `write`、`edit`）。DSH `tool/call.arguments` 原樣保留供 UI 投影；執行前與 `/identity/register`、`/approval` 計算 `argsDigest` 前由 `stripActivity`／`dispatchArguments` 剝除。無新增 wire／持久化欄位。 |
+| fields／encoding／number domain／limits／default／null | Bot 作用域工具 wrapper 將 `activity`（`string`, `minLength: 1`, `maxLength: 19`）從 5 個原生讀搜工具（必填）擴展至 7 個（新增精確工具名 `write`、`edit`，且在 schema 中維持**可選**，避免核心寫改工具因缺少短語而失敗；缺失時回退到同步驟公開文本或 `在写文件 · <basename>`／`在改文件 · <basename>`）。DSH `tool/call.arguments` 原樣保留供 UI 投影；執行前與 `/identity/register`、`/approval` 計算 `argsDigest` 前由 `stripActivity`／`dispatchArguments` 剝除。**凡是後續從日誌 `tool/call` 重新計算 `argsDigest` 的消費者（如宿主重放、記憶證據核驗等）都必須遵循同一規則先剝除頂層 `activity` 鍵。** 無新增 wire／持久化欄位。 |
 | capability／version／unknown field／unknown method／unknown enum | 無新能力或新枚舉；舊調用不含 `activity` 時沿用既有同步驟公開文本／`basename` 回退。 |
 | correlation／sequence scope／ordering／terminal outcome | 不變；`write`／`edit` 的 `/identity/register` 與 `/approval` 均對剝除 `activity` 後的規範化參數計算 `argsDigest`，與宿主 `BotMCPHandler`／`BotIdentityRegistrationService` 完全一致。 |
 | error code／retryable／deadline／cancel／late response | 不變。 |
@@ -59,4 +59,4 @@ contract_revision: activity-evidence-v3.7
 
 | revision | 由誰 | 原因 | 通知了哪些端 |
 | --- | --- | --- | --- |
-| `activity-evidence-v3.7` | coordinator / fixer | 擴展 `write`/`edit` `activity`、統一雙端佔位詞抑制與 2.2s WCAG AA 流光，並依用戶最新要求移除輸入框上方的大肥魚 Loading 動畫 | Worker TS、iOS、Android |
+| `activity-evidence-v3.7` | coordinator / fixer | 擴展 `write`/`edit` 可選 `activity`（含日誌重算 `argsDigest` 剝離約定）、統一雙端佔位詞抑制與 2.2s WCAG AA 流光，並依用戶最新要求移除輸入框上方的大肥魚 Loading 動畫 | Worker TS、iOS、Android |

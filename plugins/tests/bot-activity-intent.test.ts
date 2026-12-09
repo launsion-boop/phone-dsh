@@ -446,7 +446,7 @@ test('late Bot-scope registration and re-registration update the same shadow', a
   }
 })
 
-test('write and edit receive required activity schema, retain it in tool/call, and strip it before handler execution', async () => {
+test('write and edit receive optional activity schema, retain it in tool/call, and strip it before handler execution', async () => {
   const ctx = await mountRuntime()
   const writeSeen: unknown[] = []
   const editSeen: unknown[] = []
@@ -483,7 +483,7 @@ test('write and edit receive required activity schema, retain it in tool/call, a
       assert.equal(schema.properties?.activity?.minLength, 1)
       assert.equal(schema.properties?.activity?.maxLength, 19)
       assert.match(schema.properties?.activity?.description ?? '', /约 10 个字，最多 19 个字符/)
-      assert.equal(schema.required?.includes('activity') ?? false, true, `${toolName} must require activity`)
+      assert.equal(schema.required?.includes('activity') ?? false, false, `${toolName} must keep activity optional`)
       assert.equal(schemaFor(ctx.tools.schemas(scopeOf(preset.ctx)), toolName).properties?.activity, undefined)
     }
     assert.equal(schemaFor(ctx.tools.schemas(), 'write').properties?.activity, undefined)
