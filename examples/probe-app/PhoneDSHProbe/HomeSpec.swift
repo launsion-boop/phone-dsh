@@ -600,12 +600,25 @@ extension View {
     /// Elevated chat sheet drop shadow when peeking over the recessed under-layer.
     @ViewBuilder
     func homeElevatedChatShadow(light: Bool, progress: CGFloat, revealingLeft: Bool, revealingRight: Bool) -> some View {
+        let shadowOpacity = Double(max(0, min(1, progress)))
         if revealingLeft {
-            shadow(color: .black.opacity((light ? 0.10 : 0.48) * progress), radius: 26, x: -6, y: 4)
+            ZStack {
+                self
+                self.shadow(color: .black.opacity(light ? 0.10 : 0.48), radius: 26, x: -6, y: 4)
+                    .opacity(shadowOpacity)
+            }
         } else if revealingRight {
-            shadow(color: .black.opacity((light ? 0.10 : 0.48) * progress), radius: 26, x: 6, y: 4)
+            ZStack {
+                self
+                self.shadow(color: .black.opacity(light ? 0.10 : 0.48), radius: 26, x: 6, y: 4)
+                    .opacity(shadowOpacity)
+            }
         } else {
-            shadow(color: .black.opacity((light ? 0.10 : 0.48) * progress), radius: 26, x: 0, y: 4)
+            ZStack {
+                self
+                self.shadow(color: .black.opacity(light ? 0.10 : 0.48), radius: 26, x: 0, y: 4)
+                    .opacity(shadowOpacity)
+            }
         }
     }
 }

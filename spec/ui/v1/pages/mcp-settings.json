@@ -62,7 +62,7 @@
           "clickable": false,
           "destination": null,
           "writes": false,
-          "condition": "model.loading && model.rows.isEmpty",
+          "condition": "model.loading && model.customRows.isEmpty",
           "provenance": "MCPSettingsPage.swift:66",
           "anchor": "ProgressView(\"正在读取 MCP 注册表…\")",
           "extraction": "syntax"
@@ -77,7 +77,7 @@
           "clickable": false,
           "destination": null,
           "writes": false,
-          "condition": "model.rows.isEmpty",
+          "condition": "model.customRows.isEmpty",
           "provenance": "MCPSettingsPage.swift:68",
           "anchor": "ContentUnavailableView(\"尚未添加 MCP 服务器\",",
           "extraction": "syntax"
@@ -92,11 +92,11 @@
           "clickable": true,
           "destination": "MCPEditorPage",
           "writes": false,
-          "condition": "!(model.rows.isEmpty)",
+          "condition": "!(model.customRows.isEmpty)",
           "provenance": "MCPSettingsPage.swift:74",
           "anchor": "NavigationLink {",
           "extraction": "manual",
-          "collection": "model.rows"
+          "collection": "model.customRows"
         }
       ],
       "provenance": "MCPSettingsPage.swift:91",
@@ -392,7 +392,7 @@
         },
         {
           "renders": "ContentUnavailableView",
-          "when": "model.rows.isEmpty",
+          "when": "model.customRows.isEmpty",
           "provenance": "MCPSettingsPage.swift:68",
           "anchor": "ContentUnavailableView(\"尚未添加 MCP 服务器\","
         }
@@ -411,13 +411,13 @@
       "loading": [
         {
           "renders": "正在读取 MCP 注册表…",
-          "when": "model.loading && model.rows.isEmpty",
+          "when": "model.loading && model.customRows.isEmpty",
           "provenance": "MCPSettingsPage.swift:66",
           "anchor": "ProgressView(\"正在读取 MCP 注册表…\")"
         },
         {
           "renders": "ProgressView",
-          "when": "model.loading && model.rows.isEmpty",
+          "when": "model.loading && model.customRows.isEmpty",
           "provenance": "MCPSettingsPage.swift:66",
           "anchor": "ProgressView(\"正在读取 MCP 注册表…\")"
         }

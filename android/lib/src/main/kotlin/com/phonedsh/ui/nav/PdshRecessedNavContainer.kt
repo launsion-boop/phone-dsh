@@ -154,7 +154,7 @@ public object PdshRecessedNavMetrics {
     public val CLOSE_DURATION_MS: Int get() = UiTokenData.drawer.closeMotion.durationMs
 
     /** Drag release displacement ratio (`interaction.drawer.closeThreshold`) & velocity lookahead. */
-    public const val SNAP_FRACTION: Float = 0.35f
+    public val SNAP_FRACTION: Float get() = UiTokenData.drawer.closeThresholdFraction
     public const val VELOCITY_PROJECTION_SEC: Float = 0.14f
     public val DRAG_SLOP: Dp get() = UiTokenData.drawer.dragMinimumDistancePt.dp
     public const val HORIZONTAL_LOCK_RATIO: Float = 1.15f

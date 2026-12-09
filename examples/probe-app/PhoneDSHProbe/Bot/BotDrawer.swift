@@ -646,8 +646,8 @@ struct BotRowMenuContent: View {
     let onDelete: () -> Void
 
     var body: some View {
-        Button(NativeText("重命名", "Rename"), systemImage: "pencil", action: onRename)
-        Button(NativeText("修改外观", "Edit appearance"), systemImage: "paintpalette", action: onAppearance)
+        Button(NativeText("改名", "Rename"), systemImage: "pencil", action: onRename)
+        Button(NativeText("外观", "Appearance"), systemImage: "paintpalette", action: onAppearance)
         if !entry.isMainBot {
             Button(NativeText("设为主 Bot", "Set as main Bot"), systemImage: "crown", action: onSetMain)
         }

@@ -895,11 +895,10 @@ private fun LazyListScope.issuesBlock(state: DailyBriefScreenState) {
 }
 
 /**
- * The baseline's add-source form: two fields, the footer and 添加.
- *
- * PR #60 removed the editor's 取消 (`DailyBriefPage.swift:213`): the sheet is
- * dismissed by its own gesture. The bottom sheet's swipe, scrim tap and system
- * back are that gesture here ([onDismiss]).
+ * The baseline's add-source form: two fields, the footer, and the toolbar pair
+ * 取消 (✕, `.cancellationAction`) / 添加 (✓, `.confirmationAction`) from
+ * `DailyBriefPage.swift`. 取消 hides the sheet through the same platform path as
+ * the swipe, scrim tap and system back ([onDismiss]).
  */
 @Composable
 private fun AddSourceDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
@@ -957,9 +956,18 @@ private fun AddSourceDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Un
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                com.phonedsh.ui.surface.SettingsNavIconAction(
+                    icon = com.phonedsh.ui.icon.PdshIcon.CLOSE,
+                    onClick = {
+                        submitted = null
+                        sheetBackHost.dispatch()
+                    },
+                    a11yLabel = UiStrings.CANCEL,
+                    tag = UiPageTags.BRIEF_SOURCE_ADD_CANCEL,
+                )
                 com.phonedsh.ui.surface.SettingsNavIconAction(
                     icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
                     onClick = {

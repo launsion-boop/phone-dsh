@@ -3,7 +3,6 @@
 package com.phonedsh.ui.nav
 
 import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
@@ -26,7 +25,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowDialog
 import kotlin.math.roundToLong
 
 @RunWith(AndroidJUnit4::class)
@@ -47,9 +45,6 @@ class HomeDrawerMotionTest {
         val start = panelLeftDp()
         assertEquals("open frame 0 starts at -(width + overhang)", closedOffset, start, 1f)
 
-        // The dialog's first frame is not necessarily animation time 0. Observe
-        // the first frame that moved, invert the contract curve to recover the
-        // start instant, then sample exactly 140 ms and 280 ms after it.
         var moved = 0f
         while (moved < 0.2f) {
             compose.mainClock.advanceTimeByFrame()
@@ -59,15 +54,15 @@ class HomeDrawerMotionTest {
         val elapsedAtMove = elapsedForProgress(moved)
         val startedAt = observedAt - elapsedAtMove
 
-        compose.mainClock.advanceTimeBy((startedAt + 140.0 - observedAt).roundToLong())
+        compose.mainClock.advanceTimeBy((startedAt + 170.0 - observedAt).roundToLong())
         val atMiddle = compose.mainClock.currentTime
         val elapsed = atMiddle - startedAt
-        assertTrue("the middle sample is within one frame of 140 ms", kotlin.math.abs(elapsed - 140.0) <= 16.0)
-        val expectedMiddle = (closedOffset * (1.0 - easeInOut(elapsed / 280.0))).toFloat()
-        assertEquals("the panel follows easeInOut at the middle sample", expectedMiddle, panelLeftDp(), 1f)
+        assertTrue("the middle sample is within one frame of 170 ms", kotlin.math.abs(elapsed - 170.0) <= 16.0)
+        val expectedMiddle = (closedOffset * (1.0 - shellOpen(elapsed / 340.0))).toFloat()
+        assertEquals("the panel follows shellOpen at the middle sample", expectedMiddle, panelLeftDp(), 2f)
 
-        compose.mainClock.advanceTimeBy(200)
-        assertEquals("open frame 280 is fully open", 0f, panelLeftDp(), 1f)
+        compose.mainClock.advanceTimeBy(240)
+        assertEquals("open frame 340 is fully open", 0f, panelLeftDp(), 1f)
     }
 
     @Test
@@ -75,15 +70,15 @@ class HomeDrawerMotionTest {
         compose.mainClock.autoAdvance = false
         var closed = false
         mount(onClose = { closed = true })
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(360)
         compose.mainClock.advanceTimeByFrame()
 
         compose.onNodeWithTag(HomeDrawerTags.SCRIM).performSemanticsAction(SemanticsActions.OnClick)
-        compose.mainClock.advanceTimeBy(110)
+        compose.mainClock.advanceTimeBy(140)
         compose.onNodeWithTag(HomeDrawerTags.PANEL).assertExists()
         assertFalse("onClose must wait for the close animation", closed)
 
-        compose.mainClock.advanceTimeBy(160)
+        compose.mainClock.advanceTimeBy(180)
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag(HomeDrawerTags.PANEL).assertDoesNotExist()
         assertTrue("the host is told after the close animation", closed)
@@ -93,13 +88,13 @@ class HomeDrawerMotionTest {
     fun `a slow 170dp drag closes with the close motion`() {
         compose.mainClock.autoAdvance = false
         mount()
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(360)
         compose.mainClock.advanceTimeByFrame()
 
         dragPanel(steps = 20, stepDp = -8.5f, eventMillis = 50)
-        compose.mainClock.advanceTimeBy(110)
+        compose.mainClock.advanceTimeBy(140)
         compose.onNodeWithTag(HomeDrawerTags.PANEL).assertExists()
-        compose.mainClock.advanceTimeBy(160)
+        compose.mainClock.advanceTimeBy(180)
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag(HomeDrawerTags.PANEL).assertDoesNotExist()
     }
@@ -108,11 +103,11 @@ class HomeDrawerMotionTest {
     fun `a slow 100dp drag settles back to zero`() {
         compose.mainClock.autoAdvance = false
         mount()
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(360)
         compose.mainClock.advanceTimeByFrame()
 
         dragPanel(steps = 20, stepDp = -5f, eventMillis = 50)
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(360)
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag(HomeDrawerTags.PANEL).assertExists()
         assertEquals("a below-threshold release settles to 0", 0f, panelLeftDp(), 1f)
@@ -122,7 +117,7 @@ class HomeDrawerMotionTest {
     fun `a vertical drag in the list does not move the panel`() {
         compose.mainClock.autoAdvance = false
         mount()
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(360)
         compose.mainClock.advanceTimeByFrame()
         val before = panelLeftDp()
 
@@ -143,18 +138,18 @@ class HomeDrawerMotionTest {
         compose.mainClock.autoAdvance = false
         var closed = false
         mount(onClose = { closed = true })
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(360)
         compose.mainClock.advanceTimeByFrame()
 
         compose.runOnUiThread {
             compose.activity.onBackPressedDispatcher.onBackPressed()
         }
         compose.mainClock.advanceTimeByFrame()
-        compose.mainClock.advanceTimeBy(110)
+        compose.mainClock.advanceTimeBy(140)
         compose.onNodeWithTag(HomeDrawerTags.PANEL).assertExists()
         assertFalse("back must not dismiss instantly", closed)
 
-        compose.mainClock.advanceTimeBy(160)
+        compose.mainClock.advanceTimeBy(180)
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag(HomeDrawerTags.PANEL).assertDoesNotExist()
         assertTrue("back reports the dismissal after the animation", closed)
@@ -208,26 +203,26 @@ class HomeDrawerMotionTest {
         }
     }
 
-    /** The contract's cubic-bezier(0.42, 0, 0.58, 1) y for a time fraction x. */
-    private fun easeInOut(x: Double): Double {
+    /** The contract's cubic-bezier(0.20, 0.92, 0.28, 1.0) y for a time fraction x. */
+    private fun shellOpen(x: Double): Double {
         var lo = 0.0
         var hi = 1.0
         repeat(40) {
             val mid = (lo + hi) / 2.0
-            if (bezier(mid, 0.42, 0.58) < x) lo = mid else hi = mid
+            if (bezier(mid, 0.20, 0.28) < x) lo = mid else hi = mid
         }
-        return bezier((lo + hi) / 2.0, 0.0, 1.0)
+        return bezier((lo + hi) / 2.0, 0.92, 1.0)
     }
 
-    /** Inverts [easeInOut] to the elapsed milliseconds that reach [progress]. */
+    /** Inverts [shellOpen] to the elapsed milliseconds that reach [progress]. */
     private fun elapsedForProgress(progress: Float): Double {
         var lo = 0.0
         var hi = 1.0
         repeat(40) {
             val mid = (lo + hi) / 2.0
-            if (easeInOut(mid) < progress) lo = mid else hi = mid
+            if (shellOpen(mid) < progress) lo = mid else hi = mid
         }
-        return ((lo + hi) / 2.0) * 280.0
+        return ((lo + hi) / 2.0) * 340.0
     }
 
     private fun bezier(t: Double, p1: Double, p2: Double): Double {

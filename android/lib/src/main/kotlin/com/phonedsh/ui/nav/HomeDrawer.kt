@@ -559,7 +559,7 @@ public fun HomeDrawer(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     BasicText(
-                                        text = pdshText(UiStrings.PC_BACKEND_PHONE, "Phone", effectiveLanguageId),
+                                        text = UiStrings.settingsNativeText(effectiveLanguageId, UiStrings.PC_BACKEND_PHONE, "Phone"),
                                         style = type.homeBody.copy(
                                             fontSize = 15.sp,
                                             fontWeight = if (phoneSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -602,11 +602,11 @@ public fun HomeDrawer(
                     Spacer(Modifier.weight(1f))
                     Box {
                         var addMenu by remember { mutableStateOf(false) }
-                        IconAction(pdshText("新建文件夹", "New folder", effectiveLanguageId), PdshIcon.PLUS, enabled = onMutation != null,
+                        IconAction(UiStrings.settingsNativeText(effectiveLanguageId, "新建文件夹", "New folder"), PdshIcon.PLUS, enabled = onMutation != null,
                             modifier = Modifier.size(SessionsMetrics.WORKSPACE_MENU_WIDTH_PT.dp).testTag(HomeDrawerTags.CREATE_FOLDER)) { addMenu = true }
                         PdshDropdownMenu(addMenu, { addMenu = false },
                             modifier = Modifier.widthIn(max = 240.dp), properties = PopupProperties(focusable = true, clippingEnabled = true)) {
-                            DropdownMenuItem(text = { Text(pdshText("新建文件夹", "New folder", effectiveLanguageId)) }, colors = pdshMenuItemColors(tokens), enabled = onMutation != null,
+                            DropdownMenuItem(text = { Text(UiStrings.settingsNativeText(effectiveLanguageId, "新建文件夹", "New folder")) }, colors = pdshMenuItemColors(tokens), enabled = onMutation != null,
                                 onClick = { addMenu = false; targetId = ""; draft = ""; dialog = "create-folder" })
                         }
                     }
@@ -623,7 +623,7 @@ public fun HomeDrawer(
                             onClick = { operationFailure = null; archiveFailureById = emptyMap(); onRetry?.invoke() },
                             enabled = onRetry != null,
                             modifier = Modifier.testTag(HomeDrawerTags.RETRY),
-                        ) { Text(pdshText("重试", "Retry", effectiveLanguageId)) }
+                        ) { Text(UiStrings.settingsNativeText(effectiveLanguageId, "重试", "Retry")) }
                     }
                 }
                 Column(Modifier.padding(horizontal = SessionsMetrics.rowInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
