@@ -81,11 +81,17 @@ struct PhoneDSHConnection: PhoneDSHChannel, Sendable {
     func sendAPIRequest(head: ApiRequestHead, body: Data) async throws
         -> AsyncStream<ChannelAPIEvent> {
         let coordinator = self.coordinator
+        let muxOp = head.headers.first {
+            $0.key.lowercased() == PhoneDSHMuxProtocol.operationHeader
+        }?.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         // Register before the send: a drain that starts while the server is
         // enqueueing the request must see it, and a failed send retires the
         // token again below.
         let token = await coordinator.apiRequestStarted(
-            kind: PhoneDSHAPIRequestKind.classify(head))
+            kind: PhoneDSHAPIRequestKind.classify(head),
+            path: head.path,
+            operation: muxOp,
+            connectionID: id)
         let source: AsyncStream<ChannelAPIEvent>
         do {
             source = try await server.sendAPIRequest(head: head, body: body)
@@ -95,6 +101,7 @@ struct PhoneDSHConnection: PhoneDSHChannel, Sendable {
         }
         return AsyncStream { continuation in
             let task = Task {
+                defer { Task { await coordinator.apiRequestFinished(token) } }
                 for await event in source { continuation.yield(event) }
                 continuation.finish()
             }
@@ -146,7 +153,15 @@ actor PhoneDSHChannelCoordinator {
     /// Every API request this incarnation started, keyed by its token. A token
     /// remembers whether it is a finite exchange or the standing receive so a
     /// late/duplicate finish cannot decrement a newer request (G2-FIX-Q4-CHANNEL).
-    private var apiRequestTokens: [UUID: PhoneDSHAPIRequestKind] = [:]
+    private struct TrackedAPIRequest {
+        var kind: PhoneDSHAPIRequestKind
+        var path: String
+        var operation: String
+        var connectionID: UUID?
+        var startedAt: Date
+    }
+
+    private var apiRequestTokens: [UUID: TrackedAPIRequest] = [:]
     /// Incremented by every new in-flight unit of work so a drain waiter that
     /// was woken by an earlier finish re-checks the actor state before it
     /// reports quiescence.
@@ -193,6 +208,13 @@ actor PhoneDSHChannelCoordinator {
         /// Boot id returned by the engine's restart report. Once known, only
         /// this boot id may satisfy the replacement HELLO wait.
         var expectedBootID: String?
+        /// When `true` (set by ``beginWorkerBoot``), `HELLO` arrives while the
+        /// Worker is still initializing before `boot-ready` (`serveApiRequests`
+        /// is not mounted yet). Hold `latestConnectionID` and `channelWaiters`
+        /// until ``finishWorkerBoot()`` runs after `boot-ready` + lease check so
+        /// early `0x40 API_REQ`s (e.g. `DSHRemoteHarness` `/api/remote.mux`)
+        /// are never dropped on the floor by the Worker.
+        var awaitFinishWorkerBoot: Bool = false
     }
 
     init(eventBus: PhoneDSHEventBus) {
@@ -266,7 +288,10 @@ actor PhoneDSHChannelCoordinator {
             }
         }
         connections[connection.id] = connection
-        latestConnectionID = connection.id
+        let publishNow = rebootBarrier?.awaitFinishWorkerBoot != true
+        if publishNow {
+            latestConnectionID = connection.id
+        }
         latestHelloConnectionID = connection.id
         hellos[connection.id] = payload
         helloCount &+= 1
@@ -289,15 +314,19 @@ actor PhoneDSHChannelCoordinator {
                 helloWaiters.append(waiter)
             }
         }
-        // Under the reboot barrier the connection only becomes visible now,
-        // after its HELLO passed the incarnation checks.
-        if rebootBarrier != nil { resumeChannelWaiters(for: connection) }
+        // Under a non-boot reboot barrier (`prepareForReboot`), the connection
+        // becomes visible once its HELLO passed incarnation checks. Under
+        // `beginWorkerBoot`, `channelWaiters` wait until `finishWorkerBoot()`
+        // runs after `boot-ready` so no `0x40 API_REQ` precedes `serveApiRequests`.
+        if rebootBarrier != nil, publishNow { resumeChannelWaiters(for: connection) }
     }
 
     private func reject(_ connection: PhoneDSHConnection) {
         connections.removeValue(forKey: connection.id)
         hellos.removeValue(forKey: connection.id)
         if latestConnectionID == connection.id { latestConnectionID = nil }
+        if latestHelloConnectionID == connection.id { latestHelloConnectionID = nil }
+        retireAPIRequests(forConnectionID: connection.id)
     }
 
     private func resumeChannelWaiters(for connection: PhoneDSHConnection) {
@@ -339,9 +368,9 @@ actor PhoneDSHChannelCoordinator {
                       expecting bootID: String?,
                       timeout: TimeInterval) async throws -> PhoneDSHHelloResult {
         if helloCount > sequence,
-           let latestConnectionID,
-           let hello = hellos[latestConnectionID],
-           let connection = connections[latestConnectionID],
+           let id = latestHelloConnectionID ?? latestConnectionID,
+           let hello = hellos[id],
+           let connection = connections[id],
            bootID == nil || hello.bootID == bootID {
             return PhoneDSHHelloResult(connection: connection, hello: hello)
         }
@@ -398,7 +427,8 @@ actor PhoneDSHChannelCoordinator {
     }
 
     func lastWorkerFence() -> Fence? {
-        guard let latestConnectionID, let hello = hellos[latestConnectionID] else { return nil }
+        guard let id = latestHelloConnectionID ?? latestConnectionID,
+              let hello = hellos[id] else { return nil }
         return hello.fence
     }
 
@@ -431,6 +461,7 @@ actor PhoneDSHChannelCoordinator {
         for id in ids {
             hellos.removeValue(forKey: id)
             if latestConnectionID == id { latestConnectionID = nil }
+            retireAPIRequests(forConnectionID: id)
             guard let connection = connections.removeValue(forKey: id) else { continue }
             await connection.server.close(code: 1008)
         }
@@ -461,9 +492,14 @@ actor PhoneDSHChannelCoordinator {
     /// Only an ``PhoneDSHAPIRequestKind/exchange`` enters the non-standing
     /// in-flight count; the standing mux receive is tracked for token
     /// retirement but excluded from the drain criterion.
-    func apiRequestStarted(kind: PhoneDSHAPIRequestKind = .exchange) -> UUID {
+    func apiRequestStarted(kind: PhoneDSHAPIRequestKind = .exchange,
+                           path: String = "",
+                           operation: String = "",
+                           connectionID: UUID? = nil) -> UUID {
         let token = UUID()
-        apiRequestTokens[token] = kind
+        apiRequestTokens[token] = TrackedAPIRequest(
+            kind: kind, path: path, operation: operation,
+            connectionID: connectionID, startedAt: Date())
         if kind == .exchange { inFlightAPIRequests += 1 }
         drainGeneration &+= 1
         return token
@@ -476,10 +512,29 @@ actor PhoneDSHChannelCoordinator {
     /// twice (or an old stream ending after a new request started) cannot
     /// decrement the newer request's accounting.
     func apiRequestFinished(_ token: UUID) {
-        guard let kind = apiRequestTokens.removeValue(forKey: token) else { return }
-        if kind == .exchange, inFlightAPIRequests > 0 { inFlightAPIRequests -= 1 }
+        guard let entry = apiRequestTokens.removeValue(forKey: token) else { return }
+        if entry.kind == .exchange, inFlightAPIRequests > 0 { inFlightAPIRequests -= 1 }
         // Wake every drain waiter as soon as the last exchange ends; the
         // waiter re-checks the actor state, so this is a hint, not a verdict.
+        if drainQuiescent { resumeDrainWaiters(drained: true) }
+    }
+
+    /// Retires every tracked API request belonging to a closed connection so
+    /// an orphaned token from a previous socket cannot stall a future park.
+    private func retireAPIRequests(forConnectionID connectionID: UUID) {
+        let stale = apiRequestTokens.filter { $0.value.connectionID == connectionID }.map(\.key)
+        guard !stale.isEmpty else { return }
+        for token in stale { apiRequestTokens.removeValue(forKey: token) }
+        inFlightAPIRequests = apiRequestTokens.values.filter { $0.kind == .exchange }.count
+        if drainQuiescent { resumeDrainWaiters(drained: true) }
+    }
+
+    /// Retires all tracked API requests after every connection has been closed
+    /// (park teardown / reboot barrier).
+    private func retireAllAPIRequests() {
+        guard !apiRequestTokens.isEmpty || inFlightAPIRequests != 0 else { return }
+        apiRequestTokens.removeAll()
+        inFlightAPIRequests = 0
         if drainQuiescent { resumeDrainWaiters(drained: true) }
     }
 
@@ -501,7 +556,25 @@ actor PhoneDSHChannelCoordinator {
 
     /// Number of tracked D23 standing `remote.mux` receive streams.
     func standingAPIRequestCount() -> Int {
-        apiRequestTokens.values.filter { $0 == .standingReceive }.count
+        apiRequestTokens.values.filter { $0.kind == .standingReceive }.count
+    }
+
+    /// Static route paths of currently open non-standing API exchanges (for
+    /// slow-park diagnostics only; never includes query strings or bodies).
+    func inFlightExchangePaths() -> [String] {
+        let now = Date()
+        return apiRequestTokens.values
+            .filter { $0.kind == .exchange }
+            .map { entry in
+                let route = entry.path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? entry.path
+                let ageMS = max(0, Int(now.timeIntervalSince(entry.startedAt) * 1000))
+                let live = entry.connectionID.map { connections[$0] != nil ? 1 : 0 } ?? -1
+                if entry.operation.isEmpty {
+                    return "\(route)(age=\(ageMS)ms,live=\(live))"
+                }
+                return "\(route)(op=\(entry.operation),age=\(ageMS)ms,live=\(live))"
+            }
+            .sorted()
     }
 
     /// Number of write-direction frames whose handler has not returned.
@@ -871,7 +944,8 @@ actor PhoneDSHChannelCoordinator {
             retiredConnectionIDs: retiredConnections,
             baselineSessionEpoch: sessionEpoch,
             baselineFence: fence,
-            expectedBootID: expectedBootID)
+            expectedBootID: expectedBootID,
+            awaitFinishWorkerBoot: true)
         var closed = 0
         for _ in 0..<4 {
             let removed = Array(connections.values)
@@ -879,6 +953,7 @@ actor PhoneDSHChannelCoordinator {
             connections.removeAll()
             nonQuiescentConnections.removeAll()
             latestConnectionID = nil
+            latestHelloConnectionID = nil
             hellos.removeAll()
             guard !removed.isEmpty else { break }
             if var barrier = rebootBarrier {
@@ -900,14 +975,22 @@ actor PhoneDSHChannelCoordinator {
         let helloWaiters = self.helloWaiters
         self.helloWaiters.removeAll()
         for waiter in helloWaiters { waiter.continuation.resume(returning: nil) }
+        retireAllAPIRequests()
         _ = closed
     }
 
-    /// Clears the replacement barrier after the new HELLO passed every identity
-    /// check and the lease was verified. Later reconnects are normal channel
-    /// recovery again.
+    /// Clears the replacement barrier after `boot-ready`, the new HELLO, and
+    /// lease verification all completed. Publishes the verified connection to
+    /// `waitForChannel` callers now that the Worker has mounted `serveApiRequests`.
     func finishWorkerBoot() {
+        let shouldPublish = rebootBarrier?.awaitFinishWorkerBoot == true
         rebootBarrier = nil
+        if shouldPublish,
+           let id = latestHelloConnectionID,
+           let connection = connections[id] {
+            latestConnectionID = id
+            resumeChannelWaiters(for: connection)
+        }
     }
 
     /// Closes one old connection and waits (bounded) for its receive loop to
@@ -964,6 +1047,7 @@ actor PhoneDSHChannelCoordinator {
             connections.removeAll()
             nonQuiescentConnections.removeAll()
             latestConnectionID = nil
+            latestHelloConnectionID = nil
             hellos.removeAll()
             guard !removed.isEmpty else { break }
             if retiringCurrentIncarnation, var barrier = rebootBarrier {
@@ -988,6 +1072,10 @@ actor PhoneDSHChannelCoordinator {
         let helloWaiters = self.helloWaiters
         self.helloWaiters.removeAll()
         for waiter in helloWaiters { waiter.continuation.resume(returning: nil) }
+        // Every connection from the previous incarnation is closed; retire any
+        // leftover API request tokens so an orphaned token cannot stall the
+        // next park's drain quiescence wait for 20 s.
+        retireAllAPIRequests()
         // A drain waiter cannot outlive the connection it waited on.
         resumeDrainWaiters(drained: drainQuiescent)
         return closed
@@ -1021,6 +1109,7 @@ actor PhoneDSHChannelCoordinator {
         for (id, connection) in stale {
             hellos.removeValue(forKey: id)
             connections.removeValue(forKey: id)
+            retireAPIRequests(forConnectionID: id)
             await connection.server.close(code: 1008)
         }
     }

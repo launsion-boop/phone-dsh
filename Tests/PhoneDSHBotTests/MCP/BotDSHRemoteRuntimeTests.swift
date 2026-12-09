@@ -36,6 +36,118 @@ final class BotDSHRemoteRuntimeTests: XCTestCase {
         XCTAssertTrue(events.contains { $0.eventId.contains("dsh:gb-main:3:conversation.assistant_message") })
     }
 
+    func testLedgerUsageUsesSelectedModelAndRequestHeaderOverDefaultFallback() async throws {
+        let fixture = try makeBotMCPFixture()
+        defer { fixture.cleanup() }
+        let requestHeader = BotScriptedEvent("request/header", .object([
+            "header": .object([
+                "config": .object([
+                    "provider": .string("tencent-maas"),
+                    "model": .string("deepseek-v4.1-flash-1017"),
+                ]),
+            ]),
+        ]), time: 1_001)
+        let transport = BotScriptedRemoteTransport(scripts: [
+            "gb-main": [
+                [.turn(1), requestHeader, .delta("hi"), .assistant("hi"), .end(turn: 1)],
+                [.turn(2), .delta("second"), .assistant("second"), .end(turn: 2)],
+            ],
+        ])
+        let remote = try await BotDSHRemoteRuntime(transport: transport, runtime: fixture.runtime)
+        await remote.updateActiveModel("selected-before-header", provider: "selected-provider")
+
+        let r1 = try await remote.sendUserMessage("first")
+        XCTAssertEqual(r1.status, "completed")
+        let r2 = try await remote.sendUserMessage("second")
+        XCTAssertEqual(r2.status, "completed")
+
+        let records = try await BotLLMLedger(eventLog: fixture.store).records()
+        XCTAssertEqual(records.count, 2)
+        XCTAssertEqual(records[0].model, "deepseek-v4.1-flash-1017")
+        XCTAssertEqual(records[0].provider, "tencent-maas")
+        XCTAssertEqual(records[1].model, "deepseek-v4.1-flash-1017")
+        XCTAssertEqual(records[1].provider, "tencent-maas")
+    }
+
+    func testAbortedTurnReturnsCanonicalCancelledAndClearsPendingActionOutbox() async throws {
+        let fixture = try makeBotMCPFixture()
+        defer { fixture.cleanup() }
+        let transport = BotScriptedRemoteTransport(scripts: [
+            "gb-main": [[
+                .turn(1), .end("aborted", turn: 1),
+            ]],
+        ])
+        let remote = try await BotDSHRemoteRuntime(transport: transport, runtime: fixture.runtime)
+        let planner = BotRemoteActionPlanner(
+            remote: remote, runtime: fixture.runtime, handler: BotMCPHandler(runtime: fixture.runtime),
+            store: fixture.store, botID: "main")
+        let dispatcher = BotUserActionDispatcher(store: fixture.store, planner: planner)
+
+        let action = BotUserAction(
+            nonce: "stop-abort-nonce-1", botID: "main", kind: .chat,
+            text: "write a long essay")
+        let result = try await dispatcher.dispatch(action)
+        XCTAssertEqual(result, BotActionResult.rejected(reason: "cancelled"))
+
+        let pending = try await fixture.store.pendingActions(botID: "main")
+        XCTAssertTrue(pending.isEmpty, "user-aborted chat turn must never remain in bot_pending_actions for replay")
+        XCTAssertFalse(BotActionRetryPolicy.isRetryable(reason: "cancelled"))
+        XCTAssertFalse(BotActionRetryPolicy.isRetryable(reason: "aborted"))
+    }
+
+    func testRebuiltMainSessionIDAlwaysFitsD6IdentifierLimit() {
+        let cases = [
+            "main",
+            "agent-6c95dc4b69415ebe",
+            "25486e2c-7b1e-4a84-977d-a17dd772c6e2",
+            String(repeating: "a", count: 80),
+        ]
+        for botID in cases {
+            let sid = BotDSHRemoteRuntime.makeRebuiltMainSessionID(
+                botId: botID, suffix: "91ec1244-bfd3-4c33-97b0-f4fc48fe73cf")
+            XCTAssertTrue(sid.hasPrefix("gb-"), sid)
+            XCTAssertLessThanOrEqual(sid.count, 64, "rolled session ID must fit D6 64-char limit: \(sid)")
+            XCTAssertTrue(
+                sid.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "_" || $0 == "-") },
+                "rolled session ID must contain only D6 identifier chars: \(sid)")
+        }
+    }
+
+    func testUserMessageSteeredAfterNextStepsCardUnsuppressesAssistantReply() async throws {
+        let fixture = try makeBotMCPFixture()
+        defer { fixture.cleanup() }
+        let steeredUser = BotScriptedEvent("user/message", .object([
+            "content": .array([.object(["type": .string("text"), "text": .string("你好，说出你的名字。")])]),
+            "source": .object(["kind": .string("user"), "rpcId": .string("user-action:steer-1")]),
+        ]), time: 1_015)
+        let transport = BotScriptedRemoteTransport(scripts: [
+            "gb-main": [[
+                .turn(1),
+                .assistant("我是刚上线的助手。", time: 1_001),
+                .toolCall("mcp__phone__show_next_steps", id: "call-steps", arguments: "{}", time: 1_002),
+                .toolResult(id: "call-steps", failed: false, text: "已显示建议下一步卡片；回合应在此结束，等待用户选择。", time: 1_003),
+                .assistant("这是应被抑制的卡片收尾废话。", time: 1_010),
+                steeredUser,
+                .delta("我是 R6AllowBot。", time: 1_016),
+                .assistant("我是 R6AllowBot。", time: 1_018),
+                .end("completed", turn: 1, time: 1_020),
+            ]],
+        ])
+        let remote = try await BotDSHRemoteRuntime(transport: transport, runtime: fixture.runtime)
+        let result = try await remote.sendUserMessage("onboarding")
+        XCTAssertEqual(result.status, "completed")
+
+        let events = try await botEvents(fixture.store)
+        let assistantTexts = events
+            .filter { $0.type == "conversation.assistant_message" }
+            .compactMap { $0.data["text"]?.stringValue }
+        XCTAssertTrue(assistantTexts.contains("我是刚上线的助手。"))
+        XCTAssertFalse(assistantTexts.contains("这是应被抑制的卡片收尾废话。"),
+                       "post-card wrap-up prose before any new user message must remain suppressed")
+        XCTAssertTrue(assistantTexts.contains("我是 R6AllowBot。"),
+                      "assistant reply to a steered user message after show_next_steps must not be swallowed")
+    }
+
     /// The pre-accept window must not open a second turn. Two sends that arrive
     /// before the first prompt is accepted wait in the host admission gate;
     /// once accepted they steer into the same active turn, in send order.
@@ -560,7 +672,7 @@ final class BotDSHRemoteRuntimeTests: XCTestCase {
                     texts.append(text)
                 case .event(let event):
                     if event["type"]?.stringValue == "turn/end" { return texts }
-                case .streamStart:
+                case .streamStart, .reasoningStarted, .toolCallProgress:
                     break
                 }
             }
@@ -697,6 +809,7 @@ final class BotDSHRemoteRuntimeTests: XCTestCase {
         XCTAssertTrue(verifierPrompt.contains("record://session/gb-created-1#2"))
         XCTAssertFalse(verifierPrompt.contains("DONE: I wrote REPORT.md"),
                        "the verifier gets raw record refs, not the child's self-report")
+        try await waitForParentWake(transport, taskId: started.taskId)
         XCTAssertEqual(transport.promptRequestIds.last?.requestId, "task-settled:\(started.taskId)")
 
         let wake = try XCTUnwrap(transport.prompts["gb-main"]?.text)
@@ -898,6 +1011,7 @@ final class BotDSHRemoteRuntimeTests: XCTestCase {
             $0.type == "task.settled" && $0.data["task_id"]?.stringValue == started.taskId
         })
         XCTAssertEqual(settledEvent.data["verification"]?["output"]?.stringValue, "unavailable")
+        try await waitForParentWake(transport, taskId: started.taskId)
         let wake = try XCTUnwrap(transport.prompts["gb-main"]?.text)
         XCTAssertTrue(wake.contains("[verification] uncertain"))
     }
@@ -967,6 +1081,7 @@ final class BotDSHRemoteRuntimeTests: XCTestCase {
         XCTAssertEqual(verification.verdict, .uncertain)
         XCTAssertEqual(verification.output, "invalid")
         XCTAssertTrue(verification.unverified.contains("Verifier output format invalid"))
+        try await waitForParentWake(transport, taskId: started.taskId)
         let wake = try XCTUnwrap(transport.prompts["gb-main"]?.text)
         XCTAssertTrue(wake.contains("[verification] uncertain"))
         let events = try await botEvents(fixture.store)
@@ -1017,6 +1132,7 @@ final class BotDSHRemoteRuntimeTests: XCTestCase {
         XCTAssertEqual(reported.principal.kind, "verifier")
         XCTAssertEqual(reported.data["verification"]?["verdict"]?.stringValue, "uncertain")
         XCTAssertEqual(reported.data["verification"]?["output"]?.stringValue, "invalid")
+        try await waitForParentWake(transport, taskId: started.taskId)
         let wake = try XCTUnwrap(transport.prompts["gb-main"]?.text)
         XCTAssertTrue(wake.contains("[verification] uncertain"))
         XCTAssertFalse(wake.contains("[verification] passed"))
@@ -1859,6 +1975,127 @@ final class BotDSHRemoteRuntimeTests: XCTestCase {
         XCTAssertEqual(after.steerTails, 0, "the steer tail must not stay registered")
         XCTAssertEqual(after.cancelledWaiters, 0, "no cancelled waiter may be left behind")
 
+    }
+
+    /// Cross-platform twin of Android Bug #11: a back-to-back user message that
+    /// arrives after Turn 1's `turn/end` while Turn 1 is suspended inside
+    /// `opened.close()` MUST NOT steer into the finished Turn 1 (which would
+    /// return Turn 1's result without opening a follow stream for Turn 2).
+    /// Instead it must queue behind Turn 1's settlement and open its own fresh
+    /// `follow` mux for Turn 2.
+    func testBackToBackChatDuringPreviousFollowCloseQueuesWithFreshFollowInsteadOfSteer() async throws {
+        let fixture = try makeBotMCPFixture()
+        defer { fixture.cleanup() }
+        let base = BotScriptedRemoteTransport(scripts: [
+            "gb-main": [
+                [.turn(1), .assistant("turn-1-reply"), .end(turn: 1)],
+                [.turn(2), .assistant("turn-2-reply"), .end(turn: 2)],
+            ],
+        ])
+        let gate = FirstMuxCloseGate()
+        let transport = GatedCloseTransport(base: base, gate: gate)
+        let remote = try await BotDSHRemoteRuntime(
+            transport: transport, runtime: fixture.runtime, now: { 1_000 })
+
+        let first = Task { try await remote.sendUserMessage("first") }
+        await gate.waitUntilCloseEntered()
+
+        // Turn 1 has already seen `turn/end` and is suspended inside `opened.close()`.
+        let second = Task { try await remote.sendUserMessage("second") }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(base.steerPromptAttempts, 0,
+                       "Turn 2 must never steer into Turn 1 during mux.close()")
+
+        await gate.releaseClose()
+        let r1 = try await withAdmissionTimeout(3) { try await first.value }
+        let r2 = try await withAdmissionTimeout(3) { try await second.value }
+        XCTAssertEqual(r1.status, "completed")
+        XCTAssertEqual(r1.text, "turn-1-reply")
+        XCTAssertEqual(r2.status, "completed")
+        XCTAssertEqual(r2.text, "turn-2-reply",
+                       "Turn 2 must collect its own follow stream instead of returning Turn 1's answer")
+        XCTAssertEqual(base.openMuxCount, 2,
+                       "Turn 2 must open its own fresh follow mux")
+        XCTAssertEqual(base.promptHistory.map(\.mode), ["queue", "queue"],
+                       "Neither back-to-back turn may use steer once Turn 1 is terminal")
+    }
+}
+
+private actor FirstMuxCloseGate {
+    private var closeEntered = false
+    private var closeReleased = false
+    private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
+    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func enterCloseAndWait() async {
+        closeEntered = true
+        let waiters = enteredWaiters
+        enteredWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+        if !closeReleased {
+            await withCheckedContinuation { releaseWaiters.append($0) }
+        }
+    }
+
+    func waitUntilCloseEntered() async {
+        if closeEntered { return }
+        await withCheckedContinuation { enteredWaiters.append($0) }
+    }
+
+    func releaseClose() {
+        closeReleased = true
+        let waiters = releaseWaiters
+        releaseWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+    }
+}
+
+private final class GatedCloseTransport: DSHRemoteTransport, @unchecked Sendable {
+    private let base: BotScriptedRemoteTransport
+    private let gate: FirstMuxCloseGate
+    private let lock = NSLock()
+    private var gatedFirstMux = false
+
+    init(base: BotScriptedRemoteTransport, gate: FirstMuxCloseGate) {
+        self.base = base
+        self.gate = gate
+    }
+
+    func call(_ endpoint: String, args: BotJSONValue) async throws -> BotJSONValue {
+        try await base.call(endpoint, args: args)
+    }
+
+    func openMux() async throws -> any DSHMuxConnection {
+        let mux = try await base.openMux()
+        lock.lock()
+        let shouldGate = !gatedFirstMux
+        if shouldGate { gatedFirstMux = true }
+        lock.unlock()
+        if shouldGate {
+            return GatedCloseMux(base: mux, gate: gate)
+        }
+        return mux
+    }
+
+    func authenticationFailed() async {
+        await base.authenticationFailed()
+    }
+}
+
+private final class GatedCloseMux: DSHMuxConnection, @unchecked Sendable {
+    private let base: any DSHMuxConnection
+    private let gate: FirstMuxCloseGate
+
+    init(base: any DSHMuxConnection, gate: FirstMuxCloseGate) {
+        self.base = base
+        self.gate = gate
+    }
+
+    func send(_ frame: BotJSONValue) async throws { try await base.send(frame) }
+    func receive() async throws -> BotJSONValue? { try await base.receive() }
+    func close() async {
+        await gate.enterCloseAndWait()
+        await base.close()
     }
 }
 

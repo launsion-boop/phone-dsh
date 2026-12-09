@@ -546,9 +546,18 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         // replacement Worker. A refused park above has not changed anything yet.
         pendingRecovery = false
         parking = true
+        defer { parking = false }
         setState(.draining)
         beginDescendantDrainWindow()
         var interrupted: [String: [PhoneDSHExpectedTerminalTurn]] = [:]
+        let parkStart = Date()
+        var descendantMS = 0
+        var gracefulMS = 0
+        var abortMS = 0
+        var inFlightMS = 0
+        var closeMS = 0
+        var preInFlightPaths: [String] = []
+        var preInFlightWrites = 0
         do {
             switch await runtime.machine.currentState() {
             case .running:
@@ -570,20 +579,40 @@ public actor PhoneDSHHost: PhoneDSHHosting {
                 if stopping {
                     await sendDrainLifecycle(runtime)
                 } else {
+                    let t0 = Date()
                     await drainDescendantsBeforeGracefulPark(runtime)
+                    descendantMS = Int(Date().timeIntervalSince(t0) * 1000)
+                    let t1 = Date()
                     await drainOpenTurnsGracefullyBeforePark(runtime)
+                    gracefulMS = Int(Date().timeIntervalSince(t1) * 1000)
                 }
+                let t2 = Date()
                 interrupted = try await abortOpenSessionTurnsForPark(runtime)
+                abortMS = Int(Date().timeIntervalSince(t2) * 1000)
+                preInFlightPaths = await runtime.coordinator.inFlightExchangePaths()
+                preInFlightWrites = await runtime.coordinator.inFlightWriteFrameCount()
+                let t3 = Date()
                 try await drainInFlightWork(runtime)
+                inFlightMS = Int(Date().timeIntervalSince(t3) * 1000)
             case .draining:
                 if stopping {
                     await sendDrainLifecycle(runtime)
                 } else {
+                    let t0 = Date()
                     await drainDescendantsBeforeGracefulPark(runtime)
+                    descendantMS = Int(Date().timeIntervalSince(t0) * 1000)
+                    let t1 = Date()
                     await drainOpenTurnsGracefullyBeforePark(runtime)
+                    gracefulMS = Int(Date().timeIntervalSince(t1) * 1000)
                 }
+                let t2 = Date()
                 interrupted = try await abortOpenSessionTurnsForPark(runtime)
+                abortMS = Int(Date().timeIntervalSince(t2) * 1000)
+                preInFlightPaths = await runtime.coordinator.inFlightExchangePaths()
+                preInFlightWrites = await runtime.coordinator.inFlightWriteFrameCount()
+                let t3 = Date()
                 try await drainInFlightWork(runtime)
+                inFlightMS = Int(Date().timeIntervalSince(t3) * 1000)
             case .parked:
                 break
             default:
@@ -595,7 +624,16 @@ public actor PhoneDSHHost: PhoneDSHHosting {
             if let probe = drainWindowProbe {
                 try await probe(runtime.log)
             }
+            let t4 = Date()
             try await closeRuntimeForPark(runtime, interruptedSessions: interrupted)
+            closeMS = Int(Date().timeIntervalSince(t4) * 1000)
+            let totalMS = Int(Date().timeIntervalSince(parkStart) * 1000)
+            if totalMS >= 1500 {
+                let pathsText = preInFlightPaths.isEmpty ? "none" : preInFlightPaths.joined(separator: ",")
+                eventBus.send(.console(ConsolePayload(
+                    level: .info,
+                    text: "park-timing total_ms=\(totalMS) descendant_ms=\(descendantMS) graceful_ms=\(gracefulMS) abort_ms=\(abortMS) inflight_ms=\(inFlightMS) close_ms=\(closeMS) pre_api=\(preInFlightPaths.count) pre_paths=\(pathsText) pre_writes=\(preInFlightWrites)")))
+            }
         } catch {
             await failClassifying(error, context: "park")
             throw error
@@ -966,6 +1004,10 @@ public actor PhoneDSHHost: PhoneDSHHosting {
     ///
     /// `park()` / `resume()` remain the background path and are unchanged.
     public func plannedRestart(reason: String) async throws {
+        try await plannedRestart(reason: reason, drainTimeout: nil)
+    }
+
+    public func plannedRestart(reason: String, drainTimeout: TimeInterval?) async throws {
         try beginExclusiveOperation(.restart)
         defer { endExclusiveOperation(.restart) }
         guard let runtime else { throw PhoneDSHError.notStarted }
@@ -986,7 +1028,7 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         runtime.machine.admission.set(.closed)
         setState(.draining)
         do {
-            let timeout = max(0, configuration.drainDeadline)
+            let timeout = max(0, drainTimeout ?? configuration.drainDeadline)
             let idle = await runtime.coordinator.waitForDrainQuiescence(timeout: timeout)
             if !idle {
                 // The controller deadline aborts the wait; the Worker's
@@ -1829,7 +1871,18 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         }
         // Resume and the user-reset runtime branch both boot a fresh Worker;
         // a child journal left open by the parked/failed Worker has no
-        // resident Activation in it.
+        // resident Activation in it. Shut down any still-attached previous
+        // engine first (e.g. after an aborted park that entered Backoff) so
+        // no old Worker can write while inactive VFS paths are pruned and the
+        // overlay is repacked.
+        if let existing = self.runtime?.engine {
+            await shutdownEngineBestEffort(existing)
+            if var services = self.runtime {
+                services.engine = nil
+                self.runtime = services
+            }
+        }
+        await pruneInactiveVFSPathsIfNeeded(log: runtime.log, authority: runtime.authority)
         beginWorkerIncarnation()
         beginWorkerBootID()
         await runtime.coordinator.prepareForReboot()
@@ -1940,12 +1993,12 @@ public actor PhoneDSHHost: PhoneDSHHosting {
             try await repairSessionsInterruptedAtPark(runtime,
                                                       cancellation: cancellation)
         }
-        if reconcileOrphans || repairsInterruptedPark {
-            // A park that left a turn interrupted may also have left its D13
-            // step at `tool_dispatched`; never reopen admission over it.
-            try await waitForWorkerToCloseOrphanSteps(
-                runtime, reason: reconcileOrphans ? "boot-retry" : "park-interrupted")
-        }
+        // D13: never open admission over an orphaned non-terminal step on any
+        // resume/backoff-recovery path. A boot with no open step returns at once.
+        let orphanReason = reconcileOrphans
+            ? "boot-retry"
+            : (repairsInterruptedPark ? "park-interrupted" : "resume-recovery")
+        try await waitForWorkerToCloseOrphanSteps(runtime, reason: orphanReason)
         if resume != nil { beginResumePhase("running") }
         try await sendOpenFrames(hello.connection, runtime: runtime)
         setState(.running)
@@ -3212,6 +3265,61 @@ public actor PhoneDSHHost: PhoneDSHHosting {
             log: runtime.log)
     }
 
+    /// Host-only inactive VFS subtree pruning. Requires a parked host so no
+    /// Worker is connected while `.remove` records advance the WAL.
+    public func pruneVFSPathsWhenParked(
+        _ paths: [String]
+    ) async throws -> PhoneDSHVFSPruneResult {
+        guard let runtime else {
+            throw PhoneDSHError.notStarted
+        }
+        let state = await runtime.machine.currentState()
+        guard state == .parked else {
+            throw PhoneDSHError.invalidState(
+                "pruneVFSPathsWhenParked requires a parked host (current \(state))")
+        }
+        let result = try await VFSPathPruning.apply(
+            paths: paths,
+            workspaceRoot: configuration.workspaceRoot,
+            log: runtime.log)
+        if !result.removedPaths.isEmpty {
+            let pos = await runtime.log.positions()
+            let currentSeq = await runtime.authority.current.walSeq
+            if pos.durableMseq > currentSeq {
+                _ = try await runtime.authority.recordWalSeq(pos.durableMseq)
+            }
+        }
+        return result
+    }
+
+    /// Runs `configuration.inactiveVFSPathsToPrune` while no Worker is running
+    /// (cold start after WAL recovery, or parked/restart before overlay repack).
+    /// Best-effort: logs and continues if pruning fails so boot is never blocked.
+    private func pruneInactiveVFSPathsIfNeeded(log: WorkspaceLog,
+                                               authority: FenceAuthority) async {
+        guard let provider = configuration.inactiveVFSPathsToPrune else { return }
+        let candidates = await provider()
+        guard !candidates.isEmpty else { return }
+        do {
+            let result = try await VFSPathPruning.apply(
+                paths: candidates,
+                workspaceRoot: configuration.workspaceRoot,
+                log: log)
+            guard !result.removedPaths.isEmpty else { return }
+            let pos = await log.positions()
+            let currentSeq = await authority.current.walSeq
+            if pos.durableMseq > currentSeq {
+                _ = try await authority.recordWalSeq(pos.durableMseq)
+            }
+            NSLog("phone-dsh: pruned %d inactive VFS path(s) (lastMseq=%llu, droppedSegments=%d)",
+                  result.removedPaths.count,
+                  result.lastMseq ?? 0,
+                  result.droppedSegments.count)
+        } catch {
+            NSLog("phone-dsh: inactive VFS prune skipped: %@", String(describing: error))
+        }
+    }
+
     /// Stops the host. Running/draining hosts are parked first so the WAL epoch
     /// closes in the D18 order and the fence covers the tail; then the
     /// listener, controller and gateway are released. A `Remote`/`Reclaiming`
@@ -3227,8 +3335,12 @@ public actor PhoneDSHHost: PhoneDSHHosting {
     }
 
     private func stopWithoutGate() async throws {
-        // A teardown also discards any deferred termination recovery.
+        // A teardown also discards any deferred termination recovery and
+        // unregisters the process-lifecycle notification observers so a stopped
+        // host never keeps firing foreground callbacks.
         pendingRecovery = false
+        processLifecycle?.stop()
+        processLifecycle = nil
         if runtime == nil {
             setState(.stopped)
             // Consumers of the single event sequence observe the end of the
@@ -3239,12 +3351,12 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         var drainError: Error?
         if state == .running || state == .draining {
             stopping = true
+            defer { stopping = false }
             do {
                 try await parkWithoutGate()
             } catch {
                 drainError = error
             }
-            stopping = false
         }
         let snapshot = await diagnostics()
         machineObserver?.cancel()
@@ -3784,6 +3896,7 @@ public actor PhoneDSHHost: PhoneDSHHosting {
             if recovery.durableMseq > persistedFence.walSeq {
                 _ = try await authority.recordWalSeq(recovery.durableMseq)
             }
+            await pruneInactiveVFSPathsIfNeeded(log: log, authority: authority)
             let leaseVerifier = await authority.backoffLeaseVerifier(presented: {
                 await authority.wireFence()
             })
@@ -3819,7 +3932,9 @@ public actor PhoneDSHHost: PhoneDSHHosting {
             let stepMachine = try StepMachine(
                 root: configuration.workspaceRoot,
                 journalDurableJseq: { sessionID in
-                    await journalDurability.durableJseq(sessionID: sessionID)
+                    let tracked = await journalDurability.durableJseq(sessionID: sessionID)
+                    let logged = await log.journalDurableJseq(sessionID: sessionID)
+                    return max(tracked, logged)
                 })
             let ledger = try SideEffectLedger(root: configuration.workspaceRoot)
             let recoveredJournal = await log.recoveredJournalSnapshot()
@@ -3958,6 +4073,12 @@ public actor PhoneDSHHost: PhoneDSHHosting {
             }
             try await verifyLease(hello, runtime: services)
             await coordinator.finishWorkerBoot()
+            // D13: settle any prior-incarnation non-terminal step loaded from
+            // disk (e.g. a `tool_dispatched` step left behind by an earlier
+            // crash/relaunch) before opening admission so the first park() does
+            // not stall 20 s on a step no live Worker owns. No-op when clean.
+            try await waitForWorkerToCloseOrphanSteps(
+                services, reason: "cold-start-recovery")
             try await sendOpenFrames(hello.connection, runtime: services)
             setState(.running)
             bootMark("running")
@@ -4439,8 +4560,11 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         await runtime.loopback.stop()
         if interruptedSessions.isEmpty {
             // No frame can arrive now; let the handlers that were already
-            // dispatching finish so the seal observes their WAL tail.
+            // dispatching finish so the seal observes their WAL tail, then
+            // clear closed connections and any orphaned API tokens before the
+            // next resume.
             _ = await runtime.coordinator.waitForInboundWritesToQuiesce()
+            await runtime.coordinator.prepareForReboot()
         } else {
             // The interrupted exit left the non-quiescent old connection in
             // the table. Close it and wait for its receive loop before the
@@ -4760,11 +4884,26 @@ public actor PhoneDSHHost: PhoneDSHHosting {
                                                   text: line.text)))
         case .terminated(let count):
             terminations = max(terminations, count)
+            #if DEBUG
+            DebugTelemetryBridge.record("worker.process_terminated", fields: [
+                "termination_count": count,
+                "parking": parking,
+                "foreground": isForeground,
+                "ok": false,
+            ])
+            #endif
             eventBus.send(.webContentTerminated(count))
             if !parking { await recoverAfterTermination(count) }
         case .restarted(let report):
             publishRestart(report)
-        case .bootReady, .loaded:
+        case .bootReady:
+            #if DEBUG
+            DebugTelemetryBridge.record("worker.boot_ready", fields: [
+                "terminations": terminations,
+                "ok": true,
+            ])
+            #endif
+        case .loaded:
             break
         }
     }
@@ -4777,6 +4916,12 @@ public actor PhoneDSHHost: PhoneDSHHosting {
     /// copy and passes through unchanged.
     private func publishRestart(_ report: WebEngineRestartReport) {
         guard publishedRestartBootIDs.insert(report.bootID).inserted else { return }
+        #if DEBUG
+        DebugTelemetryBridge.record("worker.restarted", fields: [
+            "boot_id": report.bootID,
+            "reason": String(describing: report.reason),
+        ])
+        #endif
         eventBus.send(.restarted(report))
     }
 
@@ -5082,6 +5227,7 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         await runtime.coordinator.prepareForReboot()
         // Pick up every acknowledged mutation since the last epoch before the
         // page reloads; the overlay route serves this file.
+        await pruneInactiveVFSPathsIfNeeded(log: runtime.log, authority: runtime.authority)
         _ = try await runtime.log.overlay(bootID: bootID)
         let report = try await bootEngine(runtime, reason: reason)
         if incarnationCutoffAfterBoot {
@@ -5483,13 +5629,24 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         stepMachine: StepMachine,
         tracker: JournalDurabilityTracker) async {
         stopEpochCloseStorageObserver()
-        guard let responseLog else { return }
         epochCloseStorageObserverID = await log.addEpochCloseObserver {
             [weak self] _ in
             guard let self else { return }
-            await self.reclaimResponseLogAfterEpochClose(responseLog: responseLog,
-                                                         stepMachine: stepMachine,
-                                                         tracker: tracker)
+            if let responseLog {
+                await self.reclaimResponseLogAfterEpochClose(log: log,
+                                                             responseLog: responseLog,
+                                                             stepMachine: stepMachine,
+                                                             tracker: tracker)
+            }
+            // Also prune terminal steps covered by `log.journalDurableJseq`
+            // (including recovered sessions from prior launches that did not
+            // emit a fresh per-session `JournalAck` in this epoch).
+            _ = try? await stepMachine.fsyncPendingLogs()
+            let loadedSteps = await stepMachine.allRecords()
+            let abandoned = Set(loadedSteps
+                .filter { $0.state == .abandoned }.map(\.stepKey))
+            _ = try? await stepMachine.pruneTerminalSteps(
+                referencedStepKeys: abandoned)
         }
     }
 
@@ -5501,6 +5658,7 @@ public actor PhoneDSHHost: PhoneDSHHosting {
     }
 
     private func reclaimResponseLogAfterEpochClose(
+        log: WorkspaceLog,
         responseLog: ResponseLog,
         stepMachine: StepMachine,
         tracker: JournalDurabilityTracker) async {
@@ -5512,7 +5670,7 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         // response would be gone before the Recovering replay window opens.
         if state == .draining || state == .starting { return }
         if let runtime, await runtime.machine.currentState() != .running { return }
-        let durable = await tracker.snapshot()
+        let trackedDurable = await tracker.snapshot()
         // W3 does not edit StepMachine (its owning unit did): the host derives
         // the same fact from the public records. Every loaded step must be
         // terminal and its terminal evidence level-2 durable. With no loaded
@@ -5521,6 +5679,11 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         // remains an LRU cache).
         let records = await stepMachine.allRecords()
         guard !records.isEmpty else { return }
+        var durableBySession = trackedDurable
+        for sessionID in Set(records.map(\.sessionID)) {
+            let logged = await log.journalDurableJseq(sessionID: sessionID)
+            durableBySession[sessionID] = max(durableBySession[sessionID] ?? 0, logged)
+        }
         guard records.allSatisfy({ record in
             guard record.state.isTerminal else { return false }
             if let evidence = record.execEvidence,
@@ -5533,7 +5696,7 @@ public actor PhoneDSHHost: PhoneDSHHosting {
             case .journaled:
                 guard let jseq = record.completionJseq ?? record.jseq,
                       jseq > 0,
-                      jseq <= (durable[record.sessionID] ?? 0) else { return false }
+                      jseq <= (durableBySession[record.sessionID] ?? 0) else { return false }
                 return true
             case .abandoned:
                 return true

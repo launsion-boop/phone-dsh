@@ -828,6 +828,10 @@ public actor BotMCPRuntime {
         suppressingTextSessions.insert(sessionId)
     }
 
+    public func unsuppressText(sessionId: String) {
+        suppressingTextSessions.remove(sessionId)
+    }
+
     /// Snapshot the current turn authority for one registered call. The
     /// origin comes only from `beginTurn`, which the host feeds from the DSH
     /// `source.rpcId`; a hidden or held session is never a user turn even if

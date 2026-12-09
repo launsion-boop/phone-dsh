@@ -385,6 +385,75 @@ final class PendingActionTests: XCTestCase {
         try await reopened.close()
     }
 
+    func testClearPendingActionsAndPruneOrphanedPendingActions() async throws {
+        let store = try makeStore(now: 1_000)
+        try await store.recordPendingAction(Self.chatAction(nonce: "m-1", botID: "main"), now: 1_000)
+        try await store.recordPendingAction(Self.chatAction(nonce: "d-1", botID: "deleted-a"), now: 1_100)
+        try await store.recordPendingAction(Self.chatAction(nonce: "d-2", botID: "deleted-a"), now: 1_200)
+        try await store.recordPendingAction(Self.chatAction(nonce: "d-3", botID: "deleted-b"), now: 1_300)
+
+        await assertEqualAsync(try await store.clearPendingActions(botID: "deleted-a"), 2)
+        await assertEqualAsync(try await store.pendingActions(botID: "deleted-a"), [])
+        await assertEqualAsync(try await store.pendingActions(botID: "main").map(\.nonce), ["m-1"])
+        await assertEqualAsync(try await store.pendingActions(botID: "deleted-b").map(\.nonce), ["d-3"])
+
+        // Empty retaining set is a safety no-op.
+        await assertEqualAsync(try await store.pruneOrphanedPendingActions(retainingBotIDs: []), 0)
+        await assertEqualAsync(try await store.pendingActions(botID: "deleted-b").map(\.nonce), ["d-3"])
+
+        // Live roster prunes remaining orphaned bot rows while preserving live bots.
+        await assertEqualAsync(
+            try await store.pruneOrphanedPendingActions(retainingBotIDs: ["main"]), 1)
+        await assertEqualAsync(try await store.pendingActions(botID: "deleted-b"), [])
+        await assertEqualAsync(try await store.pendingActions(botID: "main").map(\.nonce), ["m-1"])
+        try await store.close()
+    }
+
+    func testPruneCommittedPendingActionsPreservesRecentUndeliveredCardAnswersAndUncommittedChat() async throws {
+        let store = try makeStore(now: 100_000)
+
+        // 1. Committed non-cardAnswer (chat): always pruned.
+        let committedChat = Self.chatAction(nonce: "chat-committed")
+        try await store.recordPendingAction(committedChat, now: 99_000)
+        _ = try await store.performAndRecord(
+            action: committedChat, plan: Self.plan(eventID: "evt-chat", nonce: "chat-committed"))
+
+        // 2. Uncommitted chat (old): untouched by committed-pruner.
+        let uncommittedChat = Self.chatAction(nonce: "chat-uncommitted")
+        try await store.recordPendingAction(uncommittedChat, now: 1_000)
+
+        // 3. Committed cardAnswer older than cutoff: pruned.
+        let oldCard = BotUserAction(nonce: "card-old", botID: "main", kind: .cardAnswer,
+                                    cardID: "c-old", optionID: "o0")
+        try await store.recordPendingAction(oldCard, now: 1_000)
+        _ = try await store.performAndRecord(
+            action: oldCard, plan: Self.cardAnswerPlan(eventID: "evt-card-old"))
+
+        // 4. Recent committed cardAnswer whose prompt was delivered: pruned.
+        let deliveredCard = BotUserAction(nonce: "card-delivered", botID: "main", kind: .cardAnswer,
+                                          cardID: "c-del", optionID: "o0")
+        try await store.recordPendingAction(deliveredCard, now: 99_000)
+        _ = try await store.performAndRecord(
+            action: deliveredCard, plan: Self.cardAnswerPlan(eventID: "evt-card-del"))
+
+        // 5. Recent committed cardAnswer whose prompt has NOT been delivered: kept!
+        let recentUndeliveredCard = BotUserAction(nonce: "card-recent", botID: "main", kind: .cardAnswer,
+                                                  cardID: "c-recent", optionID: "o0")
+        try await store.recordPendingAction(recentUndeliveredCard, now: 99_500)
+        _ = try await store.performAndRecord(
+            action: recentUndeliveredCard, plan: Self.cardAnswerPlan(eventID: "evt-card-recent"))
+
+        let pruned = try await store.pruneCommittedPendingActions(
+            botID: "main",
+            cardAnswerOlderThanMS: 50_000,
+            deliveredCardAnswerNonces: ["card-delivered"])
+        XCTAssertEqual(pruned, 3)
+        await assertEqualAsync(
+            try await store.pendingActions(botID: "main").map(\.nonce),
+            ["chat-uncommitted", "card-recent"])
+        try await store.close()
+    }
+
     // MARK: - Helpers
 
     private func makeStore(now: Int64 = 1_000) throws -> SQLiteDomainStore {

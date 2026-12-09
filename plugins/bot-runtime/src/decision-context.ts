@@ -275,7 +275,7 @@ export function queryFromMessages(
   // onboarding/held block can never consume the 600-scalar prefix; the prior
   // user turn is optional background, never a prefix.
   const selected = (userMessages.length > 0 ? userMessages : visible).slice(-2)
-  const ordered = selected.length > 1 ? [selected[1], selected[0]] : selected
+  const ordered = selected.length > 1 ? [selected[1]!, selected[0]!] : selected
   return bounded(ordered
     .map(messageText)
     .join('\n')
@@ -581,6 +581,13 @@ export function createPhoneDecisionContextSource(
   ctx: Context,
   limits: DecisionContextLimitsResolved = DECISION_CONTEXT_DEFAULTS,
 ): DecisionContextSource {
+  // Scope synthetic call IDs to this Worker incarnation so a restart never
+  // collides with a prior boot's D20 idempotency key (`xl1-sha256(sid\ncallId)`).
+  const bootToken = (
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 8)
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  )
   let nextCallId = 0
   return async ({ sessionId, turn, step, query, origin, agent, signal }) => {
     nextCallId += 1
@@ -605,7 +612,7 @@ export function createPhoneDecisionContextSource(
       const batch = await ctx.tools.execute({
         calls: [{
           type: 'tool-call',
-          id: `dshbot-decision-${nextCallId}` as ToolCallId,
+          id: `dshbot-decision-${bootToken}-${nextCallId}` as ToolCallId,
           name: BOT_DECISION_CONTEXT_TOOL,
           arguments: JSON.stringify(argumentsValue),
         }],
@@ -613,12 +620,12 @@ export function createPhoneDecisionContextSource(
         ...agent === undefined ? {} : { agent },
       })
       const result = batch.results[0]?.result
+      if (signal.aborted) throw new DecisionContextSourceError('aborted')
       if (result === undefined) throw new DecisionContextSourceError('host-result-missing')
       if (result.isError) {
         const code = hostFailureCode(result.value)
         throw new DecisionContextSourceError(code === undefined ? 'host-error' : `host-error:${code}`)
       }
-      if (signal.aborted) throw new DecisionContextSourceError('aborted')
       if (!isRecord(result.value)) throw new DecisionContextSourceError('host-value-malformed')
       const value = result.value.structuredContent
       if (!isRecord(value) || value.schema !== BOT_DECISION_CONTEXT_RESULT_SCHEMA) {

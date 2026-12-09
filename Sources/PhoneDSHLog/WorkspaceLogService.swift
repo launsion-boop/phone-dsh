@@ -727,6 +727,12 @@ public actor WorkspaceLog: WorkspaceLogging {
         await journal.lastJseq(sessionID: sessionID)
     }
 
+    /// Highest level-2 durable journal position of one session (includes
+    /// recovered sessions once this process has completed an epoch close).
+    public func journalDurableJseq(sessionID: String) async -> UInt64 {
+        await journal.durableJseq(sessionID: sessionID)
+    }
+
     /// Validated persisted journal bodies, in file order, for projection
     /// recovery after a crash between append and the handler callback.
     public func recoveredJournalSnapshot() async -> [JournalBody] {

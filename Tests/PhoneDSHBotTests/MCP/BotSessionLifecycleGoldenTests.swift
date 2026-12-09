@@ -617,6 +617,12 @@ private final class LiveFrameRecorder: @unchecked Sendable {
         case .textDelta(let text):
             row["kind"] = "textDelta"
             row["text"] = text
+        case .reasoningStarted:
+            row["kind"] = "reasoningStarted"
+        case .toolCallProgress(let name, let bytes):
+            row["kind"] = "toolCallProgress"
+            row["name"] = name
+            row["bytes"] = String(bytes)
         case .event(let event):
             row["kind"] = "event"
             row["type"] = event["type"]?.stringValue ?? ""
