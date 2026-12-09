@@ -134,14 +134,16 @@ private struct MonogramPalette {
     let border: Color
 }
 
+// Every gradient stop keeps white monogram text at >= 4.5:1 (WCAG AA body text), so the
+// avatar stays legible when it shrinks to list size. Mirrors HardwareAvatar.kt.
 private let monogramPalettes: [MonogramPalette] = [
     MonogramPalette(top: Color(red: 0.145, green: 0.388, blue: 0.922), bottom: Color(red: 0.114, green: 0.306, blue: 0.847), border: Color(red: 0.576, green: 0.773, blue: 0.992).opacity(0.28)),
-    MonogramPalette(top: Color(red: 0.051, green: 0.580, blue: 0.533), bottom: Color(red: 0.059, green: 0.463, blue: 0.431), border: Color(red: 0.369, green: 0.918, blue: 0.831).opacity(0.28)),
+    MonogramPalette(top: Color(red: 0.059, green: 0.463, blue: 0.431), bottom: Color(red: 0.067, green: 0.369, blue: 0.349), border: Color(red: 0.369, green: 0.918, blue: 0.831).opacity(0.28)),
     MonogramPalette(top: Color(red: 0.486, green: 0.227, blue: 0.929), bottom: Color(red: 0.357, green: 0.129, blue: 0.714), border: Color(red: 0.769, green: 0.710, blue: 0.992).opacity(0.28)),
-    MonogramPalette(top: Color(red: 0.851, green: 0.467, blue: 0.024), bottom: Color(red: 0.706, green: 0.325, blue: 0.035), border: Color(red: 0.988, green: 0.827, blue: 0.302).opacity(0.28)),
+    MonogramPalette(top: Color(red: 0.706, green: 0.325, blue: 0.035), bottom: Color(red: 0.573, green: 0.251, blue: 0.055), border: Color(red: 0.988, green: 0.827, blue: 0.302).opacity(0.28)),
     MonogramPalette(top: Color(red: 0.882, green: 0.114, blue: 0.282), bottom: Color(red: 0.745, green: 0.071, blue: 0.235), border: Color(red: 0.992, green: 0.643, blue: 0.686).opacity(0.28)),
-    MonogramPalette(top: Color(red: 0.008, green: 0.518, blue: 0.780), bottom: Color(red: 0.012, green: 0.412, blue: 0.631), border: Color(red: 0.490, green: 0.827, blue: 0.988).opacity(0.28)),
-    MonogramPalette(top: Color(red: 0.020, green: 0.588, blue: 0.412), bottom: Color(red: 0.016, green: 0.471, blue: 0.341), border: Color(red: 0.431, green: 0.906, blue: 0.718).opacity(0.28)),
+    MonogramPalette(top: Color(red: 0.012, green: 0.412, blue: 0.631), bottom: Color(red: 0.027, green: 0.349, blue: 0.522), border: Color(red: 0.490, green: 0.827, blue: 0.988).opacity(0.28)),
+    MonogramPalette(top: Color(red: 0.016, green: 0.471, blue: 0.341), bottom: Color(red: 0.024, green: 0.373, blue: 0.275), border: Color(red: 0.431, green: 0.906, blue: 0.718).opacity(0.28)),
     MonogramPalette(top: Color(red: 0.200, green: 0.255, blue: 0.333), bottom: Color(red: 0.118, green: 0.161, blue: 0.231), border: Color(red: 0.580, green: 0.639, blue: 0.722).opacity(0.28)),
 ]
 
@@ -173,7 +175,8 @@ struct HardwareAvatarView: View {
                 officialAssetMark(
                     assetName: "HardwareAndroidMark",
                     fallbackSymbol: "tv",
-                    tint: Color(red: 0.239, green: 0.863, blue: 0.518),
+                    // Light mode uses a darker Android green so the glyph keeps >= 4.5:1 on the pale tile.
+                    tint: isDark ? Color(red: 0.239, green: 0.863, blue: 0.518) : Color(red: 0.082, green: 0.502, blue: 0.239),
                     bg: isDark ? Color(red: 0.075, green: 0.149, blue: 0.106) : Color(red: 0.929, green: 0.992, blue: 0.953),
                     border: isDark ? Color(red: 0.239, green: 0.863, blue: 0.518).opacity(0.22) : Color(red: 0.086, green: 0.639, blue: 0.290).opacity(0.18),
                     scale: 0.60

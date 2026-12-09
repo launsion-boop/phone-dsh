@@ -4,6 +4,7 @@ package com.phonedsh.probe.bot
 
 import com.phonedsh.account.TonoAccountNotice
 import com.phonedsh.account.TonoAccountState
+import com.phonedsh.gateway.TonoCloudResponsePolicy
 import com.phonedsh.ui.bot.page.BotSignInBannerReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,8 +13,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** The production cloud host, derived from the shipped origin so the fixtures track it. */
+private val cloudHost: String = requireNotNull(java.net.URI(TonoCloudResponsePolicy.CLOUD_ORIGIN).host)
+
 class BotSignInRequirementTest {
-    private val cloud = "https://pdsh.tonoai.cn/v1/llm/anthropic"
+    private val cloud = TonoCloudResponsePolicy.CLOUD_ORIGIN + "/v1/llm/anthropic"
 
     @Test
     fun `signed-out cloud profile without stored key asks to sign in`() {
@@ -33,7 +37,7 @@ class BotSignInRequirementTest {
             BotSignInRequirement.SignIn(TonoAccountNotice.REVERIFY_REQUIRED),
             BotSignInRequirement.resolve(
                 TonoAccountState.SignedOut(TonoAccountNotice.REVERIFY_REQUIRED),
-                "https://pdsh.tonoai.cn:443/v1/llm/anthropic",
+                "https://$cloudHost:443/v1/llm/anthropic",
                 hasStoredKey = false,
             ),
         )
@@ -57,9 +61,9 @@ class BotSignInRequirementTest {
     fun `non-cloud or invalid endpoints never ask for Tono sign-in`() {
         val nonCloud = listOf(
             "https://api.deepseek.com/anthropic",
-            "http://pdsh.tonoai.cn/v1/llm/anthropic",
-            "https://pdsh.tonoai.cn:8443/v1/llm/anthropic",
-            "https://user@pdsh.tonoai.cn/v1/llm/anthropic",
+            "http://$cloudHost/v1/llm/anthropic",
+            "https://$cloudHost:8443/v1/llm/anthropic",
+            "https://user@$cloudHost/v1/llm/anthropic",
             "not a url",
             null,
         )

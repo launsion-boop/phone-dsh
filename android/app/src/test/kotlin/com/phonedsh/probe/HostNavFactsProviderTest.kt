@@ -11,6 +11,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** The production cloud host, derived from the shipped origin so the fixtures track it. */
+private val cloudHost: String = requireNotNull(java.net.URI(TonoCloudResponsePolicy.CLOUD_ORIGIN).host)
+
 class HostNavFactsProviderTest {
     @Test
     fun `an empty store without a launch route stays authoritatively empty`() {
@@ -72,7 +75,7 @@ class HostNavFactsProviderTest {
     @Test
     fun `signed-in Tono cloud profile exempts local API key requirement`() {
         val cloud = ProbeLaunchConfig(deepseekBaseUrl = TonoCloudResponsePolicy.CLOUD_ORIGIN + "/v1/llm/anthropic")
-        val cloud443 = ProbeLaunchConfig(deepseekBaseUrl = "https://pdsh.tonoai.cn:443/v1/llm/anthropic")
+        val cloud443 = ProbeLaunchConfig(deepseekBaseUrl = "https://$cloudHost:443/v1/llm/anthropic")
 
         assertEquals(false, resolveProviderSetupRequired(cloud, ProviderKeyStatus.NOT_CONFIGURED, tonoSignedIn = true))
         assertEquals(false, resolveProviderSetupRequired(cloud, ProviderKeyStatus.UNKNOWN, tonoSignedIn = true))
@@ -85,10 +88,10 @@ class HostNavFactsProviderTest {
     fun `Tono sign-in never exempts non-cloud, insecure, non-443 or missing endpoints`() {
         val nonCloudEndpoints = listOf(
             "https://api.deepseek.com/anthropic",
-            "http://pdsh.tonoai.cn/v1/llm/anthropic",
-            "https://pdsh.tonoai.cn:8443/v1/llm/anthropic",
-            "https://user@pdsh.tonoai.cn/v1/llm/anthropic",
-            "https://evil-pdsh.tonoai.cn/v1/llm/anthropic",
+            "http://$cloudHost/v1/llm/anthropic",
+            "https://$cloudHost:8443/v1/llm/anthropic",
+            "https://user@$cloudHost/v1/llm/anthropic",
+            "https://evil-$cloudHost/v1/llm/anthropic",
         )
         for (endpoint in nonCloudEndpoints) {
             val launch = ProbeLaunchConfig(deepseekBaseUrl = endpoint)

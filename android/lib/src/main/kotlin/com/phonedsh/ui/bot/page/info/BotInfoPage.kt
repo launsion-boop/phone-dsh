@@ -90,6 +90,7 @@ import com.phonedsh.ui.page.PageFrame
 import com.phonedsh.ui.page.SessionSectionLabel
 import com.phonedsh.ui.surface.SettingsChevron
 import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.theme.LocalUiDarkTheme
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.PdshDialog
@@ -543,6 +544,10 @@ private fun BotInfoPresenceSection(presence: com.phonedsh.ui.bot.state.RoutinePr
                     .fillMaxWidth()
                     .heightIn(min = 42.dp)
                     .padding(vertical = 4.dp)
+                    // One accessibility node, like iOS `.accessibilityElement(children: .combine)`:
+                    // the status dot is decorative and the level text beside it is its label,
+                    // so colour is never the only signal.
+                    .semantics(mergeDescendants = true) {}
                     .testTag(BotInfoTags.PRESENCE_LEVEL),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -556,7 +561,8 @@ private fun BotInfoPresenceSection(presence: com.phonedsh.ui.bot.state.RoutinePr
                     Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF34C759)),
+                        // Light mode uses a darker green so the dot keeps >= 3:1 (non-text) on white.
+                        .background(if (LocalUiDarkTheme.current) Color(0xFF34C759) else Color(0xFF15803D)),
                 )
                 BasicText(
                     text = when (presence.level) {
