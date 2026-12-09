@@ -62,7 +62,10 @@ ANDROID_PAGE_REL = Path("android") / "lib" / "src" / "main" / "kotlin" / "com" /
 SCHEMA = "pdsh.ui.page-structure/1"
 
 #: Swift page name -> Android composable name where the two deliberately differ.
-ANDROID_ALIASES = {"SettingsAboutPage": "AboutPage"}
+ANDROID_ALIASES = {
+    "SettingsAboutPage": "AboutPage",
+    "MCPConnectorPage": "McpConnectorPage",
+}
 
 #: Page structs that stay embedded in their parent (README §1): no contract of their
 #: own unless an Android screen file exists for them. PR22 moved the settings index
@@ -164,6 +167,11 @@ BUTTON_TRIGGERS = (
     (r"\.confirmationDialog[ \t]*\(", "dialog-button"),
     (r"\bMenu[ \t]*\{", "menu-item"),
 )
+
+#: SF Symbols used on toolbar confirmation/cancellation/add buttons whose
+#: canonical action wording is carried by `.accessibilityLabel(...)`.
+TOOLBAR_ACTION_ICONS = frozenset({"checkmark", "xmark", "plus"})
+SYSTEM_IMAGE_RE = re.compile(r'\bImage\s*\(\s*systemName\s*:\s*"([^"]+)"\s*\)')
 
 
 class ExtractError(Exception):
@@ -1424,7 +1432,10 @@ class PageExtractor:
         if not ident:
             return []
         name = ident.group(1)
-        if name in self.members and name != "body" and masked[offset:end].strip() == name:
+        rest_after_ident = masked[offset + len(name):end].lstrip()
+        if (name in self.members and name != "body"
+                and (not rest_after_ident
+                     or (self.members[name]["kind"] == "var" and rest_after_ident.startswith(".")))):
             return self._classify_member(self.members[name], depth)
         call = call_parts(source, offset, end)
         if not call:
@@ -1702,10 +1713,23 @@ class PageExtractor:
         the steady state (last literal) is the label, the transient one an
         alternative. Without it a label wrapper kept only the first literal, so the
         contract named the transient `正在测试…` and lost `测试连接` entirely.
+        When branches use `NativeText("中文", "English")`, take each branch's
+        canonical Chinese argument rather than the trailing English literal.
         """
         expr = self.source.text[span[0]:span[1]]
         if " ? " not in expr or " : " not in expr:
             return None
+        masked_span = self.source.masked[span[0]:span[1]]
+        if masked_span.count(" ? ") == 1 and masked_span.count(" : ") == 1:
+            q_idx = masked_span.find(" ? ")
+            c_idx = masked_span.find(" : ", q_idx + 3)
+            if q_idx >= 0 and c_idx > q_idx:
+                branch_spans = ((span[0] + q_idx + 3, span[0] + c_idx), (span[0] + c_idx + 3, span[1]))
+                branch_labels = [first_label(self.source, a, b) for a, b in branch_spans]
+                if all(lbl is not None for lbl, _ in branch_labels):
+                    (alt_label, _alt_pos), (steady, steady_pos) = branch_labels
+                    alts = [alt_label] if alt_label != steady else []
+                    return steady, steady_pos, None, alts
         literals = [(unescape(raw), at) for raw, at in self.source.literals(*span)
                     if unescape(raw).strip() and not SYMBOL_LITERAL_RE.match(unescape(raw))]
         if len(literals) < 2:
@@ -1831,7 +1855,37 @@ class PageExtractor:
         return [row_of(source, start, None, None, "custom", label_expr=callee, extraction="manual",
                        template=callee)]
 
-    def _button_label(self, call: dict, start: int, end: int) -> tuple:
+    def _toolbar_accessibility_label(self, closure: tuple, call_end: int, stmt_end: int) -> tuple | None:
+        """Resolve `.accessibilityLabel(...)` on a toolbar icon action button.
+
+        iOS 26 toolbars replace text confirmation/cancellation/add labels (`完成`,
+        `关闭`, `取消`, `保存`, `添加`, `新建`) with `checkmark`/`xmark`/`plus`
+        glyphs and carry the canonical wording on `.accessibilityLabel(...)`.
+        Other icon-only toolbar buttons (`arrow.clockwise`, `info.circle`, …) keep
+        their unlabelled status so they do not invent text-button requirements.
+        """
+        icons = SYSTEM_IMAGE_RE.findall(self.source.text[closure[0]:closure[1]])
+        if not any(icon in TOOLBAR_ACTION_ICONS for icon in icons):
+            return None
+        tail = self.source.masked[call_end:stmt_end]
+        acc = re.search(r"\.accessibilityLabel[ \t]*\(", tail)
+        if not acc:
+            return None
+        open_paren = call_end + acc.end() - 1
+        close_paren = match_delim(self.source.masked, open_paren, "(", ")")
+        if close_paren < 0 or close_paren > stmt_end:
+            return None
+        span = (open_paren + 1, close_paren)
+        ternary = self._ternary_literals(span)
+        if ternary is not None:
+            return ternary
+        label, pos = first_label(self.source, *span)
+        if label is not None:
+            return label, pos, None, []
+        return None
+
+    def _button_label(self, call: dict, start: int, end: int,
+                      allow_toolbar_accessibility: bool = False) -> tuple:
         if call["positional"]:
             span = call["positional"][0]
             expr = self.source.text[span[0]:span[1]]
@@ -1852,7 +1906,12 @@ class PageExtractor:
                 return label, pos, None, []
         closure = call["named"].get("label") or call["trailing"]
         if closure:
-            return self._label_from_view_closure(closure)
+            resolved = self._label_from_view_closure(closure)
+            if resolved[0] is None and resolved[2] is None and allow_toolbar_accessibility:
+                acc = self._toolbar_accessibility_label(closure, call["end"], end)
+                if acc is not None:
+                    return acc
+            return resolved
         return None, None, None, []
 
     def _statement_end(self, start: int, end: int) -> int:
@@ -1904,12 +1963,14 @@ class PageExtractor:
             call = call_parts(source, pos, stmt_end)
             if not call:
                 continue
-            label, label_pos, label_expr, _alternatives = self._button_label(call, pos, stmt_end)
             trigger = self._button_trigger(pos, start, end)
+            label, label_pos, label_expr, alternatives = self._button_label(
+                call, pos, stmt_end, allow_toolbar_accessibility=(trigger == "toolbar"))
             effect = source.statement_lines(*call["trailing"]) if call["trailing"] else None
             self._add_action(action_of(source, label_pos if label_pos is not None else pos, label, label_pos,
                                        "button", trigger, writes=writes(source, pos, stmt_end),
                                        semantic=effect, label_expr=label_expr,
+                                       **({"labelAlternatives": alternatives} if alternatives else {}),
                                        extraction="syntax" if label else "manual"))
         # `ShareLink(item:subject:preview:) { Label("导出对话记录", …) }` is the
         # baseline's share affordance: the label is in the content closure, so the

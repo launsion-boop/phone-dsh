@@ -1995,5 +1995,163 @@ struct DemoCopy {
             self.assertIn("改过的行", out)
 
 
+class BilingualKotlinResolutionTests(unittest.TestCase):
+    def test_pdsh_string_localize_text_and_is_english_resolve_chinese_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            res = root / "android/lib/src/main/res/values-zh-rCN/strings.xml"
+            res.parent.mkdir(parents=True)
+            res.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<resources><string name="pdsh_demo_save">保存</string></resources>\n',
+                encoding="utf-8",
+            )
+            uistrings = root / "android/lib/src/main/kotlin/com/phonedsh/ui/UiStrings.kt"
+            uistrings.parent.mkdir(parents=True)
+            uistrings.write_text('public object UiStrings {\n    public const val CANCEL: String = "取消"\n}\n',
+                                 encoding="utf-8")
+            strings = check.load_uistrings(root)
+        self.assertEqual(check.resolve_kotlin_expr("pdshString(R.string.pdsh_demo_save)", strings, {}), ("保存", False))
+        self.assertEqual(check.resolve_kotlin_expr("com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_demo_save)", strings, {}), ("保存", False))
+        self.assertEqual(check.resolve_kotlin_expr("pdshLocalize(UiStrings.CANCEL)", strings, {}), ("取消", False))
+        self.assertEqual(check.resolve_kotlin_expr('pdshText("连接信息", "Connection")', strings, {}), ("连接信息", False))
+        self.assertEqual(check.resolve_kotlin_expr('if (isEnglish) "Cancel" else "取消"', strings, {}), ("取消", False))
+        self.assertEqual(check.resolve_kotlin_expr("pdshString(R.string.pdsh_unknown_key)", strings, {}), (None, True))
+        self.assertEqual(
+            check.kotlin_label_variants(
+                'when (dialog) { "create" -> if (isEnglish) "Create" else "创建"\n else -> if (isEnglish) "Save" else "保存" }',
+                strings, {},
+            ),
+            ["创建", "保存"],
+        )
+
+    def test_concatenated_wrapper_calls_stay_dynamic(self) -> None:
+        strings = {"R.string.pdsh_demo_save": "保存", "CANCEL": "取消"}
+        consts = {"__native_text_forwarder__": True, "__t_text_forwarder__": True}
+        for expr in (
+            'pdshLocalize("保存") + pdshLocalize("取消")',
+            'pdshString(R.string.pdsh_demo_save) + pdshString(R.string.pdsh_demo_save)',
+            'pdshString(R.string.pdsh_demo_save, 1) + foo(2)',
+            'pdshText("保存", "Save") + pdshText("取消", "Cancel")',
+            'pdshText("保存", "Save") + suffix(1)',
+            'native("保存", "Save") + native("取消", "Cancel")',
+            't("保存", "Save") + t("取消", "Cancel")',
+            'UiStrings.CANCEL.format(1) + UiStrings.CANCEL.format(2)',
+        ):
+            with self.subTest(expr=expr):
+                self.assertEqual(check.resolve_kotlin_expr(expr, strings, consts), (None, True))
+
+
+class SettingsNavIconActionTests(unittest.TestCase):
+    STRINGS = {
+        "SETTINGS_DONE": "完成",
+        "MCP_SAVE_CONNECT": "保存并连接",
+        "MCP_SAVE_RECONNECT": "保存修改并重连",
+        "WORKSPACE_ADD": "添加",
+        "DISMISS": "关闭",
+    }
+
+    def test_confirm_cancel_add_icons_resolve_bare_and_qualified_calls(self) -> None:
+        source = '''
+fun DemoPage(state: S) {
+    SettingsSubPageFrame(
+        leadingAction = {
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CLOSE,
+                onClick = {},
+                a11yLabel = UiStrings.DISMISS,
+            )
+        },
+        trailing = {
+            SettingsNavIconAction(
+                icon = PdshIcon.CHECK,
+                onClick = {},
+                a11yLabel = "完成",
+            )
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.PLUS,
+                onClick = {},
+                a11yLabel = UiStrings.WORKSPACE_ADD,
+            )
+            SettingsNavIconAction(
+                icon = PdshIcon.ADD,
+                onClick = {},
+                a11yLabel = pdshText("新建", "New"),
+            )
+            SettingsNavIconAction(
+                icon = PdshIcon.CHECK,
+                onClick = {},
+                a11yLabel = pdshLocalize("保存"),
+            )
+            SettingsNavIconAction(
+                icon = PdshIcon.CLOSE,
+                onClick = {},
+                a11yLabel = t("取消", "Cancel"),
+            )
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                onClick = {},
+                a11yLabel = if (state.isNew) UiStrings.MCP_SAVE_CONNECT else UiStrings.MCP_SAVE_RECONNECT,
+            )
+        },
+    )
+}
+'''
+        labels, unresolved, _ = check.android_actions(
+            source,
+            check.mask_kotlin(source),
+            self.STRINGS,
+            {"__t_text_forwarder__": True},
+            wording_sets=[frozenset({"保存并连接", "保存修改并重连"})],
+        )
+        self.assertEqual(unresolved, [])
+        self.assertEqual(
+            labels,
+            ["关闭", "完成", "添加", "新建", "保存", "取消", "保存并连接", "保存修改并重连"],
+        )
+
+    def test_non_action_icons_and_foreign_packages_are_ignored(self) -> None:
+        source = '''
+fun DemoPage() {
+    SettingsNavIconAction(
+        icon = PdshIcon.BACK,
+        onClick = {},
+        a11yLabel = "返回",
+    )
+    com.phonedsh.ui.surface.SettingsNavIconAction(
+        icon = com.phonedsh.ui.icon.PdshIcon.SETTINGS,
+        onClick = {},
+        a11yLabel = "设置",
+    )
+    com.other.pkg.SettingsNavIconAction(
+        icon = PdshIcon.CHECK,
+        onClick = {},
+        a11yLabel = "完成",
+    )
+}
+'''
+        labels, unresolved, _ = check.android_actions(
+            source, check.mask_kotlin(source), self.STRINGS, {},
+        )
+        self.assertEqual(labels, [])
+        self.assertEqual(unresolved, [])
+
+    def test_dynamic_a11y_label_on_confirm_icon_stays_unresolved(self) -> None:
+        source = '''
+fun DemoPage(state: S) {
+    SettingsNavIconAction(
+        icon = PdshIcon.CHECK,
+        onClick = {},
+        a11yLabel = state.buttonLabel,
+    )
+}
+'''
+        labels, unresolved, _ = check.android_actions(
+            source, check.mask_kotlin(source), self.STRINGS, {},
+        )
+        self.assertEqual(labels, [])
+        self.assertEqual(unresolved, ["state.buttonLabel"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1302,3 +1302,128 @@ struct DeepPage: View {{
             members = E.members_of(source, start + 1, end)
             _order, reachable = E.rendered_order(source, members)
         self.assertIn(f"stage{depth}", reachable)
+
+
+class ToolbarAccessibilityAndBilingualExtractionTests(unittest.TestCase):
+    def test_toolbar_action_icon_reads_accessibility_label_and_ignores_non_action_icon(self) -> None:
+        swift = """import SwiftUI
+struct DemoPage: View {
+    var saving = false
+    var existing: String? = nil
+    var body: some View {
+        List { Text("x") }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { } label: { Image(systemName: "arrow.clockwise") }
+                    .accessibilityLabel("刷新")
+            }
+            ToolbarItem(placement: .cancellationAction) {
+                Button { } label: { Image(systemName: "xmark") }
+                    .accessibilityLabel(NativeText("关闭", "Close"))
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button { } label: {
+                    if saving { ProgressView() } else { Image(systemName: "checkmark") }
+                }
+                .accessibilityLabel(existing == nil ? "保存并连接" : "保存修改并重连")
+            }
+        }
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "examples/probe-app/PhoneDSHProbe/DemoPage.swift"
+            source_path.parent.mkdir(parents=True)
+            source_path.write_text(swift, encoding="utf-8")
+            source = E.Source(source_path, root)
+            page = E.PageExtractor(source, "DemoPage").run(E.page_structs(source))
+        labels = {a["label"]: a.get("labelAlternatives", []) for a in page["actions"] if a["label"]}
+        self.assertIn("关闭", labels)
+        self.assertEqual(labels.get("保存修改并重连"), ["保存并连接"])
+        self.assertNotIn("刷新", labels)
+
+    def test_ternary_native_text_keeps_chinese_wordings(self) -> None:
+        swift = """import SwiftUI
+struct DemoPage: View {
+    var testing = false
+    var body: some View {
+        List {
+            Section("连接") {
+                Button { } label: {
+                    SettingsRowLabel(
+                        title: testing ? NativeText("正在测试…", "Testing…") : NativeText("测试连接", "Test connection"),
+                        icon: "bolt"
+                    )
+                }
+            }
+        }
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "examples/probe-app/PhoneDSHProbe/DemoPage.swift"
+            source_path.parent.mkdir(parents=True)
+            source_path.write_text(swift, encoding="utf-8")
+            source = E.Source(source_path, root)
+            page = E.PageExtractor(source, "DemoPage").run(E.page_structs(source))
+        labels = {a["label"]: a.get("labelAlternatives", []) for a in page["actions"] if a["label"]}
+        self.assertEqual(labels.get("测试连接"), ["正在测试…"])
+        self.assertNotIn("Test connection", labels)
+
+    def test_nested_ternary_falls_back_safely_without_dropping_tail_literal(self) -> None:
+        swift = """import SwiftUI
+struct DemoPage: View {
+    var a = false
+    var b = false
+    var body: some View {
+        List {
+            Section("状态") {
+                Button { } label: {
+                    SettingsRowLabel(
+                        title: a ? "准备中" : b ? "连接中" : "开始连接",
+                        icon: "bolt"
+                    )
+                }
+            }
+        }
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "examples/probe-app/PhoneDSHProbe/DemoPage.swift"
+            source_path.parent.mkdir(parents=True)
+            source_path.write_text(swift, encoding="utf-8")
+            source = E.Source(source_path, root)
+            page = E.PageExtractor(source, "DemoPage").run(E.page_structs(source))
+        labels = {a["label"]: a.get("labelAlternatives", []) for a in page["actions"] if a["label"]}
+        self.assertEqual(labels.get("开始连接"), ["准备中", "连接中"])
+
+    def test_member_var_with_chained_modifier_expands_rows_and_actions(self) -> None:
+        swift = """import SwiftUI
+struct DemoPage: View {
+    var body: some View {
+        List {
+            Section("常用") {
+                permLink
+                    .accessibilityIdentifier("demo.perm")
+            }
+        }
+    }
+    private var permLink: some View {
+        NavigationLink { Text("dest") } label: {
+            SettingsRowLabel(title: NativeText("手机权限", "Phone permissions"), icon: "hand.raised")
+        }
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "examples/probe-app/PhoneDSHProbe/DemoPage.swift"
+            source_path.parent.mkdir(parents=True)
+            source_path.write_text(swift, encoding="utf-8")
+            source = E.Source(source_path, root)
+            page = E.PageExtractor(source, "DemoPage").run(E.page_structs(source))
+        self.assertIn("手机权限", [a["label"] for a in page["actions"]])
