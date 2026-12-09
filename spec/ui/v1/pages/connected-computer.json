@@ -13,7 +13,7 @@
   "source": {
     "file": "ConnectedComputerPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/ConnectedComputerPage.swift",
-    "lines": 172,
+    "lines": 169,
     "structLine": 10,
     "renderedFrom": [
       "body",
@@ -567,7 +567,7 @@
         {
           "renders": "—",
           "when": null,
-          "provenance": "ConnectedComputerPage.swift:149",
+          "provenance": "ConnectedComputerPage.swift:146",
           "anchor": "Text(value.isEmpty ? \"—\" : value)"
         }
       ],

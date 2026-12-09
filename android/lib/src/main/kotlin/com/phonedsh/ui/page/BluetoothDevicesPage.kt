@@ -420,7 +420,12 @@ private fun BluetoothDevicesListContent(
     ) {
             if (alertMessage != null) {
                 item(key = "ble.status.alert") {
-                    SettingsGroupCard {
+                    Column {
+                        SettingsSectionLabel(
+                            title = com.phonedsh.ui.i18n.pdshText("蓝牙状态", "Bluetooth status"),
+                            indent = HomeMetrics.contentInset,
+                        )
+                        SettingsGroupCard {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -443,6 +448,7 @@ private fun BluetoothDevicesListContent(
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
+                        }
                         }
                     }
                 }

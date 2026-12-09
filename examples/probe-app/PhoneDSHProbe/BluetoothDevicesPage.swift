@@ -41,7 +41,7 @@ struct BluetoothDevicesPage: View {
         let partition = Self.partitionForDisplay(store.devices, query: "")
         List {
             if let alertMessage = Self.statusAlertMessage(store.status) {
-                Section {
+                Section(NativeText("蓝牙状态", "Bluetooth status")) {
                     Label(alertMessage, systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline)
                         .foregroundStyle(NativeParityTokens.warning)

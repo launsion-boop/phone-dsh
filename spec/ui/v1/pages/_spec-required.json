@@ -24,10 +24,30 @@
     },
     {
       "page": "bluetooth-devices",
+      "label": "连接并发现设备能力",
+      "kind": "button",
+      "writes": false,
+      "provenance": "BluetoothDevicesPage.swift:506",
+      "anchor": "Button(\"连接并发现设备能力\") {",
+      "baselineReachable": true,
+      "reason": "`BluetoothDeviceDetailPage` is a private sibling view struct (BluetoothDevicesPage.swift:429) pushed via inline NavigationLink; Android renders the detail sub-view inside BluetoothDevicesPage.kt."
+    },
+    {
+      "page": "bluetooth-devices",
+      "label": "停止提醒",
+      "kind": "button",
+      "writes": false,
+      "provenance": "BluetoothDevicesPage.swift:617",
+      "anchor": "Button([\"停止提醒\", \"轻度提醒\", \"高度提醒\"][level])",
+      "baselineReachable": true,
+      "reason": "One of the three Immediate Alert levels rendered inside the private `BluetoothDeviceDetailPage` sibling view struct; Android renders the detail sub-view inside BluetoothDevicesPage.kt."
+    },
+    {
+      "page": "bluetooth-devices",
       "label": "轻度提醒",
       "kind": "button",
       "writes": false,
-      "provenance": "BluetoothDevicesPage.swift:112",
+      "provenance": "BluetoothDevicesPage.swift:617",
       "anchor": "Button([\"停止提醒\", \"轻度提醒\", \"高度提醒\"][level])",
       "baselineReachable": true,
       "reason": "One of the three Immediate Alert levels rendered by ForEach(0...2) from a literal array; the extractor records only its first element."
@@ -37,10 +57,20 @@
       "label": "高度提醒",
       "kind": "button",
       "writes": false,
-      "provenance": "BluetoothDevicesPage.swift:112",
+      "provenance": "BluetoothDevicesPage.swift:617",
       "anchor": "Button([\"停止提醒\", \"轻度提醒\", \"高度提醒\"][level])",
       "baselineReachable": true,
       "reason": "One of the three Immediate Alert levels rendered by ForEach(0...2) from a literal array; the extractor records only its first element."
+    },
+    {
+      "page": "bluetooth-devices",
+      "label": "断开连接",
+      "kind": "button",
+      "writes": false,
+      "provenance": "BluetoothDevicesPage.swift:710",
+      "anchor": "Button(\"断开连接\", role: .destructive) {",
+      "baselineReachable": true,
+      "reason": "`BluetoothDeviceDetailPage` is a private sibling view struct (BluetoothDevicesPage.swift:429) pushed via inline NavigationLink; Android renders the detail sub-view inside BluetoothDevicesPage.kt."
     }
   ]
 }

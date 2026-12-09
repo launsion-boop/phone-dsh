@@ -69,17 +69,6 @@
    "reviewBy": "2027-06-30"
   },
   {
-   "page": "bluetooth-devices",
-   "side": "ios-only",
-   "platformRef": "platform.device-panel-ios",
-   "owner": "ui-contract",
-   "reviewBy": "2027-06-30",
-   "kind": "missing-action",
-   "name": "设备应用",
-   "id": "bluetooth-devices-open-device-panel-ios-only",
-   "reason": "The device entry (labelled 设备应用 for device-app targets, 设备面板 otherwise; one NavigationLink to DeviceEntryPage) exists only where PDSH Link tools are callable; Android Link tool RPC is blocked by GAP-20."
-  },
-  {
    "page": "device-apps",
    "kind": "missing-section",
    "name": "<android-screen>",
