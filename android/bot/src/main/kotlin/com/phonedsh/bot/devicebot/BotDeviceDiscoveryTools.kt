@@ -420,7 +420,7 @@ public object BotDeviceConnectCardBuilder {
 
     /**
      * Extracts a normalized lowercase hostname from an endpoint, URL, or prefixed device ID
-     * (e.g. `"metalio:https://metalio-000001.local:8443/mcp"` -> `"metalio-000001.local"`).
+     * (e.g. `"metalio:https://device.example.test:8443/mcp"` -> `"device.example.test"`).
      */
     internal fun extractNormalizedHost(raw: String?): String? {
         var value = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null

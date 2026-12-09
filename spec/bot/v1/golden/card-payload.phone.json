@@ -1470,6 +1470,16 @@
       {
         "tool": "DiscoverDevices",
         "args": {
+          "query": "📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺a"
+        },
+        "result": {
+          "ok": false,
+          "error": "query 最多 80 字。"
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {
           "categories": []
         },
         "result": {

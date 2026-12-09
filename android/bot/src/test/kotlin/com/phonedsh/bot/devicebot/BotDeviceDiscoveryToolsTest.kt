@@ -24,7 +24,7 @@ import com.phonedsh.bot.mcp.BotTokenPrincipalPort
 import com.phonedsh.bot.mcp.BotToolCatalog
 import com.phonedsh.bot.mcp.MCPTestSupport
 import com.phonedsh.bot.projection.BotProjectionEvent
-import com.phonedsh.bot.projection.BotProjectionOrigin
+import com.phonedsh.bot.projection.BotProjectionOrigin.*
 import com.phonedsh.bot.projection.BotSessionLogProjector
 import com.phonedsh.bot.projection.BotSessionLogRecord
 import com.phonedsh.bot.rows.BotDisplayContract
@@ -371,7 +371,7 @@ class BotDeviceDiscoveryToolsTest {
             principalSessionId = "sess-1",
             turnId = null,
             runId = null,
-            origin = BotProjectionOrigin.Local("mcp"),
+            origin = Local("mcp"),
             data = BotJson.objectOf(
                 "id" to JsonString("card-dev-1"),
                 "card" to card,
@@ -443,7 +443,7 @@ class BotDeviceDiscoveryToolsTest {
             principalSessionId = "sess-1",
             turnId = null,
             runId = null,
-            origin = BotProjectionOrigin.Local("mcp"),
+            origin = Local("mcp"),
             data = BotJson.objectOf(
                 "id" to JsonString("card-dev-ctx-1"),
                 "card" to card,
@@ -545,33 +545,33 @@ class BotDeviceDiscoveryToolsTest {
         val snapshot = BotDeviceDiscoverySnapshot(
             connected = listOf(
                 BotConnectedDeviceItem(
-                    id = "metalio:metalio-000001.local",
+                    id = "metalio:metalio-000001.example.test",
                     name = "Metalio 墨水屏",
                     category = "metalio",
                     transport = "open_device",
                     botId = "bot-metalio-1",
                     online = true,
-                    endpoint = "metalio-000001.local",
+                    endpoint = "metalio-000001.example.test",
                 ),
             ),
             candidates = listOf(
                 // Same physical device discovered via LAN URL with port — MUST dedup into connected[] only
                 BotCandidateDeviceItem(
-                    id = "metalio:https://metalio-000001.local:8443/mcp",
+                    id = "metalio:https://metalio-000001.example.test:8443/mcp",
                     name = "Metalio E-Ink 4 Plus",
                     category = "metalio",
                     transport = "open_device",
-                    address = "metalio-000001.local",
+                    address = "metalio-000001.example.test",
                     port = 8443,
                     connectable = true,
                 ),
                 // Second physical Metalio device — MUST remain in candidates[]
                 BotCandidateDeviceItem(
-                    id = "metalio:https://metalio-99ff00.local:8443/mcp",
+                    id = "metalio:https://metalio-99ff00.example.test:8443/mcp",
                     name = "Metalio Study",
                     category = "metalio",
                     transport = "open_device",
-                    address = "metalio-99ff00.local",
+                    address = "metalio-99ff00.example.test",
                     port = 8443,
                     connectable = true,
                 ),
@@ -586,7 +586,7 @@ class BotDeviceDiscoveryToolsTest {
         assertEquals(1, connected.size)
         assertEquals(1, candidates.size)
         assertEquals(
-            "metalio:https://metalio-99ff00.local:8443/mcp",
+            "metalio:https://metalio-99ff00.example.test:8443/mcp",
             ((candidates[0] as JsonObject).members["id"] as JsonString).value,
         )
     }
