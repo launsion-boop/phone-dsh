@@ -71,3 +71,35 @@ contract_revision: spec/ui/v1/tokens.json@spec/ui-p09-page-contracts-refresh
 | --- | --- | --- | --- |
 | r1 | P09 owner | 凍結三層下沉殼層、`ConnectorsPage` 雙分段發現頁與 P09 頁面契約刷新（保留 `cornerRadiusConnector` 與 11 個 `contextMenu` 站點，不修改 `ui_check.py`，搭配 checker PR #257） | iOS probe app、Android `:lib` / `:app`、`spec/ui/v1` checkers |
 | r2 | P09 owner | 按 per-PR green 規則拆層落地：#262 落地 tokens／schema／golden／interaction.md 與 recessed shell 對應的 Android token 消費端，以及 #262 已改動頁面的契約；#263（Settings Plan A／模型服務）、#264（雙分段發現頁／連接器拆分）各自同步自身頁面契約、`interaction.sheet.pageDetents` 與 `_whitelist.json` 收縮；#265 只保留剩餘頁面契約刷新。每層 `phone-p0-conformance` 不新增失敗。 | iOS probe app、Android `:lib` / `:app`、`spec/ui/v1` checkers |
+| r3 | P09 owner | 基於單一 P09 checker 權威（PR #257 @ `d6b80ae24`）收斂全部 56 個頁面契約與 Bot 字串錨點，補齊全部 14 處 Android↔iOS 結構與無標題區塊分歧，收縮 `_whitelist.json` 3 筆，達成 `phone-p0-conformance` 全綠（`page-structure: ok (5 known, 0 new, 0 stale; 9 whitelisted)`、`ui_check: ok`、`check_bot_ui: ok`），並附上逐頁契約變更清冊。 | iOS probe app、Android `:lib` / `:app`、`spec/ui/v1` checkers |
+
+## 6. 逐頁 P09 契約變更清冊（對照 PR #257 @ `d6b80ae24`）
+
+共更新 41 份頁面契約 JSON（另有 `_spec-required.json` 補齊藍牙詳情錨點、`_whitelist.json` 淨刪 3 筆已對齊的 iOS-only 條目），區分為實質 UI 變更與單純錨點刷新：
+
+### 6.1 新增頁面契約（2 頁）
+
+| 頁面 | 層級 | 變更摘要 |
+| --- | --- | --- |
+| `mail-connector` | #262 / #264 | 拆分獨立頁契約（2 sections、3 labelled actions；錯誤訊息歸入表單 footer、`取消` 雙端對齊） |
+| `mcp-connector` | #262 / #264 | 拆分獨立頁契約（1 section、2 labelled actions；錯誤訊息歸入帳號 footer、`取消` 雙端對齊） |
+
+### 6.2 實質 UI 與結構契約更新（11 頁）
+
+| 頁面 | 層級 | 變更摘要 |
+| --- | --- | --- |
+| `android-adb-settings` | #264 | 精簡移除舊「連接準備」「應用與 APK」區塊，改以探索卡片與手動設定收斂 |
+| `bluetooth-devices` | #264 | 重設為「我的設備 / 發現的設備 / 其他附近設備」列表 + 詳情推入頁；新增「藍牙狀態」區塊標題對齊雙端 |
+| `connectors` | #264 | 改為雙分段發現頁（設備｜工具），新增「智能硬件 / 更多設備 / 接入提示」與 DEBUG USB 固件入口；保留 `.presentationCornerRadius(32)` 錨點 |
+| `daily-brief` | #262 | 新增資訊來源彈層補齊工具列 `取消`（✕）按鈕（雙端對齊） |
+| `gmail-connector` | #264 | 明確呈現 `讓 DSH 讀寫 Gmail` 授權區塊與按鈕 |
+| `model-provider-settings` | #263 | 重構為單頁服務切換膠囊（含 `+ 自定義`）+ 連線資訊 + 模型列表（含模型 ID 校驗）+ 能力編輯 sheet；`保存` / `完成` 雙端對齊，儲存/錯誤提示歸入模型 footer |
+| `permission-defaults` | #263 | 區塊標題收斂為「默認權限」，範圍說明置於雙端 footer |
+| `settings-about` | #262 | 品牌名稱與標題由 `Phone DSH` / `關於` 統一為 `DSH Bot` / `關於 DSH Bot` |
+| `settings` | #263 | Settings Plan A 資訊架構重組為「模型與智能體 / 設備與連接 / 自動化與數據 / 權限與安全 / 通用與關於 / 開發者（僅 DEBUG）」，移除 2 筆已對齊的 DEBUG whitelist |
+| `web-search-settings` | #263 | 移除重複的「還要知道」說明區塊 |
+| `xiaozhi-firmware` | #264 | 補齊 Android 實作，說明文案由「這台 iPhone」泛化為「這台手機」，`trustNote` 歸入 `固件源碼與構建` footer |
+
+### 6.3 純錨點 / 雙語包裝刷新（28 頁，無區塊或按鈕增減）
+
+`archived-sessions`、`chat`、`chat-preferences`、`connected-computer`、`conversation-settings`、`device-panel`、`egress-allow-list`、`files`、`font-size-settings`、`git-hub-agent-settings`、`home-drawer`、`licenses`、`mcp-editor`、`mcp-settings`、`native-agent-presets`、`native-automation`、`native-configuration`、`native-device-connection`、`native-settings-document`、`native-workbench`、`pc-pairing`、`phone-permissions`、`preview-surface`、`runtime-details`、`sessions`、`ssh-settings`、`vision-settings`、`workspace-folders`。
