@@ -109,7 +109,7 @@ struct MeetingDetailView: View {
                         Image(systemName: "square.and.arrow.up")
                             .foregroundStyle(HomeSpec.textPrimary)
                     }
-                    .accessibilityLabel("导出与分享")
+                    .accessibilityLabel(NativeText("导出与分享", "Export and share"))
 
                     Menu {
                         Button {
@@ -136,6 +136,7 @@ struct MeetingDetailView: View {
                         Image(systemName: "ellipsis")
                             .foregroundStyle(HomeSpec.textPrimary)
                     }
+                    .accessibilityLabel(NativeText("更多操作", "More actions"))
                 }
             }
         }
@@ -543,8 +544,11 @@ struct MeetingDetailView: View {
                                         .foregroundStyle(HomeSpec.textPrimary)
                                         .frame(width: 32, height: 32)
                                         .background(Color(.systemBackground), in: Circle())
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(NativeText("编辑重点备注", "Edit bookmark note"))
                             }
                             .padding(14)
                             .background(Color(.secondarySystemBackground).opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -623,9 +627,11 @@ struct MeetingDetailView: View {
                     Text(rateLabel)
                         .font(.system(size: 13, weight: .semibold, design: .monospaced))
                         .foregroundStyle(HomeSpec.textPrimary)
-                        .frame(minWidth: 46, alignment: .leading)
+                        .frame(minWidth: 46, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(NativeText("切换播放倍速，当前 \(rateLabel)", "Playback speed \(rateLabel)"))
                 .accessibilityIdentifier("meeting.player.rate")
 
                 Spacer()
@@ -637,9 +643,11 @@ struct MeetingDetailView: View {
                     Image(systemName: "gobackward.15")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(HomeSpec.textPrimary)
-                        .frame(width: 36, height: 36)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(NativeText("快退 15 秒", "Skip back 15 seconds"))
 
                 Spacer()
 
@@ -657,9 +665,11 @@ struct MeetingDetailView: View {
                                 .foregroundStyle(HomeSpec.textPrimary)
                         }
                     }
-                    .frame(width: 44, height: 40)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(player.isPlaying ? NativeText("暂停播放", "Pause playback") : NativeText("播放录音", "Play recording"))
                 .accessibilityIdentifier("meeting.player.toggle")
 
                 Spacer()
@@ -671,9 +681,11 @@ struct MeetingDetailView: View {
                     Image(systemName: "goforward.15")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(HomeSpec.textPrimary)
-                        .frame(width: 36, height: 36)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(NativeText("快进 15 秒", "Skip forward 15 seconds"))
 
                 Spacer()
 

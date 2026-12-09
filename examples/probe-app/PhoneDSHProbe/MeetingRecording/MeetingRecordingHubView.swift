@@ -21,6 +21,27 @@ private struct MeetingDateGroup: Identifiable {
     let items: [MeetingRecordItem]
 }
 
+private func meetingTranscriptionHost(from rawURL: String) -> String? {
+    let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    let normalized = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+    guard let host = URL(string: normalized)?.host, !host.isEmpty else { return nil }
+    return host
+}
+
+private func meetingAudioPrivacyDisclosure(for rawURL: String) -> String {
+    if let host = meetingTranscriptionHost(from: rawURL) {
+        return NativeText(
+            "录音音频将发送至 \(host) 进行转写",
+            "Audio is sent to \(host) for transcription"
+        )
+    }
+    return NativeText(
+        "配置接口地址后，录音音频将发送至所填服务器进行转写",
+        "Once configured, audio is sent to your specified server for transcription"
+    )
+}
+
 struct MeetingRecordingHubView: View {
     @State private var store = MeetingRecordingStore.shared
     @State private var bleStore = BLEDeviceStore.shared
@@ -28,6 +49,7 @@ struct MeetingRecordingHubView: View {
     @State private var showASRSettings = false
     @State private var showAudioSourcePicker = false
     @State private var showLiveRecorder = false
+    @State private var confirmStopFromHub = false
     @State private var selectedFilter: MeetingListFilter = .all
     @State private var showSearchField = false
     @State private var searchQuery = ""
@@ -111,9 +133,17 @@ struct MeetingRecordingHubView: View {
                     Image(systemName: "gearshape")
                         .foregroundStyle(HomeSpec.textPrimary)
                 }
-                .accessibilityLabel("转写设置")
+                .accessibilityLabel(NativeText("转写设置", "Transcription settings"))
                 .accessibilityIdentifier("meeting.asrSettings")
             }
+        }
+        .alert(NativeText("结束本次录音？", "Stop recording?"), isPresented: $confirmStopFromHub) {
+            Button(NativeText("结束并生成纪要", "Stop and summarize"), role: .destructive) {
+                store.stopRecording()
+            }
+            Button(NativeText("继续录音", "Keep recording"), role: .cancel) {}
+        } message: {
+            Text(NativeText("音频已实时落盘，结束后将自动转写并生成结构化纪要。", "Audio is saved incrementally and will be transcribed and summarized after stopping."))
         }
         .onAppear {
             store.reloadASRSettings()
@@ -230,25 +260,50 @@ struct MeetingRecordingHubView: View {
                 }
                 .buttonStyle(.plain)
             } else if store.isLiveSessionActive {
-                Button {
-                    showLiveRecorder = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(store.phase == .recording ? Color.red : Color.orange)
-                            .frame(width: 7, height: 7)
-                        Text(MeetingRecordingStorage.formatTimestamp(ms: store.activeDurationMs))
-                            .font(.caption.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(HomeSpec.textPrimary)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                let elapsedText = MeetingRecordingStorage.formatTimestamp(ms: store.activeDurationMs)
+                HStack(spacing: 6) {
+                    Button {
+                        showLiveRecorder = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(store.phase == .recording ? Color.red : Color.orange)
+                                .frame(width: 7, height: 7)
+                            Text(elapsedText)
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(HomeSpec.textPrimary)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 7)
+                        .background(Color(.systemBackground), in: Capsule())
                     }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 7)
-                    .background(Color(.systemBackground), in: Capsule())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        store.phase == .recording
+                            ? NativeText("正在录音，已录制 \(elapsedText)，轻点展开实时转写", "Recording, elapsed \(elapsedText), tap to open live transcript")
+                            : NativeText("录音已暂停，已录制 \(elapsedText)，轻点展开实时转写", "Recording paused, elapsed \(elapsedText), tap to open live transcript")
+                    )
+
+                    Button {
+                        confirmStopFromHub = true
+                    } label: {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Color.red, in: Circle())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(-8)
+                    .disabled(store.phase == .finalizing)
+                    .accessibilityLabel(NativeText("结束录音", "Stop recording"))
+                    .accessibilityIdentifier("meeting.hub.stop")
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
@@ -308,10 +363,12 @@ struct MeetingRecordingHubView: View {
                     Image(systemName: showSearchField ? "xmark.circle.fill" : "magnifyingglass")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 30)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("搜索会议")
+                .padding(-7)
+                .accessibilityLabel(showSearchField ? NativeText("关闭搜索", "Close search") : NativeText("搜索会议", "Search meetings"))
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -333,8 +390,12 @@ struct MeetingRecordingHubView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .padding(-12)
+                        .accessibilityLabel(NativeText("清除搜索内容", "Clear search"))
                     }
                 }
                 .padding(.horizontal, 12)
@@ -435,28 +496,36 @@ struct MeetingRecordingHubView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("meeting.btn.openLiveSheet")
             } else {
-                Button {
-                    store.startRecording()
-                    showLiveRecorder = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "mic.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                        Text("开始录音")
-                            .font(.subheadline.weight(.semibold))
+                VStack(spacing: 6) {
+                    Text(meetingAudioPrivacyDisclosure(for: store.asrSettings.baseURLString))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+
+                    Button {
+                        store.startRecording()
+                        showLiveRecorder = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text(NativeText("开始录音", "Start Recording"))
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 14)
+                        .background(
+                            store.canStartRecording ? HomeSpec.primaryButton : Color.secondary.opacity(0.35),
+                            in: Capsule()
+                        )
+                        .shadow(color: Color.black.opacity(store.canStartRecording ? 0.16 : 0.04), radius: 14, x: 0, y: 6)
                     }
-                    .foregroundStyle(HomeSpec.primaryButtonInk)
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 14)
-                    .background(
-                        store.canStartRecording ? HomeSpec.primaryButton : Color.secondary.opacity(0.35),
-                        in: Capsule()
-                    )
-                    .shadow(color: Color.black.opacity(store.canStartRecording ? 0.16 : 0.04), radius: 14, x: 0, y: 6)
+                    .buttonStyle(.plain)
+                    .disabled(!store.canStartRecording)
+                    .accessibilityIdentifier("meeting.btn.start")
                 }
-                .buttonStyle(.plain)
-                .disabled(!store.canStartRecording)
-                .accessibilityIdentifier("meeting.btn.start")
             }
         }
         .padding(.bottom, 18)
@@ -572,6 +641,21 @@ struct MeetingRecordingHubView: View {
 
     private var asrSettingsForm: some View {
         Form {
+            Section {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "lock.shield.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 2)
+                    Text(meetingAudioPrivacyDisclosure(for: draftASRBaseURL))
+                        .font(.footnote)
+                        .foregroundStyle(HomeSpec.textPrimary)
+                }
+                .padding(.vertical, 2)
+            } header: {
+                Text(NativeText("音频隐私说明", "Audio Privacy"))
+            }
+
             Section {
                 HomeFieldRow(title: NativeText("接口地址", "Base URL")) {
                     TextField(
@@ -910,14 +994,14 @@ private struct LiveMeetingRecordingSheet: View {
             }
         }
         .background(Color(.systemBackground).ignoresSafeArea())
-        .alert("结束本次会议录音？", isPresented: $confirmStop) {
-            Button("结束并生成会议纪要", role: .destructive) {
+        .alert(NativeText("结束本次录音？", "Stop recording?"), isPresented: $confirmStop) {
+            Button(NativeText("结束并生成纪要", "Stop and summarize"), role: .destructive) {
                 store.stopRecording()
                 dismiss()
             }
-            Button("继续录音", role: .cancel) {}
+            Button(NativeText("继续录音", "Keep recording"), role: .cancel) {}
         } message: {
-            Text("音频已实时落盘，结束后将自动转写并生成结构化纪要。")
+            Text(NativeText("音频已实时落盘，结束后将自动转写并生成结构化纪要。", "Audio is saved incrementally and will be transcribed and summarized after stopping."))
         }
         .onChange(of: store.phase) { _, newPhase in
             if newPhase == .idle || newPhase == .completed {
@@ -935,11 +1019,11 @@ private struct LiveMeetingRecordingSheet: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(HomeSpec.textPrimary)
-                    .frame(width: 34, height: 34)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("返回")
+            .accessibilityLabel(NativeText("返回", "Back"))
             .accessibilityIdentifier("meeting.btn.back")
 
             HStack(spacing: 7) {
@@ -962,10 +1046,12 @@ private struct LiveMeetingRecordingSheet: View {
                 Image(systemName: isPaused ? "play.fill" : "pause.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(HomeSpec.textPrimary)
-                    .frame(width: 34, height: 34)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(store.phase == .finalizing)
+            .accessibilityLabel(isPaused ? NativeText("继续录音", "Resume recording") : NativeText("暂停录音", "Pause recording"))
             .accessibilityIdentifier(isPaused ? "meeting.btn.resume" : "meeting.btn.pause")
 
             Button {
@@ -979,10 +1065,12 @@ private struct LiveMeetingRecordingSheet: View {
                         .fill(HomeSpec.textPrimary)
                         .frame(width: 11, height: 11)
                 }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(store.phase == .finalizing)
-            .accessibilityLabel("结束录音")
+            .accessibilityLabel(NativeText("结束录音", "Stop recording"))
             .accessibilityIdentifier("meeting.btn.stop")
         }
         .padding(.leading, 10)
@@ -1107,6 +1195,8 @@ struct LiveVoiceCaptionDock: View {
     @State private var showLiveRecordingSheet = false
     @State private var detailDirectoryToOpen: MeetingDirectory?
     @State private var showMeetingHubFallback = false
+    @State private var confirmStopRecording = false
+    @State private var pendingSaveImmediately = false
     @State private var evalNow: Date = Date()
     @State private var isMounted = false
     @State private var reportedVisibleToTracker = false
@@ -1142,15 +1232,26 @@ struct LiveVoiceCaptionDock: View {
         Group {
             switch resolution.model {
             case .hidden:
-                EmptyView()
+                if meetingStore.isLiveSessionActive {
+                    persistentRecordingPill
+                        .padding(.horizontal, horizontalInset)
+                        .padding(.bottom, bottomInset)
+                } else {
+                    EmptyView()
+                }
             case .meeting(let presentation):
                 meetingDockCard(presentation)
                     .padding(.horizontal, horizontalInset)
                     .padding(.bottom, bottomInset)
             case .voice(let presentation):
-                voiceDockCard(presentation)
-                    .padding(.horizontal, horizontalInset)
-                    .padding(.bottom, bottomInset)
+                VStack(spacing: 6) {
+                    if meetingStore.isLiveSessionActive {
+                        persistentRecordingPill
+                    }
+                    voiceDockCard(presentation)
+                }
+                .padding(.horizontal, horizontalInset)
+                .padding(.bottom, bottomInset)
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: resolution.model == .hidden)
@@ -1221,13 +1322,88 @@ struct LiveVoiceCaptionDock: View {
                 MeetingRecordingHubView()
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button("完成") {
+                            Button(NativeText("完成", "Done")) {
                                 showMeetingHubFallback = false
                             }
                         }
                     }
             }
         }
+        .alert(NativeText("结束本次录音？", "Stop recording?"), isPresented: $confirmStopRecording) {
+            Button(NativeText("结束录音", "Stop recording"), role: .destructive) {
+                let saveLocally = pendingSaveImmediately
+                pendingSaveImmediately = false
+                if saveLocally {
+                    meetingStore.finalizeActiveRecordingLocally(reason: NativeText("已手动结束并保存录音", "Stopped and saved recording"))
+                } else {
+                    meetingStore.stopRecording()
+                }
+            }
+            Button(NativeText("继续录音", "Keep recording"), role: .cancel) {
+                pendingSaveImmediately = false
+            }
+        } message: {
+            Text(NativeText("音频已实时落盘，结束后将自动转写并生成结构化纪要。", "Audio is saved incrementally and will be transcribed and summarized after stopping."))
+        }
+    }
+
+    private var persistentRecordingPill: some View {
+        let elapsedText = MeetingRecordingStorage.formatTimestamp(ms: meetingStore.activeDurationMs)
+        let isPaused: Bool = {
+            if case .paused = meetingStore.phase { return true }
+            return false
+        }()
+        return HStack(spacing: 8) {
+            Button {
+                showLiveRecordingSheet = true
+            } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(isPaused ? Color.orange : Color.red)
+                        .frame(width: 8, height: 8)
+                    Text(isPaused
+                         ? NativeText("录音已暂停 · \(elapsedText)", "Paused · \(elapsedText)")
+                         : NativeText("正在录音 · \(elapsedText)", "Recording · \(elapsedText)"))
+                        .font(.footnote.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                pendingSaveImmediately = false
+                confirmStopRecording = true
+            } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(Color.red, in: Circle())
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(-10)
+            .disabled(meetingStore.phase == .finalizing)
+            .accessibilityLabel(NativeText("结束录音", "Stop recording"))
+            .accessibilityIdentifier("chat.captionDock.stopRecording")
+        }
+        .frame(minHeight: 36)
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 3)
+        .background {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.red.opacity(0.25), lineWidth: 0.8)
+                )
+        }
+        .accessibilityIdentifier("chat.liveRecordingIndicator")
     }
 
     // MARK: - Meeting Dock Card
@@ -1255,8 +1431,24 @@ struct LiveVoiceCaptionDock: View {
                 } label: {
                     HStack(spacing: 8) {
                         // Stable left icon identity outside text transitions
-                        DockIndicatorIconView(icon: presentation.icon)
+                        if meetingStore.isLiveSessionActive && presentation.isLiveActive {
+                            let isPaused: Bool = {
+                                if case .paused = meetingStore.phase { return true }
+                                return false
+                            }()
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(isPaused ? Color.orange : Color.red)
+                                    .frame(width: 7, height: 7)
+                                Text(MeetingRecordingStorage.formatTimestamp(ms: meetingStore.activeDurationMs))
+                                    .font(.caption.monospacedDigit().weight(.semibold))
+                                    .foregroundStyle(isPaused ? Color.orange : Color.red)
+                            }
                             .id("dock-left-indicator")
+                        } else {
+                            DockIndicatorIconView(icon: presentation.icon)
+                                .id("dock-left-indicator")
+                        }
                         marqueeText(
                             presentation.text,
                             emphasized: presentation.isLiveActive,
@@ -1266,6 +1458,26 @@ struct LiveVoiceCaptionDock: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+
+                if meetingStore.isLiveSessionActive && presentation.isLiveActive {
+                    Button {
+                        pendingSaveImmediately = false
+                        confirmStopRecording = true
+                    } label: {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(Color.red, in: Circle())
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(-10)
+                    .disabled(meetingStore.phase == .finalizing)
+                    .accessibilityLabel(NativeText("结束录音", "Stop recording"))
+                    .accessibilityIdentifier("chat.captionDock.stopRecording")
+                }
 
                 Button {
                     performMeetingAction(presentation)
@@ -1298,10 +1510,12 @@ struct LiveVoiceCaptionDock: View {
                         Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .frame(width: 24, height: 24)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(isExpanded ? "折叠" : "展开")
+                    .padding(-10)
+                    .accessibilityLabel(isExpanded ? NativeText("折叠实时字幕", "Collapse live captions") : NativeText("展开实时字幕", "Expand live captions"))
                     .accessibilityIdentifier("chat.captionDock.toggleFold")
                 } else if presentation.allowsDismiss {
                     Button {
@@ -1310,10 +1524,12 @@ struct LiveVoiceCaptionDock: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .frame(width: 24, height: 24)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("关闭提示")
+                    .padding(-10)
+                    .accessibilityLabel(NativeText("关闭提示", "Dismiss notice"))
                     .accessibilityIdentifier("chat.captionDock.dismiss")
                 }
             }
@@ -1535,7 +1751,8 @@ struct LiveVoiceCaptionDock: View {
             meetingStore.resumeRecording()
         case .saveImmediately:
             isExpanded = false
-            meetingStore.finalizeActiveRecordingLocally(reason: "已手动结束并保存录音")
+            pendingSaveImmediately = true
+            confirmStopRecording = true
         case .openDetail:
             isExpanded = false
             if presentation.phaseKey.phaseKind == .ready {
@@ -1722,7 +1939,7 @@ struct MeetingTimelineCardView: View {
                     .buttonStyle(.plain)
                     .padding(.vertical, -12)
                     .padding(.trailing, -12)
-                    .accessibilityLabel("隐藏此会议卡片")
+                    .accessibilityLabel(NativeText("隐藏此会议卡片", "Dismiss meeting card"))
                     .accessibilityIdentifier("chat.meetingCard.dismiss.\(meetingID)")
                 }
                 .padding(.bottom, 4)
@@ -1742,6 +1959,7 @@ struct MeetingTimelineCardView: View {
                         }
                     }
                     .buttonStyle(BotCardRowButtonStyle())
+                    .accessibilityLabel(NativeText("重新生成纪要", "Regenerate summary"))
                     .accessibilityIdentifier("chat.meetingCard.retry.\(meetingID)")
 
                     BotCardDivider()
@@ -1764,6 +1982,7 @@ struct MeetingTimelineCardView: View {
                     }
                 }
                 .buttonStyle(BotCardRowButtonStyle())
+                .accessibilityLabel(isProcessing ? NativeText("查看处理进度与录音", "View processing progress and audio") : NativeText("查看完整纪要与原文", "View full summary and transcript"))
                 .accessibilityIdentifier("chat.meetingCard.open.\(meetingID)")
             }
         }

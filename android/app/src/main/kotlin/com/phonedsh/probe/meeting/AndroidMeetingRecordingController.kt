@@ -34,6 +34,8 @@ import com.phonedsh.meeting.MeetingUsbTcpTransport
 import com.phonedsh.meeting.SummaryLlmConfig
 import com.phonedsh.meeting.WhisperAsrConfig
 import com.phonedsh.meeting.WhisperCompatibleAsrClient
+import com.phonedsh.platform.SecureStore
+import com.phonedsh.platform.android.AndroidSecureStore
 import com.phonedsh.ui.surface.LiveCaptionDirection
 import com.phonedsh.ui.surface.LiveVoiceCaptionHub
 import java.io.File
@@ -98,6 +100,8 @@ public class AndroidMeetingRecordingController private constructor(
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs by lazy { appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    private val secureStore: SecureStore by lazy { AndroidSecureStore(appContext) }
+    private val configStore: MeetingPipelineConfigStore by lazy { MeetingPipelineConfigStore(prefs, secureStore) }
     private val receiverLock = Any()
 
     public val repository: MeetingRepository by lazy { MeetingRepository(File(appContext.filesDir, "Documents")) }
@@ -112,7 +116,7 @@ public class AndroidMeetingRecordingController private constructor(
 
     init {
         scope.launch(Dispatchers.IO) {
-            val config = loadPipelineConfig()
+            val config = configStore.load()
             val sessions = repository.listSessions()
             _state.update { current ->
                 current.copy(
@@ -392,16 +396,22 @@ public class AndroidMeetingRecordingController private constructor(
     }
 
     public fun savePipelineConfig(config: MeetingPipelineConfig) {
-        prefs.edit()
-            .putString(KEY_ASR_URL, config.asrEndpointUrl.trim())
-            .putString(KEY_ASR_KEY, config.asrApiKey.trim())
-            .putString(KEY_ASR_MODEL, config.asrModel.trim().ifEmpty { "whisper-1" })
-            .putString(KEY_ASR_LANG, config.asrLanguage.trim().ifEmpty { "zh" })
-            .putString(KEY_SUM_URL, config.summaryEndpointUrl.trim())
-            .putString(KEY_SUM_KEY, config.summaryApiKey.trim())
-            .putString(KEY_SUM_MODEL, config.summaryModel.trim())
-            .apply()
-        _state.value = _state.value.copy(pipelineConfig = config, notice = "已保存转写与纪要配置")
+        val normalized = MeetingPipelineConfig(
+            asrEndpointUrl = config.asrEndpointUrl.trim(),
+            asrApiKey = config.asrApiKey.trim(),
+            asrModel = config.asrModel.trim().ifEmpty { MeetingPipelineConfigStore.DEFAULT_ASR_MODEL },
+            asrLanguage = config.asrLanguage.trim().ifEmpty { MeetingPipelineConfigStore.DEFAULT_ASR_LANG },
+            summaryEndpointUrl = config.summaryEndpointUrl.trim(),
+            summaryApiKey = config.summaryApiKey.trim(),
+            summaryModel = config.summaryModel.trim(),
+        )
+        _state.update { it.copy(pipelineConfig = normalized, notice = "已保存转写与纪要配置") }
+        scope.launch(Dispatchers.IO) {
+            runCatching { configStore.save(normalized) }
+                .onFailure {
+                    _state.update { current -> current.copy(notice = "保存安全密钥失败，请重试") }
+                }
+        }
     }
 
     public fun clearNotice() {
@@ -881,27 +891,10 @@ public class AndroidMeetingRecordingController private constructor(
         }
     }
 
-    private fun loadPipelineConfig(): MeetingPipelineConfig = MeetingPipelineConfig(
-        asrEndpointUrl = prefs.getString(KEY_ASR_URL, "").orEmpty(),
-        asrApiKey = prefs.getString(KEY_ASR_KEY, "").orEmpty(),
-        asrModel = prefs.getString(KEY_ASR_MODEL, "whisper-1").orEmpty().ifBlank { "whisper-1" },
-        asrLanguage = prefs.getString(KEY_ASR_LANG, "zh").orEmpty().ifBlank { "zh" },
-        summaryEndpointUrl = prefs.getString(KEY_SUM_URL, "").orEmpty(),
-        summaryApiKey = prefs.getString(KEY_SUM_KEY, "").orEmpty(),
-        summaryModel = prefs.getString(KEY_SUM_MODEL, "").orEmpty(),
-    )
-
     public companion object {
         private const val DEFAULT_USB_HOST = "192.168.7.1"
         private const val PREFS_NAME = "pdsh_meeting_recording_prefs"
         private const val BOARD_ADDR_PREFIX = "board_ble_addr_"
-        private const val KEY_ASR_URL = "asr_endpoint_url"
-        private const val KEY_ASR_KEY = "asr_api_key"
-        private const val KEY_ASR_MODEL = "asr_model"
-        private const val KEY_ASR_LANG = "asr_language"
-        private const val KEY_SUM_URL = "summary_endpoint_url"
-        private const val KEY_SUM_KEY = "summary_api_key"
-        private const val KEY_SUM_MODEL = "summary_model"
 
         @Volatile
         private var instance: AndroidMeetingRecordingController? = null
