@@ -174,6 +174,9 @@ struct OnboardingTestFlowView: View {
     let isFirstRun: Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     // MARK: - Onboarding State
     @State private var step: Int // 0: Awaken, 1: Sign In / Key, 2: Studio, 3: Constellation, 4: Ready
@@ -182,6 +185,7 @@ struct OnboardingTestFlowView: View {
     @State private var apiKey: String = ""
     @State private var apiKeySaved: Bool = false
     @State private var apiKeyNotice: String? = nil
+    @State private var apiKeyVisible: Bool = false
     @State private var selectedModel: String = "deepseek-flash"
     @State private var botName: String
     @State private var appearance: BotFishAppearance
@@ -215,6 +219,8 @@ struct OnboardingTestFlowView: View {
     @State private var fishFloatPhase: Bool = false
     @State private var fxEngine = SpatialFXEngine()
     @State private var lastViewportSize: CGSize = .zero
+    /// Drives the constellation `TimelineView` pause: no frames while off screen.
+    @State private var isVisible: Bool = false
     @FocusState private var keyFieldFocused: Bool
     @FocusState private var nameFieldFocused: Bool
     @FocusState private var phoneFieldFocused: Bool
@@ -249,18 +255,64 @@ struct OnboardingTestFlowView: View {
     }
 
     private let models = ["deepseek-flash", "deepseek-v4-pro"]
-    private let namePresets = ["大肥鱼", "首席助理", "极客搭子"]
+    /// The first preset is the canonical default Bot name (a proper noun, same as the roster default).
+    private var namePresets: [String] {
+        ["大肥鱼", NativeText("首席助理", "Chief Assistant"), NativeText("极客搭子", "Geek Buddy")]
+    }
     private let orderedColors: [BotFishColor] = [
         .blue, .teal, .purple, .magenta, .orange, .amber, .green,
         .sky, .red, .peach, .silver, .white, .brown, .gray, .black
     ]
-    private let pokeHints = [
-        "✦ 轻点大肥鱼互动",
-        "✦ 大肥鱼对你眨了眨眼",
-        "✦ 哇，好痒！再点一下试试",
-        "✦ 已感受到你的指尖温度",
-        "✦ 随时准备好陪你出发"
-    ]
+    private var pokeHints: [String] {
+        [
+            NativeText("✦ 轻点大肥鱼互动", "✦ Tap your bot to say hi"),
+            NativeText("✦ 大肥鱼对你眨了眨眼", "✦ Your bot just winked at you"),
+            NativeText("✦ 哇，好痒！再点一下试试", "✦ Hey, that tickles! Tap again"),
+            NativeText("✦ 已感受到你的指尖温度", "✦ It can feel your fingertip"),
+            NativeText("✦ 随时准备好陪你出发", "✦ Ready to go whenever you are")
+        ]
+    }
+
+    // MARK: - Status Inks
+    // Chosen by the onboarding's own `isDark` flag (it pins `preferredColorScheme`).
+    // Warning / danger are the registered `pageWarning` / `pageDanger` token values
+    // (`NativePagePalette.warning` / `.danger`); success keeps #33D499 on the dark ground and
+    // uses #15803D on the light #F7F8FA ground, where #33D499 is only 1.79:1.
+    private var warningInk: Color { isDark ? Self.rgb(0xF5B45A) : Self.rgb(0xB45309) }
+    private var dangerInk: Color { isDark ? Self.rgb(0xF25A5A) : Self.rgb(0xC0392B) }
+    private var successInk: Color { isDark ? Self.rgb(0x33D499) : Self.rgb(0x15803D) }
+
+    private static func rgb(_ value: UInt32) -> Color {
+        Color(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
+    }
+
+    /// The provider console page where a user creates an API key, or nil when none is known
+    /// (the "Where do I find it?" link is then hidden). Mirrors Android
+    /// `onboardingProviderKeyPageUrl`: empty until a provider console host is allow-listed in
+    /// `scripts/ci/hygiene-allow.txt`.
+    private static let providerKeyPages: [String: String] = [:]
+
+    static func providerKeyPageURL(forModel model: String) -> URL? {
+        providerKeyPages.first { model.hasPrefix($0.key) }.flatMap { URL(string: $0.value) }
+    }
+
+    /// Continuous motion runs only when Reduce Motion is off.
+    private func startFishFloat() {
+        guard !reduceMotion else { return }
+        withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+            fishFloatPhase = true
+        }
+    }
+
+    private func stopFishFloat() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { fishFloatPhase = false }
+    }
 
     // MARK: - Palette Helpers
     private var accentColor: Color {
@@ -471,7 +523,12 @@ struct OnboardingTestFlowView: View {
                 .animation(.easeInOut(duration: 0.55), value: appearance.color)
 
                 if step == 3 {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                    TimelineView(
+                        .animation(
+                            minimumInterval: 1.0 / 30,
+                            paused: reduceMotion || !isVisible || scenePhase != .active
+                        )
+                    ) { timeline in
                         Canvas { ctx, canvasSize in
                             let now = timeline.date.timeIntervalSinceReferenceDate
                             fxEngine.step(now: now)
@@ -547,9 +604,8 @@ struct OnboardingTestFlowView: View {
             }
         }
         .onAppear {
-            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
-                fishFloatPhase = true
-            }
+            isVisible = true
+            startFishFloat()
             if !restoringFromResume,
                let mainBot = ChatModel.shared.botRuntime?.rosterModel.entries.first(where: \.isMainBot)
                     ?? ChatModel.shared.botRuntime?.rosterModel.entries.first {
@@ -567,6 +623,10 @@ struct OnboardingTestFlowView: View {
                     OnboardingResumeStore.consumeAwaitingSettingsReturn()
                 }
             }
+        }
+        .onDisappear { isVisible = false }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { stopFishFloat() } else { startFishFloat() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             if step == 3 {
@@ -611,6 +671,8 @@ struct OnboardingTestFlowView: View {
                         .foregroundStyle(inkPrimary)
                         .frame(width: 36, height: 36)
                         .background(glassCircleBackground)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(NativeText("返回", "Back"))
@@ -627,6 +689,8 @@ struct OnboardingTestFlowView: View {
                         .foregroundStyle(inkPrimary)
                         .frame(width: 36, height: 36)
                         .background(glassCircleBackground)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(
@@ -669,7 +733,7 @@ struct OnboardingTestFlowView: View {
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(inkSecondary)
                             .padding(.horizontal, 10)
-                            .frame(minHeight: 36)
+                            .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -684,6 +748,8 @@ struct OnboardingTestFlowView: View {
                         .foregroundStyle(inkSecondary)
                         .frame(width: 36, height: 36)
                         .background(glassCircleBackground)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(NativeText("跳过引导", "Skip onboarding"))
@@ -901,11 +967,11 @@ struct OnboardingTestFlowView: View {
             HStack(spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(Color(red: 0.20, green: 0.83, blue: 0.60).opacity(0.20))
+                        .fill(successInk.opacity(0.20))
                         .frame(width: 40, height: 40)
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(Color(red: 0.20, green: 0.83, blue: 0.60))
+                        .foregroundStyle(successInk)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(NativeText("Tono 账号已登录", "Signed in to Tono"))
@@ -1059,7 +1125,7 @@ struct OnboardingTestFlowView: View {
                 if let authErrorText {
                     Text(authErrorText)
                         .font(.system(size: 12))
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(dangerInk)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4)
                 } else if let hint = smsChallenge?.phoneHint {
@@ -1078,13 +1144,26 @@ struct OnboardingTestFlowView: View {
         VStack(spacing: 12) {
             // Single Floating Liquid Glass Key Capsule
             HStack(spacing: 10) {
-                SecureField(
-                    "",
-                    text: $apiKey,
-                    prompt: Text(NativeText("粘贴 sk- 密钥…", "Paste sk- key…")).foregroundColor(inkTertiary)
-                )
+                Group {
+                    if apiKeyVisible {
+                        TextField(
+                            "",
+                            text: $apiKey,
+                            prompt: Text(NativeText("粘贴 API 密钥", "Paste API key")).foregroundColor(inkTertiary)
+                        )
+                    } else {
+                        SecureField(
+                            "",
+                            text: $apiKey,
+                            prompt: Text(NativeText("粘贴 API 密钥", "Paste API key")).foregroundColor(inkTertiary)
+                        )
+                    }
+                }
                 .font(.system(size: 15, design: .monospaced))
                 .foregroundStyle(inkPrimary)
+                // Keep the key out of autocorrect / the keyboard's learned dictionary.
+                .keyboardType(.asciiCapable)
+                .textContentType(.password)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .focused($keyFieldFocused)
@@ -1092,6 +1171,25 @@ struct OnboardingTestFlowView: View {
                     apiKeySaved = false
                     apiKeyNotice = nil
                     handleKeyUpdated(size: size, fishY: fishY)
+                }
+
+                if !apiKey.isEmpty {
+                    Button {
+                        haptic(.light)
+                        apiKeyVisible.toggle()
+                    } label: {
+                        Image(systemName: apiKeyVisible ? "eye.slash" : "eye")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(inkSecondary)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        apiKeyVisible
+                            ? NativeText("隐藏密钥", "Hide key")
+                            : NativeText("显示密钥", "Show key")
+                    )
                 }
 
                 Button {
@@ -1183,10 +1281,27 @@ struct OnboardingTestFlowView: View {
             }
             .padding(.horizontal, 2)
 
+            if let keyPage = Self.providerKeyPageURL(forModel: selectedModel) {
+                Button {
+                    openURL(keyPage)
+                } label: {
+                    Text(NativeText("去哪里获取？", "Where do I find it?"))
+                        .font(.system(size: 12))
+                        .underline()
+                        .foregroundStyle(inkSecondary)
+                        .padding(.horizontal, 4)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isLink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             if let apiKeyNotice {
                 Text(apiKeyNotice)
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(warningInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
             }
@@ -1480,7 +1595,7 @@ struct OnboardingTestFlowView: View {
                         : (isDenied ? NativeText("去设置开启", "Settings") : NativeText("轻点授权", "Allow"))
                 )
                 .font(.system(size: 11, weight: on ? .semibold : .regular))
-                .foregroundStyle(on ? accentColor : (isDenied ? Color.orange : inkTertiary))
+                .foregroundStyle(on ? accentColor : (isDenied ? warningInk : inkTertiary))
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 18)
@@ -1508,9 +1623,7 @@ struct OnboardingTestFlowView: View {
         let trimmedName = botName.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = trimmedName.isEmpty ? "大肥鱼" : trimmedName
         let isConnected = isSignedIn || isKeyValid
-        let statusDotColor = isConnected
-            ? Color(red: 0.20, green: 0.83, blue: 0.60)
-            : Color(red: 0.92, green: 0.62, blue: 0.16)
+        let statusDotColor = isConnected ? successInk : warningInk
 
         return VStack(spacing: 14) {
             HStack(spacing: 8) {
