@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import com.phonedsh.ui.theme.LocalUiTokens
+import com.phonedsh.ui.theme.SyncDialogWindowSystemBars
 import com.phonedsh.ui.theme.generated.TokenDetent
 import com.phonedsh.ui.theme.generated.TokenDetentSetId
 import kotlinx.coroutines.launch
@@ -171,6 +172,7 @@ public fun PdshSheet(
         // enabled back path and starts the same platform hide.
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
     ) {
+        SyncDialogWindowSystemBars()
         SheetBackCallback {
             if (!host.dispatch()) latestDismiss()
         }

@@ -82,8 +82,17 @@ struct RunStatusDot: View {
     }
 }
 
+/// Which layer is revealed in the three-layer spatial shell:
+/// left sidebar (Bot / Sessions), centered elevated main chat, or right "我的".
+private enum ShellPanelState: Equatable {
+    case sidebar
+    case chat
+    case settings
+}
+
 /// Wide windows keep sessions beside the conversation; compact windows use a
-/// push-aside drawer. Both layouts retain the same conversation view and draft.
+/// Discord/ChatGPT-style three-layer recessed reveal shell with 1:1 horizontal
+/// drag (right drag -> sidebar, left drag -> 我的).
 struct NativeShell: View {
     init() {
         // HomeSpec chrome for every list, pushed page and sheet: #F7F7F7 page,
@@ -91,20 +100,34 @@ struct NativeShell: View {
         HomeAppearance.apply()
     }
 
-    @State private var drawerOpen = NativeDebugDefaults.drawerOpen(
-        environment: ProcessInfo.processInfo.environment)
-    /// Bottom menu selection. Every launch opens on Bot; the Bot page restores
-    /// the last selected Bot while it connects (`BotRosterModel` via
-    /// `BotSelectionStore`/UserDefaults, falling back to the main Bot), so this
-    /// does not depend on a prior Bot deep link. DSH stays mounted on its tab.
+    @State private var panelState: ShellPanelState = NativeDebugDefaults.drawerOpen(
+        environment: ProcessInfo.processInfo.environment) ? .sidebar : .chat
+    /// Primary workspace mode: Bot or DSH (`tasks`). Every launch opens on Bot;
+    /// the Bot page restores the last selected Bot while it connects. Switching
+    /// between Bot and DSH lives in the bottom bar of "我的" (`SettingsPage`),
+    /// while "发现" (`ConnectorsPage`) opens from the Bot header's radio button.
     @State private var selectedTab: HomeTab = .bot
-    @State private var keyboardVisible = false
-    /// Tabs whose root page is covered by a pushed page. The bar belongs to
-    /// the first-level pages only, so it leaves while the selected tab has
-    /// something pushed and returns when the root shows again.
+    @Namespace private var workspaceTabNamespace
+    /// Tabs whose root page is covered by a pushed page.
     @State private var pushedTabs: Set<HomeTab> = []
     @State private var sidebarCollapsed = false
-    @State private var dragOffset: CGFloat = 0
+    /// Interactive 1:1 horizontal drag tracking.
+    @State private var isDraggingShell = false
+    @State private var dragStartBaseX: CGFloat = 0
+    @State private var dragTranslation: CGFloat = 0
+    @State private var dragAxisHorizontal: Bool? = nil
+    /// Keeps the closing under-layer mounted until the 0.28s close transition
+    /// finishes so it never pops away underneath the returning chat sheet.
+    @State private var lastRevealedSide: ShellPanelState = .chat
+    @State private var hideUnderLayerTask: Task<Void, Never>?
+    /// Controlled navigation path for the right "我的" NavigationStack. Mutates
+    /// synchronously at `t = 0ms` when any `NavigationLink(value:)` is tapped,
+    /// eliminating the 0.35s `onDisappear` delay and two-stage jump.
+    @State private var meNavPath = NavigationPath()
+    /// True while a level-2/3 page is pushed inside "我的"'s NavigationStack;
+    /// slides the 44pt peeking chat strip fully off-screen (`-screenWidth - 28`)
+    /// so the subpage and its `< 我的` back button get full 100% width unobstructed.
+    @State private var meSubpageActive = false
     @State private var preferences = NativeChatPreferences.shared
     @State private var notificationRouter = BotNotificationRouter.shared
     @Environment(\.workspaceModels) private var models
@@ -115,66 +138,204 @@ struct NativeShell: View {
     private let drawerWidth: CGFloat = 320
     #if DEBUG
     @State private var preview = PreviewScreen.requested
+    @State private var resumeOnboarding = PreviewScreen.requested == nil && OnboardingResumeStore.shouldResume
     @State private var debugPCLinkScreen: String? = {
         let value = ProcessInfo.processInfo.environment["PDSH_PCLINK_SCREEN"]
         return value?.isEmpty == false ? value : nil
     }()
+    #else
+    @State private var resumeOnboarding = OnboardingResumeStore.shouldResume
     #endif
+    @State private var showFirstRunOnboarding = false
+
+    @State private var inlineTopBar: HomeInlineTopBar?
+
+    private static let openAnimation = Animation.timingCurve(0.20, 0.92, 0.28, 1.00, duration: 0.34)
+    private static let closeAnimation = Animation.timingCurve(0.25, 0.95, 0.32, 1.00, duration: 0.28)
 
     var body: some View {
         GeometryReader { proxy in
             // Leave at least 580 points for the conversation beside the sidebar.
             let usesSidebar = proxy.size.width >= drawerWidth + 580
             let sidebarVisible = usesSidebar && !sidebarCollapsed
-            let modalDrawerVisible = !usesSidebar && drawerOpen
+            let screenWidth = max(1, proxy.size.width)
+            let sidebarMaxX = max(1, min(screenWidth - HomeSpec.shellMinSidebarPeek, HomeSpec.shellSidebarMaxWidth))
+            let settingsMaxX = max(1, min(screenWidth - HomeSpec.shellMinSettingsPeek, HomeSpec.shellSettingsMaxWidth))
+            let sidebarTrailingInset = (screenWidth - sidebarMaxX) + HomeSpec.shellUnderEdgeGap
+            let settingsLeadingInset = (screenWidth - settingsMaxX) + 8
+
+            let offscreenLeftX = -(screenWidth + 28)
+            let baseX: CGFloat = {
+                if usesSidebar {
+                    switch panelState {
+                    case .settings: return meSubpageActive ? offscreenLeftX : -settingsMaxX
+                    case .sidebar, .chat: return 0
+                    }
+                }
+                switch panelState {
+                case .sidebar: return sidebarMaxX
+                case .chat: return 0
+                case .settings: return meSubpageActive ? offscreenLeftX : -settingsMaxX
+                }
+            }()
+            let minClampX: CGFloat = meSubpageActive ? offscreenLeftX : -settingsMaxX
+            let maxClampX: CGFloat = usesSidebar ? 0 : sidebarMaxX
+            let rawX = isDraggingShell ? (dragStartBaseX + dragTranslation) : baseX
+            let currentX = min(maxClampX, max(minClampX, rawX))
+            let activeMaxX: CGFloat = currentX >= 0 ? sidebarMaxX : settingsMaxX
+            let progress = min(1, abs(currentX) / activeMaxX)
+
+            // Strictly mutually exclusive under-layer selection: left sidebar
+            // and right "我的" can never be visible at the same time.
+            let activeUnderSide: ShellPanelState? = {
+                if currentX > 0.5 { return usesSidebar ? nil : .sidebar }
+                if currentX < -0.5 { return .settings }
+                if panelState == .sidebar && !usesSidebar { return .sidebar }
+                if panelState == .settings { return .settings }
+                if lastRevealedSide == .sidebar && !usesSidebar { return .sidebar }
+                if lastRevealedSide == .settings { return .settings }
+                return nil
+            }()
+            let showSidebarUnder = activeUnderSide == .sidebar
+            let showSettingsUnder = activeUnderSide == .settings
+            let chatRevealingLeft = currentX > 0.5
+            let chatRevealingRight = currentX < -0.5
+            let visiblePeekProgress = meSubpageActive ? 0 : progress
+            let isPeeking = visiblePeekProgress > 0.005
+            let chatShape = RoundedRectangle(cornerRadius: isPeeking ? HomeSpec.shellCornerRadius : 0, style: .continuous)
             let panelOpen = usesSidebar
                 ? Binding(get: { !sidebarCollapsed }, set: { sidebarCollapsed = !$0 })
-                : $drawerOpen
+                : Binding(get: { panelState == .sidebar }, set: { setPanelState($0 ? .sidebar : .chat) })
 
             ZStack(alignment: .topLeading) {
-                tabPages(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible,
-                         bottomInset: proxy.safeAreaInsets.bottom)
-                .frame(width: max(0, proxy.size.width - (sidebarVisible ? drawerWidth : 0)))
-                // A persistent sidebar sits beside the page; the phone drawer
-                // slides over it instead, so the page itself never moves.
-                .offset(x: sidebarVisible ? drawerWidth : 0)
-                .accessibilityHidden(modalDrawerVisible)
+                // LAYER 1: Recessed backdrop + pre-warmed left sidebar & right "我的"
+                HomeSpec.recessedPage.ignoresSafeArea()
 
-                // Scrim over the page: tap or swipe left to close. It follows
-                // the drag so the page brightens as the drawer leaves.
-                if modalDrawerVisible {
-                    Color.black
-                        .opacity(0.28 * drawerProgress)
-                        .contentShape(Rectangle())
-                        .onTapGesture { closeDrawer() }
-                        .gesture(closeDrag)
-                        .transition(.opacity)
-                        .accessibilityHidden(true)
+                if !usesSidebar {
+                    let sidebarTopInset = inlineTopBar.map { max(0, $0.topPadding - 8) } ?? proxy.safeAreaInsets.top
+                    sidebarUnderLayer(panelOpen: panelOpen,
+                                      topInset: sidebarTopInset,
+                                      bottomInset: proxy.safeAreaInsets.bottom + HomeSpec.shellFloatingBarScrollInset,
+                                      screenWidth: screenWidth,
+                                      trailingSafeInset: sidebarTrailingInset,
+                                      parallaxOffset: 0,
+                                      veilOpacity: 0,
+                                      interactive: showSidebarUnder && panelState == .sidebar && !isDraggingShell)
+                        .opacity(showSidebarUnder ? 1 : 0)
                 }
 
-                drawerPanel(panelOpen: panelOpen,
-                            topInset: proxy.safeAreaInsets.top,
-                            bottomInset: proxy.safeAreaInsets.bottom,
-                            usesSidebar: usesSidebar,
-                            sidebarVisible: sidebarVisible,
-                            modalDrawerVisible: modalDrawerVisible)
+                if showSettingsUnder {
+                    settingsUnderLayer(screenWidth: screenWidth,
+                                       leadingSafeInset: settingsLeadingInset,
+                                       bottomInset: 0,
+                                       parallaxOffset: 0,
+                                       veilOpacity: 0,
+                                       interactive: panelState == .settings && !isDraggingShell)
+                }
+
+                // Wide-screen persistent sidebar beside the chat column
+                if usesSidebar {
+                    let drawerTopInset = inlineTopBar.map { max(0, $0.topPadding - 8) } ?? proxy.safeAreaInsets.top
+                    drawerPanel(panelOpen: panelOpen,
+                                topInset: drawerTopInset,
+                                bottomInset: proxy.safeAreaInsets.bottom,
+                                panelWidth: drawerWidth,
+                                usesSidebar: true,
+                                sidebarVisible: sidebarVisible)
+                }
+
+                // LAYER 2: Elevated main chat sheet (horizontal translation +
+                // restrained 0.92 center scale so all four 24pt corners float
+                // cleanly inside the airy cool-mist canvas). Keep view & gesture
+                // identity stable across push/pop and put `.shadow` on a solid
+                // background shape so CoreAnimation caches it on the GPU.
+                ZStack {
+                    tabPages(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible,
+                             bottomInset: proxy.safeAreaInsets.bottom)
+                        .environment(\.homeShellTopBarMotion,
+                                     HomeShellTopBarMotion(offsetX: currentX, settingsMaxX: settingsMaxX))
+                        .animation(nil, value: selectedTab)
+                        .allowsHitTesting(panelState == .chat && !isDraggingShell)
+                        .accessibilityHidden(panelState != .chat)
+
+                    chatPeekShield(progress: visiblePeekProgress,
+                                   handleOnLeadingEdge: chatRevealingLeft,
+                                   interactive: panelState != .chat && !isDraggingShell && !meSubpageActive,
+                                   sidebarMaxX: sidebarMaxX,
+                                   settingsMaxX: settingsMaxX)
+                }
+                .frame(width: max(0, screenWidth - (sidebarVisible ? drawerWidth : 0)))
+                .frame(maxHeight: .infinity)
+                .clipShape(chatShape)
+                .overlay {
+                    chatShape
+                        .strokeBorder(HomeSpec.elevatedEdge.opacity(visiblePeekProgress), lineWidth: 0.75)
+                        .allowsHitTesting(false)
+                }
+                .background {
+                    chatShape
+                        .fill(HomeSpec.elevatedChat)
+                        .homeElevatedChatShadow(light: colorScheme != .dark,
+                                                progress: visiblePeekProgress,
+                                                revealingLeft: chatRevealingLeft,
+                                                revealingRight: chatRevealingRight)
+                }
+                .offset(x: (sidebarVisible ? drawerWidth : 0) + currentX)
+
+                // LAYER 3: Mini centered Liquid Glass Bot | DSH pill (182×44pt)
+                // horizontally centered in the left sidebar area (clear of the
+                // 52pt peeking chat edge), rising 1:1 only when the left
+                // sidebar opens and staying hidden on main chat & right "我的".
+                if !usesSidebar {
+                    let tabBarProgress: CGFloat = currentX > 0.5 ? min(1, currentX / sidebarMaxX) : 0
+                    let pillBottomMargin = max(proxy.safeAreaInsets.bottom, 20) + 6
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        HStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            shellWorkspaceTabBar()
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.trailing, screenWidth - sidebarMaxX)
+                        .padding(.bottom, pillBottomMargin)
+                        .offset(y: 16 * (1 - tabBarProgress))
+                        .scaleEffect(0.96 + 0.04 * tabBarProgress, anchor: .bottom)
+                        .opacity(Double(tabBarProgress))
+                        .allowsHitTesting(tabBarProgress > 0.5 && !isDraggingShell)
+                        .accessibilityHidden(tabBarProgress <= 0.5)
+                    }
+                    .frame(width: screenWidth)
+                    .frame(maxHeight: .infinity)
+                }
             }
+            .environment(\.homeInlineTopBar, inlineTopBar)
+            .background {
+                HomeWindowTopBarProbe { next in
+                    if inlineTopBar != next { inlineTopBar = next }
+                }
+                .allowsHitTesting(false)
+                .ignoresSafeArea()
+            }
+            .simultaneousGesture(
+                shellHorizontalDrag(sidebarMaxX: sidebarMaxX, settingsMaxX: settingsMaxX, currentBaseX: baseX),
+                including: (!usesSidebar && !meSubpageActive) ? .all : .subviews
+            )
             .ignoresSafeArea()
             .preferredColorScheme(preferences.appearance.colorScheme)
-            .onChange(of: usesSidebar) { _, _ in
-                drawerOpen = false
-                dragOffset = 0
+            .onChange(of: meNavPath.isEmpty) { _, isEmpty in
+                let active = !isEmpty
+                guard meSubpageActive != active else { return }
+                withAnimation(active ? Self.openAnimation : Self.closeAnimation) {
+                    meSubpageActive = active
+                }
             }
-            // Each drawer belongs to its own tab (任务 sessions, Bot roster);
-            // any tab change closes it and the new tab gets its own panel.
-            .onChange(of: selectedTab) { _, _ in
-                closeDrawer()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                keyboardVisible = true
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                keyboardVisible = false
+            .onChange(of: usesSidebar) { _, wide in
+                if wide && panelState == .sidebar {
+                    panelState = .chat
+                }
+                isDraggingShell = false
+                dragTranslation = 0
+                dragAxisHorizontal = nil
             }
             // A local notification tap can launch the App on any tab. Route the
             // one pending link after the Bot stack and composition exist.
@@ -201,6 +362,50 @@ struct NativeShell: View {
             }
         }
         #endif
+        .fullScreenCover(isPresented: Binding(
+            get: {
+                #if DEBUG
+                if preview != nil { return false }
+                #endif
+                return resumeOnboarding
+            },
+            set: { resumeOnboarding = $0 }
+        )) {
+            OnboardingTestFlowView(restoringFromResume: true, isFirstRun: !OnboardingResumeStore.hasCompleted)
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: {
+                #if DEBUG
+                if preview != nil { return false }
+                #endif
+                return showFirstRunOnboarding
+            },
+            set: { showFirstRunOnboarding = $0 }
+        )) {
+            OnboardingTestFlowView(restoringFromResume: false, isFirstRun: true)
+        }
+        .task {
+            #if DEBUG
+            guard preview == nil else { return }
+            #endif
+            guard !resumeOnboarding,
+                  !OnboardingResumeStore.hasCompleted,
+                  !OnboardingResumeStore.isAutomatedOrPreviewLaunch else {
+                return
+            }
+            if OnboardingResumeStore.hasExistingProviderKey() {
+                OnboardingResumeStore.markCompleted()
+                return
+            }
+            for await state in await TonoAccountSession.shared.states() {
+                if case .signedIn = state {
+                    OnboardingResumeStore.markCompleted()
+                } else {
+                    showFirstRunOnboarding = true
+                }
+                break
+            }
+        }
         #if DEBUG
         .task {
             // The host loads an empty transcript on boot, so the sample is
@@ -219,31 +424,18 @@ struct NativeShell: View {
     @MainActor
     private func routePendingNotification() async {
         guard let url = notificationRouter.takePendingDeepLink() else { return }
+        setPanelState(.chat)
         selectedTab = .bot
         await BotProductionHub.shared.connect(chat: ChatModel.shared)
         _ = BotProductionHub.shared.handleDeepLink(url)
     }
 
-    /// The four bottom-menu pages above the bottom menu. All pages stay alive
-    /// (only the selected one is visible and hit-testable) so switching never
-    /// drops a draft, a scroll position or a running turn.
-    ///
-    /// The bar is stacked *below* the pages, not attached as a safe-area
-    /// inset: this layer ignores the safe area (the drawer must cover the
-    /// whole screen), so an inset would sit on the physical bottom edge and
-    /// overlap the pages' own bottom chrome. Stacked, the pages end at the
-    /// bar's top edge (so the composer and its stats line rest on it) and the
-    /// bar draws the home-indicator area itself from the measured inset. It
-    /// leaves while the keyboard is up so the composer rides the keyboard,
-    /// and while a second-level page is pushed on the selected tab.
+    /// The primary conversation pages (Bot and DSH) fill the screen down to the
+    /// bottom safe area with no bottom tab bar. Both stay mounted so switching
+    /// never drops a draft, a scroll position or a running turn.
     private func tabPages(usesSidebar: Bool, sidebarVisible: Bool, bottomInset: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            tabPageStack(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible)
-                .frame(maxHeight: .infinity)
-            if !keyboardVisible && !pushedTabs.contains(selectedTab) {
-                HomeTabBar(selection: $selectedTab, bottomInset: bottomInset)
-            }
-        }
+        tabPageStack(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func tabPageStack(usesSidebar: Bool, sidebarVisible: Bool) -> some View {
@@ -254,9 +446,9 @@ struct NativeShell: View {
                         if usesSidebar {
                             withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
                         } else {
-                            openDrawer()
+                            setPanelState(.sidebar)
                         }
-                    })
+                    }, onOpenSettings: { setPanelState(.settings) })
                     // One pause entry for every host-driven condition: the Bot
                     // tab is off-screen or the app is not active. The Bot page
                     // and the 大肥鱼 avatar read the same value.
@@ -278,9 +470,9 @@ struct NativeShell: View {
                             if usesSidebar {
                                 withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
                             } else {
-                                openDrawer()
+                                setPanelState(.sidebar)
                             }
-                        }, drawerExpanded: sidebarVisible).safeAreaInset(edge: .top, spacing: 0) { CloudCreditsBanner() } // tono-account.md §11
+                        }, drawerExpanded: sidebarVisible, onOpenSettings: { setPanelState(.settings) })
                         .environment(\.chatPageVisible,
                                      selectedTab == .tasks && models.isPhoneSelected && appModel.isSceneActive)
                         .modifier(tabRoot(.tasks))
@@ -297,9 +489,9 @@ struct NativeShell: View {
                                          if usesSidebar {
                                              withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
                                          } else {
-                                             openDrawer()
+                                             setPanelState(.sidebar)
                                          }
-                                     }, drawerExpanded: sidebarVisible)
+                                     }, drawerExpanded: sidebarVisible, onOpenSettings: { setPanelState(.settings) })
                             .environment(\.chatPageVisible,
                                          selectedTab == .tasks && !models.isPhoneSelected && appModel.isSceneActive)
                             .modifier(tabRoot(.tasks))
@@ -317,21 +509,12 @@ struct NativeShell: View {
                                 if usesSidebar {
                                     withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
                                 } else {
-                                    openDrawer()
+                                    setPanelState(.sidebar)
                                 }
-                            }, drawerExpanded: sidebarVisible)
+                            }, drawerExpanded: sidebarVisible, onOpenSettings: { setPanelState(.settings) })
                             .toolbar(.hidden, for: .navigationBar)
                         }
                     }
-                }
-            }
-            tabPage(.discover) {
-                NavigationStack { ConnectorsPage().modifier(tabRoot(.discover)) }
-            }
-            tabPage(.me) {
-                NavigationStack {
-                    SettingsPage(isTab: true, onOpenSession: { selectedTab = .tasks })
-                        .modifier(tabRoot(.me))
                 }
             }
         }
@@ -349,33 +532,239 @@ struct NativeShell: View {
             .accessibilityHidden(!selected)
     }
 
-    /// The one drawer mechanism serves both tabs: 任务 shows the session list,
-    /// Bot shows the Bot roster. Width, corners, drag, scrim and the wide
-    /// persistent form are the same panel chrome.
+    /// Left recessed under-layer (Bot roster or DSH session list) revealed by
+    /// translating the elevated chat sheet right by `sidebarMaxX`.
+    @ViewBuilder
+    private func sidebarUnderLayer(panelOpen: Binding<Bool>, topInset: CGFloat,
+                                   bottomInset: CGFloat, screenWidth: CGFloat,
+                                   trailingSafeInset: CGFloat,
+                                   parallaxOffset: CGFloat, veilOpacity: Double,
+                                   interactive: Bool) -> some View {
+        ZStack {
+            Group {
+                if selectedTab == .bot {
+                    BotDrawerHost(isOpen: panelOpen,
+                                  topInset: topInset,
+                                  bottomInset: bottomInset,
+                                  isPersistent: false,
+                                  width: screenWidth,
+                                  fullScreen: true,
+                                  trailingSafeInset: trailingSafeInset,
+                                  recessed: true)
+                } else {
+                    SessionsDrawerPanel(isOpen: panelOpen,
+                                        topInset: topInset,
+                                        bottomInset: bottomInset,
+                                        isPersistent: false,
+                                        width: screenWidth,
+                                        fullScreen: true,
+                                        trailingSafeInset: trailingSafeInset,
+                                        recessed: true)
+                }
+            }
+            .offset(x: parallaxOffset)
+
+            HomeSpec.underLayerVeil
+                .opacity(veilOpacity)
+                .allowsHitTesting(false)
+        }
+        .frame(width: screenWidth)
+        .frame(maxHeight: .infinity)
+        .allowsHitTesting(interactive)
+        .accessibilityHidden(!interactive)
+        .environment(\.botPageActive, botPageActive)
+        .environment(\.botFishPaused, !botPageActive)
+    }
+
+    /// Right recessed under-layer ("我的 / 设置") revealed by translating the
+    /// elevated chat sheet left by `settingsMaxX`. Level-2 pushed pages slide
+    /// the peek strip fully off-screen for 100% width.
+    private func settingsUnderLayer(screenWidth: CGFloat, leadingSafeInset: CGFloat,
+                                    bottomInset: CGFloat,
+                                    parallaxOffset: CGFloat,
+                                    veilOpacity: Double, interactive: Bool) -> some View {
+        ZStack {
+            NavigationStack(path: $meNavPath) {
+                SettingsPage(
+                    mode: .tab,
+                    onOpenSession: {
+                        selectedTab = .tasks
+                        setPanelState(.chat)
+                    }
+                )
+            }
+            .offset(x: parallaxOffset)
+
+            HomeSpec.underLayerVeil
+                .opacity(veilOpacity)
+                .allowsHitTesting(false)
+        }
+        .frame(width: screenWidth)
+        .frame(maxHeight: .infinity)
+        .allowsHitTesting(interactive)
+        .accessibilityHidden(!interactive)
+    }
+
+    /// Mini centered native Liquid Glass (iOS 26+) / frosted-glass pill
+    /// (`Bot | DSH`, 182×44pt) above the Home Indicator that rises 1:1 with
+    /// the left sidebar reveal.
+    @ViewBuilder
+    private func shellWorkspaceTabBar() -> some View {
+        let barRow = HStack(spacing: 4) {
+            shellTabBarButton(tab: .bot, title: "Bot", identifier: "settings.tab.bot")
+            shellTabBarButton(tab: .tasks, title: "DSH", identifier: "settings.tab.dsh")
+        }
+        .padding(4)
+        .frame(width: HomeSpec.shellFloatingBarWidth, height: HomeSpec.shellFloatingBarHeight)
+
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 4) {
+                barRow
+                    .glassEffect(.regular.interactive(), in: .capsule)
+            }
+        } else {
+            let glassRim = LinearGradient(
+                colors: colorScheme == .dark
+                    ? [Color.white.opacity(0.24), Color.white.opacity(0.08)]
+                    : [Color.white.opacity(0.88), Color.black.opacity(0.08)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            barRow
+                .background {
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            Capsule()
+                                .fill(colorScheme == .dark
+                                      ? Color.white.opacity(0.05)
+                                      : Color.white.opacity(0.36))
+                        )
+                        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.10),
+                                radius: 20, x: 0, y: 8)
+                }
+                .overlay {
+                    Capsule()
+                        .strokeBorder(glassRim, lineWidth: 0.85)
+                        .allowsHitTesting(false)
+                }
+        }
+    }
+
+    private func shellTabBarButton(tab: HomeTab, title: String, identifier: String) -> some View {
+        let selected = selectedTab == tab
+        return Button {
+            handleWorkspaceTabTap(tab)
+        } label: {
+            HStack(spacing: 5) {
+                Group {
+                    if tab == .bot {
+                        FishGlyph(filled: selected)
+                            .frame(width: 18, height: 18)
+                    } else {
+                        Image("DeepSeekLogo")
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 16, height: 16)
+                    }
+                }
+                .frame(width: 19, height: 19)
+                Text(title)
+                    .font(.system(size: 14, weight: selected ? .semibold : .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(selected ? HomeSpec.textPrimary : HomeSpec.textSecondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if selected {
+                    if #available(iOS 26.0, *) {
+                        Capsule()
+                            .fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.06))
+                            .glassEffect(.regular, in: .capsule)
+                            .glassEffectID("workspaceTabPill", in: workspaceTabNamespace)
+                            .matchedGeometryEffect(id: "workspaceTabPill", in: workspaceTabNamespace)
+                    } else {
+                        Capsule()
+                            .fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.065))
+                            .matchedGeometryEffect(id: "workspaceTabPill", in: workspaceTabNamespace)
+                    }
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .hoverEffectDisabled()
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func handleWorkspaceTabTap(_ tab: HomeTab) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if panelState == .sidebar {
+            if selectedTab == tab {
+                setPanelState(.chat)
+            } else {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                    selectedTab = tab
+                }
+            }
+        } else {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                selectedTab = tab
+            }
+            setPanelState(.chat)
+        }
+    }
+
+    /// Clean tap/drag return shield over the peeking chat edge (no vertical grabber).
+    private func chatPeekShield(progress: CGFloat, handleOnLeadingEdge: Bool,
+                                interactive: Bool, sidebarMaxX: CGFloat,
+                                settingsMaxX: CGFloat) -> some View {
+        HomeSpec.chatPeekDim
+            .opacity(progress)
+            .contentShape(Rectangle())
+        .allowsHitTesting(interactive)
+        .onTapGesture {
+            if interactive { setPanelState(.chat) }
+        }
+        .highPriorityGesture(
+            shellHorizontalDrag(sidebarMaxX: sidebarMaxX, settingsMaxX: settingsMaxX,
+                                currentBaseX: handleOnLeadingEdge ? sidebarMaxX : -settingsMaxX),
+            including: interactive ? .all : .subviews
+        )
+        .accessibilityLabel(NativeText("返回对话", "Back to chat"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHidden(!interactive)
+        .accessibilityIdentifier("shell.peek.return")
+    }
+
+    /// Wide-screen persistent left sidebar beside the conversation column.
     @ViewBuilder
     private func drawerPanel(panelOpen: Binding<Bool>, topInset: CGFloat,
-                             bottomInset: CGFloat, usesSidebar: Bool,
-                             sidebarVisible: Bool, modalDrawerVisible: Bool) -> some View {
+                             bottomInset: CGFloat, panelWidth: CGFloat,
+                             usesSidebar: Bool, sidebarVisible: Bool) -> some View {
         Group {
             if selectedTab == .bot {
                 BotDrawerHost(isOpen: panelOpen,
                               topInset: topInset,
                               bottomInset: bottomInset,
-                              isPersistent: usesSidebar)
+                              isPersistent: true,
+                              width: panelWidth,
+                              fullScreen: false)
             } else {
                 SessionsDrawerPanel(isOpen: panelOpen,
                                     topInset: topInset,
                                     bottomInset: bottomInset,
-                                    isPersistent: usesSidebar)
+                                    isPersistent: true,
+                                    width: panelWidth,
+                                    fullScreen: false)
             }
         }
-        .offset(x: drawerOffset(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible))
-        .shadow(color: .black.opacity(modalDrawerVisible ? 0.12 : 0), radius: 20, x: 6)
-        .simultaneousGesture(modalDrawerVisible ? closeDrag : nil)
-        .allowsHitTesting(sidebarVisible || modalDrawerVisible)
-        .accessibilityHidden(!sidebarVisible && !modalDrawerVisible)
-        // The Bot drawer is part of the Bot page; its avatar rows use the
-        // same off-screen/background pause as the page.
+        .offset(x: sidebarVisible ? 0 : -panelWidth)
+        .allowsHitTesting(sidebarVisible)
+        .accessibilityHidden(!sidebarVisible)
         .environment(\.botPageActive, botPageActive)
         .environment(\.botFishPaused, !botPageActive)
     }
@@ -387,70 +776,133 @@ struct NativeShell: View {
         selectedTab == .bot && appModel.isSceneActive
     }
 
-    /// The phone drawer's x: 0 open, following a leftward drag, fully off
-    /// screen (plus its shadow) closed. A persistent sidebar is just shown or hidden.
-    private func drawerOffset(usesSidebar: Bool, sidebarVisible: Bool) -> CGFloat {
-        if usesSidebar { return sidebarVisible ? 0 : -drawerWidth }
-        return drawerOpen ? min(0, dragOffset) : -(drawerWidth + 32)
+    private func setPanelState(_ next: ShellPanelState, animationOverride: Animation? = nil) {
+        hideUnderLayerTask?.cancel()
+        if next != .chat {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                            to: nil, from: nil, for: nil)
+            lastRevealedSide = next
+        } else {
+            if panelState != .chat {
+                lastRevealedSide = panelState
+            }
+            meNavPath = NavigationPath()
+            meSubpageActive = false
+        }
+        let animation = animationOverride ?? (next == .chat ? Self.closeAnimation : Self.openAnimation)
+        withAnimation(animation) {
+            isDraggingShell = false
+            dragTranslation = 0
+            dragAxisHorizontal = nil
+            panelState = next
+        }
+        if next == .chat {
+            hideUnderLayerTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled, panelState == .chat, !isDraggingShell else { return }
+                lastRevealedSide = .chat
+            }
+        }
     }
 
-    /// 1 when the drawer is fully open, falling to 0 as it is dragged away.
-    private var drawerProgress: CGFloat {
-        drawerOpen ? max(0, 1 + dragOffset / drawerWidth) : 0
-    }
-
-    /// 展开 0.28 秒、收回 0.22 秒,用系统那条曲线;已经开着时再点不加第二层。
-    private func openDrawer() {
-        guard !drawerOpen else { return }
-        // Question-card text fields also need to release the keyboard.
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
-                                        to: nil, from: nil, for: nil)
-        withAnimation(.easeInOut(duration: 0.28)) { drawerOpen = true }
-    }
-
-    private func closeDrawer() {
-        guard drawerOpen else { return }
-        dragOffset = 0
-        withAnimation(.easeInOut(duration: 0.22)) { drawerOpen = false }
-    }
-
-    private var closeDrag: some Gesture {
-        DragGesture(minimumDistance: 12)
+    /// 1:1 horizontal drag gesture with strict horizontal dominance locking so
+    /// vertical message/list scrolling and composer interactions stay untouched.
+    private func shellHorizontalDrag(sidebarMaxX: CGFloat, settingsMaxX: CGFloat,
+                                     currentBaseX: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .onChanged { value in
-                // 只跟手往左,而且只认横向为主的拖动:抽屉里上下滑列表不能把它带走。
-                guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                dragOffset = min(0, value.translation.width)
+                let tx = value.translation.width
+                let ty = value.translation.height
+                if dragAxisHorizontal == nil {
+                    guard abs(tx) >= 12 || abs(ty) >= 12 else { return }
+                    let isHorizontal = abs(tx) > abs(ty) * 1.25
+                    guard isHorizontal else {
+                        dragAxisHorizontal = false
+                        return
+                    }
+                    // When already open, only capture reverse drags so horizontal
+                    // swipe actions or edge gestures in the wrong direction stay free.
+                    if panelState == .sidebar && tx > 0 {
+                        dragAxisHorizontal = false
+                        return
+                    }
+                    if panelState == .settings && tx < 0 {
+                        dragAxisHorizontal = false
+                        return
+                    }
+                    dragAxisHorizontal = true
+                    hideUnderLayerTask?.cancel()
+                    dragStartBaseX = currentBaseX
+                    isDraggingShell = true
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                    to: nil, from: nil, for: nil)
+                }
+                guard dragAxisHorizontal == true else { return }
+                dragTranslation = tx
             }
             .onEnded { value in
-                // 拖过一半就收,不到就弹回;甩得够快也算收。
-                let projected = value.predictedEndTranslation.width
-                if value.translation.width < -drawerWidth / 2 || projected < -drawerWidth / 2 {
-                    closeDrawer()
-                } else {
-                    withAnimation(.easeInOut(duration: 0.22)) { dragOffset = 0 }
+                let wasDragging = isDraggingShell && dragAxisHorizontal == true
+                dragAxisHorizontal = nil
+                guard wasDragging else { return }
+                let current = min(sidebarMaxX, max(-settingsMaxX, dragStartBaseX + value.translation.width))
+                let predicted = min(sidebarMaxX, max(-settingsMaxX, dragStartBaseX + value.predictedEndTranslation.width))
+                let projected = current + (predicted - current) * 0.45
+
+                let target: ShellPanelState
+                switch panelState {
+                case .chat:
+                    if projected > sidebarMaxX * 0.36 { target = .sidebar }
+                    else if projected < -settingsMaxX * 0.36 { target = .settings }
+                    else { target = .chat }
+                case .sidebar:
+                    target = projected > sidebarMaxX * 0.64 ? .sidebar : .chat
+                case .settings:
+                    target = projected < -settingsMaxX * 0.64 ? .settings : .chat
                 }
+                let targetX: CGFloat
+                let travelSpan: CGFloat
+                switch target {
+                case .sidebar:
+                    targetX = sidebarMaxX
+                    travelSpan = sidebarMaxX
+                case .settings:
+                    targetX = -settingsMaxX
+                    travelSpan = settingsMaxX
+                case .chat:
+                    targetX = 0
+                    travelSpan = current >= 0 ? sidebarMaxX : settingsMaxX
+                }
+                let remaining = abs(targetX - current)
+                let velocity = abs(value.velocity.width)
+                let speedFactor = min(1.0, velocity / 1400.0)
+                let distanceFactor = min(1.0, remaining / max(1, travelSpan))
+                let settleDuration = max(0.18, min(0.28, 0.18 + 0.10 * distanceFactor * (1.0 - 0.65 * speedFactor)))
+                setPanelState(target, animationOverride: .spring(duration: settleDuration, bounce: 0))
             }
     }
 }
 
-/// 抽屉面板本体:宽 320、贴左三条边不留圆角、右侧上下两角 22,
-/// 顶部从安全区下缘开始,不盖状态栏。
+/// 抽屉面板本体:手机端位于下沉底层(右侧留 68pt 安全留白),宽屏侧边栏保持 320。
 struct SessionsDrawerPanel: View {
     @Binding var isOpen: Bool
     var topInset: CGFloat
     var bottomInset: CGFloat = 0
     var isPersistent = false
-    private let width: CGFloat = 320
+    var width: CGFloat = 320
+    var fullScreen = false
+    var trailingSafeInset: CGFloat = 0
+    var recessed = false
 
     var body: some View {
         HomeDrawer(isOpen: $isOpen, topInset: topInset, bottomInset: bottomInset,
-                       isPersistent: isPersistent)
+                   isPersistent: isPersistent, trailingSafeInset: trailingSafeInset,
+                   recessed: recessed)
             .frame(width: width)
             .frame(maxHeight: .infinity)
-            .background(HomeSpec.page)
+            .background(recessed ? HomeSpec.recessedPage : HomeSpec.page)
             .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
-                                              bottomTrailingRadius: isPersistent ? 0 : 22,
-                                              topTrailingRadius: isPersistent ? 0 : 22,
+                                              bottomTrailingRadius: (isPersistent || fullScreen) ? 0 : 22,
+                                              topTrailingRadius: (isPersistent || fullScreen) ? 0 : 22,
                                               style: .continuous))
 
             // 读屏:整页设成模态,焦点进面板。三条退路并存——点遮罩、面板左滑、
@@ -505,16 +957,11 @@ struct WorkspaceFoldersPage: View {
                         .font(.system(size: 13))
                         .foregroundStyle(ChatPage.inkSecondary)
                         .multilineTextAlignment(.center)
-                    Button {
+                    Button("添加工作文件夹") {
                         showingNewWorkspace = true
-                    } label: {
-                        Text("添加工作文件夹")
-                            .font(.system(size: HomeSpec.bodySize, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(ChatPage.accent, in: RoundedRectangle(cornerRadius: 12))
                     }
+                    .buttonStyle(HomePrimaryButtonStyle())
+                    .contentShape(Capsule())
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                 }
@@ -529,9 +976,10 @@ struct WorkspaceFoldersPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("添加") { showingNewWorkspace = true }
-                    .font(.system(size: HomeSpec.bodySize, weight: .semibold))
-                    .foregroundStyle(ChatPage.accent)
+                Button { showingNewWorkspace = true } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("添加")
             }
         }
         .alert("新建工作文件夹", isPresented: $showingNewWorkspace) {
@@ -619,8 +1067,6 @@ struct EgressAllowListPage: View {
             Section {
                 Toggle("允许连任何网站", isOn: allowAllBinding)
                     .frame(minHeight: 48)
-            } footer: {
-                Text("打开之后,下面这些地址就不起作用了。")
             }
 
             Section {
@@ -1070,9 +1516,9 @@ struct SettingsAboutPage: View {
                         .scaledToFit()
                         .frame(width: 64, height: 64)
                         .accessibilityHidden(true)
-                    Text("Phone DSH")
+                    Text("DSH Bot")
                         .font(.system(size: HomeSpec.navTitleSize, weight: .semibold))
-                    Text("运行在手机上的 DeepSeek Harness")
+                    Text(NativeText("运行在手机上的 DeepSeek Harness", "DeepSeek Harness on your phone"))
                         .font(.system(size: 14))
                         .foregroundStyle(HomeSpec.textPlaceholder)
                 }
@@ -1081,14 +1527,12 @@ struct SettingsAboutPage: View {
                 .listRowBackground(Color.clear)
             }
             Section {
-                LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
-                LabeledContent("构建", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—")
-            } footer: {
-                Text("会话记录和文件都保存在这台手机上。")
+                LabeledContent(NativeText("版本", "Version"), value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
+                LabeledContent(NativeText("构建", "Build"), value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—")
             }
         }
         .homeGroupedList()
-        .navigationTitle("关于")
+        .navigationTitle(NativeText("关于 DSH Bot", "About DSH Bot"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

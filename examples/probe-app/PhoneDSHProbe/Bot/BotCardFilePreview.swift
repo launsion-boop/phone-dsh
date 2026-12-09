@@ -99,7 +99,10 @@ struct BotDocumentPreview: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
                 }
             }
             .sheet(isPresented: $showFilePreview) {

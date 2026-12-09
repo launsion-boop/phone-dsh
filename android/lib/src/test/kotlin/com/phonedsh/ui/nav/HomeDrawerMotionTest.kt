@@ -146,8 +146,9 @@ class HomeDrawerMotionTest {
         compose.mainClock.advanceTimeBy(300)
         compose.mainClock.advanceTimeByFrame()
 
-        val dialog = ShadowDialog.getLatestDialog()
-        (dialog as OnBackPressedDispatcherOwner).onBackPressedDispatcher.onBackPressed()
+        compose.runOnUiThread {
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(110)
         compose.onNodeWithTag(HomeDrawerTags.PANEL).assertExists()

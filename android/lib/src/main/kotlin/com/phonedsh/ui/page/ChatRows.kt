@@ -69,6 +69,10 @@ import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.disclosure.PdshDisclosure
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
+import com.phonedsh.ui.i18n.PdshStrings
+import com.phonedsh.ui.i18n.pdshIsEnglish
+import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.i18n.pdshText
 import com.phonedsh.ui.menu.ContextMenuItem
 import com.phonedsh.ui.menu.ContextMenuRowState
 import com.phonedsh.ui.menu.PdshContextMenu
@@ -420,6 +424,13 @@ private fun ProcessGroupRow(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val isEnglish = pdshIsEnglish()
+    val groupTitle = if (isEnglish && row.categories.isNotEmpty()) {
+        PdshStrings.formatProcessGroupTitle(row.categories, running = row.running, isEnglish = true)
+    } else {
+        pdshLocalize(row.title)
+    }
+    val expandedStateDesc = pdshLocalize(if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED)
     Column(modifier = modifier.fillMaxWidth()) {
         if (row.showsHeader) {
             Row(
@@ -428,8 +439,8 @@ private fun ProcessGroupRow(
                     .padding(horizontal = HomeMetrics.contentInset)
                     .clickable(role = Role.Button, onClick = onToggle)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = row.title
-                        stateDescription = if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED
+                        contentDescription = groupTitle
+                        stateDescription = expandedStateDesc
                     }
                     .testTag(PROCESS_GROUP_TAG)
                     .padding(bottom = if (expanded) tokens.spacing.codeToolbar else ChatMetrics.NO_GAP_PT.dp),
@@ -442,7 +453,7 @@ private fun ProcessGroupRow(
                     modifier = Modifier.width(ChatMetrics.DISCLOSURE_ICON_PT.dp),
                 )
                 BasicText(
-                    text = row.title,
+                    text = groupTitle,
                     style = type.secondary.copy(color = tokens.colors.tertiary),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -578,6 +589,9 @@ private fun TurnProcessHeader(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val isEnglish = pdshIsEnglish()
+    val processLabel = PdshStrings.formatTurnProcessLabel(row.outcome, row.elapsedMillis, isEnglish)
+    val stateDesc = pdshLocalize(if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED)
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -592,14 +606,14 @@ private fun TurnProcessHeader(
                     },
                 )
                 .semantics(mergeDescendants = true) {
-                    contentDescription = turnProcessLabel(row.outcome, row.elapsedMillis)
-                    stateDescription = if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED
+                    contentDescription = processLabel
+                    stateDescription = stateDesc
                 }
                 .testTag(TURN_PROCESS_TAG),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicText(
-                text = turnProcessLabel(row.outcome, row.elapsedMillis),
+                text = processLabel,
                 style = type.secondary.copy(color = if (row.outcome == ChatTurnState.FAILED) tokens.colors.danger else tokens.colors.tertiary),
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
@@ -650,25 +664,6 @@ private fun TurnProcessEntries(
     }
 }
 
-private fun turnProcessLabel(outcome: ChatTurnState, elapsedMillis: Long?): String = when (outcome) {
-    ChatTurnState.RUNNING -> "正在处理"
-    ChatTurnState.STOPPED -> "已停止"
-    ChatTurnState.FAILED -> "处理失败"
-    ChatTurnState.COMPLETED -> elapsedMillis?.let { "已完成，用时 ${runDuration(it)}" } ?: "已完成"
-}
-
-private fun runDuration(elapsedMillis: Long): String {
-    val total = (elapsedMillis.coerceAtLeast(1_000L) / 1_000L).toInt()
-    val hours = total / 3600
-    val minutes = (total / 60) % 60
-    val seconds = total % 60
-    return buildString {
-        if (hours > 0) append("${hours}小时")
-        if (total >= 60) append("${minutes}分")
-        append("${seconds}秒")
-    }
-}
-
 @Composable
 private fun TurnTailRow(row: ChatRow.TurnTail, modifier: Modifier = Modifier) {
     val tokens = LocalUiTokens.current
@@ -683,6 +678,10 @@ private fun TurnTailRow(row: ChatRow.TurnTail, modifier: Modifier = Modifier) {
             copied = false
         }
     }
+    val isEnglish = pdshIsEnglish()
+    val copyLabel = if (copied) pdshText("复制成功", "Copied") else pdshText("复制", "Copy")
+    val shareLabel = pdshText("分享", "Share")
+    val shareTitle = pdshText("分享回答", "Share answer")
     Row(
         modifier = modifier.fillMaxWidth()
             .padding(horizontal = HomeMetrics.contentInset)
@@ -693,16 +692,16 @@ private fun TurnTailRow(row: ChatRow.TurnTail, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.copyGap),
     ) {
-        TurnTailAction(glyph = if (copied) "✓" else COPY_GLYPH, label = if (copied) "复制成功" else "复制") {
+        TurnTailAction(icon = if (copied) PdshIcon.CHECK else PdshIcon.COPY, label = copyLabel) {
             clipboard.setText(AnnotatedString(row.assistantText))
             copied = true
         }
-        TurnTailAction(glyph = "↗", label = "分享") {
+        TurnTailAction(icon = PdshIcon.SHARE, label = shareLabel) {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 this.type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, row.assistantText)
             }
-            context.startActivity(Intent.createChooser(intent, "分享回答"))
+            context.startActivity(Intent.createChooser(intent, shareTitle))
         }
         row.usage?.let { usage ->
             TurnTailUsageAction(usage = usage, onClick = { showUsage = true })
@@ -710,7 +709,7 @@ private fun TurnTailRow(row: ChatRow.TurnTail, modifier: Modifier = Modifier) {
         Spacer(Modifier.weight(1f))
         row.timeMillis?.let { millis ->
             BasicText(
-                text = chatClock(millis),
+                text = chatClock(millis, isEnglish),
                 style = type.caption.copy(color = tokens.colors.tertiary),
                 maxLines = 1,
             )
@@ -736,16 +735,18 @@ private fun TurnTailUsageAction(usage: TurnUsage, onClick: () -> Unit) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     val total = usage.totalTokens
+    val prefix = pdshLocalize(UiStrings.TURN_USAGE_PREFIX)
+    val usageDesc = pdshLocalize(UiStrings.TURN_USAGE_ACTION)
     val text = if (total != null) {
-        "${UiStrings.TURN_USAGE_PREFIX} ${formatTurnUsageCompactTokens(total)}${UiStrings.TURN_USAGE_TOKENS_SUFFIX}"
+        "$prefix ${formatTurnUsageCompactTokens(total)}${UiStrings.TURN_USAGE_TOKENS_SUFFIX}"
     } else {
-        UiStrings.TURN_USAGE_PREFIX
+        prefix
     }
     Row(
         modifier = Modifier
             .height(tokens.geometry.composerControlSize)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = UiStrings.TURN_USAGE_ACTION }
+            .semantics { contentDescription = usageDesc }
             .testTag(UiTags.CHAT_TURN_USAGE)
             .padding(start = tokens.spacing.iconText),
         verticalAlignment = Alignment.CenterVertically,
@@ -757,27 +758,34 @@ private fun TurnTailUsageAction(usage: TurnUsage, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TurnTailAction(glyph: String, label: String, onClick: () -> Unit) {
+private fun TurnTailAction(icon: PdshIcon, label: String, onClick: () -> Unit) {
     val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
     Box(
         modifier = Modifier.size(tokens.geometry.composerControlSize).clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(glyph, style = type.secondary.copy(color = tokens.colors.tertiary))
+        PdshIconView(
+            icon = icon,
+            size = com.phonedsh.ui.HomeMetrics.chromeInset,
+            tint = tokens.colors.tertiary,
+            contentDescription = null,
+        )
     }
 }
 
-private fun chatClock(timeMillis: Long): String {
+private fun chatClock(timeMillis: Long, isEnglish: Boolean = false): String {
     val now = java.util.Calendar.getInstance()
     val then = java.util.Calendar.getInstance().apply { timeInMillis = timeMillis }
-    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(timeMillis))
+    val locale = if (isEnglish) java.util.Locale.ENGLISH else java.util.Locale.getDefault()
+    val time = java.text.SimpleDateFormat("HH:mm", locale).format(java.util.Date(timeMillis))
     return when {
         now.get(java.util.Calendar.YEAR) != then.get(java.util.Calendar.YEAR) ->
-            java.text.SimpleDateFormat("yyyy年M月d日 HH:mm", java.util.Locale.getDefault()).format(java.util.Date(timeMillis))
+            java.text.SimpleDateFormat(if (isEnglish) "yyyy-MM-dd HH:mm" else "yyyy年M月d日 HH:mm", locale)
+                .format(java.util.Date(timeMillis))
         now.get(java.util.Calendar.DAY_OF_YEAR) != then.get(java.util.Calendar.DAY_OF_YEAR) ->
-            java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.getDefault()).format(java.util.Date(timeMillis))
+            java.text.SimpleDateFormat(if (isEnglish) "MMM d, HH:mm" else "M月d日 HH:mm", locale)
+                .format(java.util.Date(timeMillis))
         else -> time
     }
 }
@@ -800,7 +808,7 @@ private fun ToolEntryRow(
     val type = LocalUiType.current
     val canExpand = entry.body.isNotEmpty() || entry.filePath != null || entry.arguments != null
     ToolRow(
-        title = entry.displayTitle,
+        title = pdshLocalize(entry.displayTitle),
         summary = entry.summary,
         state = entry.state,
         expanded = expanded,
@@ -821,13 +829,13 @@ private fun ToolEntryRow(
         inListCard = inListCard,
         categoryIcon = when (entry.variant) {
             com.phonedsh.ui.state.ToolVariant.BASH -> PdshIcon.TERMINAL
-            com.phonedsh.ui.state.ToolVariant.READ -> PdshIcon.DOCUMENT
-            com.phonedsh.ui.state.ToolVariant.WRITE, com.phonedsh.ui.state.ToolVariant.EDIT -> PdshIcon.PENCIL
+            com.phonedsh.ui.state.ToolVariant.READ -> PdshIcon.READ
+            com.phonedsh.ui.state.ToolVariant.WRITE, com.phonedsh.ui.state.ToolVariant.EDIT -> PdshIcon.EDIT
             com.phonedsh.ui.state.ToolVariant.SEARCH -> PdshIcon.SEARCH
             com.phonedsh.ui.state.ToolVariant.WEB_SEARCH, com.phonedsh.ui.state.ToolVariant.WEB_FETCH -> PdshIcon.GLOBE
             com.phonedsh.ui.state.ToolVariant.QUESTION -> PdshIcon.INFO
             com.phonedsh.ui.state.ToolVariant.PLAN -> PdshIcon.LIST
-            com.phonedsh.ui.state.ToolVariant.TODO -> PdshIcon.LIST
+            com.phonedsh.ui.state.ToolVariant.TODO -> PdshIcon.CHECKLIST
             com.phonedsh.ui.state.ToolVariant.GENERIC -> PdshIcon.SPARKLE
         },
         modifier = Modifier.testTag(UiPageTags.CHAT_ROW_TOOL),
@@ -907,25 +915,27 @@ private fun ContextGroupRow(
         tag = CONTEXT_GROUP_DISCLOSURE_TAG,
         anchorKey = entries.firstOrNull()?.text ?: entries.size,
         header = {
+            val contextGroupLabel = pdshLocalize(UiStrings.CONTEXT_GROUP)
+            val contextStateDesc = pdshLocalize(if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = UiStrings.CONTEXT_GROUP
-                        stateDescription = if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED
+                        contentDescription = contextGroupLabel
+                        stateDescription = contextStateDesc
                     }
                     .testTag(UiPageTags.CHAT_ROW_CONTEXT),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
             ) {
                 BasicText(
-                    text = UiStrings.CONTEXT_GROUP,
+                    text = contextGroupLabel,
                     style = type.secondary.copy(color = tokens.colors.secondary),
                     maxLines = 1,
                 )
                 BasicText(
-                    text = UiStrings.CONTEXT_GROUP_COUNT.format(entries.size),
+                    text = pdshLocalize(UiStrings.CONTEXT_GROUP_COUNT.format(entries.size)),
                     style = type.secondary.copy(color = tokens.colors.secondary),
                     maxLines = 1,
                 )
@@ -934,7 +944,7 @@ private fun ContextGroupRow(
                 val single = contextSourceName(entries.singleOrNull()?.source)
                 if (single != null) {
                     BasicText(
-                        text = single,
+                        text = pdshLocalize(single),
                         style = type.secondary.copy(color = tokens.colors.secondary),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1064,10 +1074,12 @@ private fun AttachmentList(
     ) {
         attachments.forEach { attachment ->
             val path = attachment.path
+            val attachmentShape = RoundedCornerShape(tokens.radius.card)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(tokens.colors.selector, RoundedCornerShape(tokens.radius.card))
+                    .clip(attachmentShape)
+                    .background(tokens.colors.selector, attachmentShape)
                     // iOS `NativeAttachmentList` disables the row when it has no path.
                     .clickable(enabled = path != null && onOpenFile != null, role = Role.Button) {
                         if (path != null) onOpenFile?.invoke(path)
@@ -1076,9 +1088,11 @@ private fun AttachmentList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetH),
             ) {
-                BasicText(
-                    text = if (attachment.image) IMAGE_GLYPH else FILE_GLYPH,
-                    style = type.secondary.copy(color = tokens.colors.secondary),
+                PdshIconView(
+                    icon = if (attachment.image) PdshIcon.PHOTO else PdshIcon.DOCUMENT,
+                    size = com.phonedsh.ui.HomeMetrics.processIcon,
+                    tint = tokens.colors.secondary,
+                    contentDescription = null,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     BasicText(

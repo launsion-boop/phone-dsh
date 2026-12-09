@@ -40,7 +40,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowDialog
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
@@ -188,7 +187,7 @@ class HomeDrawerAdoptionTest {
             },
         )
         val tag = HomeDrawerTags.SESSION_PREFIX + "session-1"
-        val center = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.center
+        val center = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow.center
         val downTime = SystemClock.uptimeMillis()
         dispatchTouch(downTime, MotionEvent.ACTION_DOWN, center)
         compose.mainClock.advanceTimeBy(200)
@@ -278,7 +277,7 @@ class HomeDrawerAdoptionTest {
      * can be observed, then release/cancel through the same path.
      */
     private fun assertPressed(tag: String, pressed: Float, finishAction: Int) {
-        val center = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.center
+        val center = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow.center
         val downTime = SystemClock.uptimeMillis()
         dispatchTouch(downTime, MotionEvent.ACTION_DOWN, center)
         compose.mainClock.advanceTimeBy(200)
@@ -295,8 +294,7 @@ class HomeDrawerAdoptionTest {
     }
 
     private fun dispatchTouch(downTime: Long, action: Int, position: Offset) {
-        val dialog = ShadowDialog.getLatestDialog()
-        val decor = dialog.window!!.decorView
+        val decor = compose.activity.window.decorView
         val event = MotionEvent.obtain(
             downTime,
             SystemClock.uptimeMillis(),

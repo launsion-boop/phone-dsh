@@ -88,6 +88,19 @@ public data class BotTranscriptState(
             return current.filterNot { it.id == row.id }
         }
         val next = current.toMutableList()
+        val eventIDs = row.provenance.eventIDs.toSet()
+        val incomingNonce = row.chatActionNonce?.takeIf(String::isNotEmpty)
+
+        fun matchesOptimisticLocal(stored: BotRow): Boolean {
+            if (!stored.id.startsWith(LOCAL_PREFIX) || stored.id == row.id) return false
+            if (incomingNonce != null &&
+                (stored.id == "$LOCAL_PREFIX$incomingNonce" || stored.chatActionNonce == incomingNonce)
+            ) {
+                return true
+            }
+            return eventIDs.isNotEmpty() && stored.provenance.eventIDs.any { it in eventIDs }
+        }
+
         var index = next.indexOfFirst { it.id == row.id }
         if (index < 0 && row.body.cardType == BotWidgetCardType.PROGRESS &&
             row.body.cardKey != null
@@ -98,11 +111,7 @@ public data class BotTranscriptState(
             }
         }
         if (index < 0) {
-            val eventIDs = row.provenance.eventIDs.toSet()
-            index = next.indexOfFirst { stored ->
-                stored.id.startsWith(LOCAL_PREFIX) &&
-                    stored.provenance.eventIDs.any { it in eventIDs }
-            }
+            index = next.indexOfFirst(::matchesOptimisticLocal)
         }
         if (index >= 0) {
             val stored = next[index]
@@ -112,6 +121,9 @@ public data class BotTranscriptState(
             next[index] = row
         } else {
             next.add(row)
+        }
+        if (!row.id.startsWith(LOCAL_PREFIX)) {
+            next.removeAll(::matchesOptimisticLocal)
         }
         return next
     }

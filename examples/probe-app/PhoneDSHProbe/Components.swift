@@ -215,14 +215,18 @@ struct DSSCodeBlock: View {
             .frame(maxHeight: expanded ? nil : (isLong ? 300 : nil))
 
             if isLong {
-                Button(expanded ? "收起" : "展开全部 \(lineCount) 行") {
+                Button {
                     expanded.toggle()
+                } label: {
+                    Text(expanded ? "收起" : "展开全部 \(lineCount) 行")
+                        .font(.system(size: 12))
+                        .foregroundStyle(NativeChatTheme.secondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 32)
+                        .background(NativeChatTheme.code)
+                        .contentShape(Rectangle())
                 }
-                .font(.system(size: 12))
-                .foregroundStyle(NativeChatTheme.secondary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 32)
-                .background(NativeChatTheme.code)
+                .buttonStyle(.plain)
             }
         }
         .background(NativeChatTheme.code)

@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -142,6 +143,7 @@ public fun ApprovalCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = tokens.geometry.primaryButtonHeight)
+                .clip(shape)
                 .background(color = tokens.colors.ctaOverride, shape = shape)
                 .clickable(role = Role.Button, onClick = onPrimary)
                 .testTag(UiTags.APPROVAL_PRIMARY)
@@ -158,6 +160,7 @@ public fun ApprovalCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = tokens.geometry.secondaryButtonHeight)
+                    .clip(shape)
                     .clickable(role = Role.Button, onClick = onSecondary)
                     .testTag(UiTags.APPROVAL_SECONDARY)
                     .padding(horizontal = tokens.geometry.cardPadding),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import PhoneDSH
 import PhoneDSHBot
 import ProbeKit
 import SwiftUI
@@ -25,6 +26,7 @@ final class BotProductionHub {
     private(set) var selectedID: String?
     var error: String?
     private(set) var connecting = false
+    private var retrying = false
     private var selectionWatch: Task<Void, Never>?
     private var currentChat: ChatModel?
     private var pendingDeepLink: URL?
@@ -82,6 +84,34 @@ final class BotProductionHub {
     }
 
     func retry(chat: ChatModel) async {
+        guard !retrying else { return }
+        retrying = true
+        defer { retrying = false }
+        error = nil
+        // Normal recovery / engine start / engine restart reuses the already
+        // prepared BotRuntimeComposition. Keep loaded chatModels, infoModels,
+        // drafts and scroll position intact instead of flashing the page back
+        // to the full-screen connecting state; only tear down and re-adopt when
+        // no composition is loaded yet or the runtime replaced it.
+        if let existing = composition {
+            await chat.retryBotRuntime()
+            if chat.botRuntime === existing {
+                if selectedID == nil, let initial = roster?.selectedBotID {
+                    do { try await select(initial) }
+                    catch { self.error = "Bot 运行时读取失败：\(error.localizedDescription)" }
+                } else {
+                    await resyncSelectedBot()
+                }
+                return
+            }
+        } else {
+            await chat.retryBotRuntime()
+        }
+        resetCaches()
+        await connect(chat: chat)
+    }
+
+    private func resetCaches() {
         stopSelectionWatch()
         for model in chatModels.values { model.setPageActive(false) }
         composition = nil
@@ -90,10 +120,7 @@ final class BotProductionHub {
         chatModels.removeAll()
         infoModels.removeAll()
         profileCenters.removeAll()
-        error = nil
         connecting = false
-        await chat.retryBotRuntime()
-        await connect(chat: chat)
     }
 
     func select(_ botID: String) async throws {
@@ -268,6 +295,9 @@ final class BotProductionHub {
         model.onInteraction = { [weak composition] in
             composition?.noteInteraction(for: botID)
         }
+        model.modelProviderPromptProvider = {
+            ModelProviderReadiness.liveSendPrompt(signedIn: TonoAccountSession.shared.hasSession)
+        }
         profileCenters[botID] = center
         chatModels[botID] = model
         infoModels[botID] = info
@@ -371,40 +401,43 @@ extension BotFeedHealth {
 
 struct BotProductionPage: View {
     var openDrawer: () -> Void
+    var onOpenSettings: () -> Void
     @State private var chat = ChatModel.shared
     @State private var hub = BotProductionHub.shared
     @Environment(\.botPageActive) private var botPageActive
 
-    init(openDrawer: @escaping () -> Void = {}) {
+    init(openDrawer: @escaping () -> Void = {}, onOpenSettings: @escaping () -> Void = {}) {
         self.openDrawer = openDrawer
+        self.onOpenSettings = onOpenSettings
     }
     @State private var infoRequest: BotInfoPresentationRequest?
-    @State private var showDeviceConnections = false
+    @State private var showDiscover = false
     @State private var deviceCoordinator = DeviceSessionCoordinator.shared
 
     var body: some View {
         Group {
             if let model = hub.chatModel {
-                VStack(spacing: 0) {
-                    runtimeBanner
-                    BotChatPage(model: model,
-                                isMainBot: hub.selectedIsMainBot,
-                                onOpenInfo: { presentInfo(nil) },
-                                onOpenInfoSection: { presentInfo($0) },
-                                onSelectBot: { botID in
-                                    Task {
-                                        do { try await hub.select(botID) }
-                                        catch { report(error) }
-                                    }
-                                },
-                                peerAppearance: { hub.appearance(for: $0) },
-                                peerIsMainBot: { $0 == hub.mainBotID },
-                                peerReaction: { hub.roster?.entry(for: $0)?.reaction },
-                                openDrawer: openDrawer,
-                                hasOnlineDevices: deviceCoordinator.hasOnlineDevices,
-                                onConnectDevice: { showDeviceConnections = true },
-                                handleExternalDeepLink: { hub.handleDeepLink($0) })
-                }
+                let bannerSpec = runtimeBannerSpec
+                BotChatPage(model: model,
+                            isMainBot: hub.selectedIsMainBot,
+                            onOpenInfo: { presentInfo(nil) },
+                            onOpenInfoSection: { presentInfo($0) },
+                            onSelectBot: { botID in
+                                Task {
+                                    do { try await hub.select(botID) }
+                                    catch { report(error) }
+                                }
+                            },
+                            peerAppearance: { hub.appearance(for: $0) },
+                            peerIsMainBot: { $0 == hub.mainBotID },
+                            peerReaction: { hub.roster?.entry(for: $0)?.reaction },
+                            openDrawer: openDrawer,
+                            hasOnlineDevices: deviceCoordinator.hasOnlineDevices,
+                            onConnectDevice: { showDiscover = true },
+                            onOpenSettings: onOpenSettings,
+                            handleExternalDeepLink: { hub.handleDeepLink($0) },
+                            topBanner: bannerSpec.map { AnyView(banner($0)) },
+                            suppressFeedDegradedNotice: bannerSpec != nil)
                 .id(model.context.botID)
                 .onAppear { model.setPageActive(botPageActive) }
                 .onDisappear { model.setPageActive(false) }
@@ -424,8 +457,8 @@ struct BotProductionPage: View {
                     model.setPageActive(true)
                     await model.liveLoop()
                 }
-                .sheet(isPresented: $showDeviceConnections) {
-                    NavigationStack { NativeDeviceConnectionPage() }.homeSheetChrome()
+                .sheet(isPresented: $showDiscover) {
+                    NavigationStack { ConnectorsPage().homeSheetDone() }.homeSheetChrome()
                 }
             } else if let error = hub.error {
                 unavailable(error)
@@ -459,6 +492,7 @@ struct BotProductionPage: View {
         .onAppear {
             hub.setPageActive(botPageActive)
             hub.chatModel?.setPageActive(botPageActive)
+            hub.chatModel?.refreshModelProviderPrompt()
             consumePendingInfoRequest()
         }
         .onDisappear {
@@ -468,6 +502,15 @@ struct BotProductionPage: View {
         .onChange(of: botPageActive) { _, active in
             hub.setPageActive(active)
             hub.chatModel?.setPageActive(active)
+            if active { hub.chatModel?.refreshModelProviderPrompt() }
+        }
+        .onChange(of: chat.modelProviderIssue) { _, _ in
+            hub.chatModel?.refreshModelProviderPrompt()
+        }
+        .task {
+            for await _ in await TonoAccountSession.shared.states() {
+                hub.chatModel?.refreshModelProviderPrompt()
+            }
         }
         // A rebind completes while `botPageActive` stays true. Resync the
         // moment the composition is ready again instead of waiting for a scene
@@ -493,8 +536,19 @@ struct BotProductionPage: View {
         hub.error = error.localizedDescription
     }
 
-    @ViewBuilder
-    private var runtimeBanner: some View {
+    private enum RuntimeBannerAction {
+        case restartEngine
+        case retryRuntime
+    }
+
+    private struct RuntimeBannerSpec {
+        let text: String
+        let isError: Bool
+        let actionTitle: String
+        let action: RuntimeBannerAction
+    }
+
+    private var runtimeBannerSpec: RuntimeBannerSpec? {
         // Phase A shows the persisted rows before the engine exists. The
         // engine's own startup is silent (§10.2): no "connecting" line while a
         // launch is in flight. Only a real recovery or a terminal issue is
@@ -504,34 +558,53 @@ struct BotProductionPage: View {
             // is a terminal state, not the silent boot path: without this line
             // the Bot page looks usable while every send is queued and no
             // restart affordance exists on this page.
-            banner("引擎需要重启后才能继续", isError: true)
+            return RuntimeBannerSpec(text: "引擎需要重启后才能继续", isError: true,
+                                     actionTitle: "重试", action: .restartEngine)
         } else if chat.engineUserStopped {
-            banner("引擎已停止；消息会排队，点「启动」后自动发出", isError: false,
-                   actionTitle: "启动")
+            return RuntimeBannerSpec(text: "引擎已停止；消息会排队，点「启动」后自动发出",
+                                     isError: false, actionTitle: "启动", action: .retryRuntime)
         } else if let issue = chat.botRuntimeIssue {
-            banner(issue, isError: true)
+            return RuntimeBannerSpec(text: issue, isError: true,
+                                     actionTitle: "重试", action: .retryRuntime)
         } else if chat.botRuntimeState == .recovering {
-            banner("Bot 连接中断，正在重新同步…", isError: false)
+            return RuntimeBannerSpec(text: "Bot 连接中断，正在重新同步…",
+                                     isError: false, actionTitle: "重试", action: .retryRuntime)
         }
+        return nil
     }
 
-    private func banner(_ text: String, isError: Bool,
-                        actionTitle: String = "重试") -> some View {
-        HStack(spacing: 8) {
-            Text(text)
+    private func banner(_ spec: RuntimeBannerSpec) -> some View {
+        HStack(spacing: 10) {
+            Text(spec.text)
                 .botSecondaryFont()
-                .foregroundStyle(isError ? NativeParityTokens.error : HomeSpec.textSecondary)
+                .foregroundStyle(spec.isError ? NativeParityTokens.error : HomeSpec.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(actionTitle) {
-                Task { await hub.retry(chat: chat) }
+                .fixedSize(horizontal: false, vertical: true)
+            Button(spec.actionTitle) {
+                Task {
+                    switch spec.action {
+                    case .restartEngine:
+                        await chat.restartEngine()
+                        await hub.resyncSelectedBot()
+                    case .retryRuntime:
+                        await hub.retry(chat: chat)
+                    }
+                }
             }
             .botSecondaryFont(weight: .medium)
             .foregroundStyle(HomeSpec.textPrimary)
             .frame(minWidth: 44, minHeight: 44)
         }
-        .padding(.horizontal, HomeSpec.chromeInset)
-        .padding(.vertical, 6)
-        .background(HomeSpec.surface)
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 4)
+        .background(HomeSpec.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(HomeSpec.borderList, lineWidth: 0.5)
+        )
+        .padding(.horizontal, HomeSpec.contentInset)
+        .padding(.top, 8)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bot.runtime.status")
     }
@@ -568,6 +641,10 @@ struct BotDrawerHost: View {
     var topInset: CGFloat
     var bottomInset: CGFloat = 0
     var isPersistent = false
+    var width: CGFloat = 320
+    var fullScreen = false
+    var trailingSafeInset: CGFloat = 0
+    var recessed = false
 
     @State private var hub = BotProductionHub.shared
     @State private var showingManage = false
@@ -575,8 +652,9 @@ struct BotDrawerHost: View {
 
     var body: some View {
         BotDrawerPanel(isOpen: $isOpen, topInset: topInset, bottomInset: bottomInset,
-                       isPersistent: isPersistent, roster: hub.roster,
-                       error: hub.error, actions: actions)
+                       isPersistent: isPersistent, width: width, fullScreen: fullScreen,
+                       trailingSafeInset: trailingSafeInset, recessed: recessed,
+                       roster: hub.roster, error: hub.error, actions: actions)
             .sheet(isPresented: $showingManage) {
                 if let roster = hub.roster {
                     BotManageList(roster: roster, actions: actions)
