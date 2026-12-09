@@ -56,9 +56,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,12 +80,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,10 +104,13 @@ import com.phonedsh.bot.fish.BotFishLifecycle
 import com.phonedsh.bot.profile.BotFishAppearance
 import com.phonedsh.bot.profile.BotFishColor
 import com.phonedsh.bot.profile.BotFishHairstyle
+import com.phonedsh.probe.bot.AppBotRoster
 import com.phonedsh.ui.bot.fish.BotFishView
+import com.phonedsh.ui.i18n.pdshText
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.page.TonoAccountFacts
+import com.phonedsh.ui.theme.UiTokens
 import kotlinx.coroutines.delay
 
 /**
@@ -109,7 +120,11 @@ import kotlinx.coroutines.delay
  * - Step 1: Connect AI Service (real Tono SMS sign-in OR DeepSeek API Key save)
  * - Step 2: Living Studio (real main-Bot name + 4 hairstyles + 15 coat colors)
  * - Step 3: Local Capabilities (real Notifications / Microphone / Camera runtime permissions)
- * - Step 4: Awakened Ready ("开始对话")
+ * - Step 4: Awakened Ready (start chatting)
+ *
+ * Every user-visible string comes from [OnboardingCopy] so English mode is covered by
+ * `AndroidOnboardingLocalizationTest`. Continuous motion honours the system
+ * animator-duration scale (Reduce Motion), like `BotActivityLine`.
  */
 @Composable
 internal fun AndroidOnboardingScreen(
@@ -145,9 +160,11 @@ internal fun AndroidOnboardingScreen(
     var smsCode by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
     var apiKeySaved by remember { mutableStateOf(false) }
-    var apiKeyNotice by remember { mutableStateOf<String?>(null) }
+    var apiKeyClipboardEmpty by remember { mutableStateOf(false) }
     var selectedModel by remember { mutableStateOf("deepseek-flash") }
-    var botName by remember { mutableStateOf(restored?.botName ?: initialBotName.ifBlank { "大肥鱼" }) }
+    var botName by remember {
+        mutableStateOf(restored?.botName ?: initialBotName.ifBlank { AppBotRoster.DEFAULT_BOT_NAME })
+    }
     var appearance by remember { mutableStateOf(restored?.appearance ?: initialAppearance) }
     var customizedBot by remember { mutableStateOf(false) }
 
@@ -253,7 +270,7 @@ internal fun AndroidOnboardingScreen(
             apiKeySaved = true
         }
         if (customizedBot) {
-            onSaveBotCustomization(botName.trim().ifBlank { "大肥鱼" }, appearance)
+            onSaveBotCustomization(botName.trim().ifBlank { AppBotRoster.DEFAULT_BOT_NAME }, appearance)
         }
         OnboardingStore.markCompleted(context, commitNow = true)
         onFinish()
@@ -279,17 +296,25 @@ internal fun AndroidOnboardingScreen(
     val inkTertiary = inkPrimary.copy(alpha = if (isDark) 0.36f else 0.38f)
     val glassFill = if (isDark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.80f)
     val glassBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+    val statusColors = remember(isDark) { OnboardingStatusColors.resolve(isDark) }
 
-    val floatTransition = rememberInfiniteTransition(label = "fishFloat")
-    val floatY by floatTransition.animateFloat(
-        initialValue = -5f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "floatY",
-    )
+    // Reduce Motion: with the system animator scale at 0 the hero fish keeps its static pose
+    // and no infinite transition is created at all.
+    val reduceMotion = remember(context) { onboardingReducedMotion(context) }
+    val floatY = if (reduceMotion) {
+        0f
+    } else {
+        val floatTransition = rememberInfiniteTransition(label = "fishFloat")
+        floatTransition.animateFloat(
+            initialValue = -5f,
+            targetValue = 4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "floatY",
+        ).value
+    }
     val fishScale by animateFloatAsState(
         targetValue = if (fishBounce) 1.07f else 1f,
         animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
@@ -310,15 +335,8 @@ internal fun AndroidOnboardingScreen(
         else -> BotFishLifecycle.IDLE
     }
 
-    val pokeHints = remember {
-        listOf(
-            "✦ 轻点大肥鱼互动",
-            "✦ 大肥鱼对你眨了眨眼",
-            "✦ 哇，好痒！再点一下试试",
-            "✦ 已感受到你的指尖温度",
-            "✦ 随时准备好陪你出发",
-        )
-    }
+    val pokeHints = OnboardingCopy.pokeHints()
+    val clipboardEmptyNotice = OnboardingCopy.clipboardEmpty()
 
     Box(
         modifier = Modifier
@@ -365,6 +383,7 @@ internal fun AndroidOnboardingScreen(
                 if (step in 1..3) {
                     GlassIconCircleButton(
                         icon = PdshIcon.CHEVRON_LEFT,
+                        label = OnboardingCopy.back(),
                         tint = inkPrimary,
                         fill = glassFill,
                         border = glassBorder,
@@ -377,6 +396,7 @@ internal fun AndroidOnboardingScreen(
                 } else {
                     GlassIconCircleButton(
                         icon = PdshIcon.MOON,
+                        label = OnboardingCopy.themeToggle(isDark),
                         tint = inkPrimary,
                         fill = glassFill,
                         border = glassBorder,
@@ -423,13 +443,14 @@ internal fun AndroidOnboardingScreen(
                 ) {
                     if (step == 1 || step == 3) {
                         Text(
-                            text = "跳过",
+                            text = OnboardingCopy.skip(),
                             color = inkSecondary,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     focusManager.clearFocus()
                                     step += 1
@@ -439,6 +460,7 @@ internal fun AndroidOnboardingScreen(
                     }
                     GlassIconCircleButton(
                         icon = PdshIcon.CLOSE,
+                        label = OnboardingCopy.skipOnboarding(),
                         tint = inkSecondary,
                         fill = glassFill,
                         border = glassBorder,
@@ -489,8 +511,12 @@ internal fun AndroidOnboardingScreen(
                 AnimatedContent(
                     targetState = step,
                     transitionSpec = {
-                        (fadeIn(tween(260)) + slideInVertically { it / 8 })
-                            .togetherWith(fadeOut(tween(180)) + slideOutVertically { -it / 12 })
+                        if (reduceMotion) {
+                            fadeIn(tween(160)).togetherWith(fadeOut(tween(120)))
+                        } else {
+                            (fadeIn(tween(260)) + slideInVertically { it / 8 })
+                                .togetherWith(fadeOut(tween(180)) + slideOutVertically { -it / 12 })
+                        }
                     },
                     label = "onboardingStep",
                 ) { currentStep ->
@@ -513,7 +539,7 @@ internal fun AndroidOnboardingScreen(
                             authMode = authMode,
                             onSelectMode = {
                                 authMode = it
-                                apiKeyNotice = null
+                                apiKeyClipboardEmpty = false
                             },
                             tonoAccount = tonoAccount,
                             phoneNumber = phoneNumber,
@@ -533,7 +559,7 @@ internal fun AndroidOnboardingScreen(
                             onApiKeyChange = {
                                 apiKey = it
                                 apiKeySaved = false
-                                apiKeyNotice = null
+                                apiKeyClipboardEmpty = false
                             },
                             onPasteApiKey = {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -541,15 +567,19 @@ internal fun AndroidOnboardingScreen(
                                 if (!pasted.isNullOrEmpty()) {
                                     apiKey = pasted
                                     apiKeySaved = false
-                                    apiKeyNotice = null
+                                    apiKeyClipboardEmpty = false
                                     fishBounce = true
                                 } else {
-                                    apiKeyNotice = "剪贴板为空，请先复制 API Key"
+                                    apiKeyClipboardEmpty = true
                                 }
+                            },
+                            onOpenKeyHelp = onboardingProviderKeyPageUrl(selectedModel)?.let { url ->
+                                { openExternalUrl(context, url) }
                             },
                             selectedModel = selectedModel,
                             onSelectModel = { selectedModel = it },
-                            apiKeyNotice = apiKeyNotice,
+                            apiKeyNotice = if (apiKeyClipboardEmpty) clipboardEmptyNotice else null,
+                            statusColors = statusColors,
                             canContinue = isStep1Ready,
                             accent = accent,
                             isDark = isDark,
@@ -596,7 +626,7 @@ internal fun AndroidOnboardingScreen(
                             onNext = {
                                 focusManager.clearFocus()
                                 customizedBot = true
-                                onSaveBotCustomization(botName.trim().ifBlank { "大肥鱼" }, appearance)
+                                onSaveBotCustomization(botName.trim().ifBlank { AppBotRoster.DEFAULT_BOT_NAME }, appearance)
                                 step = 3
                             },
                         )
@@ -637,6 +667,7 @@ internal fun AndroidOnboardingScreen(
                             },
                             accent = accent,
                             isDark = isDark,
+                            statusColors = statusColors,
                             inkPrimary = inkPrimary,
                             inkSecondary = inkSecondary,
                             inkTertiary = inkTertiary,
@@ -649,7 +680,7 @@ internal fun AndroidOnboardingScreen(
                         )
 
                         else -> Step4Ready(
-                            botName = botName.trim().ifBlank { "大肥鱼" },
+                            botName = botName.trim().ifBlank { AppBotRoster.DEFAULT_BOT_NAME },
                             signedIn = tonoAccount.signedIn,
                             hasApiKey = isKeyValid,
                             selectedModel = selectedModel,
@@ -659,6 +690,7 @@ internal fun AndroidOnboardingScreen(
                             isFirstRun = isFirstRun,
                             accent = accent,
                             isDark = isDark,
+                            statusColors = statusColors,
                             inkPrimary = inkPrimary,
                             inkSecondary = inkSecondary,
                             glassFill = glassFill,
@@ -702,7 +734,7 @@ private fun Step0Welcome(
         )
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "认识你的\n私人大肥鱼",
+            text = OnboardingCopy.welcomeTitle(),
             color = inkPrimary,
             fontSize = 34.sp,
             lineHeight = 40.sp,
@@ -711,14 +743,14 @@ private fun Step0Welcome(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "常驻手机的 AI 伙伴，随时响应你的想法与日常。",
+            text = OnboardingCopy.welcomeSubtitle(),
             color = inkSecondary,
             fontSize = 15.sp,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(26.dp))
         OnboardingPrimaryCta(
-            title = "开始唤醒",
+            title = OnboardingCopy.welcomeCta(),
             isDark = isDark,
             enabled = true,
             onClick = onStart,
@@ -741,9 +773,11 @@ private fun Step1ConnectService(
     apiKey: String,
     onApiKeyChange: (String) -> Unit,
     onPasteApiKey: () -> Unit,
+    onOpenKeyHelp: (() -> Unit)?,
     selectedModel: String,
     onSelectModel: (String) -> Unit,
     apiKeyNotice: String?,
+    statusColors: OnboardingStatusColors,
     canContinue: Boolean,
     accent: Color,
     isDark: Boolean,
@@ -762,16 +796,16 @@ private fun Step1ConnectService(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             EyebrowBadge(if (authMode == OnboardingAuthMode.SIGN_IN) "TONO ACCOUNT" else "DEEPSEEK ENGINE", accent)
             Text(
-                text = "连接模型服务",
+                text = OnboardingCopy.connectTitle(),
                 color = inkPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = if (authMode == OnboardingAuthMode.SIGN_IN) {
-                    "登录 Tono 账号即刻使用，或切换填写自有 Key。"
+                    OnboardingCopy.connectSubtitleSignIn()
                 } else {
-                    "仅加密存于本机 Keystore，直连官方端点。"
+                    OnboardingCopy.connectSubtitleApiKey()
                 },
                 color = inkSecondary,
                 fontSize = 13.5.sp,
@@ -790,7 +824,7 @@ private fun Step1ConnectService(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             AuthTabPill(
-                title = "账号登录",
+                title = OnboardingCopy.tabSignIn(),
                 icon = PdshIcon.PERSON_CIRCLE,
                 selected = authMode == OnboardingAuthMode.SIGN_IN,
                 isDark = isDark,
@@ -800,7 +834,7 @@ private fun Step1ConnectService(
                 onClick = { onSelectMode(OnboardingAuthMode.SIGN_IN) },
             )
             AuthTabPill(
-                title = "填写 Key",
+                title = OnboardingCopy.tabApiKey(),
                 icon = PdshIcon.KEY,
                 selected = authMode == OnboardingAuthMode.API_KEY,
                 isDark = isDark,
@@ -827,21 +861,21 @@ private fun Step1ConnectService(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF33D499).copy(alpha = 0.20f)),
+                            .background(statusColors.success.copy(alpha = 0.20f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        PdshIconView(PdshIcon.CHECK, size = 18.dp, tint = Color(0xFF33D499), contentDescription = null)
+                        PdshIconView(PdshIcon.CHECK, size = 18.dp, tint = statusColors.success, contentDescription = null)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Tono 账号已登录", color = inkPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(OnboardingCopy.signedInTitle(), color = inkPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = tonoAccount.phoneHint?.let { "手机号尾号 $it" } ?: "已自动启用云端模型与联网搜索",
+                            text = tonoAccount.phoneHint?.let { OnboardingCopy.phoneEnding(it) } ?: OnboardingCopy.signedInFallback(),
                             color = inkSecondary,
                             fontSize = 12.5.sp,
                         )
                     }
                     Text(
-                        text = "切换",
+                        text = OnboardingCopy.switchAccount(),
                         color = inkSecondary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -866,7 +900,7 @@ private fun Step1ConnectService(
                     ) {
                         Box(modifier = Modifier.weight(1f)) {
                             if (phoneNumber.isEmpty()) {
-                                Text("输入手机号", color = inkTertiary, fontSize = 15.sp)
+                                Text(OnboardingCopy.phonePlaceholder(), color = inkTertiary, fontSize = 15.sp)
                             }
                             BasicTextField(
                                 value = phoneNumber,
@@ -892,7 +926,7 @@ private fun Step1ConnectService(
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = inkPrimary)
                             } else {
                                 Text(
-                                    text = if (tonoAccount.codeSent) "重发" else "获取验证码",
+                                    text = if (tonoAccount.codeSent) OnboardingCopy.resendCode() else OnboardingCopy.getCode(),
                                     color = inkPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -914,7 +948,7 @@ private fun Step1ConnectService(
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
                                 if (smsCode.isEmpty()) {
-                                    Text("输入短信验证码", color = inkTertiary, fontSize = 15.sp)
+                                    Text(OnboardingCopy.smsPlaceholder(), color = inkTertiary, fontSize = 15.sp)
                                 }
                                 BasicTextField(
                                     value = smsCode,
@@ -938,7 +972,7 @@ private fun Step1ConnectService(
                                 if (tonoAccount.busy) {
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
                                 } else {
-                                    Text("登录", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(OnboardingCopy.signIn(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -947,7 +981,7 @@ private fun Step1ConnectService(
                     if (tonoAccount.status.isNotBlank()) {
                         Text(
                             text = tonoAccount.status,
-                            color = if (tonoAccount.failed) Color(0xFFEF4444) else inkSecondary,
+                            color = if (tonoAccount.failed) statusColors.danger else inkSecondary,
                             fontSize = 12.sp,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         )
@@ -956,6 +990,8 @@ private fun Step1ConnectService(
             }
         } else {
             val isKeyValid = apiKey.trim().length >= 8
+            var keyVisible by remember { mutableStateOf(false) }
+            val keyToggleLabel = if (keyVisible) OnboardingCopy.hideKey() else OnboardingCopy.showKey()
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -973,16 +1009,36 @@ private fun Step1ConnectService(
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
                         if (apiKey.isEmpty()) {
-                            Text("粘贴 sk- 密钥…", color = inkTertiary, fontSize = 14.5.sp, fontFamily = FontFamily.Monospace)
+                            Text(OnboardingCopy.apiKeyPlaceholder(), color = inkTertiary, fontSize = 14.5.sp, fontFamily = FontFamily.Monospace)
                         }
                         BasicTextField(
                             value = apiKey,
                             onValueChange = onApiKeyChange,
                             singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
+                            // Password keyboard with autocorrect off keeps the key out of the IME's
+                            // learned dictionary and suggestion strip.
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
+                            visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             textStyle = TextStyle(color = inkPrimary, fontSize = 14.5.sp, fontFamily = FontFamily.Monospace),
                             cursorBrush = SolidColor(accent),
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (apiKey.isNotEmpty()) {
+                        Text(
+                            text = if (keyVisible) OnboardingCopy.hideShort() else OnboardingCopy.showShort(),
+                            color = inkSecondary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(role = Role.Button) { keyVisible = !keyVisible }
+                                .semantics { contentDescription = keyToggleLabel }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
                         )
                     }
                     Box(
@@ -996,7 +1052,7 @@ private fun Step1ConnectService(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (apiKey.isEmpty()) "粘贴 Key" else "重贴",
+                            text = if (apiKey.isEmpty()) OnboardingCopy.pasteKey() else OnboardingCopy.repasteKey(),
                             color = inkPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1030,10 +1086,25 @@ private fun Step1ConnectService(
                     Text("api.deepseek.com", color = inkTertiary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 }
 
+                if (onOpenKeyHelp != null) {
+                    Text(
+                        text = OnboardingCopy.whereToFindKey(),
+                        color = inkSecondary,
+                        fontSize = 12.sp,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .align(Alignment.Start)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button, onClick = onOpenKeyHelp)
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                    )
+                }
+
                 if (!apiKeyNotice.isNullOrBlank()) {
                     Text(
                         text = apiKeyNotice,
-                        color = Color(0xFFF59E0B),
+                        color = statusColors.warning,
                         fontSize = 12.sp,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     )
@@ -1042,7 +1113,7 @@ private fun Step1ConnectService(
         }
 
         OnboardingPrimaryCta(
-            title = "继续",
+            title = OnboardingCopy.continueCta(),
             isDark = isDark,
             enabled = canContinue,
             onClick = onContinue,
@@ -1084,7 +1155,7 @@ private fun Step2LivingStudio(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
                 if (botName.isEmpty()) {
-                    Text("给它起个名字", color = inkTertiary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(OnboardingCopy.namePlaceholder(), color = inkTertiary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 }
                 BasicTextField(
                     value = botName,
@@ -1107,7 +1178,7 @@ private fun Step2LivingStudio(
                     .background(Brush.horizontalGradient(listOf(Color.Transparent, accent, Color.Transparent))),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (preset in listOf("大肥鱼", "首席助理", "极客搭子")) {
+                for (preset in OnboardingCopy.namePresets()) {
                     val active = botName.trim() == preset
                     Text(
                         text = preset,
@@ -1138,12 +1209,7 @@ private fun Step2LivingStudio(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 for (style in BotFishHairstyle.entries) {
                     val selected = appearance.hairstyle == style
-                    val label = when (style) {
-                        BotFishHairstyle.LONG -> "长发"
-                        BotFishHairstyle.TWIN_TAIL -> "双马尾"
-                        BotFishHairstyle.BOB -> "短发"
-                        BotFishHairstyle.SIDE_BRAID -> "侧辫"
-                    }
+                    val label = OnboardingCopy.hairstyle(style)
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1202,7 +1268,7 @@ private fun Step2LivingStudio(
         }
 
         OnboardingPrimaryCta(
-            title = "下一步",
+            title = OnboardingCopy.nextCta(),
             isDark = isDark,
             enabled = true,
             onClick = onNext,
@@ -1223,6 +1289,7 @@ private fun Step3Capabilities(
     onTapCamera: () -> Unit,
     accent: Color,
     isDark: Boolean,
+    statusColors: OnboardingStatusColors,
     inkPrimary: Color,
     inkSecondary: Color,
     inkTertiary: Color,
@@ -1237,9 +1304,9 @@ private fun Step3Capabilities(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             EyebrowBadge("LOCAL CAPABILITIES", accent)
-            Text("连接手机能力", color = inkPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text(OnboardingCopy.capabilitiesTitle(), color = inkPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text(
-                text = "按需点亮节点，随时可在设置里开关。",
+                text = OnboardingCopy.capabilitiesSubtitle(),
                 color = inkSecondary,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
@@ -1248,12 +1315,13 @@ private fun Step3Capabilities(
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             CapabilityNode(
-                title = "消息通知",
+                title = OnboardingCopy.notifications(),
                 icon = PdshIcon.BELL,
                 isOn = notificationsOn,
                 isDenied = notificationsDenied,
                 accent = accent,
                 isDark = isDark,
+                warning = statusColors.warning,
                 inkPrimary = inkPrimary,
                 inkSecondary = inkSecondary,
                 inkTertiary = inkTertiary,
@@ -1263,12 +1331,13 @@ private fun Step3Capabilities(
                 onClick = onTapNotifications,
             )
             CapabilityNode(
-                title = "语音对话",
+                title = OnboardingCopy.voiceChat(),
                 icon = PdshIcon.MICROPHONE_PERMISSION,
                 isOn = micOn,
                 isDenied = micDenied,
                 accent = accent,
                 isDark = isDark,
+                warning = statusColors.warning,
                 inkPrimary = inkPrimary,
                 inkSecondary = inkSecondary,
                 inkTertiary = inkTertiary,
@@ -1278,12 +1347,13 @@ private fun Step3Capabilities(
                 onClick = onTapMic,
             )
             CapabilityNode(
-                title = "相机识图",
+                title = OnboardingCopy.cameraVision(),
                 icon = PdshIcon.CAMERA,
                 isOn = cameraOn,
                 isDenied = cameraDenied,
                 accent = accent,
                 isDark = isDark,
+                warning = statusColors.warning,
                 inkPrimary = inkPrimary,
                 inkSecondary = inkSecondary,
                 inkTertiary = inkTertiary,
@@ -1295,7 +1365,7 @@ private fun Step3Capabilities(
         }
 
         OnboardingPrimaryCta(
-            title = "唤醒完成",
+            title = OnboardingCopy.completeCta(),
             isDark = isDark,
             enabled = true,
             onClick = onComplete,
@@ -1315,6 +1385,7 @@ private fun Step4Ready(
     isFirstRun: Boolean,
     accent: Color,
     isDark: Boolean,
+    statusColors: OnboardingStatusColors,
     inkPrimary: Color,
     inkSecondary: Color,
     glassFill: Color,
@@ -1336,12 +1407,12 @@ private fun Step4Ready(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF33D499)))
+            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(statusColors.success))
             Text(
                 text = when {
-                    signedIn -> "Tono 账号 · 已登录"
-                    hasApiKey -> "DeepSeek · $selectedModel 已连接"
-                    else -> "待登录或配置密钥"
+                    signedIn -> OnboardingCopy.readySignedIn()
+                    hasApiKey -> OnboardingCopy.readyApiKey(selectedModel)
+                    else -> OnboardingCopy.readyNotConnected()
                 },
                 color = inkPrimary,
                 fontSize = 12.5.sp,
@@ -1350,23 +1421,26 @@ private fun Step4Ready(
         }
 
         Text(
-            text = "你好，我是$botName",
+            text = OnboardingCopy.greeting(botName),
             color = inkPrimary,
             fontSize = 32.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "一切就绪，随时可以开始你的第一句对话。",
+            text = OnboardingCopy.readySubtitle(),
             color = inkSecondary,
             fontSize = 15.sp,
             textAlign = TextAlign.Center,
         )
 
+        val notificationsChip = OnboardingCopy.notifications()
+        val voiceChip = OnboardingCopy.voiceChat()
+        val cameraChip = OnboardingCopy.cameraVision()
         val chips = buildList {
-            if (notificationsOn) add("✦ 消息通知")
-            if (micOn) add("✦ 语音对话")
-            if (cameraOn) add("✦ 相机识图")
+            if (notificationsOn) add("✦ $notificationsChip")
+            if (micOn) add("✦ $voiceChip")
+            if (cameraOn) add("✦ $cameraChip")
         }
         if (chips.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1389,7 +1463,7 @@ private fun Step4Ready(
         Spacer(Modifier.height(6.dp))
 
         OnboardingPrimaryCta(
-            title = "开始对话",
+            title = OnboardingCopy.startChatCta(),
             isDark = isDark,
             enabled = true,
             onClick = onDone,
@@ -1397,7 +1471,7 @@ private fun Step4Ready(
 
         if (!isFirstRun) {
             Text(
-                text = "重新体验一遍",
+                text = OnboardingCopy.replay(),
                 color = inkSecondary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
@@ -1413,18 +1487,25 @@ private fun Step4Ready(
 @Composable
 private fun GlassIconCircleButton(
     icon: PdshIcon,
+    label: String,
     tint: Color,
     fill: Color,
     border: Color,
     onClick: () -> Unit,
 ) {
+    // 36 dp glass disc, 48 dp touch target (Material minimum); the label is what TalkBack reads.
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .size(36.dp)
             .clip(CircleShape)
             .background(fill)
             .border(0.9.dp, border, CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+            },
         contentAlignment = Alignment.Center,
     ) {
         PdshIconView(icon, size = 16.dp, tint = tint, contentDescription = null)
@@ -1531,6 +1612,7 @@ private fun CapabilityNode(
     isDenied: Boolean,
     accent: Color,
     isDark: Boolean,
+    warning: Color,
     inkPrimary: Color,
     inkSecondary: Color,
     inkTertiary: Color,
@@ -1572,13 +1654,13 @@ private fun CapabilityNode(
         )
         Text(
             text = when {
-                isOn -> "已授权"
-                isDenied -> "去设置开启"
-                else -> "轻点授权"
+                isOn -> OnboardingCopy.capabilityGranted()
+                isDenied -> OnboardingCopy.capabilityOpenSettings()
+                else -> OnboardingCopy.capabilityTapToAllow()
             },
             color = when {
                 isOn -> accent
-                isDenied -> Color(0xFFF59E0B)
+                isDenied -> warning
                 else -> inkTertiary
             },
             fontSize = 11.sp,
@@ -1611,6 +1693,160 @@ private fun OnboardingPrimaryCta(
             fontWeight = FontWeight.SemiBold,
         )
     }
+}
+
+/**
+ * Every user-visible onboarding string, bilingual through [pdshText] so the active
+ * `LocalAppLocale` (English / Chinese) decides. The screen reads only from here, and
+ * `AndroidOnboardingLocalizationTest` composes these same functions in both locales.
+ */
+internal object OnboardingCopy {
+    @Composable @ReadOnlyComposable
+    fun pokeHints(): List<String> = listOf(
+        pdshText("✦ 轻点大肥鱼互动", "✦ Tap your bot to say hi"),
+        pdshText("✦ 大肥鱼对你眨了眨眼", "✦ Your bot just winked at you"),
+        pdshText("✦ 哇，好痒！再点一下试试", "✦ Hey, that tickles! Tap again"),
+        pdshText("✦ 已感受到你的指尖温度", "✦ It can feel your fingertip"),
+        pdshText("✦ 随时准备好陪你出发", "✦ Ready to go whenever you are"),
+    )
+
+    // Top bar
+    @Composable @ReadOnlyComposable fun back(): String = pdshText("返回", "Back")
+    @Composable @ReadOnlyComposable
+    fun themeToggle(isDark: Boolean): String =
+        if (isDark) pdshText("浅色模式", "Light Mode") else pdshText("深色模式", "Dark Mode")
+    @Composable @ReadOnlyComposable fun skip(): String = pdshText("跳过", "Skip")
+    @Composable @ReadOnlyComposable fun skipOnboarding(): String = pdshText("跳过引导", "Skip onboarding")
+
+    // Step 0
+    @Composable @ReadOnlyComposable fun welcomeTitle(): String = pdshText("认识你的\n私人大肥鱼", "Meet Your\nPersonal Bot")
+    @Composable @ReadOnlyComposable
+    fun welcomeSubtitle(): String =
+        pdshText("常驻手机的 AI 伙伴，随时响应你的想法与日常。", "Your on-device AI companion, ready whenever you are.")
+    @Composable @ReadOnlyComposable fun welcomeCta(): String = pdshText("开始唤醒", "Begin Awakening")
+
+    // Step 1
+    @Composable @ReadOnlyComposable fun connectTitle(): String = pdshText("连接模型服务", "Connect AI Service")
+    @Composable @ReadOnlyComposable
+    fun connectSubtitleSignIn(): String =
+        pdshText("登录 Tono 账号即刻使用，或切换填写自有 Key。", "Sign in with Tono to start right away, or use your own key.")
+    @Composable @ReadOnlyComposable
+    fun connectSubtitleApiKey(): String =
+        pdshText("仅加密存于本机 Keystore，直连官方端点。", "Encrypted in this device's Keystore, sent only to the official endpoint.")
+    @Composable @ReadOnlyComposable fun tabSignIn(): String = pdshText("账号登录", "Sign In")
+    @Composable @ReadOnlyComposable fun tabApiKey(): String = pdshText("填写 Key", "API Key")
+    @Composable @ReadOnlyComposable fun signedInTitle(): String = pdshText("Tono 账号已登录", "Signed in to Tono")
+    @Composable @ReadOnlyComposable fun phoneEnding(hint: String): String = pdshText("手机号尾号 $hint", "Phone ending $hint")
+    @Composable @ReadOnlyComposable fun signedInFallback(): String = pdshText("已自动启用云端模型与联网搜索", "Cloud model & web search ready")
+    @Composable @ReadOnlyComposable fun switchAccount(): String = pdshText("切换", "Switch")
+    @Composable @ReadOnlyComposable fun phonePlaceholder(): String = pdshText("输入手机号", "Phone number")
+    @Composable @ReadOnlyComposable fun getCode(): String = pdshText("获取验证码", "Get Code")
+    @Composable @ReadOnlyComposable fun resendCode(): String = pdshText("重发", "Resend")
+    @Composable @ReadOnlyComposable fun smsPlaceholder(): String = pdshText("输入短信验证码", "SMS verification code")
+    @Composable @ReadOnlyComposable fun signIn(): String = pdshText("登录", "Sign In")
+    @Composable @ReadOnlyComposable fun apiKeyPlaceholder(): String = pdshText("粘贴 API 密钥", "Paste API key")
+    @Composable @ReadOnlyComposable fun pasteKey(): String = pdshText("粘贴 Key", "Paste Key")
+    @Composable @ReadOnlyComposable fun repasteKey(): String = pdshText("重贴", "Paste")
+    @Composable @ReadOnlyComposable fun showKey(): String = pdshText("显示密钥", "Show key")
+    @Composable @ReadOnlyComposable fun hideKey(): String = pdshText("隐藏密钥", "Hide key")
+    @Composable @ReadOnlyComposable fun showShort(): String = pdshText("显示", "Show")
+    @Composable @ReadOnlyComposable fun hideShort(): String = pdshText("隐藏", "Hide")
+    @Composable @ReadOnlyComposable fun whereToFindKey(): String = pdshText("去哪里获取？", "Where do I find it?")
+    @Composable @ReadOnlyComposable
+    fun clipboardEmpty(): String = pdshText("剪贴板为空，请先复制 API Key", "Clipboard is empty — copy your API key first")
+    @Composable @ReadOnlyComposable fun continueCta(): String = pdshText("继续", "Continue")
+
+    // Step 2
+    @Composable @ReadOnlyComposable fun namePlaceholder(): String = pdshText("给它起个名字", "Name your bot")
+
+    /** Name presets; the first is the roster's canonical default Bot name (a proper noun). */
+    @Composable @ReadOnlyComposable
+    fun namePresets(): List<String> = listOf(
+        AppBotRoster.DEFAULT_BOT_NAME,
+        pdshText("首席助理", "Chief Assistant"),
+        pdshText("极客搭子", "Geek Buddy"),
+    )
+
+    @Composable @ReadOnlyComposable
+    fun hairstyle(style: BotFishHairstyle): String = when (style) {
+        BotFishHairstyle.LONG -> pdshText("长发", "Long")
+        BotFishHairstyle.TWIN_TAIL -> pdshText("双马尾", "Twins")
+        BotFishHairstyle.BOB -> pdshText("短发", "Bob")
+        BotFishHairstyle.SIDE_BRAID -> pdshText("侧辫", "Braid")
+    }
+    @Composable @ReadOnlyComposable fun nextCta(): String = pdshText("下一步", "Next")
+
+    // Step 3
+    @Composable @ReadOnlyComposable fun capabilitiesTitle(): String = pdshText("连接手机能力", "Connect Capabilities")
+    @Composable @ReadOnlyComposable
+    fun capabilitiesSubtitle(): String =
+        pdshText("按需点亮节点，随时可在设置里开关。", "Toggle nodes on demand; change anytime in Settings.")
+    @Composable @ReadOnlyComposable fun notifications(): String = pdshText("消息通知", "Alerts")
+    @Composable @ReadOnlyComposable fun voiceChat(): String = pdshText("语音对话", "Voice Chat")
+    @Composable @ReadOnlyComposable fun cameraVision(): String = pdshText("相机识图", "Camera Vision")
+    @Composable @ReadOnlyComposable fun capabilityGranted(): String = pdshText("已授权", "Allowed")
+    @Composable @ReadOnlyComposable fun capabilityOpenSettings(): String = pdshText("去设置开启", "Settings")
+    @Composable @ReadOnlyComposable fun capabilityTapToAllow(): String = pdshText("轻点授权", "Allow")
+    @Composable @ReadOnlyComposable fun completeCta(): String = pdshText("唤醒完成", "Complete Awakening")
+
+    // Step 4
+    @Composable @ReadOnlyComposable fun readySignedIn(): String = pdshText("Tono 账号 · 已登录", "Tono Account · Signed In")
+    @Composable @ReadOnlyComposable
+    fun readyApiKey(model: String): String = pdshText("DeepSeek · $model 已连接", "DeepSeek · $model Ready")
+    @Composable @ReadOnlyComposable fun readyNotConnected(): String = pdshText("待登录或配置密钥", "Not connected yet")
+    @Composable @ReadOnlyComposable fun greeting(botName: String): String = pdshText("你好，我是$botName", "Hi, I'm $botName")
+    @Composable @ReadOnlyComposable
+    fun readySubtitle(): String =
+        pdshText("一切就绪，随时可以开始你的第一句对话。", "Everything is ready for your first conversation.")
+    @Composable @ReadOnlyComposable fun startChatCta(): String = pdshText("开始对话", "Start Chatting")
+    @Composable @ReadOnlyComposable fun replay(): String = pdshText("重新体验一遍", "Replay Onboarding")
+}
+
+/**
+ * Status colours for the onboarding's own light/dark flag (independent of the app theme).
+ * Warning and danger are the registered `pageWarning` / `pageDanger` tokens; success keeps
+ * `#33D499` on the dark ground and uses `#15803D` on the light `#F7F8FA` ground, where
+ * `#33D499` is only 1.79:1 (non-text needs 3:1).
+ */
+@androidx.compose.runtime.Immutable
+internal data class OnboardingStatusColors(
+    val warning: Color,
+    val danger: Color,
+    val success: Color,
+) {
+    companion object {
+        fun resolve(dark: Boolean): OnboardingStatusColors {
+            val tokens = UiTokens.resolve(dark).colors
+            return OnboardingStatusColors(
+                warning = tokens.pageWarning,
+                danger = tokens.pageDanger,
+                success = if (dark) Color(0xFF33D499) else Color(0xFF15803D),
+            )
+        }
+    }
+}
+
+/** True when the system animator duration scale is 0 (Reduce Motion / "Remove animations"). */
+internal fun onboardingReducedMotion(context: Context): Boolean =
+    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+/**
+ * The provider console page where a user creates an API key, or null when none is known
+ * (the "Where do I find it?" link is then hidden). Onboarding only offers DeepSeek models.
+ *
+ * DeepSeek's key console lives on a host that is not in `scripts/ci/hygiene-allow.txt` yet, so
+ * no page is registered and the link stays hidden until that host is allow-listed; registering
+ * it is then a one-line change here and in `OnboardingTestFlowView.providerKeyPageURL`.
+ */
+internal fun onboardingProviderKeyPageUrl(model: String): String? =
+    PROVIDER_KEY_PAGES.entries.firstOrNull { model.startsWith(it.key) }?.value
+
+/** Model-id prefix → https key page. Empty until a provider console host is allow-listed. */
+private val PROVIDER_KEY_PAGES: Map<String, String> = emptyMap()
+
+private fun openExternalUrl(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }
 
 private fun onboardingAccentColor(color: BotFishColor): Color {
