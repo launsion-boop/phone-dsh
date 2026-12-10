@@ -47,3 +47,20 @@ public fun localizedBotDescription(
     }
     return rawDescription
 }
+
+/** Localizes host-generated `device_connect` troubleshooting labels in English mode. */
+public fun localizedDeviceTroubleshootingLabel(
+    code: String,
+    rawLabel: String,
+    isEnglish: Boolean,
+): String {
+    if (!isEnglish) return rawLabel
+    return when (code.trim().lowercase()) {
+        "permission_required" -> "Bluetooth scan permission required"
+        "bluetooth" -> "Make sure the device is powered on and Bluetooth is enabled"
+        "same_wifi" -> "Connect to the same Wi-Fi and enable network debugging"
+        "manual_ip" -> "Connect manually by IP"
+        "rescan" -> "Rescan nearby devices"
+        else -> rawLabel
+    }
+}

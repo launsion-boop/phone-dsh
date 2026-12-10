@@ -595,6 +595,7 @@ public fun PdshNavHost(
     botNextSteps: com.phonedsh.ui.bot.state.BotNextStepsMetrics? = null,
     onEgressSettings: ((EgressSettingsAction) -> Unit)? = null,
     onBotDrawerVisibility: (Boolean) -> Unit = {},
+    onRescanDeviceConnect: (suspend (com.phonedsh.bot.rows.BotRow) -> Unit)? = null,
     lostSendsBanner: (@Composable () -> Unit)? = null,
     onOpenBuiltInBrowser: (() -> Unit)? = null,
     builtInBrowserSummary: String? = null,
@@ -711,6 +712,28 @@ public fun PdshNavHost(
                         onOpenPath = onOpenBotPath,
                         onOpenUrl = onOpenBotUrl,
                         onSelectBot = onSelectBot,
+                        onConnectDeviceCandidate = { action ->
+                            when (action.route) {
+                                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.DIRECT_ADB ->
+                                    onNavigate(PdshRoute.AndroidAdb)
+                                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.DIRECT_BLE ->
+                                    onNavigate(PdshRoute.Bluetooth)
+                                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.OPEN_METALIO_QR,
+                                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.OPEN_LAN_MCP_CONNECT,
+                                -> {
+                                    val address = action.address?.trim().orEmpty()
+                                    if (address.isNotEmpty()) {
+                                        val port = action.port ?: 8443
+                                        onNavigate(PdshRoute.McpEditor(discoveredUrl = "https://$address:$port/mcp"))
+                                    } else {
+                                        onNavigate(PdshRoute.Mcp)
+                                    }
+                                }
+                            }
+                        },
+                        onRescanDeviceConnect = onRescanDeviceConnect,
+                        onOpenManualAdb = { onNavigate(PdshRoute.AndroidAdb) },
+                        onOpenBleSettings = { onNavigate(PdshRoute.Bluetooth) },
                         peerAppearance = botPeerAppearance,
                         peerIsMainBot = botPeerIsMainBot,
                         peerReaction = botPeerReaction,

@@ -69,12 +69,20 @@ public class BotMCPHandler(
     private suspend fun toolsList(id: JsonValue, headers: Map<String, String>): JsonObject {
         return try {
             val callerSession = header(headers, BotMCPProtocol.CALLER_SESSION_HEADER)
-            val callerBotId = callerSession?.let { session ->
-                tokens.principalForSessionId(session)?.botId
+            val callerPrincipal = callerSession?.let { session ->
+                tokens.principalForSessionId(session)
             }
+            val callerBotId = callerPrincipal?.botId
             val definitions = catalog.definitions(callerBotId)
             val tools: MutableList<JsonValue> =
                 definitions.map<BotMCPToolDefinition, JsonValue> { it.toJson() }.toMutableList()
+            if (this.tools.hasDeviceDiscovery() &&
+                (callerPrincipal == null || callerPrincipal.kind == BotMCPPrincipalKind.CHAT)
+            ) {
+                for (definition in com.phonedsh.bot.devicebot.BotDeviceDiscoveryToolDefinitions.all) {
+                    tools += definition.toJson()
+                }
+            }
             val names = tools.mapNotNull {
                 ((it as? JsonObject)?.members?.get("name") as? JsonString)?.value
             }.toMutableSet()
@@ -119,7 +127,8 @@ public class BotMCPHandler(
         val bare = bareToolName(name)
         val botTool = tools.isRegistered(bare)
         val teamTool = !botTool && tools.handlesTeam(bare)
-        if (!botTool && !teamTool) {
+        val deviceDiscoveryTool = !botTool && !teamTool && tools.handlesDeviceDiscovery(bare)
+        if (!botTool && !teamTool && !deviceDiscoveryTool) {
             val forwarded = try {
                 forwardNative(BotMCPProtocol.METHOD_TOOLS_CALL, params, id, headers)
             } catch (error: CancellationException) {

@@ -38,6 +38,7 @@
         "card.presented",
         "card.answered",
         "card.dismissed",
+        "device_connect.refresh",
         "ui.system_event",
         "ui.notice",
         "ui.send_to_user",

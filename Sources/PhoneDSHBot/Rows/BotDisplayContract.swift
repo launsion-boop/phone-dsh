@@ -85,7 +85,9 @@ public enum BotDisplayContract {
     /// bow is not presented as task progress. `FishAction` is the only
     /// advertisement-only tool today; the check also accepts the
     /// `mcp__phone__`/`mcp__dshbot__` prefixed names.
-    public static let hiddenToolNames: Set<String> = [BotToolCatalog.fishActionName]
+    public static let hiddenToolNames: Set<String> = [
+        BotToolCatalog.fishActionName,
+    ]
 
     public static func isToolCallVisible(named name: String) -> Bool {
         !hiddenToolNames.contains(name.components(separatedBy: "__").last ?? name)
@@ -254,6 +256,10 @@ public enum BotDisplayContract {
             surface = "team-bot-row"
             wireType = "widget"
             hasData = BotRowJSON.nonEmptyString(input, ["name", "title", "teamBotName", "description"]) != nil
+        case "device_connect":
+            surface = "device-connect-card"
+            wireType = "widget"
+            hasData = BotRowJSON.hasItems(input, ["connected", "candidates", "troubleshooting"])
         default:
             return projection(hidden, false, BotWireRecord(kind: "send-message", type: "widget"))
         }

@@ -215,6 +215,22 @@ public object BotToolEffectClassifier {
         }
         return when (bareName) {
             "bluetooth.scan", "network.browse" -> discoveryEffect(bareName)
+            com.phonedsh.bot.devicebot.BotDeviceDiscoveryToolNames.DISCOVER_DEVICES -> BotToolEffect(
+                tool = bareName,
+                operation = "device.discovery.read",
+                resource = "device:discovery",
+                target = "device:discovery",
+                mutability = BotToolMutability.READ,
+                policy = BotToolPolicy.AUTO,
+                label = if (language == BotToolLanguage.ZH) "扫描附近设备" else "Discover nearby devices",
+                detail = if (language == BotToolLanguage.ZH) {
+                    "扫描附近可连接的蓝牙、电视和局域网设备；只读扫描，不会自动配对或创建 Bot。"
+                } else {
+                    "Scans nearby Bluetooth, TV, and LAN devices; read-only and never pairs or creates a Bot automatically."
+                },
+                known = true,
+                isMcp = isMcp,
+            )
             "ble_devices", "ble_read", "ble_alert", "ble_link_tools", "ble_link_call", "ble_link_result" ->
                 bleEffect(bareName, args, language, isMcp)
             in BROWSER_TOOLS -> browserEffect(bareName, args, language, isMcp)

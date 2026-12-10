@@ -353,6 +353,7 @@ private struct BotDSHProjectionState: Sendable {
     var hiddenTurns: Set<Int> = []
     var hiddenFallback = false
     var awaitingCard = false
+    var awaitingDeviceConnectCard = false
     var suppressTrailingText = false
     var toolNames: [String: String] = [:]
     var toolFinals: [String: Bool] = [:]
@@ -503,6 +504,7 @@ public struct BotSessionLogProjector: Sendable {
         var hiddenTurns = state.hiddenTurns
         var hiddenFallback = state.hiddenFallback
         var awaitingCard = state.awaitingCard
+        var awaitingDeviceConnectCard = state.awaitingDeviceConnectCard
         var suppressTrailingText = state.suppressTrailingText
         var toolNames = state.toolNames
         var toolFinals = state.toolFinals
@@ -511,6 +513,7 @@ public struct BotSessionLogProjector: Sendable {
         defer {
             state = BotDSHProjectionState(turn: turn, hiddenTurns: hiddenTurns,
                 hiddenFallback: hiddenFallback, awaitingCard: awaitingCard,
+                awaitingDeviceConnectCard: awaitingDeviceConnectCard,
                 suppressTrailingText: suppressTrailingText, toolNames: toolNames,
                 toolFinals: toolFinals, calls: calls, seenEventIDs: seenEventIDs)
         }
@@ -539,14 +542,20 @@ public struct BotSessionLogProjector: Sendable {
                 if origin.hidden {
                     if turn > 0 { hiddenTurns.insert(turn) } else { hiddenFallback = true }
                     awaitingCard = false
+                    awaitingDeviceConnectCard = false
                     continue
                 }
-                awaitingCard = false
                 // The text prefix is only a fallback for pre-source records;
                 // a record that carries `source` is never classified by text.
                 let injected = source == nil && isInjected(rawText)
                 guard role == "user", surfaceOp == .append, !visibleRawText.isEmpty,
                       !injected, sourceKind == nil || sourceKind == "user" else { continue }
+                // Only a real user message clears card wrap-up suppression;
+                // injected runtime-context / system-reminder user/message frames
+                // between tool/result and the final step must NOT unmask trailing prose.
+                awaitingCard = false
+                awaitingDeviceConnectCard = false
+                suppressTrailingText = false
                 // Another Bot's immediate message already has its agent-comm
                 // row; it is not a user bubble.
                 if origin.kind == .agent { continue }
@@ -588,6 +597,9 @@ public struct BotSessionLogProjector: Sendable {
                 let reasoning = contentText(.array(blocks.filter { stringValue(objectValue($0)?["type"]) == "reasoning" }))
                 var fields: [String: BotJSONValue] = ["text": .string(text)]
                 if !reasoning.isEmpty { fields["reasoning"] = .string(reasoning) }
+                if awaitingDeviceConnectCard {
+                    fields["suppressedByCardType"] = .string(BotWidgetCardType.deviceConnect.rawValue)
+                }
                 for key in ["step", "turn"] where event.data[key] != nil { fields[key] = event.data[key] }
                 let draft = draft(id: rowID(sessionID, event.seq), event: event, kind: .sendMessage,
                                   role: "assistant", body: BotRowBody(type: .text, additionalProperties: fields),
@@ -661,11 +673,16 @@ public struct BotSessionLogProjector: Sendable {
                 toolFinals.removeValue(forKey: callID)
                 let displayed = text.hasPrefix("已顯示") || text.hasPrefix("已显示") || text.hasPrefix("Displayed")
                 let toolName = toolNames[callID] ?? stringValue(event.data["name"]) ?? ""
-                if displayed && (toolName.hasSuffix("ask_user") || toolName.hasSuffix("show_next_steps")) {
-                    awaitingCard = true
+                if displayed {
+                    if toolName.hasSuffix("ask_user") || toolName.hasSuffix("show_next_steps") {
+                        awaitingCard = true
+                    } else if toolName.hasSuffix(BotDeviceDiscoveryToolNames.discoverDevices) {
+                        awaitingDeviceConnectCard = true
+                    }
                 }
             case "turn/end":
                 awaitingCard = false
+                awaitingDeviceConnectCard = false
                 suppressTrailingText = false
                 toolFinals.removeAll()
                 hiddenTurns.remove(turn)
@@ -805,7 +822,7 @@ public struct BotSessionLogProjector: Sendable {
                 }
                 continue
             }
-            let supported = ["card.presented", "ui.send_to_user", "ui.notice", "ui.system_event",
+            let supported = ["card.presented", "device_connect.refresh", "ui.send_to_user", "ui.notice", "ui.system_event",
                              "agent.comm",
                              "approval.requested", "approval.decided", "task.created", "task.started", "task.updated",
                              "task.stop_requested", "task.settled", "task.resumed", "conversation.automation_run",
@@ -947,15 +964,20 @@ public struct BotSessionLogProjector: Sendable {
     }
 
     private func uiBody(_ payload: [String: BotJSONValue], eventType: String) -> BotRowBody? {
-        if eventType == "card.presented" || payload["cardType"] != nil {
+        if eventType == "card.presented" || eventType == "device_connect.refresh" || payload["cardType"] != nil {
             guard let raw = nonEmpty(payload, "cardType") else { return nil }
             if raw == "attachment" || raw == "file" {
                 return BotRowBody(type: .attachment, cardKey: nonEmpty(payload, "cardKey"),
                                   additionalProperties: fieldsFrom(payload))
             }
-            guard let cardType = BotWidgetCardType(rawValue: raw) else { return nil }
-            return BotRowBody(type: .widget, cardType: cardType, cardKey: nonEmpty(payload, "cardKey"),
-                              additionalProperties: fieldsFrom(payload))
+            if let cardType = BotWidgetCardType(rawValue: raw) {
+                return BotRowBody(type: .widget, cardType: cardType, cardKey: nonEmpty(payload, "cardKey"),
+                                  additionalProperties: fieldsFrom(payload))
+            }
+            guard let fallback = nonEmpty(payload, "fallbackText") else { return nil }
+            var fields = fieldsFrom(payload)
+            fields["text"] = .string(fallback)
+            return BotRowBody(type: .text, additionalProperties: fields)
         }
         let rawType = nonEmpty(payload, "type") ?? "text"
         switch rawType {
@@ -982,8 +1004,11 @@ public struct BotSessionLogProjector: Sendable {
             case .upsert(let input, _):
                 var id = input.id
                 var progressKey: String?
-                if input.body.type == .widget, input.body.cardType == .progress, let cardKey = input.body.cardKey {
-                    progressKey = "\(botID):\(cardKey)"
+                if input.body.type == .widget,
+                   let cardType = input.body.cardType,
+                   cardType == .progress || cardType == .deviceConnect,
+                   let cardKey = input.body.cardKey {
+                    progressKey = cardType == .progress ? "\(botID):\(cardKey)" : "\(botID):\(cardType.rawValue):\(cardKey)"
                     if let existingID = progressRows[progressKey!] { id = existingID }
                 }
                 if tombstones[id] != nil { continue }
@@ -1050,7 +1075,7 @@ public struct BotSessionLogProjector: Sendable {
         }
         // Authoritative host approval vs synthetic DSH `tool/call` dedup
         // (`spec/bot/v1/projection.md` §8): when at least one host approval row
-        // (with a non-empty `digest`) exists, drop synthetic session-log duplicates
+        // (with non-empty `digest`) exists, drop synthetic session-log duplicates
         // matching by `approvalID` (including `approvalId` inside `resultText`)
         // or by `(action, detail, command)` within 60 s.
         let hostApprovals = rows.values.filter {

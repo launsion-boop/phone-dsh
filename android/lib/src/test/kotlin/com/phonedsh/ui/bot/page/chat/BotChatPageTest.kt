@@ -586,4 +586,230 @@ class BotChatPageTest {
         compose.waitForIdle()
         compose.onNodeWithText("跟进中 0 · 需要你处理 1").assertIsDisplayed()
     }
+
+    @Test
+    fun `device connect card renders online dot and wires interactive actions without llm turn`() {
+        val cardRow = com.phonedsh.bot.rows.BotRow(
+            id = "card-dev-ui-1",
+            botID = "device-hub",
+            seq = 1L,
+            updatedSeq = 1L,
+            kind = com.phonedsh.bot.rows.BotRowKind.SEND_MESSAGE,
+            role = "assistant",
+            body = com.phonedsh.bot.rows.BotRowBody(
+                type = com.phonedsh.bot.rows.BotRowBodyType.WIDGET,
+                cardType = com.phonedsh.bot.rows.BotWidgetCardType.DEVICE_CONNECT,
+                cardKey = "card-dev-ui-1",
+                additionalProperties = mapOf(
+                    "title" to JsonString("发现附近设备"),
+                    "fallbackText" to JsonString("已连接 客厅电视；发现附近设备：卧室电视、Metalio E-Ink 4 Plus。"),
+                    "connected" to JsonArray(listOf(
+                        com.phonedsh.bot.BotJson.objectOf(
+                            "id" to JsonString("adb:192.168.1.10:5555"),
+                            "name" to JsonString("客厅电视"),
+                            "category" to JsonString("tv"),
+                            "transport" to JsonString("adb"),
+                            "botId" to JsonString("bot-tv-living"),
+                            "online" to com.phonedsh.agentcore.JsonBool(true),
+                            "endpoint" to JsonString("192.168.1.10:5555"),
+                        ),
+                    )),
+                    "candidates" to JsonArray(listOf(
+                        com.phonedsh.bot.BotJson.objectOf(
+                            "id" to JsonString("tv:192.168.1.22:5555"),
+                            "name" to JsonString("卧室电视"),
+                            "category" to JsonString("tv"),
+                            "transport" to JsonString("adb"),
+                            "address" to JsonString("192.168.1.22"),
+                            "port" to com.phonedsh.agentcore.JsonNumber("5555"),
+                            "connectable" to com.phonedsh.agentcore.JsonBool(true),
+                        ),
+                        com.phonedsh.bot.BotJson.objectOf(
+                            "id" to JsonString("lan:metalio-01"),
+                            "name" to JsonString("Metalio E-Ink 4 Plus"),
+                            "category" to JsonString("metalio"),
+                            "transport" to JsonString("open_device"),
+                            "address" to JsonString("metalio-000001.example.test"),
+                            "port" to com.phonedsh.agentcore.JsonNumber("8443"),
+                            "connectable" to com.phonedsh.agentcore.JsonBool(true),
+                        ),
+                    )),
+                    "troubleshooting" to JsonArray(listOf(
+                        com.phonedsh.bot.BotJson.objectOf(
+                            "code" to JsonString("permission_required"),
+                            "label" to JsonString("需要开启蓝牙扫描权限"),
+                            "action" to JsonString("open_ble_settings"),
+                        ),
+                        com.phonedsh.bot.BotJson.objectOf(
+                            "code" to JsonString("manual_ip"),
+                            "label" to JsonString("手动输入 IP 连接"),
+                            "action" to JsonString("open_manual_adb"),
+                        ),
+                    )),
+                ),
+            ),
+            provenance = com.phonedsh.bot.rows.BotRowProvenance(
+                eventIDs = listOf("ev-card-1"),
+                trust = "model",
+                tainted = false,
+            ),
+            streaming = false,
+            createdAt = now,
+        )
+        val companionFallback = com.phonedsh.bot.rows.BotRow(
+            id = "fallback-card-dev-ui-1",
+            botID = "device-hub",
+            seq = 2L,
+            updatedSeq = 2L,
+            kind = com.phonedsh.bot.rows.BotRowKind.SEND_MESSAGE,
+            role = "assistant",
+            body = com.phonedsh.bot.rows.BotRowBody(
+                type = com.phonedsh.bot.rows.BotRowBodyType.TEXT,
+                additionalProperties = mapOf(
+                    "text" to JsonString("已连接 客厅电视；发现附近设备：卧室电视、Metalio E-Ink 4 Plus。"),
+                    "fallbackForCardID" to JsonString("card-dev-ui-1"),
+                ),
+            ),
+            provenance = com.phonedsh.bot.rows.BotRowProvenance(
+                eventIDs = listOf("ev-fb-1"),
+                trust = "model",
+                tainted = false,
+            ),
+            streaming = false,
+            createdAt = now + 1,
+        )
+        val suppressedTrailing = com.phonedsh.bot.rows.BotRow(
+            id = "d-trailing-1",
+            botID = "device-hub",
+            seq = 3L,
+            updatedSeq = 3L,
+            kind = com.phonedsh.bot.rows.BotRowKind.MESSAGE,
+            role = "assistant",
+            body = com.phonedsh.bot.rows.BotRowBody(
+                type = com.phonedsh.bot.rows.BotRowBodyType.TEXT,
+                additionalProperties = mapOf(
+                    "text" to JsonString("已为您展示设备卡片"),
+                    "suppressedByCardType" to JsonString("device_connect"),
+                ),
+            ),
+            provenance = com.phonedsh.bot.rows.BotRowProvenance(
+                eventIDs = listOf("ev-trail-1"),
+                trust = "model",
+                tainted = false,
+            ),
+            streaming = false,
+            createdAt = now + 2,
+        )
+
+        // Verify render-only suppression: hidden when device_connect card is present, shown when absent (rollback).
+        val visibleWithCard = com.phonedsh.ui.bot.state.BotUIRendering.visibleRows(
+            listOf(cardRow, companionFallback, suppressedTrailing),
+        )
+        assertEquals(listOf("card-dev-ui-1"), visibleWithCard.map { it.id })
+        val visibleWithoutCard = com.phonedsh.ui.bot.state.BotUIRendering.visibleRows(
+            listOf(companionFallback, suppressedTrailing),
+        )
+        assertEquals(listOf("fallback-card-dev-ui-1", "d-trailing-1"), visibleWithoutCard.map { it.id })
+
+        val syntheticFixtures = com.phonedsh.bot.BotJson.objectOf(
+            "schemaVersion" to com.phonedsh.agentcore.JsonNumber("1"),
+            "pinnedNow" to com.phonedsh.agentcore.JsonNumber(now.toString()),
+            "exported" to JsonArray(listOf(
+                com.phonedsh.bot.BotJson.objectOf(
+                    "scenario" to JsonString("deviceConnect"),
+                    "rows" to JsonArray(listOf(
+                        cardRow.toJson(),
+                        companionFallback.toJson(),
+                        suppressedTrailing.toJson(),
+                    )),
+                ),
+            )),
+        )
+        val driver = FixtureBotChatDriver.fromJson(
+            fixtures = syntheticFixtures,
+            scenario = "deviceConnect",
+        )
+        val model = BotChatModel(
+            context = BotUiContext(botID = "device-hub", botName = "我的设备"),
+            driver = driver,
+            clock = { now },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            isMainBot = false,
+        )
+        model.start()
+
+        val selectedBots = mutableListOf<String>()
+        val connectedActions = mutableListOf<BotDeviceConnectCandidateAction>()
+        val rescannedRowIds = mutableListOf<String>()
+        var manualIpClicks = 0
+        var bleSettingsClicks = 0
+
+        compose.setContent {
+            PdshTheme(darkTheme = false) {
+                WithBotPageActive(true) {
+                    val state by model.state.collectAsState()
+                    BotChatPage(
+                        state = state,
+                        fish = fish,
+                        onDraftChange = model::setDraft,
+                        onSend = model::send,
+                        onStop = model::stop,
+                        onAnswer = model::answer,
+                        onDismiss = model::dismiss,
+                        onApproval = model::decide,
+                        onChecklistProgress = model::noteChecklistProgress,
+                        onChecklistSend = model::sendChecklist,
+                        onLoadHistory = model::loadHistory,
+                        onTick = { model.tick() },
+                        onInteraction = model::noteInteraction,
+                        onOpenInfo = {},
+                        onConnectDevice = {},
+                        onAttach = {},
+                        onRemoveAttachment = model::removeDraftAttachment,
+                        onDismissAttachmentNotice = model::dismissAttachmentNotice,
+                        onSelectBot = { selectedBots += it },
+                        onConnectDeviceCandidate = { connectedActions += it },
+                        onRescanDeviceConnect = { rescannedRowIds += it.id },
+                        onOpenManualAdb = { manualIpClicks++ },
+                        onOpenBleSettings = { bleSettingsClicks++ },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Companion fallback and suppressed trailing text are hidden while device_connect renders.
+        compose.onAllNodes(hasTestTag(BotChatTags.row("fallback-card-dev-ui-1"))).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag(BotChatTags.row("d-trailing-1"))).assertCountEquals(0)
+
+        // Online indicator dot rendered on connected device.
+        compose.onNodeWithTag("bot.card.device_connect.online.adb:192.168.1.10:5555")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("在线")
+
+        // Tap 去对话 -> selects bound bot.
+        compose.onNodeWithTag("bot.card.device_connect.chat.bot-tv-living").performClick()
+        // Tap 连接 on TV and Metalio candidates -> dispatches expected routes.
+        compose.onNodeWithTag("bot.card.device_connect.connect.tv:192.168.1.22:5555").performClick()
+        compose.onNodeWithTag("bot.card.device_connect.connect.lan:metalio-01").performClick()
+        // Tap 重新扫描 -> runs client-local rescan WITHOUT burning an LLM turn.
+        compose.onNodeWithTag("bot.card.device_connect.rescan").performClick()
+        // Tap 手动输入 IP and BLE permission 去开启.
+        compose.onNodeWithTag("bot.card.device_connect.manual_ip").performClick()
+        compose.onNodeWithTag("bot.card.device_connect.ble_settings").performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf("bot-tv-living"), selectedBots)
+        assertEquals(
+            listOf(
+                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.DIRECT_ADB,
+                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.OPEN_METALIO_QR,
+            ),
+            connectedActions.map { it.route },
+        )
+        assertEquals(listOf("card-dev-ui-1"), rescannedRowIds)
+        assertEquals(1, manualIpClicks)
+        assertEquals(1, bleSettingsClicks)
+        assertTrue("Client-local actions must NEVER send an LLM chat turn", driver.performed.isEmpty())
+    }
 }

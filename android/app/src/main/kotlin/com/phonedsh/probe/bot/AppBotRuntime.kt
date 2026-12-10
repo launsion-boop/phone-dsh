@@ -234,6 +234,10 @@ class AppBotRuntime internal constructor(
     private val rosterController: AppBotRosterController? = null,
     internal val info: AppBotInfo? = null,
     internal val egress: AppBotWriteApproval? = null,
+    private val deviceDiscoveryHost: com.phonedsh.bot.devicebot.BotDeviceDiscoveryHost? = null,
+    private val storeLock: Any = Any(),
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val onDomainChanged: (String) -> Unit = {},
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
@@ -265,6 +269,96 @@ class AppBotRuntime internal constructor(
 
     internal suspend fun deliverAdmission(botId: String, text: String, downstreamId: String): Boolean =
         rosterController?.driverFor(botId)?.deliverAdmission(text, downstreamId) == true
+
+    /**
+     * Client-local `device_connect` rescan (`spec/bot/v1/cards.md` §10):
+     * performs live discovery without invoking the LLM, then appends a durable
+     * `device_connect.refresh` event collapsing into the original card via
+     * `cardKey` plus an updated companion rollback-safe fallback text row.
+     */
+    internal suspend fun refreshDeviceConnectCard(
+        botId: String,
+        cardRowId: String,
+        cardKey: String?,
+        categories: List<String>,
+        query: String?,
+    ) {
+        val host = deviceDiscoveryHost ?: return
+        val allowedCategories = com.phonedsh.bot.devicebot.BotDeviceDiscoveryRequest.DEFAULT_CATEGORIES
+        val normalizedCategories = categories
+            .map { it.trim().lowercase() }
+            .filter { it in allowedCategories }
+            .distinct()
+            .ifEmpty { allowedCategories }
+        val request = com.phonedsh.bot.devicebot.BotDeviceDiscoveryRequest(
+            categories = normalizedCategories,
+            query = query?.trim()?.takeIf { it.isNotEmpty() },
+            timeoutMs = com.phonedsh.bot.devicebot.BotDeviceDiscoveryRequest.DEFAULT_TIMEOUT_MS,
+        )
+        val snapshot = host.discover(request)
+        val effectiveKey = cardKey?.trim()?.takeIf { it.isNotEmpty() } ?: cardRowId
+        val card = com.phonedsh.bot.devicebot.BotDeviceConnectCardBuilder.buildCard(
+            request = request,
+            snapshot = snapshot,
+            cardKey = effectiveKey,
+        )
+        val eventFields = LinkedHashMap(card.members)
+        eventFields["card"] = card
+        eventFields["id"] = JsonString(cardRowId)
+        eventFields["cardKey"] = JsonString(effectiveKey)
+        eventFields["tool"] = JsonString(com.phonedsh.bot.devicebot.BotDeviceDiscoveryToolNames.DISCOVER_DEVICES)
+        val now = clock()
+        val principal = com.phonedsh.bot.store.BotPrincipal(
+            botId = botId,
+            sessionId = null,
+            kind = "chat",
+            capabilities = emptyList(),
+        )
+        val refreshId = "device-connect-refresh-${java.util.UUID.randomUUID().toString().lowercase()}"
+        val refreshEvent = com.phonedsh.bot.store.BotEvent(
+            schemaVersion = com.phonedsh.bot.store.BotEventCodec.CURRENT_SCHEMA_VERSION,
+            type = "device_connect.refresh",
+            eventId = refreshId,
+            commitSeq = null,
+            time = now,
+            origin = com.phonedsh.bot.store.BotEventOrigin.Local("card-bridge"),
+            traceId = "trace:$cardRowId",
+            principal = principal,
+            causationId = null,
+            correlationId = cardRowId,
+            ignorable = true,
+            data = JsonObject(eventFields),
+        )
+        val fallbackText = (card.members["fallbackText"] as? JsonString)?.value?.trim().orEmpty()
+        synchronized(storeLock) {
+            store.append(refreshEvent)
+            if (fallbackText.isNotEmpty()) {
+                store.append(
+                    com.phonedsh.bot.store.BotEvent(
+                        schemaVersion = com.phonedsh.bot.store.BotEventCodec.CURRENT_SCHEMA_VERSION,
+                        type = "ui.send_to_user",
+                        eventId = "device-connect-fallback-${java.util.UUID.randomUUID().toString().lowercase()}",
+                        commitSeq = null,
+                        time = now,
+                        origin = com.phonedsh.bot.store.BotEventOrigin.Local("card-bridge"),
+                        traceId = "trace:$cardRowId",
+                        principal = principal,
+                        causationId = refreshId,
+                        correlationId = cardRowId,
+                        data = BotJson.objectOf(
+                            "id" to JsonString("fallback-$cardRowId"),
+                            "type" to JsonString("text"),
+                            "role" to JsonString("assistant"),
+                            "text" to JsonString(fallbackText),
+                            "content" to JsonString(fallbackText),
+                            "fallbackForCardID" to JsonString(cardRowId),
+                        ),
+                    ),
+                )
+            }
+        }
+        onDomainChanged(botId)
+    }
 
     fun handleDrawer(intent: BotDrawerIntent) {
         rosterController?.apply(intent)
@@ -500,6 +594,8 @@ class AppBotRuntime internal constructor(
                 runtimeId = BotMCPProtocolRuntimeId,
                 now = clock,
             )
+            val discoveryHost = AndroidDeviceDiscoveryHost(context)
+            toolRuntime.setDeviceDiscoveryTools(discoveryHost)
             val mcpHandler = BotMCPHandler(
                 catalog = catalog,
                 tools = toolRuntime,
@@ -606,6 +702,10 @@ class AppBotRuntime internal constructor(
                 // while allowing attributed product writes without approval cards.
                 egress = AppBotWriteApproval(identity, tokens, approvals, clock, requireApprovalCard = false),
                 info = AppBotInfo(store, preferences, proactiveSettings, grantStore, approvalLog, routineMachine, scheduler, rosterController, clock, eraser),
+                deviceDiscoveryHost = discoveryHost,
+                storeLock = storeLock,
+                clock = clock,
+                onDomainChanged = { changedBotId -> rosterController.domainChanged(changedBotId) },
             )
         }
 

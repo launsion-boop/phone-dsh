@@ -11,9 +11,11 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.phonedsh.domain.connector.ble.BleScanPhase
 import com.phonedsh.domain.connector.ble.BleScanSnapshot
 import com.phonedsh.domain.connector.ble.StandardBleFailure
@@ -22,6 +24,7 @@ import com.phonedsh.ui.nav.PdshHostAction
 import com.phonedsh.ui.page.BluetoothDeviceFact
 import com.phonedsh.ui.page.BluetoothDevicePhase
 import com.phonedsh.ui.page.BluetoothFacts
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,6 +33,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/** Scan permission readiness for live BLE discovery (`spec/bot/v1/tool-contracts.md` §12). */
+internal enum class BleScanPermissionState {
+    GRANTED,
+    PERMISSION_REQUIRED,
+    LOCATION_DISABLED,
+}
 
 /**
  * The Bluetooth devices page's process-owned store: scan through the existing
@@ -40,11 +50,49 @@ import kotlinx.coroutines.launch
  * task, identity, bonding or agent tool lives here (GAP-20 keeps those `target`).
  */
 @SuppressLint("MissingPermission") // every platform call is guarded by connectPermitted()
-internal class AndroidBleDevices(private val context: Context) {
-    private val main = Handler(Looper.getMainLooper())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+internal class AndroidBleDevices internal constructor(
+    private val context: Context,
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+    private val scheduleDelayed: ((Long, Runnable) -> (() -> Unit))? = null,
+    private val scanPermittedOverride: (() -> Boolean)? = null,
+    private val locationEnabledOverride: (() -> Boolean)? = null,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) {
+    /**
+     * Bounded, TTL-backed scan lease for non-Bluetooth-page callers (e.g. `DiscoverDevices`).
+     * Closing is idempotent; TTL auto-expiry prevents leaks on coroutine cancellation or crash.
+     */
+    internal interface ScanLease : AutoCloseable {
+        val id: String
+        val reason: String
+        val active: Boolean
+        override fun close()
+    }
+
+    private inner class ActiveScanLease(
+        override val id: String,
+        override val reason: String,
+        val expiresAtMs: Long,
+    ) : ScanLease {
+        override var active: Boolean = true
+        var cancelTimer: (() -> Unit)? = null
+
+        override fun close() {
+            if (!active) return
+            active = false
+            cancelTimer?.invoke()
+            cancelTimer = null
+            scanLeases.remove(id)
+            reconcile()
+        }
+    }
+
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     private val mutable = MutableStateFlow(BluetoothFacts(available = false, status = "打开此页后可扫描"))
     val facts: StateFlow<BluetoothFacts> = mutable.asStateFlow()
+    private val mutableScan = MutableStateFlow(BleScanSnapshot())
+    val scanSnapshot: StateFlow<BleScanSnapshot> = mutableScan.asStateFlow()
 
     private var host: BleScanCoordinator.Host? = null
     private var requestConnectPermission: ((String) -> Unit)? = null
@@ -54,6 +102,7 @@ internal class AndroidBleDevices(private val context: Context) {
      * after the new one mounted, so visibility is a count, never a boolean.
      */
     private var visibleRoutes = 0
+    private val scanLeases = LinkedHashMap<String, ActiveScanLease>()
     private var pageJob: Job? = null
     private var scan = BleScanSnapshot()
     private val conns = LinkedHashMap<String, Conn>()
@@ -114,25 +163,120 @@ internal class AndroidBleDevices(private val context: Context) {
     }
 
     /**
-     * One page lease exists only while a route is mounted and owned by the current
-     * host. A lease of another (destroyed) host is closed together with every
-     * connection it led to; nothing survives into the new host's lease.
+     * Checks whether the current process has runtime BLE scan permission (and on API ≤ 30,
+     * whether system location services are enabled, which Android requires for BLE scan results).
+     */
+    fun scanPermissionState(): BleScanPermissionState {
+        val permitted = scanPermittedOverride?.invoke() ?: run {
+            val permission = if (sdkInt >= 31) {
+                Manifest.permission.BLUETOOTH_SCAN
+            } else {
+                Manifest.permission.ACCESS_FINE_LOCATION
+            }
+            context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        }
+        if (!permitted) return BleScanPermissionState.PERMISSION_REQUIRED
+        if (sdkInt <= 30) {
+            val locationOn = locationEnabledOverride?.invoke() ?: isLocationServiceEnabled()
+            if (!locationOn) return BleScanPermissionState.LOCATION_DISABLED
+        }
+        return BleScanPermissionState.GRANTED
+    }
+
+    private fun isLocationServiceEnabled(): Boolean {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+        return if (sdkInt >= 28) {
+            manager.isLocationEnabled
+        } else {
+            @Suppress("DEPRECATION")
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }
+    }
+
+    /** True when at least one non-expired scan lease is held. */
+    fun hasActiveScanLease(): Boolean {
+        pruneExpiredLeases()
+        return scanLeases.isNotEmpty()
+    }
+
+    /**
+     * Acquires a bounded TTL scan lease integrated with [reconcile].
+     *
+     * Main-thread only. Opens the single coordinator [page] through [reconcile] and starts
+     * scanning if permitted and not already active; closing (or TTL expiry) lets [reconcile]
+     * tear down the page once neither a visible Bluetooth route nor any lease requires it.
+     */
+    fun acquireScan(reason: String, ttlMs: Long): ScanLease {
+        pruneExpiredLeases()
+        val boundedTtl = ttlMs.coerceIn(1L, MAX_LEASE_TTL_MS)
+        val lease = ActiveScanLease(
+            id = UUID.randomUUID().toString(),
+            reason = reason,
+            expiresAtMs = clock() + boundedTtl,
+        )
+        scanLeases[lease.id] = lease
+        val expiry = Runnable {
+            if (lease.active) {
+                lease.close()
+            }
+        }
+        lease.cancelTimer = schedule(boundedTtl, expiry)
+        reconcile()
+        if (page != null &&
+            scanPermissionState() == BleScanPermissionState.GRANTED &&
+            scan.phase !in setOf(BleScanPhase.STARTING, BleScanPhase.SCANNING)
+        ) {
+            page?.start()
+        }
+        return lease
+    }
+
+    private fun schedule(delayMs: Long, runnable: Runnable): () -> Unit {
+        scheduleDelayed?.let { return it(delayMs, runnable) }
+        main.postDelayed(runnable, delayMs)
+        return { main.removeCallbacks(runnable) }
+    }
+
+    internal fun pruneExpiredLeases() {
+        val now = clock()
+        val expired = scanLeases.values.filter { now >= it.expiresAtMs }
+        for (lease in expired) {
+            lease.active = false
+            lease.cancelTimer?.invoke()
+            lease.cancelTimer = null
+            scanLeases.remove(lease.id)
+        }
+    }
+
+    /**
+     * One page lease exists only while a route is mounted OR an active scan lease is held,
+     * and owned by the current host. A lease of another (destroyed) host is closed together
+     * with every connection it led to; nothing survives into the new host's lease.
      */
     private fun reconcile() {
+        pruneExpiredLeases()
         val current = page
-        val wanted = visibleRoutes > 0 && host != null
+        val wanted = (visibleRoutes > 0 || scanLeases.isNotEmpty()) && host != null
         if (current != null && (!wanted || current.host !== host)) {
             conns.values.toList().forEach { close(it, "未连接") }
             conns.clear()
             pageJob?.cancel(); pageJob = null
             current.close(); page = null
             scan = BleScanSnapshot()
+            mutableScan.value = scan
             message = ""
         }
         if (wanted && page == null) {
             val opened = checkNotNull(host).open() as BleScanCoordinator.Page
             page = opened
-            pageJob = scope.launch { opened.state.collect { scan = it; publish() } }
+            pageJob = scope.launch {
+                opened.state.collect { snapshot ->
+                    scan = snapshot
+                    mutableScan.value = snapshot
+                    publish()
+                }
+            }
         }
         publish()
     }
@@ -367,6 +511,7 @@ internal class AndroidBleDevices(private val context: Context) {
     companion object {
         const val CONNECT_TIMEOUT_MS = 20_000L
         const val READ_TIMEOUT_MS = 10_000L
+        const val MAX_LEASE_TTL_MS = 30_000L
         private const val GATT_INSUFFICIENT_AUTHENTICATION = 5
         private const val GATT_INSUFFICIENT_ENCRYPTION = 15
 

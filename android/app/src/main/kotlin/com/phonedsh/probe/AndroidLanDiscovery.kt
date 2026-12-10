@@ -61,10 +61,16 @@ import kotlinx.coroutines.launch
  * RFC 6762 §6.7 responders then answer by unicast to that port (legacy unicast),
  * which still carries complete PTR/SRV/TXT answers.
  */
-internal class AndroidLanDiscovery(private val context: Context) {
+/** Narrow LAN scan seam shared by [AndroidLanDiscovery] and deterministic tests. */
+internal interface LanScanDriver {
+    val facts: StateFlow<LanDiscoveryFacts>
+    fun handle(action: PdshHostAction)
+}
+
+internal class AndroidLanDiscovery(private val context: Context) : LanScanDriver {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(LanDiscoveryFacts(status = LanScanStatus.IDLE))
-    val facts: StateFlow<LanDiscoveryFacts> = mutable.asStateFlow()
+    override val facts: StateFlow<LanDiscoveryFacts> = mutable.asStateFlow()
 
     /** Bumped per start/stop so a finished or cancelled scan cannot publish over a newer one. */
     private val generation = AtomicInteger()
@@ -72,7 +78,7 @@ internal class AndroidLanDiscovery(private val context: Context) {
     private var expiryJob: Job? = null
     @Volatile private var socket: MulticastSocket? = null
 
-    fun handle(action: PdshHostAction) {
+    override fun handle(action: PdshHostAction) {
         when (action) {
             is PdshHostAction.LanScan -> if (action.start) start() else stop()
             else -> return

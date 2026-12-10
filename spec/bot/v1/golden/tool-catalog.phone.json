@@ -321,6 +321,43 @@
       }
     ]
   },
+  "deviceDiscovery": {
+    "note": "Device Hub discovery tool (spec/bot/v1/tool-contracts.md §12, cards.md §10): additive phone-only read-only discovery tool. Listed whenever the app has attached a BotDeviceDiscoveryHost; absent from static upstream p0/p1 counts. App-owned (Worker AUTO_TOOLS).",
+    "tools": [
+      {
+        "name": "DiscoverDevices",
+        "description": "Run a live read-only scan for nearby connectable devices (Android TV / ADB, Bluetooth / BLE hardware, LAN MCP / open devices), merge with already-connected device Bots, and present a native device_connect card in chat. Always runs live discovery even if a device is already bound. Never pairs or creates a Bot automatically; stop the turn after the card is presented.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Optional user query used to rank/highlight matching devices (never skips live discovery). Max 80 UTF-16 units."
+            },
+            "categories": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "tv",
+                  "ble",
+                  "lan"
+                ]
+              },
+              "description": "Device categories to scan live. Defaults to [\"tv\", \"ble\", \"lan\"]."
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 10000,
+              "description": "Live scan budget in milliseconds (1000..10000, default 4000)."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
   "xiaozhiFirmware": {
     "note": "xiaozhi-firmware-v1 (spec/device/v1/xiaozhi-firmware.md §6): DEBUG builds only. Listed in the all-callers tools/list whenever the app has installed the xiaozhi firmware host, and in the per-caller tools/list only for a Bot bound to a xiaozhi: device key; the Worker caller catalog hides them for an identified caller whose catalog lacks them. Absent from the static catalog (workerDefinitions) and p0/p1. App-owned (Worker AUTO_TOOLS).",
     "tools": [

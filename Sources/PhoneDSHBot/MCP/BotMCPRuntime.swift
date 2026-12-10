@@ -268,6 +268,7 @@ public actor BotMCPRuntime {
     private var teamToolHandlers: [any BotTeamToolHandling] = []
     private var deviceApp: DeviceAppToolHost?
     private var xiaozhiFirmware: XiaozhiFirmwareToolHost?
+    private var deviceDiscovery: (any BotDeviceDiscoveryHost)?
     private var toolCatalogProvider: (@Sendable (String?) async -> [BotMCPToolDefinition]?)?
     private var registrations: [String: BotAttribution] = [:]
     private var registrationArguments: [String: BotJSONValue] = [:]
@@ -624,7 +625,7 @@ public actor BotMCPRuntime {
     func handlesTeamTool(_ name: String) -> Bool {
         guard !Self.isHostBuiltinToolName(name) else { return false }
         return teamToolHandlers.contains { $0.handles(name) } || handlesDeviceAppTool(name)
-            || handlesXiaozhiTool(name)
+            || handlesXiaozhiTool(name) || handlesDeviceDiscoveryTool(name)
     }
 
     /// Names the host/Worker already owns outside the Bot catalog (shell, VFS,
@@ -670,12 +671,16 @@ public actor BotMCPRuntime {
             var all = BotToolCatalog.workerDefinitions
             if deviceApp != nil { all += DeviceAppToolDefinitions.all }
             if xiaozhiFirmware != nil { all += XiaozhiFirmwareToolDefinitions.all }
+            if deviceDiscovery != nil { all += BotDeviceDiscoveryToolDefinitions.all }
             return all
         }
         var base = BotToolCatalog.workerDefinitions
         if let provider = toolCatalogProvider,
            let definitions = await provider(callerBotID) {
             base = definitions
+        }
+        if deviceDiscovery != nil {
+            base += BotDeviceDiscoveryToolDefinitions.all
         }
         // xiaozhi-firmware-v1 §4/§6: a Bot bound to a `xiaozhi:` key lists only the four firmware
         // tools (and only while the app installed the host); the device-app tools are not
@@ -704,6 +709,16 @@ public actor BotMCPRuntime {
 
     private func handlesXiaozhiTool(_ name: String) -> Bool {
         xiaozhiFirmware != nil && XiaozhiFirmwareToolNames.handles(name)
+    }
+
+    /// Installs the additive device-discovery host tool (`DiscoverDevices`, P26/P27).
+    /// `nil` removes it.
+    public func setDeviceDiscoveryTools(_ host: (any BotDeviceDiscoveryHost)?) {
+        deviceDiscovery = host
+    }
+
+    private func handlesDeviceDiscoveryTool(_ name: String) -> Bool {
+        deviceDiscovery != nil && BotDeviceDiscoveryToolNames.handles(name)
     }
 
     /// Resolves the caller Bot from the App-minted MCP session identity. This
@@ -1464,7 +1479,7 @@ public actor BotMCPRuntime {
         let decisionTool = bareName == BotDecisionTool.name
         let teamHandler = catalogTool ? nil : teamToolHandler(for: bareName)
         guard catalogTool || teamHandler != nil || decisionTool || handlesDeviceAppTool(bareName)
-                || handlesXiaozhiTool(bareName) else {
+                || handlesXiaozhiTool(bareName) || handlesDeviceDiscoveryTool(bareName) else {
             return .failure("unknown_tool", "未知工具：\(name)")
         }
         let scope = scopedRuntimeID(context.runtimeId)
@@ -1520,6 +1535,9 @@ public actor BotMCPRuntime {
             }
             if handlesXiaozhiTool(bareName), let xiaozhiFirmware {
                 return await executeXiaozhi(bareName, arguments: arguments, call: call, host: xiaozhiFirmware)
+            }
+            if handlesDeviceDiscoveryTool(bareName), let deviceDiscovery {
+                return try await executeDeviceDiscovery(arguments: arguments, call: call, host: deviceDiscovery)
             }
             let effect = BotToolEffectClassifier.effect(for: bareName, arguments: arguments)
             if let reason = await authorize(call: call, effect: effect) {
@@ -1646,6 +1664,67 @@ public actor BotMCPRuntime {
         default:
             return await host.status(arguments: arguments, principal: call.principal)
         }
+    }
+
+    /// Executes `DiscoverDevices` (spec/bot/v1/tool-contracts.md §12, cards.md §10):
+    /// allowed only on user-origin `chat` turns, runs live discovery, appends one
+    /// durable `card.presented` event (`cardType: "device_connect"`), and suppresses
+    /// trailing assistant text / `SendToUser` for the remainder of the turn.
+    private func executeDeviceDiscovery(
+        arguments: BotJSONValue,
+        call: BotResolvedToolCall,
+        host: any BotDeviceDiscoveryHost
+    ) async throws -> BotMCPCallResult {
+        guard call.principal.kind == .chat,
+              !hiddenTextSessions.contains(call.sessionId),
+              !heldMessageSessions.contains(call.sessionId) else {
+            return .failure("permission_denied", "只有主聊天用户回合可以扫描附近设备")
+        }
+        if let origin = turnOrigins[call.sessionId], origin.kind != .user {
+            return .failure("permission_denied", "只有主聊天用户回合可以扫描附近设备")
+        }
+        let effect = BotToolEffectClassifier.effect(
+            for: BotDeviceDiscoveryToolNames.discoverDevices, arguments: arguments)
+        if let reason = await authorize(call: call, effect: effect) {
+            return .failure("permission_denied", reason)
+        }
+        let request: BotDeviceDiscoveryRequest
+        do {
+            request = try BotDeviceConnectCardBuilder.parseRequest(arguments)
+        } catch let error as BotDeviceDiscoveryValidationError {
+            return .failure("invalid_arguments", error.message)
+        }
+        let snapshot = try await host.discover(request: request)
+        let cardID = "card-\(UUID().uuidString.lowercased())"
+        let card = try BotDeviceConnectCardBuilder.buildCard(
+            request: request, snapshot: snapshot, cardKey: cardID)
+        var fields = card.objectValue ?? [:]
+        fields["card"] = card
+        fields["id"] = .string(cardID)
+        fields["cardKey"] = .string(cardID)
+        fields["tool"] = .string(BotDeviceDiscoveryToolNames.discoverDevices)
+        fields["callId"] = .string(call.callId)
+        _ = try await eventWriter.append(
+            type: "card.presented",
+            principal: call.principal,
+            data: .object(fields))
+        if let fallbackText = card["fallbackText"]?.stringValue, !fallbackText.isEmpty {
+            _ = try await eventWriter.append(
+                type: "ui.send_to_user",
+                principal: call.principal,
+                data: .object([
+                    "id": .string("fallback-\(cardID)"),
+                    "type": .string("text"),
+                    "role": .string("assistant"),
+                    "text": .string(fallbackText),
+                    "content": .string(fallbackText),
+                    "fallbackForCardID": .string(cardID),
+                ]))
+        }
+        suppressingTextSessions.insert(call.sessionId)
+        return .success(
+            .object(["ok": .bool(true), "card": card]),
+            text: BotDeviceConnectCardBuilder.presentedText)
     }
 
     // MARK: - G-2 decision material (host side)

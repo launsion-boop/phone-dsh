@@ -5,6 +5,17 @@ import UIKit
 import PDFKit
 import PhoneDSHBot
 
+struct BotDeviceConnectCandidateAction: Equatable {
+    let route: BotDeviceConnectRoute
+    let id: String
+    let name: String
+    let category: String
+    let transport: String
+    let address: String?
+    let port: Int?
+    let peripheralId: String?
+}
+
 struct BotCardActions {
     var openURL: (URL) -> Void = { UIApplication.shared.open($0) }
     /// Opens one attachment path. The default does nothing; a card renders
@@ -15,6 +26,12 @@ struct BotCardActions {
     /// caller that has no preview implementation must not show the control.
     var canOpenPath: (String) -> Bool = { _ in false }
     var openDocument: (BotUIRow) -> Void = { _ in }
+    var selectBot: ((String) -> Void)? = nil
+    var connectDeviceCandidate: ((BotDeviceConnectCandidateAction) -> Void)? = nil
+    var rescanDeviceConnect: ((BotUIRow) async -> Void)? = nil
+    var openManualADB: (() -> Void)? = nil
+    var openBluetoothSettings: (() -> Void)? = nil
+    var openDeviceDiscover: (() -> Void)? = nil
 }
 
 struct BotCardView: View {
@@ -54,6 +71,8 @@ struct BotCardView: View {
             BotAttachmentCardView(row: row, actions: actions)
         case .document:
             BotDocumentCardView(row: row, actions: actions)
+        case .deviceConnect:
+            BotDeviceConnectCardView(row: row, card: card, actions: actions)
         case .progress, .checklist, .link, .approval, .automation, .notice:
             BotWorkCardView(row: row, card: card, model: model, actions: actions)
         }
@@ -709,5 +728,208 @@ private struct BotCardOpenAffordance: View {
             .font(.system(size: HomeSpec.processSize, weight: .medium))
             .foregroundStyle(HomeSpec.textPrimary)
             .frame(minWidth: 44, minHeight: 44)
+    }
+}
+
+// MARK: - Device Connect (`spec/bot/v1/cards.md` §10)
+
+private struct BotDeviceConnectCardView: View {
+    let row: BotUIRow
+    let card: BotUICardContent
+    let actions: BotCardActions
+    @State private var rescanning = false
+    @Environment(\.botCardTheme) private var theme
+
+    private var title: String {
+        card.body["title"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "发现附近设备"
+    }
+
+    private var connected: [[String: BotJSONValue]] {
+        (card.body["connected"]?.array ?? []).compactMap(\.object)
+    }
+
+    private var candidates: [[String: BotJSONValue]] {
+        (card.body["candidates"]?.array ?? []).compactMap(\.object)
+    }
+
+    private var troubleshooting: [[String: BotJSONValue]] {
+        (card.body["troubleshooting"]?.array ?? []).compactMap(\.object)
+    }
+
+    private func triggerRescan() {
+        guard !rescanning, let handler = actions.rescanDeviceConnect else { return }
+        rescanning = true
+        Task {
+            defer { rescanning = false }
+            await handler(row)
+        }
+    }
+
+    private func actionChip(_ label: String, identifier: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(BotCardCategory.choice.ink(theme: theme))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .accessibilityIdentifier(identifier)
+    }
+
+    var body: some View {
+        BotCardSurface(category: .choice) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(BotCardCategory.choice.ink(theme: theme))
+                    Text(title)
+                        .botCardTitle()
+                    Spacer(minLength: 4)
+                    if actions.rescanDeviceConnect != nil {
+                        Button(action: triggerRescan) {
+                            HStack(spacing: 4) {
+                                if rescanning {
+                                    ProgressView().controlSize(.mini)
+                                }
+                                Text(rescanning ? "扫描中…" : "重新扫描")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(BotCardCategory.choice.ink(theme: theme))
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(rescanning)
+                        .accessibilityIdentifier("bot.card.device_connect.rescan")
+                    }
+                }
+                if !connected.isEmpty {
+                    Text("已连接设备")
+                        .botCardEyebrow()
+                    ForEach(Array(connected.enumerated()), id: \.offset) { _, item in
+                        let itemID = item["id"]?.string ?? "device"
+                        let botID = item["botId"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(item["online"]?.bool == true ? Color.green : HomeSpec.textPlaceholder)
+                                .frame(width: 7, height: 7)
+                                .accessibilityIdentifier("bot.card.device_connect.online.\(itemID)")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item["name"]?.string ?? itemID)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(HomeSpec.textPrimary)
+                                    .lineLimit(1)
+                                if let endpoint = item["endpoint"]?.string, !endpoint.isEmpty {
+                                    Text(endpoint)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(HomeSpec.textSecondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            if !botID.isEmpty, let selectBot = actions.selectBot {
+                                actionChip("去对话", identifier: "bot.card.device_connect.chat.\(botID)") {
+                                    selectBot(botID)
+                                }
+                            }
+                        }
+                    }
+                }
+                if !candidates.isEmpty {
+                    if !connected.isEmpty { Divider() }
+                    Text("附近设备")
+                        .botCardEyebrow()
+                    ForEach(Array(candidates.enumerated()), id: \.offset) { _, item in
+                        let itemID = item["id"]?.string ?? "candidate"
+                        let name = item["name"]?.string ?? itemID
+                        let category = item["category"]?.string ?? ""
+                        let transport = item["transport"]?.string ?? ""
+                        let address = item["address"]?.string
+                        let port = item["port"]?.int
+                        let peripheralId = item["peripheralId"]?.string
+                        let connectable = item["connectable"]?.bool != false
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(name)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(HomeSpec.textPrimary)
+                                    .lineLimit(1)
+                                if let address, !address.isEmpty {
+                                    Text(address)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(HomeSpec.textSecondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            if connectable, let connectHandler = actions.connectDeviceCandidate {
+                                let route = BotDeviceConnectCardBuilder.connectRoute(
+                                    category: category,
+                                    transport: transport,
+                                    name: name,
+                                    address: address
+                                )
+                                actionChip("连接", identifier: "bot.card.device_connect.connect.\(itemID)") {
+                                    connectHandler(
+                                        BotDeviceConnectCandidateAction(
+                                            route: route,
+                                            id: itemID,
+                                            name: name,
+                                            category: category,
+                                            transport: transport,
+                                            address: address,
+                                            port: port,
+                                            peripheralId: peripheralId
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if !troubleshooting.isEmpty {
+                    if !connected.isEmpty || !candidates.isEmpty { Divider() }
+                    Text(candidates.isEmpty ? "暂未发现附近新设备" : "需要额外操作")
+                        .botCardEyebrow()
+                    ForEach(Array(troubleshooting.enumerated()), id: \.offset) { _, item in
+                        if let label = item["label"]?.string, !label.isEmpty {
+                            let action = item["action"]?.string ?? ""
+                            HStack(alignment: .center, spacing: 6) {
+                                Text("·")
+                                    .foregroundStyle(HomeSpec.textSecondary)
+                                Text(label)
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(HomeSpec.textSecondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if action == "open_manual_adb", let openManualADB = actions.openManualADB {
+                                    actionChip("手动输入 IP", identifier: "bot.card.device_connect.manual_ip") {
+                                        openManualADB()
+                                    }
+                                } else if action == "open_ble_settings", let openBLE = actions.openBluetoothSettings {
+                                    actionChip("去开启", identifier: "bot.card.device_connect.ble_settings") {
+                                        openBLE()
+                                    }
+                                } else if action == "open_discover", let openDiscover = actions.openDeviceDiscover {
+                                    actionChip("打开设备页", identifier: "bot.card.device_connect.open_discover") {
+                                        openDiscover()
+                                    }
+                                } else if action == "rescan", actions.rescanDeviceConnect != nil {
+                                    actionChip(rescanning ? "扫描中…" : "重新扫描",
+                                               identifier: "bot.card.device_connect.troubleshooting_rescan",
+                                               disabled: rescanning) {
+                                        triggerRescan()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("bot.card.device_connect.\(row.id)")
     }
 }
