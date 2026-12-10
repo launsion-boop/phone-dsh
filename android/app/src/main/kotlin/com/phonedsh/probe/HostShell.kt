@@ -1176,6 +1176,7 @@ internal fun HostShell(
         tonoAccount = tonoAccountFacts.copy(
             cloudTasksEnabled = cloudTaskFacts.enabled,
             cloudTasksStatus = cloudTaskFacts.status,
+            cloudTasksStatusKind = cloudTaskFacts.statusKind,
             cloudTasksBusy = cloudTaskFacts.busy,
         ),
         lan = lanFacts,
