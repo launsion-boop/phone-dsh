@@ -783,6 +783,11 @@ public actor ModelGateway {
         return gate.admitsMCPEgress(to: request.url, headers: request.headers)
     }
 
+    /// Standard HTTP methods accepted by the `/v1/http` egress proxy (`PC-20261204`).
+    nonisolated static func isStandardEgressMethod(_ method: String) -> Bool {
+        ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].contains(method.uppercased())
+    }
+
     /// Methods the Bot egress approval layer classifies as network writes.
     /// GET and HEAD keep the matrix's ordinary allow-list behaviour.
     nonisolated static func isBotEgressWriteMethod(_ method: String) -> Bool {
@@ -797,6 +802,14 @@ public actor ModelGateway {
         let method = request.method.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !method.isEmpty else {
             downstream.finish(throwing: ModelGatewayError.invalidRequest("empty method"))
+            return
+        }
+        guard Self.isStandardEgressMethod(method) else {
+            downstream.finish(throwing: ModelGatewayError.invalidRequest("unsupported HTTP method: \(method)"))
+            return
+        }
+        if (method == "GET" || method == "HEAD"), !request.body.isEmpty {
+            downstream.finish(throwing: ModelGatewayError.invalidRequest("\(method) request must not carry a body"))
             return
         }
         guard let url = request.url as URL?,

@@ -1220,7 +1220,8 @@ public actor BotMCPRuntime {
     /// `host_not_allowed` failure, without a card.
     public func approveEgress(method: String, host: String, scheme: String,
                               port: Int?,
-                              hostAllowed: Bool = true) async -> BotEgressApproval {
+                              hostAllowed: Bool = true,
+                              requireApprovalCard: Bool = true) async -> BotEgressApproval {
         let upper = method.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard ["POST", "PUT", "PATCH", "DELETE"].contains(upper) else { return .notBot }
         let normalizedHost = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -1286,6 +1287,9 @@ public actor BotMCPRuntime {
                     code: "bot_egress_unattributed",
                     message: "当前 Bot 的登记无法对应到唯一的活动身份")
             }
+            if !requireApprovalCard {
+                return .allowed
+            }
             let effect = BotEgressEffects.egressEffect(
                 method: upper, host: normalizedHost, target: target)
             return await requestEgressApproval(
@@ -1298,13 +1302,14 @@ public actor BotMCPRuntime {
         if await (workbenchTurnProbe?() ?? false) { return .notBot }
         return await unattributedEgressApproval(
             host: normalizedHost, target: target, method: upper,
-            hostAllowed: hostAllowed)
+            hostAllowed: hostAllowed, requireApprovalCard: requireApprovalCard)
     }
 
     /// One active Bot and no live registration: ask that Bot's user. Several
     /// active Bots (or none) cannot be attributed safely.
     private func unattributedEgressApproval(
-        host: String, target: String, method: String, hostAllowed: Bool
+        host: String, target: String, method: String, hostAllowed: Bool,
+        requireApprovalCard: Bool
     ) async -> BotEgressApproval {
         let principals = await gateway.tokens.activePrincipals()
         let bots = Set(principals.map(\.botId))
@@ -1329,6 +1334,9 @@ public actor BotMCPRuntime {
             return .denied(
                 code: "bot_egress_unattributed",
                 message: "当前 Bot 会话没有有效的身份")
+        }
+        if !requireApprovalCard {
+            return .allowed
         }
         let effect = BotEgressEffects.egressEffect(method: method, host: host, target: target)
         return await requestEgressApproval(

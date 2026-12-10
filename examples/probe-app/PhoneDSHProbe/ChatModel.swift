@@ -36,13 +36,52 @@ import PhoneDSHVenus
 /// no second base-URL/key fallback to keep an old service alive after deletion.
 enum ChatSettings {
     private static let egressKey = "chat.egress.allow"
-    /// Hosts the Worker may fetch anonymously through the host gateway (exact host names; the gateway has no wildcard).
+    private static let egressStashKey = "phoneDSH.egressListBeforeAllowAll"
+    private static let egressLegacyMigratedKey = "chat.egress.migratedLegacyDefaultV1"
+    /// Legacy 14-host default allow list kept for toggle-off recovery.
     static let defaultEgressAllow = "wttr.in, api.open-meteo.com, geocoding-api.open-meteo.com, api.github.com, raw.githubusercontent.com, github.com, pypi.org, files.pythonhosted.org, registry.npmjs.org, cdn.jsdelivr.net, unpkg.com, en.wikipedia.org, zh.wikipedia.org, example.com"
     /// A single `*` admits every host; the gateway and the credential provider both understand it.
     static let allowAllEgress = "*"
+    /// Fresh installs default to `*` (`PC-20261204`). Pure getter with no write side effects.
     static var egressAllow: String {
-        get { UserDefaults.standard.string(forKey: egressKey) ?? ProcessInfo.processInfo.environment["PDSH_EGRESS_ALLOW"] ?? defaultEgressAllow }
-        set { UserDefaults.standard.set(newValue, forKey: egressKey) }
+        get {
+            UserDefaults.standard.string(forKey: egressKey)
+                ?? ProcessInfo.processInfo.environment["PDSH_EGRESS_ALLOW"]
+                ?? allowAllEgress
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: egressKey)
+            UserDefaults.standard.set(true, forKey: egressLegacyMigratedKey)
+        }
+    }
+
+    /// One-time migration for existing installs that still hold the unmodified
+    /// legacy 14-host default list (`PC-20261204`): upgrades them to `*` while
+    /// stashing the legacy list for toggle-off recovery. Customized lists stay
+    /// untouched, and any subsequent toggle-off/restore is never overwritten.
+    @discardableResult
+    static func migrateLegacyDefaultEgressIfNeeded(defaults: UserDefaults = .standard) -> Bool {
+        if defaults.bool(forKey: egressLegacyMigratedKey) {
+            return false
+        }
+        defaults.set(true, forKey: egressLegacyMigratedKey)
+        guard let stored = defaults.string(forKey: egressKey) else {
+            return false
+        }
+        if parseHostSet(stored) == parseHostSet(defaultEgressAllow) {
+            if defaults.string(forKey: egressStashKey) == nil {
+                defaults.set(stored, forKey: egressStashKey)
+            }
+            defaults.set(allowAllEgress, forKey: egressKey)
+            return true
+        }
+        return false
+    }
+
+    private static func parseHostSet(_ list: String) -> Set<String> {
+        Set(list.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty })
     }
 
     private static let keepAliveKey = "chat.background.keepalive"
@@ -349,6 +388,9 @@ final class ChatModel {
     @ObservationIgnored private var pcRuntime: PCWorkspaceRuntime?
 
     init() {
+        if ChatSettings.migrateLegacyDefaultEgressIfNeeded() {
+            egressAllow = ChatSettings.egressAllow
+        }
         startOutboxStartupScanIfNeeded()
     }
 
@@ -2333,6 +2375,9 @@ final class ChatModel {
         }
 
         PhoneModelProviderSettings.shared.seedTonoCloudIfFresh()
+        if ChatSettings.migrateLegacyDefaultEgressIfNeeded() {
+            egressAllow = ChatSettings.egressAllow
+        }
         let egressHosts = Self.egressHosts(from: egressAllow)
         // The provider document is the only model configuration authority.
         // It is read for every new host — including the rebuild a reset does —

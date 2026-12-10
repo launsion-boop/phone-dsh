@@ -304,4 +304,46 @@ final class BotEgressApprovalGatewayTests: XCTestCase {
         XCTAssertEqual(target.requestCount, 0,
                        "a redirect must not send the approved body to a second host")
     }
+
+    func testNonStandardMethodAndBodyOnReadRefusedPreFlight() async throws {
+        let server = try MockUpstreamServer { _ in
+            .full(status: 200, headers: [:], body: Data("should not run".utf8))
+        }
+        _ = try await server.start()
+        addTeardownBlock { server.stop() }
+        let approver = RecordingApprover(.allow)
+        let gateway = makeGateway(port: server.port, approver: approver)
+
+        for bad in [
+            GatewayRequest(
+                method: "PROPFIND",
+                url: URL(string: "http://127.0.0.1:\(server.port)/dav")!,
+                headers: ["content-type": "application/json"],
+                body: Data("{\"prop\":\"all\"}".utf8)),
+            GatewayRequest(
+                method: "GET",
+                url: URL(string: "http://127.0.0.1:\(server.port)/data")!,
+                headers: ["content-type": "application/json"],
+                body: Data("{\"smuggled\":true}".utf8)),
+            GatewayRequest(
+                method: "HEAD",
+                url: URL(string: "http://127.0.0.1:\(server.port)/data")!,
+                headers: [:],
+                body: Data("x".utf8)),
+        ] {
+            do {
+                _ = try await collectGatewayResponse(gateway.handle(bad))
+                XCTFail("expected invalidRequest for \(bad.method)")
+            } catch let error as ModelGatewayError {
+                guard case .invalidRequest = error else {
+                    XCTFail("expected invalidRequest for \(bad.method), got \(error)")
+                    return
+                }
+            }
+        }
+        XCTAssertEqual(server.requestCount, 0,
+                       "non-standard methods and reads with bodies must never open a socket")
+        XCTAssertTrue(approver.requests.isEmpty,
+                      "pre-flight invalid requests must fail before the Bot approval seam")
+    }
 }

@@ -127,6 +127,12 @@ class GatewaySession(
         if (!url.isHttp) {
             return preflightDeny(GatewayFailure.invalidRequest("upstream URL must be http(s)"))
         }
+        if (method !in STANDARD_METHODS) {
+            return preflightDeny(GatewayFailure.invalidRequest("unsupported HTTP method: $method"))
+        }
+        if ((method == "GET" || method == "HEAD") && request.body.isNotEmpty()) {
+            return preflightDeny(GatewayFailure.invalidRequest("$method request must not carry a body"))
+        }
         // Default deny, before credential resolution and before any connection.
         if (!egress.permits(url)) {
             return preflightDeny(GatewayFailure.hostNotAllowed(url.host))
@@ -472,6 +478,7 @@ class GatewaySession(
     }
 
     companion object {
+        private val STANDARD_METHODS = setOf("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
         private val METHOD_OVERRIDE_HEADERS = setOf("x-http-method-override", "x-http-method", "x-method-override")
 
         const val DEFAULT_QUOTA_BYTES: Int = 128 * 1024 * 1024

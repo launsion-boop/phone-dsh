@@ -1,0 +1,37 @@
+{
+  "id": "gw-egress-006",
+  "rule": "egress-classification",
+  "kind": "request",
+  "source": "Sources/PhoneDSHGateway/ModelGateway.swift:807",
+  "references": [
+    "Tests/PhoneDSHGatewayTests/BotEgressApprovalGatewayTests.swift:308"
+  ],
+  "note": "Non-standard HTTP verbs (e.g. PROPFIND with body) are refused pre-flight with invalid_request before any upstream socket opens.",
+  "input": {
+    "method": "PROPFIND",
+    "url": "https://api.example.invalid/v1/dav",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": "{\"prop\":\"all\"}",
+    "allowlist": [
+      "*"
+    ],
+    "credential": {
+      "kind": "none"
+    }
+  },
+  "expect": {
+    "dispatch": "deny",
+    "outbound_headers": {},
+    "stripped": [],
+    "outbound_url": "",
+    "deny_reason": "invalid_request",
+    "failure": {
+      "code": "invalid_request",
+      "proxy_status": 400,
+      "proxy_error": "bad_request",
+      "upstream_contacts": 0
+    }
+  }
+}

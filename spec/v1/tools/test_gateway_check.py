@@ -132,8 +132,10 @@ class GatewayCheckMutationTests(unittest.TestCase):
         self.assert_rejected("rules without a vector")
 
     def test_missing_wildcard_coverage_fails(self):
-        for vector_id in ("gw-redir-005", "gw-egress-004"):
-            self.vector_path(vector_id).unlink()
+        for path in (self.root / "spec" / "v1" / "golden" / "gateway").glob("*.json"):
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            if any("*" in entry for entry in doc.get("input", {}).get("allowlist", [])):
+                path.unlink()
         self.assert_rejected("wildcard rules need at least one allow and one deny")
 
     def test_expected_body_with_injected_secret_fails(self):

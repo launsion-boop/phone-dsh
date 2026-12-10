@@ -22,6 +22,7 @@ internal class AppBotWriteApproval(
     private val tokens: AppBotSessionPrincipals,
     private val approvals: BotApprovalCoordinator,
     private val now: () -> Long,
+    private val requireApprovalCard: Boolean = true,
 ) {
     fun check(method: String, url: GatewayUrl, workbenchRunning: Boolean, connected: (() -> Boolean)? = null): GatewayFailure? {
         val unattributed = GatewayFailure(GatewayFailureCode.BOT_EGRESS_UNATTRIBUTED, "没有可确认的 Bot 身份")
@@ -47,6 +48,7 @@ internal class AppBotWriteApproval(
         val target = "${url.scheme}://${url.host}" + (url.explicitPort?.let { ":$it" } ?: "")
         val effect = BotEgressEffects.egressEffect(method, url.host, target)
         if (connected?.invoke() == false) return GatewayFailure(GatewayFailureCode.EGRESS_APPROVAL_DENIED, "请求已断开")
+        if (!requireApprovalCard) return null
         val waitMillis = if (connected != null && call.principal.kind == BotSessionKind.CHAT) 20_000L else 0L
         val outcome = approvals.request(call, listOf(effect), effect.label, effect.detail, command(call),
             "until", BotApprovalPersistence.DURABLE, "egress", interactiveWaitMilliseconds = waitMillis)

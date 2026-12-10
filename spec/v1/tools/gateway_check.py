@@ -56,6 +56,7 @@ WORKER_PLACEHOLDER = "phone-host-injects-mcp-key"
 
 RESERVED_HOSTS = ("example.invalid",)
 LOOPBACK_HOSTS = {"127.0.0.1"}
+STANDARD_METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
 
 HEADER_NAME_RE = None  # set lazily to avoid importing re at module import
 
@@ -306,9 +307,17 @@ def _check_semantics(doc, rel, root, line_cache):
 
     invalid_request = exp.get("deny_reason") == "invalid_request"
     if invalid_request:
-        # The whole point of this vector is a URL the gateway cannot parse:
-        # there is no allow-list, credential or socket step to reach.
-        if _url_host(inp["url"]) is not None:
+        method = inp.get("method", "")
+        body = inp.get("body") or ""
+        invalid_verb_or_body = (
+            method not in STANDARD_METHODS
+            or (method in ("GET", "HEAD") and len(body) > 0)
+        )
+        if invalid_verb_or_body:
+            _check_url(inp["url"], "input.url", errors)
+        elif _url_host(inp["url"]) is not None:
+            # The whole point of this vector is a URL the gateway cannot parse:
+            # there is no allow-list, credential or socket step to reach.
             errors.append(
                 "input.url: an invalid_request vector must carry a URL that is not "
                 "a valid absolute http(s) URL"
