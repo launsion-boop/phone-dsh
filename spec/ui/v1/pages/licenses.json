@@ -7,14 +7,14 @@
   "sectionNote": "one flat List of direct license catalog rows (LabeledContent name/licence entries, and NavigationLink rows that open a bundled licence text) with no Section headers; Android renders its host-reported platform catalog in one grouped card. Which components each platform ships is platform catalog content, so the rows and the full-text links are recorded but not compared here",
   "title": {
     "text": "开源许可",
-    "provenance": "SettingsPage.swift:889",
+    "provenance": "SettingsPage.swift:910",
     "anchor": ".navigationTitle(NativeText(\"开源许可\", \"Open-source licenses\"))"
   },
   "source": {
     "file": "SettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SettingsPage.swift",
-    "lines": 891,
-    "structLine": 874,
+    "lines": 912,
+    "structLine": 895,
     "renderedFrom": [
       "body"
     ],
@@ -27,7 +27,7 @@
   },
   "sections": [
     {
-      "id": "region-874",
+      "id": "region-895",
       "kind": "implicit",
       "title": null,
       "titleTemplate": null,
@@ -46,7 +46,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:877",
+          "provenance": "SettingsPage.swift:898",
           "anchor": "LabeledContent(\"SwiftTerm\", value: \"MIT\")",
           "extraction": "syntax"
         },
@@ -61,7 +61,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:878",
+          "provenance": "SettingsPage.swift:899",
           "anchor": "LabeledContent(\"Citadel / BigInt\", value: \"MIT\")",
           "extraction": "syntax"
         },
@@ -76,7 +76,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:879",
+          "provenance": "SettingsPage.swift:900",
           "anchor": "LabeledContent(\"swift-nio\", value: \"Apache 2.0\")",
           "extraction": "syntax"
         },
@@ -91,12 +91,12 @@
           "destination": "ScrollView",
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:880",
+          "provenance": "SettingsPage.swift:901",
           "anchor": "NavigationLink(\"SSH 组件许可全文\") {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:874",
+      "provenance": "SettingsPage.swift:895",
       "anchor": "private struct LicensesPage: View {",
       "extraction": "manual",
       "criterion": {
@@ -114,9 +114,9 @@
       "empty": [],
       "data": [
         {
-          "renders": "untitled section at 874",
+          "renders": "untitled section at 895",
           "when": null,
-          "provenance": "SettingsPage.swift:874",
+          "provenance": "SettingsPage.swift:895",
           "anchor": "private struct LicensesPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -142,155 +142,155 @@
   "subpages": [
     {
       "name": "SettingsPage",
-      "line": 83,
+      "line": 84,
       "private": false,
       "embedded": false,
       "sections": [
         {
           "title": "模型与智能体",
-          "provenance": "SettingsPage.swift:255"
+          "provenance": "SettingsPage.swift:263"
         },
         {
           "title": "设备与连接",
-          "provenance": "SettingsPage.swift:272"
+          "provenance": "SettingsPage.swift:280"
         },
         {
           "title": "自动化与数据",
-          "provenance": "SettingsPage.swift:285"
+          "provenance": "SettingsPage.swift:293"
         },
         {
           "title": "权限与安全",
-          "provenance": "SettingsPage.swift:308"
+          "provenance": "SettingsPage.swift:313"
         },
         {
           "title": "通用与关于",
-          "provenance": "SettingsPage.swift:320"
+          "provenance": "SettingsPage.swift:325"
         },
         {
           "title": "开发者（仅 DEBUG）",
-          "provenance": "SettingsPage.swift:334"
+          "provenance": "SettingsPage.swift:344"
         }
       ],
-      "provenance": "SettingsPage.swift:83"
+      "provenance": "SettingsPage.swift:84"
     },
     {
       "name": "RemoteConnectionsSettingsPage",
-      "line": 518,
+      "line": 529,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "协议与主机",
-          "provenance": "SettingsPage.swift:521"
+          "provenance": "SettingsPage.swift:532"
         },
         {
           "title": "开发与跨端桥接",
-          "provenance": "SettingsPage.swift:532"
+          "provenance": "SettingsPage.swift:543"
         }
       ],
-      "provenance": "SettingsPage.swift:518"
+      "provenance": "SettingsPage.swift:529"
     },
     {
       "name": "GeneralDisplaySettingsPage",
-      "line": 551,
+      "line": 562,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "界面与语言",
-          "provenance": "SettingsPage.swift:556"
+          "provenance": "SettingsPage.swift:567"
         },
         {
           "title": "对话体验",
-          "provenance": "SettingsPage.swift:579"
+          "provenance": "SettingsPage.swift:590"
         }
       ],
-      "provenance": "SettingsPage.swift:551"
+      "provenance": "SettingsPage.swift:562"
     },
     {
       "name": "EngineRuntimeSettingsPage",
-      "line": 598,
+      "line": 609,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "核心引擎",
-          "provenance": "SettingsPage.swift:603"
+          "provenance": "SettingsPage.swift:614"
         }
       ],
-      "provenance": "SettingsPage.swift:598"
+      "provenance": "SettingsPage.swift:609"
     },
     {
       "name": "AboutHubSettingsPage",
-      "line": 637,
+      "line": 648,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "应用信息",
-          "provenance": "SettingsPage.swift:644"
+          "provenance": "SettingsPage.swift:658"
         }
       ],
-      "provenance": "SettingsPage.swift:637"
+      "provenance": "SettingsPage.swift:648"
     },
     {
       "name": "DeveloperFirmwareSettingsPage",
-      "line": 667,
+      "line": 688,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "硬件板子工具",
-          "provenance": "SettingsPage.swift:670"
+          "provenance": "SettingsPage.swift:691"
         }
       ],
-      "provenance": "SettingsPage.swift:667"
+      "provenance": "SettingsPage.swift:688"
     },
     {
       "name": "FontSizeSettingsPage",
-      "line": 694,
+      "line": 715,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:694"
+      "provenance": "SettingsPage.swift:715"
     },
     {
       "name": "ConversationSettingsPage",
-      "line": 732,
+      "line": 753,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "工作步骤",
-          "provenance": "SettingsPage.swift:737"
+          "provenance": "SettingsPage.swift:758"
         },
         {
           "title": "发送与用量",
-          "provenance": "SettingsPage.swift:756"
+          "provenance": "SettingsPage.swift:777"
         }
       ],
-      "provenance": "SettingsPage.swift:732"
+      "provenance": "SettingsPage.swift:753"
     },
     {
       "name": "ArchivedSessionsPage",
-      "line": 778,
+      "line": 799,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:778"
+      "provenance": "SettingsPage.swift:799"
     },
     {
       "name": "PermissionDefaultsPage",
-      "line": 832,
+      "line": 853,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "默认权限",
-          "provenance": "SettingsPage.swift:837"
+          "provenance": "SettingsPage.swift:858"
         }
       ],
-      "provenance": "SettingsPage.swift:832"
+      "provenance": "SettingsPage.swift:853"
     }
   ],
   "unreachable": [],

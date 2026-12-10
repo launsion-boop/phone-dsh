@@ -408,6 +408,24 @@ class MainActivity : ComponentActivity() {
         ).writeTo(outState)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            // Drop the process-wide BotFish raster caches before the OS reclaims
+            // them itself: the avatar re-decodes its active frame on demand.
+            com.phonedsh.ui.bot.fish.trimBotFishCaches()
+        }
+        if (AdbTelemetry.isEnabled() && level >= TRIM_MEMORY_RUNNING_LOW) {
+            AdbTelemetry.record(
+                "app.memory_warning",
+                mapOf(
+                    "level" to level,
+                    "ok" to false,
+                ),
+            )
+        }
+    }
+
     override fun onDestroy() {
         hardwareKeyHandler = null
         com.phonedsh.probe.connectors.ConnectorActivityBridge.detach(this)

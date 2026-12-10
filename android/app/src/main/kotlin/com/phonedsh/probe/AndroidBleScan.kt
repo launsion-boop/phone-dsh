@@ -56,11 +56,16 @@ internal class AndroidBlePlatform(private val context: Context) : BleScanPlatfor
         val scanner = manager?.adapter?.bluetoothLeScanner ?: throw IllegalStateException("BLE scanner unavailable")
         val pending = AtomicInteger()
         val failurePending = AtomicBoolean()
+        val rxCount = AtomicInteger()
+        val dropCount = AtomicInteger()
+        val postCount = AtomicInteger()
+        val lastStatLogMs = java.util.concurrent.atomic.AtomicLong(SystemClock.elapsedRealtime())
         data class SeenAdv(val postedAtMs: Long, val rssi: Int, val hasName: Boolean)
         val seenByAddress = java.util.concurrent.ConcurrentHashMap<String, SeenAdv>()
         val systemCallback = object : ScanCallback() {
             private fun enqueue(result: ScanResult) {
                 val nowMs = SystemClock.elapsedRealtime()
+                val totalRx = rxCount.incrementAndGet()
                 val recName = result.scanRecord?.deviceName
                 val hasName = !recName.isNullOrBlank()
                 val addr = result.device?.address
@@ -71,9 +76,22 @@ internal class AndroidBlePlatform(private val context: Context) : BleScanPlatfor
                         (!hasName || prev.hasName) &&
                         kotlin.math.abs(result.rssi - prev.rssi) < 6
                     ) {
+                        dropCount.incrementAndGet()
                         return
                     }
                     seenByAddress[addr] = SeenAdv(nowMs, result.rssi, prev?.hasName == true || hasName)
+                }
+                val totalPost = postCount.incrementAndGet()
+                // One rate line per second, only in DEBUG: how many advertisements the
+                // radio delivered, how many the 500ms/RSSI churn filter dropped, how many
+                // reached the main thread, and how many unique addresses are live.
+                val prevLog = lastStatLogMs.get()
+                if (BuildConfig.DEBUG && nowMs - prevLog >= 1_000L && lastStatLogMs.compareAndSet(prevLog, nowMs)) {
+                    android.util.Log.i(
+                        DebugMainThreadProfiler.TAG,
+                        "BLE_SCAN_RATE rx=$totalRx dropped=${dropCount.get()} posted=$totalPost " +
+                            "unique=${seenByAddress.size} pending=${pending.get()}",
+                    )
                 }
                 // Bound posted candidate events independently of radio callback rate.
                 if (pending.incrementAndGet() > 128) { pending.decrementAndGet(); return }

@@ -46,4 +46,67 @@ final class TonoLinkPhoneLayoutTests: XCTestCase {
         XCTAssertEqual(decoded, layout)
         XCTAssertFalse(decoded.mirrorRouteUsable)
     }
+
+    func testPhoneControlSnapshotTransitionsFromUnmirroredToReady() {
+        // Initial state: USB reachable, HID idle, not mirroring and route not learned yet.
+        let unmirrored = TonoLinkPhoneControlSnapshot(
+            phoneStatus: ["hid": ["input_mode": false], "airplay": ["mirror_active": false]],
+            mirrorRouteLearned: false
+        )
+        XCTAssertFalse(unmirrored.isReady)
+        XCTAssertEqual(unmirrored.problems.count, 1)
+        XCTAssertTrue(unmirrored.problems[0].contains("还没有投屏过"))
+
+        // User starts Screen Mirroring in Control Center -> board reports mirror_active == true.
+        let mirrorActive = TonoLinkPhoneControlSnapshot(
+            phoneStatus: ["hid": ["input_mode": false], "airplay": ["mirror_active": true]],
+            mirrorRouteLearned: false
+        )
+        XCTAssertTrue(mirrorActive.isReady)
+        XCTAssertTrue(mirrorActive.problems.isEmpty)
+
+        // Fresh frames arriving on local TonoLinkScreen also count as live mirroring.
+        var freshStats = TonoLinkScreenStats()
+        freshStats.connected = true
+        freshStats.decodedFrames = 12
+        freshStats.lastDecodedAgeMs = 400
+        let viaFreshFrame = TonoLinkPhoneControlSnapshot(
+            phoneStatus: ["hid": ["input_mode": false], "airplay": ["mirror_active": false]],
+            mirrorRouteLearned: false,
+            screenStats: freshStats
+        )
+        XCTAssertTrue(viaFreshFrame.isReady)
+
+        // A stale cached frame from an ended mirror must NOT falsely report ready.
+        var staleStats = TonoLinkScreenStats()
+        staleStats.connected = true
+        staleStats.decodedFrames = 12
+        staleStats.lastDecodedAgeMs = 12_000
+        let viaStaleFrame = TonoLinkPhoneControlSnapshot(
+            phoneStatus: ["hid": ["input_mode": false], "airplay": ["mirror_active": false]],
+            mirrorRouteLearned: false,
+            screenStats: staleStats
+        )
+        XCTAssertFalse(viaStaleFrame.isReady)
+
+        // Learned mirror route stays ready even while mirror_active is false.
+        let viaLearnedRoute = TonoLinkPhoneControlSnapshot(
+            phoneStatus: ["hid": ["input_mode": false], "airplay": ["mirror_active": false]],
+            mirrorRouteLearned: true
+        )
+        XCTAssertTrue(viaLearnedRoute.isReady)
+
+        // Unreachable USB reports the USB problem; active HID without keyboard/pointer reports HID.
+        let usbDown = TonoLinkPhoneControlSnapshot(phoneStatus: nil, mirrorRouteLearned: true)
+        XCTAssertFalse(usbDown.isReady)
+        XCTAssertTrue(usbDown.problems[0].contains("连不上板子的 USB"))
+
+        let hidMissing = TonoLinkPhoneControlSnapshot(
+            phoneStatus: ["hid": ["input_mode": true, "keyboard": false, "absolute": true],
+                          "airplay": ["mirror_active": true]],
+            mirrorRouteLearned: true
+        )
+        XCTAssertFalse(hidMissing.isReady)
+        XCTAssertTrue(hidMissing.problems[0].contains("键盘鼠标"))
+    }
 }

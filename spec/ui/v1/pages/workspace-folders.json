@@ -7,14 +7,14 @@
   "sectionNote": "flat List: one NavigationLink per workspace + one empty-state block; no group header",
   "title": {
     "text": "工作文件夹",
-    "provenance": "NativeShell.swift:979",
+    "provenance": "NativeShell.swift:1073",
     "anchor": ".navigationTitle(\"工作文件夹\")"
   },
   "source": {
     "file": "NativeShell.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeShell.swift",
-    "lines": 1791,
-    "structLine": 929,
+    "lines": 1885,
+    "structLine": 1023,
     "renderedFrom": [
       "body"
     ],
@@ -27,7 +27,7 @@
   },
   "sections": [
     {
-      "id": "single-region-929",
+      "id": "single-region-1023",
       "kind": "single-region",
       "title": null,
       "titleTemplate": null,
@@ -37,7 +37,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "navigation-937",
+          "id": "navigation-1031",
           "label": null,
           "labelExpr": "Self.displayName(workspace)",
           "kind": "navigation",
@@ -47,7 +47,7 @@
           "destination": "FilesPage",
           "writes": false,
           "condition": null,
-          "provenance": "NativeShell.swift:937",
+          "provenance": "NativeShell.swift:1031",
           "anchor": "NavigationLink {",
           "extraction": "manual",
           "collection": "management.workspaces"
@@ -63,7 +63,7 @@
           "destination": null,
           "writes": false,
           "condition": "management.workspaces.isEmpty",
-          "provenance": "NativeShell.swift:958",
+          "provenance": "NativeShell.swift:1052",
           "anchor": "Text(\"还没有工作文件夹\")",
           "extraction": "syntax"
         },
@@ -78,7 +78,7 @@
           "destination": null,
           "writes": false,
           "condition": "management.workspaces.isEmpty",
-          "provenance": "NativeShell.swift:960",
+          "provenance": "NativeShell.swift:1054",
           "anchor": "Text(\"会话把生成的文件放在文件夹里。新建一个文件夹给它用。\")",
           "extraction": "syntax"
         },
@@ -93,12 +93,12 @@
           "destination": null,
           "writes": true,
           "condition": "management.workspaces.isEmpty",
-          "provenance": "NativeShell.swift:964",
+          "provenance": "NativeShell.swift:1058",
           "anchor": "Button(\"添加工作文件夹\") {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeShell.swift:929",
+      "provenance": "NativeShell.swift:1023",
       "anchor": "struct WorkspaceFoldersPage: View {",
       "criterion": {
         "kind": "single-region"
@@ -118,10 +118,10 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:964",
+      "provenance": "NativeShell.swift:1058",
       "anchor": "Button(\"添加工作文件夹\") {",
       "extraction": "syntax",
-      "presents": "alert-989"
+      "presents": "alert-1083"
     },
     {
       "id": "添加",
@@ -133,7 +133,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:986",
+      "provenance": "NativeShell.swift:1080",
       "anchor": ".accessibilityLabel(\"添加\")",
       "extraction": "syntax"
     },
@@ -147,7 +147,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:992",
+      "provenance": "NativeShell.swift:1086",
       "anchor": "Button(\"取消\", role: .cancel) { newWorkspaceName = \"\" }",
       "extraction": "syntax"
     },
@@ -161,12 +161,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:993",
+      "provenance": "NativeShell.swift:1087",
       "anchor": "Button(\"创建\") {",
       "extraction": "syntax"
     },
     {
-      "id": "navigation-937",
+      "id": "navigation-1031",
       "label": null,
       "labelExpr": "Self.displayName(workspace)",
       "kind": "navigation",
@@ -175,7 +175,7 @@
       "writes": false,
       "destination": "FilesPage",
       "condition": null,
-      "provenance": "NativeShell.swift:937",
+      "provenance": "NativeShell.swift:1031",
       "anchor": "NavigationLink {",
       "extraction": "manual"
     },
@@ -224,7 +224,7 @@
   ],
   "presentations": [
     {
-      "id": "alert-989",
+      "id": "alert-1083",
       "kind": "alert",
       "title": "新建工作文件夹",
       "destination": null,
@@ -232,10 +232,10 @@
         "showingNewWorkspace"
       ],
       "span": [
-        989,
-        998
+        1083,
+        1092
       ],
-      "provenance": "NativeShell.swift:989",
+      "provenance": "NativeShell.swift:1083",
       "anchor": ".alert(\"新建工作文件夹\", isPresented: $showingNewWorkspace) {",
       "triggered": true
     }
@@ -248,15 +248,15 @@
         {
           "renders": "还没有工作文件夹",
           "when": "management.workspaces.isEmpty",
-          "provenance": "NativeShell.swift:958",
+          "provenance": "NativeShell.swift:1052",
           "anchor": "Text(\"还没有工作文件夹\")"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 929",
+          "renders": "untitled section at 1023",
           "when": null,
-          "provenance": "NativeShell.swift:929",
+          "provenance": "NativeShell.swift:1023",
           "anchor": "struct WorkspaceFoldersPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -281,24 +281,24 @@
   "subpages": [
     {
       "name": "EgressAllowListPage",
-      "line": 1049,
+      "line": 1143,
       "private": false,
       "embedded": false,
       "sections": [
         {
           "title": "地址",
-          "provenance": "NativeShell.swift:1076"
+          "provenance": "NativeShell.swift:1170"
         }
       ],
-      "provenance": "NativeShell.swift:1049"
+      "provenance": "NativeShell.swift:1143"
     },
     {
       "name": "SettingsAboutPage",
-      "line": 1513,
+      "line": 1607,
       "private": false,
       "embedded": false,
       "sections": [],
-      "provenance": "NativeShell.swift:1513"
+      "provenance": "NativeShell.swift:1607"
     }
   ],
   "unreachable": [],

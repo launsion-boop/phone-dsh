@@ -660,7 +660,9 @@ struct BotInfoPage: View {
                 if let botID = model.boundBotID,
                    DeviceBotRegistry.shared.boardName(forBot: botID) != nil
                    || DeviceBotRegistry.shared.device(forBot: botID).map({ TonoLinkPhoneControlSection.applies(to: $0.name) }) == true {
-                    TonoLinkPhoneControlSection()
+                    TonoLinkPhoneControlSection(
+                        boardName: DeviceBotRegistry.shared.boardName(forBot: botID)
+                    )
                         .listRowSeparator(.hidden)
                         .listSectionSeparator(.hidden)
                 } else if let botID = model.boundBotID, let device = DeviceBotRegistry.shared.device(forBot: botID) {

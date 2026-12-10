@@ -445,6 +445,7 @@ public fun AboutHubSettingsPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     licenseEntries: List<AndroidLicenseNotice>? = null,
+    onReplayOnboarding: (() -> Unit)? = null,
     backLevel: PdshBackLevel? = null,
 ) {
     val languageId = state.preferences.language?.id ?: LocalAppLocale.current.languageId
@@ -463,7 +464,7 @@ public fun AboutHubSettingsPage(
             SettingsIndexSection(
                 id = "about.hub",
                 title = "",
-                entries = listOf(
+                entries = listOfNotNull(
                     SettingsIndexEntry(
                         id = "about.detail",
                         title = aboutTitle,
@@ -482,6 +483,14 @@ public fun AboutHubSettingsPage(
                         icon = PdshIcon.DOCUMENT,
                         callback = { subPage = AboutHubSubPage.LICENSES },
                     ),
+                    onReplayOnboarding?.let { replay ->
+                        SettingsIndexEntry(
+                            id = "about.replayOnboarding",
+                            title = if (isEnglish) "Replay onboarding" else "重新体验新手引导",
+                            icon = PdshIcon.SPARKLE,
+                            callback = replay,
+                        )
+                    },
                 ),
             ),
         )

@@ -58,6 +58,15 @@ private object BotFishRendererCache {
             cachedRenderer = it
         }
     }
+
+    fun trimMemory() {
+        cachedRenderer?.trimMemory()
+    }
+}
+
+/** Trims process-wide [BotFishRenderer] bitmap caches in response to `ComponentCallbacks2.onTrimMemory`. */
+public fun trimBotFishCaches() {
+    BotFishRendererCache.trimMemory()
 }
 
 private data class BotFishRenderState(

@@ -82,6 +82,26 @@ struct RunStatusDot: View {
     }
 }
 
+/// Pure post-layout horizontal translation (`ProjectionTransform`) that
+/// animates smoothly at 120Hz via `Animatable` and keeps `chatPeekShield`
+/// hit-testing aligned without shifting Layer 2's SwiftUI layout frame across
+/// the window's horizontal safe-area boundary (which otherwise causes SwiftUI's
+/// safe-area expander to stretch `NavigationStack` / `UIScrollView` width from
+/// `466pt` up to `550pt` as the sheet crosses `x ∈ [-84, 0)` on devices with
+/// horizontal safe areas).
+private struct HorizontalLayerTransform: GeometryEffect {
+    var x: CGFloat
+
+    var animatableData: CGFloat {
+        get { x }
+        set { x = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: x, y: 0))
+    }
+}
+
 /// Which layer is revealed in the three-layer spatial shell:
 /// left sidebar (Bot / Sessions), centered elevated main chat, or right "我的".
 private enum ShellPanelState: Equatable {
@@ -155,10 +175,18 @@ struct NativeShell: View {
 
     var body: some View {
         GeometryReader { proxy in
+            // `GeometryReader` stays outside `.ignoresSafeArea()` so
+            // `proxy.safeAreaInsets` reports the unmoving window safe area,
+            // while the inner full-bleed `ZStack` spans the entire window.
+            // Using `proxy.size.width` alone truncated `screenWidth`/`chatWidth`
+            // on devices with horizontal safe areas (e.g. iPhone19,4 trailing=84pt),
+            // causing `NavigationStack`/`ScrollView` to collapse by 84pt and
+            // reflow transcript height the instant horizontal drag began.
+            let fullWidth = max(1, proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing)
             // Leave at least 580 points for the conversation beside the sidebar.
-            let usesSidebar = proxy.size.width >= drawerWidth + 580
+            let usesSidebar = fullWidth >= drawerWidth + 580
             let sidebarVisible = usesSidebar && !sidebarCollapsed
-            let screenWidth = max(1, proxy.size.width)
+            let screenWidth = fullWidth
             let sidebarMaxX = max(1, min(screenWidth - HomeSpec.shellMinSidebarPeek, HomeSpec.shellSidebarMaxWidth))
             let settingsMaxX = max(1, min(screenWidth - HomeSpec.shellMinSettingsPeek, HomeSpec.shellSettingsMaxWidth))
             let sidebarTrailingInset = (screenWidth - sidebarMaxX) + HomeSpec.shellUnderEdgeGap
@@ -207,6 +235,8 @@ struct NativeShell: View {
                 ? Binding(get: { !sidebarCollapsed }, set: { sidebarCollapsed = !$0 })
                 : Binding(get: { panelState == .sidebar }, set: { setPanelState($0 ? .sidebar : .chat) })
 
+            let chatWidth = max(0, screenWidth - (sidebarVisible ? drawerWidth : 0))
+            let baseSidebarOffset: CGFloat = sidebarVisible ? drawerWidth : 0
             ZStack(alignment: .topLeading) {
                 // LAYER 1: Recessed backdrop + pre-warmed left sidebar & right "我的"
                 HomeSpec.recessedPage.ignoresSafeArea()
@@ -244,14 +274,19 @@ struct NativeShell: View {
                                 sidebarVisible: sidebarVisible)
                 }
 
-                // LAYER 2: Elevated main chat sheet (horizontal translation +
-                // restrained 0.92 center scale so all four 24pt corners float
-                // cleanly inside the airy cool-mist canvas). Keep view & gesture
-                // identity stable across push/pop and put `.shadow` on a solid
-                // background shape so CoreAnimation caches it on the GPU.
+                // LAYER 2: Elevated main chat sheet. Its container frame stays
+                // locked to `chatWidth` (full window width when compact), and
+                // `HorizontalLayerTransform` (`GeometryEffect` / `ProjectionTransform`)
+                // translates it post-layout so SwiftUI's safe-area solver never
+                // sees `NavigationStack` / `ScrollView` crossing the window's
+                // horizontal safe-area edge while `stableHorizontalSafeAreaContainer`
+                // hard-locks the inner content column width.
                 ZStack {
                     tabPages(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible,
-                             bottomInset: proxy.safeAreaInsets.bottom)
+                             chatWidth: chatWidth,
+                             bottomInset: proxy.safeAreaInsets.bottom,
+                             horizontalSafeLeading: proxy.safeAreaInsets.leading,
+                             horizontalSafeTrailing: proxy.safeAreaInsets.trailing)
                         .environment(\.homeShellTopBarMotion,
                                      HomeShellTopBarMotion(offsetX: currentX, settingsMaxX: settingsMaxX))
                         .animation(nil, value: selectedTab)
@@ -264,7 +299,7 @@ struct NativeShell: View {
                                    sidebarMaxX: sidebarMaxX,
                                    settingsMaxX: settingsMaxX)
                 }
-                .frame(width: max(0, screenWidth - (sidebarVisible ? drawerWidth : 0)))
+                .frame(width: chatWidth)
                 .frame(maxHeight: .infinity)
                 .clipShape(chatShape)
                 .overlay {
@@ -280,38 +315,42 @@ struct NativeShell: View {
                                                 revealingLeft: chatRevealingLeft,
                                                 revealingRight: chatRevealingRight)
                 }
-                .offset(x: (sidebarVisible ? drawerWidth : 0) + currentX)
-
-                // LAYER 3: Mini centered Liquid Glass Bot | DSH pill (182×44pt)
-                // horizontally centered in the left sidebar area (clear of the
-                // 52pt peeking chat edge), rising 1:1 only when the left
-                // sidebar opens and staying hidden on main chat & right "我的".
+                .modifier(HorizontalLayerTransform(x: baseSidebarOffset + currentX))
+            }
+            // LAYER 3: Mini centered Liquid Glass Bot | DSH pill (182×44pt)
+            // anchored strictly to the bottom-leading sidebar area so it never
+            // spans a full-height hit-test container over the drawer header,
+            // rising 1:1 only when the left sidebar opens and staying hidden on
+            // main chat & right "我的".
+            .overlay(alignment: .bottomLeading) {
                 if !usesSidebar {
                     let tabBarProgress: CGFloat = currentX > 0.5 ? min(1, currentX / sidebarMaxX) : 0
                     let pillBottomMargin = max(proxy.safeAreaInsets.bottom, 20) + 6
-                    VStack(spacing: 0) {
+                    HStack(spacing: 0) {
                         Spacer(minLength: 0)
-                        HStack(spacing: 0) {
-                            Spacer(minLength: 0)
-                            shellWorkspaceTabBar()
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.trailing, screenWidth - sidebarMaxX)
-                        .padding(.bottom, pillBottomMargin)
-                        .offset(y: 16 * (1 - tabBarProgress))
-                        .scaleEffect(0.96 + 0.04 * tabBarProgress, anchor: .bottom)
-                        .opacity(Double(tabBarProgress))
-                        .allowsHitTesting(tabBarProgress > 0.5 && !isDraggingShell)
-                        .accessibilityHidden(tabBarProgress <= 0.5)
+                        shellWorkspaceTabBar()
+                        Spacer(minLength: 0)
                     }
-                    .frame(width: screenWidth)
-                    .frame(maxHeight: .infinity)
+                    .frame(width: sidebarMaxX)
+                    .padding(.bottom, pillBottomMargin)
+                    .offset(y: 16 * (1 - tabBarProgress))
+                    .scaleEffect(0.96 + 0.04 * tabBarProgress, anchor: .bottom)
+                    .opacity(Double(tabBarProgress))
+                    .allowsHitTesting(tabBarProgress > 0.5 && !isDraggingShell)
+                    .accessibilityHidden(tabBarProgress <= 0.5)
                 }
             }
             .environment(\.homeInlineTopBar, inlineTopBar)
             .background {
                 HomeWindowTopBarProbe { next in
-                    if inlineTopBar != next { inlineTopBar = next }
+                    guard inlineTopBar != next else { return }
+                    if inlineTopBar != nil && next != nil {
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            inlineTopBar = next
+                        }
+                    } else {
+                        inlineTopBar = next
+                    }
                 }
                 .allowsHitTesting(false)
                 .ignoresSafeArea()
@@ -433,27 +472,64 @@ struct NativeShell: View {
     /// The primary conversation pages (Bot and DSH) fill the screen down to the
     /// bottom safe area with no bottom tab bar. Both stay mounted so switching
     /// never drops a draft, a scroll position or a running turn.
-    private func tabPages(usesSidebar: Bool, sidebarVisible: Bool, bottomInset: CGFloat) -> some View {
-        tabPageStack(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible)
+    private func tabPages(usesSidebar: Bool, sidebarVisible: Bool, chatWidth: CGFloat,
+                          bottomInset: CGFloat,
+                          horizontalSafeLeading: CGFloat = 0,
+                          horizontalSafeTrailing: CGFloat = 0) -> some View {
+        tabPageStack(usesSidebar: usesSidebar, sidebarVisible: sidebarVisible,
+                     chatWidth: chatWidth,
+                     horizontalSafeLeading: horizontalSafeLeading,
+                     horizontalSafeTrailing: horizontalSafeTrailing)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func tabPageStack(usesSidebar: Bool, sidebarVisible: Bool) -> some View {
+    /// Strips UIKit's fluctuating horizontal `safeAreaInsets` inside a sliding
+    /// `NavigationStack`, hard-locks the content column to the unmoving safe
+    /// width (`sheetWidth - leading - trailing`), and paints the full-bleed
+    /// page backdrop across `sheetWidth`.
+    private func stableHorizontalSafeAreaContainer<Content: View>(
+        sheetWidth: CGFloat,
+        leading: CGFloat,
+        trailing: CGFloat,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let contentWidth = max(1, sheetWidth - leading - trailing)
+        return ZStack(alignment: .topLeading) {
+            HomeSpec.page.ignoresSafeArea()
+            content()
+                .frame(width: contentWidth)
+                .frame(maxHeight: .infinity)
+                .padding(.leading, leading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea(.container, edges: .horizontal)
+    }
+
+    private func tabPageStack(usesSidebar: Bool, sidebarVisible: Bool,
+                              chatWidth: CGFloat,
+                              horizontalSafeLeading: CGFloat,
+                              horizontalSafeTrailing: CGFloat) -> some View {
         ZStack {
             tabPage(.bot) {
                 NavigationStack {
-                    BotProductionPage(openDrawer: {
-                        if usesSidebar {
-                            withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
-                        } else {
-                            setPanelState(.sidebar)
-                        }
-                    }, onOpenSettings: { setPanelState(.settings) })
-                    // One pause entry for every host-driven condition: the Bot
-                    // tab is off-screen or the app is not active. The Bot page
-                    // and the 大肥鱼 avatar read the same value.
-                    .environment(\.botPageActive, botPageActive)
-                    .environment(\.botFishPaused, !botPageActive)
+                    stableHorizontalSafeAreaContainer(
+                        sheetWidth: chatWidth,
+                        leading: horizontalSafeLeading,
+                        trailing: horizontalSafeTrailing
+                    ) {
+                        BotProductionPage(openDrawer: {
+                            if usesSidebar {
+                                withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
+                            } else {
+                                setPanelState(.sidebar)
+                            }
+                        }, onOpenSettings: { setPanelState(.settings) })
+                        // One pause entry for every host-driven condition: the Bot
+                        // tab is off-screen or the app is not active. The Bot page
+                        // and the 大肥鱼 avatar read the same value.
+                        .environment(\.botPageActive, botPageActive)
+                        .environment(\.botFishPaused, !botPageActive)
+                    }
                     .toolbar(.hidden, for: .navigationBar)
                     .modifier(tabRoot(.bot))
                 }
@@ -464,17 +540,23 @@ struct NativeShell: View {
                 // cross when the drawer segment changes.
                 ZStack {
                     NavigationStack {
-                        ChatPage(modelOverride: models.phoneChat,
-                                 managementOverride: models.phoneManagement,
-                                 openDrawer: {
-                            if usesSidebar {
-                                withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
-                            } else {
-                                setPanelState(.sidebar)
-                            }
-                        }, drawerExpanded: sidebarVisible, onOpenSettings: { setPanelState(.settings) })
-                        .environment(\.chatPageVisible,
-                                     selectedTab == .tasks && models.isPhoneSelected && appModel.isSceneActive)
+                        stableHorizontalSafeAreaContainer(
+                            sheetWidth: chatWidth,
+                            leading: horizontalSafeLeading,
+                            trailing: horizontalSafeTrailing
+                        ) {
+                            ChatPage(modelOverride: models.phoneChat,
+                                     managementOverride: models.phoneManagement,
+                                     openDrawer: {
+                                if usesSidebar {
+                                    withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
+                                } else {
+                                    setPanelState(.sidebar)
+                                }
+                            }, drawerExpanded: sidebarVisible, onOpenSettings: { setPanelState(.settings) })
+                            .environment(\.chatPageVisible,
+                                         selectedTab == .tasks && models.isPhoneSelected && appModel.isSceneActive)
+                        }
                         .modifier(tabRoot(.tasks))
                     }
                     .opacity(models.isPhoneSelected ? 1 : 0)
@@ -483,17 +565,23 @@ struct NativeShell: View {
 
                     if let pcChat = models.pcChat {
                         NavigationStack {
-                            ChatPage(modelOverride: pcChat,
-                                     managementOverride: models.pcManagement,
-                                     openDrawer: {
-                                         if usesSidebar {
-                                             withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
-                                         } else {
-                                             setPanelState(.sidebar)
-                                         }
-                                     }, drawerExpanded: sidebarVisible, onOpenSettings: { setPanelState(.settings) })
-                            .environment(\.chatPageVisible,
-                                         selectedTab == .tasks && !models.isPhoneSelected && appModel.isSceneActive)
+                            stableHorizontalSafeAreaContainer(
+                                sheetWidth: chatWidth,
+                                leading: horizontalSafeLeading,
+                                trailing: horizontalSafeTrailing
+                            ) {
+                                ChatPage(modelOverride: pcChat,
+                                         managementOverride: models.pcManagement,
+                                         openDrawer: {
+                                             if usesSidebar {
+                                                 withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
+                                             } else {
+                                                 setPanelState(.sidebar)
+                                             }
+                                         }, drawerExpanded: sidebarVisible, onOpenSettings: { setPanelState(.settings) })
+                                .environment(\.chatPageVisible,
+                                             selectedTab == .tasks && !models.isPhoneSelected && appModel.isSceneActive)
+                            }
                             .modifier(tabRoot(.tasks))
                         }
                         .opacity(models.isPhoneSelected ? 0 : 1)
@@ -505,13 +593,19 @@ struct NativeShell: View {
                         // what re-establishes it for the header. Without this
                         // the placeholder header sits under the status bar.
                         NavigationStack {
-                            PCWorkspaceChatPlaceholder(openDrawer: {
-                                if usesSidebar {
-                                    withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
-                                } else {
-                                    setPanelState(.sidebar)
-                                }
-                            }, drawerExpanded: sidebarVisible, onOpenSettings: { setPanelState(.settings) })
+                            stableHorizontalSafeAreaContainer(
+                                sheetWidth: chatWidth,
+                                leading: horizontalSafeLeading,
+                                trailing: horizontalSafeTrailing
+                            ) {
+                                PCWorkspaceChatPlaceholder(openDrawer: {
+                                    if usesSidebar {
+                                        withAnimation(.easeInOut(duration: 0.22)) { sidebarCollapsed.toggle() }
+                                    } else {
+                                        setPanelState(.sidebar)
+                                    }
+                                }, drawerExpanded: sidebarVisible, onOpenSettings: { setPanelState(.settings) })
+                            }
                             .toolbar(.hidden, for: .navigationBar)
                         }
                     }

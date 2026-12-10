@@ -1213,6 +1213,11 @@ public fun SettingsPage(
     onOpenMeetingRecording: (() -> Unit)? = null,
     /** Live 录音中/count summary for the 会议录音与纪要 row (`SettingsPage.swift:212`). */
     meetingRecordingSummary: String? = null,
+    /**
+     * Replays the first-run onboarding flow (`SettingsPage.swift` 重新体验新手引导).
+     * `null` omits the row: only a host that owns the onboarding surface can show it.
+     */
+    onReplayOnboarding: (() -> Unit)? = null,
     /** Opens the built-in Agent Web Browser overlay (`SettingsPage.swift`); `null` omits the row. */
     onOpenBuiltInBrowser: (() -> Unit)? = null,
     /** Live tab/handoff summary for the built-in Agent Web Browser row. */
@@ -1378,6 +1383,7 @@ public fun SettingsPage(
                     onOpenConnectedComputer = onOpenConnectedComputer,
                     onOpenMeetingRecording = onOpenMeetingRecording,
                     meetingRecordingSummary = meetingRecordingSummary,
+                    onReplayOnboarding = onReplayOnboarding,
                     onOpenBuiltInBrowser = onOpenBuiltInBrowser,
                     builtInBrowserSummary = builtInBrowserSummary,
                     hasBottomWorkspaceBar = showWorkspaceBar,
@@ -1449,6 +1455,7 @@ public fun SettingsPage(
                     state = state,
                     onOpenAboutDetail = { onNavigate(SettingsDestination.ABOUT) },
                     licenseEntries = licenseEntries,
+                    onReplayOnboarding = onReplayOnboarding,
                     onBack = { page = SettingsIndexPage.ROOT },
                 )
                 SettingsIndexPage.DEVELOPER_FIRMWARE -> DeveloperFirmwareSettingsPage(
@@ -1548,6 +1555,7 @@ private fun SettingsIndexList(
     onOpenConnectedComputer: (() -> Unit)?,
     onOpenMeetingRecording: (() -> Unit)?,
     meetingRecordingSummary: String?,
+    onReplayOnboarding: (() -> Unit)?,
     onOpenBuiltInBrowser: (() -> Unit)?,
     builtInBrowserSummary: String?,
     hasBottomWorkspaceBar: Boolean,
@@ -1743,7 +1751,7 @@ private fun SettingsIndexList(
             ),
         )),
         // Group 5: General & about.
-        SettingsIndexSection("me.generalAbout", native("通用与关于", "General & about"), listOf(
+        SettingsIndexSection("me.generalAbout", native("通用与关于", "General & about"), listOfNotNull(
             SettingsIndexEntry(
                 id = "me.generalDisplay",
                 title = native("通用与显示", "General & display"),
@@ -1765,6 +1773,14 @@ private fun SettingsIndexList(
                 value = compactVersionValue,
                 callback = { onNavigate(SettingsDestination.ABOUT_HUB) },
             ),
+            onReplayOnboarding?.let { replay ->
+                SettingsIndexEntry(
+                    id = "me.replayOnboarding",
+                    title = native("重新体验新手引导", "Replay onboarding"),
+                    icon = com.phonedsh.ui.icon.PdshIcon.SPARKLE,
+                    callback = replay,
+                )
+            },
         )),
         // Group 6: Developer firmware & board tools (DEBUG).
         SettingsIndexSection("me.developerFirmware", native("开发者（仅 DEBUG）", "Developer (DEBUG)"), listOf(

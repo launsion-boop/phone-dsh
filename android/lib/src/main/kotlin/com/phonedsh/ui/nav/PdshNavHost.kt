@@ -613,6 +613,11 @@ public fun PdshNavHost(
     onRescanDeviceConnect: (suspend (com.phonedsh.bot.rows.BotRow) -> Unit)? = null,
     onOpenMeetingRecording: (() -> Unit)? = null,
     meetingRecordingSummary: String? = null,
+    /**
+     * Replays the first-run onboarding (`重新体验新手引导`). `null` hides the row:
+     * only the shell that owns the onboarding surface can show it.
+     */
+    onReplayOnboarding: (() -> Unit)? = null,
     /** Opens the meeting transcript from the live caption dock; null hides the pill. */
     onOpenMeetingTranscript: (() -> Unit)? = null,
     botModelProviderPromptProvider: (() -> BotModelProviderPrompt?)? = null,
@@ -946,6 +951,7 @@ public fun PdshNavHost(
                 builtInBrowserSummary = builtInBrowserSummary,
                 onOpenMeetingRecording = onOpenMeetingRecording,
                 meetingRecordingSummary = meetingRecordingSummary,
+                onReplayOnboarding = onReplayOnboarding,
                 showTabBack = route == PdshRoute.MeTab && target.stackDepth > 1,
                 currentWorkspaceIsBot = currentWorkspaceIsBot,
                 onSwitchWorkspaceMode = onSwitchWorkspaceMode,
@@ -2402,6 +2408,7 @@ private fun SettingsRoute(
     builtInBrowserSummary: String? = null,
     onOpenMeetingRecording: (() -> Unit)? = null,
     meetingRecordingSummary: String? = null,
+    onReplayOnboarding: (() -> Unit)? = null,
     showTabBack: Boolean = false,
     currentWorkspaceIsBot: Boolean? = null,
     onSwitchWorkspaceMode: (() -> Unit)? = null,
@@ -2546,6 +2553,7 @@ private fun SettingsRoute(
             onOpenArchivedSessions = { archivedSessions = true },
             onOpenMeetingRecording = onOpenMeetingRecording,
             meetingRecordingSummary = meetingRecordingSummary,
+            onReplayOnboarding = onReplayOnboarding,
             onOpenConnectedComputer = { onNavigate(PdshRoute.ConnectedComputer) },
             connectedComputerValue = connectedComputerValue,
             onOpenBuiltInBrowser = onOpenBuiltInBrowser,

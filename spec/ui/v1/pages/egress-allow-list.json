@@ -7,14 +7,14 @@
   "sectionNote": null,
   "title": {
     "text": "网络访问",
-    "provenance": "NativeShell.swift:1137",
+    "provenance": "NativeShell.swift:1231",
     "anchor": ".navigationTitle(\"网络访问\")"
   },
   "source": {
     "file": "NativeShell.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeShell.swift",
-    "lines": 1791,
-    "structLine": 1049,
+    "lines": 1885,
+    "structLine": 1143,
     "renderedFrom": [
       "body",
       "addDialog"
@@ -28,7 +28,7 @@
   },
   "sections": [
     {
-      "id": "section-1071",
+      "id": "section-1165",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -48,18 +48,18 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "NativeShell.swift:1072",
+          "provenance": "NativeShell.swift:1166",
           "anchor": "Toggle(\"允许连任何网站\", isOn: allowAllBinding)",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeShell.swift:1071",
+      "provenance": "NativeShell.swift:1165",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "允许连任何网站",
-        "provenance": "NativeShell.swift:1072"
+        "provenance": "NativeShell.swift:1166"
       }
     },
     {
@@ -83,7 +83,7 @@
           "destination": null,
           "writes": false,
           "condition": "hosts.isEmpty",
-          "provenance": "NativeShell.swift:1078",
+          "provenance": "NativeShell.swift:1172",
           "anchor": "Text(allowAll ? \"现在全部能连。\" : \"还没有地址,现在连不出去。\")",
           "extraction": "syntax"
         },
@@ -98,12 +98,12 @@
           "destination": null,
           "writes": false,
           "condition": "hosts.isEmpty",
-          "provenance": "NativeShell.swift:1084",
+          "provenance": "NativeShell.swift:1178",
           "anchor": "Text(\"恢复成默认的\")",
           "extraction": "syntax"
         },
         {
-          "id": "text-1090",
+          "id": "text-1184",
           "label": null,
           "labelExpr": "host",
           "kind": "text",
@@ -113,7 +113,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(hosts.isEmpty)",
-          "provenance": "NativeShell.swift:1090",
+          "provenance": "NativeShell.swift:1184",
           "anchor": "Text(host)",
           "extraction": "manual",
           "collection": "hosts, id: \\.self"
@@ -129,12 +129,12 @@
           "destination": null,
           "writes": true,
           "condition": "!allowAll",
-          "provenance": "NativeShell.swift:1112",
+          "provenance": "NativeShell.swift:1206",
           "anchor": "Text(\"添加地址\")",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeShell.swift:1120",
+      "provenance": "NativeShell.swift:1214",
       "anchor": "Text(\"地址\")",
       "extraction": "syntax",
       "hasHeader": true
@@ -172,7 +172,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:1072",
+      "provenance": "NativeShell.swift:1166",
       "anchor": "Toggle(\"允许连任何网站\", isOn: allowAllBinding)",
       "extraction": "syntax"
     },
@@ -186,7 +186,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:1084",
+      "provenance": "NativeShell.swift:1178",
       "anchor": "Text(\"恢复成默认的\")",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -201,13 +201,13 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:1112",
+      "provenance": "NativeShell.swift:1206",
       "anchor": "Text(\"添加地址\")",
       "extraction": "syntax",
       "labelAlternatives": []
     },
     {
-      "id": "gesture-1248",
+      "id": "gesture-1342",
       "label": null,
       "labelExpr": null,
       "kind": "gesture",
@@ -216,7 +216,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:1248",
+      "provenance": "NativeShell.swift:1342",
       "anchor": ".onTapGesture { adding = false }",
       "extraction": "syntax"
     },
@@ -230,7 +230,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:1096",
+      "provenance": "NativeShell.swift:1190",
       "anchor": "Button(\"删除这个地址\", role: .destructive) {",
       "extraction": "syntax"
     },
@@ -244,7 +244,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:1264",
+      "provenance": "NativeShell.swift:1358",
       "anchor": "Button(\"取消\") { adding = false }",
       "extraction": "syntax"
     },
@@ -258,7 +258,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeShell.swift:1267",
+      "provenance": "NativeShell.swift:1361",
       "anchor": "Button(\"添加\") { submitDraft() }",
       "extraction": "syntax"
     }
@@ -272,15 +272,15 @@
         {
           "renders": "还没有地址,现在连不出去。",
           "when": "hosts.isEmpty",
-          "provenance": "NativeShell.swift:1078",
+          "provenance": "NativeShell.swift:1172",
           "anchor": "Text(allowAll ? \"现在全部能连。\" : \"还没有地址,现在连不出去。\")"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 1071 | 地址",
+          "renders": "untitled section at 1165 | 地址",
           "when": null,
-          "provenance": "NativeShell.swift:1049",
+          "provenance": "NativeShell.swift:1143",
           "anchor": "struct EgressAllowListPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -305,19 +305,19 @@
   "subpages": [
     {
       "name": "WorkspaceFoldersPage",
-      "line": 929,
+      "line": 1023,
       "private": false,
       "embedded": false,
       "sections": [],
-      "provenance": "NativeShell.swift:929"
+      "provenance": "NativeShell.swift:1023"
     },
     {
       "name": "SettingsAboutPage",
-      "line": 1513,
+      "line": 1607,
       "private": false,
       "embedded": false,
       "sections": [],
-      "provenance": "NativeShell.swift:1513"
+      "provenance": "NativeShell.swift:1607"
     }
   ],
   "unreachable": [],
