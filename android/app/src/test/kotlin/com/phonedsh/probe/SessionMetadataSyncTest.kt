@@ -142,4 +142,84 @@ class SessionMetadataSyncTest {
         assertTrue(sessions.value.sessions.any { it.id == "chat-keep" })
         assertEquals("保留", chat.value.title)
     }
+
+    @Test
+    fun `archiving the active idle session clears persisted selection and switches to newest unarchived session`() = runBlocking {
+        val domain = domainStore()
+        val store = ChatSessionStore(domain)
+        store.save(ChatRecord("chat-older", "旧会话", 10L, listOf("w-older"), emptyList()))
+        store.save(ChatRecord("chat-active", "当前会话", 20L, listOf("w-active"), emptyList()))
+        store.selectCurrentSession("chat-active", StateRequestId("select-active"))
+
+        val sessions = MutableStateFlow(
+            HostSessionSnapshot(
+                waiting = false,
+                sessions = listOf(
+                    HostSessionRecord("chat-active", 20L, "当前会话"),
+                    HostSessionRecord("chat-older", 10L, "旧会话"),
+                ),
+                currentSessionID = "chat-active",
+            ),
+        )
+        val chat = MutableStateFlow(
+            ChatUiState(
+                chatId = "chat-active",
+                title = "当前会话",
+                updatedAtMs = 20L,
+                workerSessionId = "w-active",
+            ),
+        )
+
+        val archived = requireNotNull(
+            applyHostSessionCommand(
+                store,
+                PdshUiHostCommand.SessionArchive("chat-active", StateRequestId("archive-active")),
+            ),
+        )
+        assertEquals(PdshActionOutcome.SUCCEEDED, archived.outcome)
+        assertEquals(null, store.currentSessionId())
+
+        reloadChatMetadataInto(store, sessions, chat)
+
+        assertEquals("chat-older", chat.value.chatId)
+        assertEquals("旧会话", chat.value.title)
+        assertEquals("chat-older", sessions.value.currentSessionID)
+        assertEquals("chat-older", store.currentSessionId())
+        assertEquals(listOf("chat-active"), sessions.value.archivedSessions.map { it.id })
+    }
+
+    @Test
+    fun `archiving the only active session clears selection and resets chat to empty state`() = runBlocking {
+        val domain = domainStore()
+        val store = ChatSessionStore(domain)
+        store.save(ChatRecord("chat-only", "唯一会话", 20L, listOf("w-only"), emptyList()))
+        store.selectCurrentSession("chat-only", StateRequestId("select-only"))
+
+        val sessions = MutableStateFlow(
+            HostSessionSnapshot(
+                waiting = false,
+                sessions = listOf(HostSessionRecord("chat-only", 20L, "唯一会话")),
+                currentSessionID = "chat-only",
+            ),
+        )
+        val chat = MutableStateFlow(ChatUiState(chatId = "chat-only", title = "唯一会话", updatedAtMs = 20L))
+
+        val archived = requireNotNull(
+            applyHostSessionCommand(
+                store,
+                PdshUiHostCommand.SessionArchive("chat-only", StateRequestId("archive-only")),
+            ),
+        )
+        assertEquals(PdshActionOutcome.SUCCEEDED, archived.outcome)
+        assertEquals(null, store.currentSessionId())
+
+        reloadChatMetadataInto(store, sessions, chat)
+
+        assertEquals("", chat.value.chatId)
+        assertEquals("", chat.value.title)
+        assertEquals(null, sessions.value.currentSessionID)
+        assertEquals(null, store.currentSessionId())
+        assertTrue(sessions.value.sessions.isEmpty())
+        assertEquals(listOf("chat-only"), sessions.value.archivedSessions.map { it.id })
+    }
 }
