@@ -68,6 +68,19 @@ import com.phonedsh.ui.surface.settingsValueStyle
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
+/** Structured status for the 云端任务 → 状态 row so the page localizes without matching raw strings. */
+public enum class TonoCloudTasksStatus {
+    OFF,
+    ON,
+    ON_NOT_CHECKED,
+    SIGNED_OUT,
+    UNAVAILABLE,
+    DEVICE_LIMIT,
+    STORE_UNAVAILABLE,
+    FAILED,
+    TURNED_OFF_PENDING,
+}
+
 /** What the host says about the session; never a token or a full phone number. */
 @Immutable
 public data class TonoAccountFacts(
@@ -88,8 +101,10 @@ public data class TonoAccountFacts(
     public val revision: Int = 0,
     /** 云端任务 → 接收其他设备的任务: the stored switch; absent = off. */
     public val cloudTasksEnabled: Boolean = false,
-    /** 云端任务 → 状态, in plain words (the host writes it; `null` renders the localized Off label). */
+    /** 云端任务 → 状态, in plain words (custom fallback when [cloudTasksStatusKind] is null). */
     public val cloudTasksStatus: String? = null,
+    /** Structured status for the 云端任务 → 状态 row; preferred over raw [cloudTasksStatus] matching. */
+    public val cloudTasksStatusKind: TonoCloudTasksStatus? = null,
     /** A switch change is being applied; the switch is disabled meanwhile. */
     public val cloudTasksBusy: Boolean = false,
     /** 积分 (spec/v1/tono-account.md §10): false hides the section (no wallet yet, 404). */
@@ -317,10 +332,38 @@ public fun TonoAccountPage(
                         Switch(checked = facts.cloudTasksEnabled, onCheckedChange = null, enabled = enabled)
                     }
                     SettingsHairline(Modifier.padding(horizontal = 16.dp))
-                    val cloudTasksStatusText = when (facts.cloudTasksStatus) {
-                        null, "", "未开启" -> native("未开启", "Off")
-                        "已开启" -> native("已开启", "On")
-                        else -> facts.cloudTasksStatus
+                    val cloudTasksStatusText = when (facts.cloudTasksStatusKind) {
+                        TonoCloudTasksStatus.OFF -> native("未开启", "Off")
+                        TonoCloudTasksStatus.ON -> native("已开启", "On")
+                        TonoCloudTasksStatus.ON_NOT_CHECKED -> native(
+                            "已开启，回到前台时检查新任务",
+                            "On, checks for new tasks when returning to foreground",
+                        )
+                        TonoCloudTasksStatus.SIGNED_OUT -> native(
+                            "未登录：登录 Tono 账号后才会接收任务",
+                            "Signed out: sign in to your Tono account to receive tasks",
+                        )
+                        TonoCloudTasksStatus.UNAVAILABLE -> native(
+                            "暂不可用：云端还没有开放这项服务",
+                            "Unavailable: this service is not yet enabled in the cloud",
+                        )
+                        TonoCloudTasksStatus.DEVICE_LIMIT -> native(
+                            "设备数已满：这个账号已登记 8 台设备，请先在其他设备上关闭",
+                            "Device limit reached: 8 devices are registered on this account; turn one off first",
+                        )
+                        TonoCloudTasksStatus.STORE_UNAVAILABLE -> native(
+                            "暂不可用：手机解锁后再试",
+                            "Unavailable: unlock this phone and try again",
+                        )
+                        TonoCloudTasksStatus.FAILED -> native(
+                            "暂时连不上云端，下次回到前台时重试",
+                            "Cannot reach the cloud right now; will retry when returning to foreground",
+                        )
+                        TonoCloudTasksStatus.TURNED_OFF_PENDING -> native(
+                            "已关闭；云端的登记会在下次联网时删除",
+                            "Turned off; cloud registration will be removed when back online",
+                        )
+                        null -> facts.cloudTasksStatus?.takeIf { it.isNotEmpty() } ?: native("未开启", "Off")
                     }
                     InfoRow(
                         title = native("状态", "Status"),

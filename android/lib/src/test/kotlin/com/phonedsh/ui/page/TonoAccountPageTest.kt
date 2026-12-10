@@ -56,6 +56,7 @@ class TonoAccountPageTest {
         val defaults = TonoAccountFacts()
         assertEquals(false, defaults.cloudTasksEnabled)
         assertEquals(null, defaults.cloudTasksStatus)
+        assertEquals(null, defaults.cloudTasksStatusKind)
     }
 
     @Test
@@ -81,7 +82,7 @@ class TonoAccountPageTest {
         show(
             TonoAccountFacts(
                 available = true, signedIn = true, phoneHint = "1234",
-                cloudTasksEnabled = true, cloudTasksStatus = "已开启",
+                cloudTasksEnabled = true, cloudTasksStatusKind = TonoCloudTasksStatus.ON,
             ),
             onSetCloudTasks = { asked += it },
         )
@@ -137,5 +138,39 @@ class TonoAccountPageTest {
         compose.onNodeWithText("Claim Credits").assertExists()
         scrollTo("Sign Out")
         compose.onNodeWithText("Sign Out").assertExists()
+    }
+
+    @Test
+    fun `english mode renders structured cloud tasks status enum without matching Chinese strings`() {
+        show(
+            TonoAccountFacts(
+                available = true,
+                signedIn = true,
+                phoneHint = "1234",
+                cloudTasksEnabled = true,
+                cloudTasksStatus = "已开启",
+                cloudTasksStatusKind = TonoCloudTasksStatus.ON,
+            ),
+            languageId = "en",
+        )
+        scrollTo("On")
+        compose.onNodeWithText("On").assertExists()
+        compose.onNodeWithText("已开启").assertDoesNotExist()
+    }
+
+    @Test
+    fun `english mode renders structured failed cloud tasks status`() {
+        show(
+            TonoAccountFacts(
+                available = true,
+                signedIn = true,
+                phoneHint = "1234",
+                cloudTasksEnabled = true,
+                cloudTasksStatusKind = TonoCloudTasksStatus.FAILED,
+            ),
+            languageId = "en",
+        )
+        scrollTo("Cannot reach the cloud right now; will retry when returning to foreground")
+        compose.onNodeWithText("Cannot reach the cloud right now; will retry when returning to foreground").assertExists()
     }
 }
