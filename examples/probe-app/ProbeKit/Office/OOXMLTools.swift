@@ -145,8 +145,10 @@ private final class DOCXBodyParser: NSObject, XMLParserDelegate {
             currentText += "\n"
         case "p":
             let text = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if currentCell != nil {
-                currentCell = text
+            if let existing = currentCell {
+                if !text.isEmpty {
+                    currentCell = existing.isEmpty ? text : "\(existing)\n\(text)"
+                }
             } else if !inTable, !text.isEmpty {
                 blocks.append(["type": "paragraph", "locator": "paragraph \(paragraphIndex)", "text": text])
             }

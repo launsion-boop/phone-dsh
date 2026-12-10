@@ -20,9 +20,12 @@ public struct OfficeSystemTools: Sendable {
         let body = try OfficeJSON.string(object, "body") ?? ""
         try OfficeIR.text(subject, limit: 200, label: "subject")
         try OfficeIR.text(body, limit: 100_000, label: "body")
-        let recipients = to.split(separator: ",", omittingEmptySubsequences: false).map {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
+        let trimmedTo = to.trimmingCharacters(in: .whitespacesAndNewlines)
+        let recipients: [String] = trimmedTo.isEmpty
+            ? []
+            : trimmedTo.split(separator: ",", omittingEmptySubsequences: false).map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
         guard recipients.count <= 10, recipients.allSatisfy(Self.validRecipient) else {
             throw OfficeToolError.invalidArguments("to 需要最多 10 个合法邮箱，逗号分隔")
         }
