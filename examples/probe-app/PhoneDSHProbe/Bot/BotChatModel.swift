@@ -158,6 +158,10 @@ final class BotChatModel: ObservableObject {
     @Published var scrollRequestID: String?
     @Published private(set) var loadingHistory = false
     @Published private(set) var hasMoreHistory = false
+    /// Incremented whenever a production driver is attached/replaced so
+    /// `BotProductionPage`'s `.task(id:)` watch/live loops restart cleanly
+    /// if a previous loop exited.
+    @Published private(set) var driverGeneration = 0
     /// The running main-chat turn as DSH draws it (streamed text, live tool
     /// rows); nil when no turn is running and the durable rows are current.
     @Published private(set) var live: BotLiveTurn?
@@ -166,6 +170,10 @@ final class BotChatModel: ObservableObject {
     private var pendingDelta = ""
     private var deltaFlush: Task<Void, Never>?
     private var awaitingTurnTimeout: Task<Void, Never>?
+    /// The nonce of the send that opened the current `awaitingTurn` window.
+    /// Used to prove a *durable outcome of this send* exists before clearing
+    /// the 「等待响应」 line, so a previous turn's late rows cannot cancel it.
+    private var awaitingTurnNonce: String?
     /// Live frames of the open turn, replayed through the one director mapper.
     private var liveFish: BotLiveFishProjection
     private var fishExpiryTask: Task<Void, Never>?
@@ -185,6 +193,10 @@ final class BotChatModel: ObservableObject {
     private let fixtureActions: Bool
     private let stream = BotStreamCoalescer()
     private var cancelledTurnIDs: Set<String> = []
+    /// Turns the user explicitly stopped or that the durable projection already
+    /// closed. The watch poll must never re-adopt one of these from the durable
+    /// `runningTurnID`, otherwise a stopped turn comes back on the next tick.
+    private var endedTurnIDs: Set<String> = []
     private var consumedNonces: [String: String] = [:]
     private var fixtureHistory: [BotUIRow]
     private var fixtureHistoryCursor: String?
@@ -261,9 +273,12 @@ final class BotChatModel: ObservableObject {
 
     /// The transcript: while a turn is live its answer text is drawn from the
     /// live frames, so the durable copies of that turn wait until it ends.
+    /// If `live` attached mid-turn (without seeing `turn/start`), only durable
+    /// rows actually covered by `live` are suppressed so an answer that the
+    /// live stream never saw is still shown instead of leaving an empty turn.
     var displayRows: [BotUIRow] {
-        guard let turn = live?.turn else { return visibleRows }
-        return visibleRows.filter { !(Self.isAnswer($0) && Self.turn(of: $0) == turn) }
+        guard let live, live.turn != nil else { return visibleRows }
+        return visibleRows.filter { !(Self.isAnswer($0) && live.suppressesDurableAnswer($0)) }
     }
 
     /// IDs of the interactive cards currently drawn as one-line settled
@@ -677,7 +692,7 @@ final class BotChatModel: ObservableObject {
         // into an already running turn keeps the existing line. A stopped or
         // finalized turn keeps its live text, so `live != nil` alone does not
         // mean this send is steering.
-        if runningTurnID == nil { markAwaitingTurn() }
+        if runningTurnID == nil { markAwaitingTurn(nonce: nonce) }
         if files.isEmpty, driver == nil, fixtureActions, runningTurnID == nil {
             beginTurn(turnID: "fixture-turn")
         }
@@ -715,7 +730,7 @@ final class BotChatModel: ObservableObject {
         }
         guard !text.isEmpty || !imported.isEmpty else {
             rows.removeAll { $0.id == localID }
-            clearAwaitingTurn()
+            if awaitingTurnNonce == nonce { clearAwaitingTurn() }
             if let checklist { invalidateChecklistSend(checklist) }
             return
         }
@@ -845,23 +860,76 @@ final class BotChatModel: ObservableObject {
     }
 
 
-    func stop() {
+    @discardableResult
+    func stop() -> Task<Void, Never>? {
+        let wasAwaiting = awaitingTurn
         clearAwaitingTurn()
         lineSuppressed = true
-        guard let turnID = runningTurnID else { return }
-        cancelledTurnIDs.insert(turnID)
-        runningTurnID = nil
-        streamingText = nil
-        stream.cancel()
-        actionLog.append("stop:\(turnID)")
-        scheduleIdleSleep(reset: true)
-        Task { await driver?.stopCurrentTurn(turnID) }
+        deltaFlush?.cancel()
+        deltaFlush = nil
+        pendingDelta = ""
+        // A queued (not yet dispatched) send is rolled back with the stop: its
+        // local echo disappears and it is dropped from the outbox, so a stop
+        // can never let a phantom turn replay on a later rebind.
+        var queuedChatKeys: [String] = []
+        for (key, state) in actionStates where state == .queued && key.hasPrefix("chat:") {
+            queuedChatKeys.append(key)
+        }
+        let hadQueued = !queuedChatKeys.isEmpty
+        if hadQueued {
+            for key in queuedChatKeys {
+                actionStates.removeValue(forKey: key)
+                let localRowID = String(key.dropFirst("chat:".count))
+                rows.removeAll { $0.id == localRowID }
+            }
+        }
+        if let turnID = runningTurnID {
+            cancelledTurnIDs.insert(turnID)
+            endedTurnIDs.insert(turnID)
+            runningTurnID = nil
+            if var liveTurn = live, !liveTurn.ended {
+                liveTurn.ended = true
+                live = liveTurn
+            }
+            streamingText = nil
+            stream.cancel()
+            actionLog.append("stop:\(turnID)")
+            scheduleIdleSleep(reset: true)
+            return Task { _ = await driver?.stopCurrentTurn(turnID) }
+        } else if var liveTurn = live {
+            let turnID = liveTurn.turn.map(String.init)
+            if let turnID {
+                cancelledTurnIDs.insert(turnID)
+                endedTurnIDs.insert(turnID)
+            }
+            if !liveTurn.ended {
+                liveTurn.ended = true
+                live = liveTurn
+                streamingText = nil
+                stream.cancel()
+                actionLog.append("stop:\(turnID ?? "live")")
+                scheduleIdleSleep(reset: true)
+                return Task { _ = await driver?.stopCurrentTurn(turnID) }
+            } else if hadQueued {
+                actionLog.append("stop:queued")
+                scheduleIdleSleep(reset: true)
+                return Task { _ = await driver?.stopCurrentTurn(nil) }
+            }
+        } else if wasAwaiting || hadQueued {
+            streamingText = nil
+            stream.cancel()
+            actionLog.append(hadQueued && !wasAwaiting ? "stop:queued" : "stop:awaiting")
+            scheduleIdleSleep(reset: true)
+            return Task { _ = await driver?.stopCurrentTurn(nil) }
+        }
+        return nil
     }
 
     func beginTurn(turnID: String) {
         clearAwaitingTurn()
         lineSuppressed = false
         cancelledTurnIDs.remove(turnID)
+        endedTurnIDs.remove(turnID)
         runningTurnID = turnID
         streamingText = nil
         sleepTask?.cancel()
@@ -870,15 +938,17 @@ final class BotChatModel: ObservableObject {
     }
 
     /// Start the "sent, waiting for the host to open the turn" window. If no
-    /// turn starts within 120s the fallback clears it so the line cannot hang.
-    private func markAwaitingTurn() {
+    /// turn starts within 30s the fallback clears it so the line cannot hang.
+    private func markAwaitingTurn(nonce: String? = nil) {
         lineSuppressed = false
         awaitingTurn = true
+        awaitingTurnNonce = nonce
         awaitingTurnTimeout?.cancel()
         awaitingTurnTimeout = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 120_000_000_000)
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
             guard !Task.isCancelled, let self, self.awaitingTurn else { return }
             self.awaitingTurnTimeout = nil
+            self.awaitingTurnNonce = nil
             self.awaitingTurn = false
         }
     }
@@ -887,6 +957,7 @@ final class BotChatModel: ObservableObject {
     private func clearAwaitingTurn() {
         awaitingTurnTimeout?.cancel()
         awaitingTurnTimeout = nil
+        awaitingTurnNonce = nil
         if awaitingTurn { awaitingTurn = false }
     }
 
@@ -917,29 +988,89 @@ final class BotChatModel: ObservableObject {
         // reads a card; assigning it unconditionally re-rendered the whole
         // dense transcript every poll.
         if presentation != runtimePresentation { runtimePresentation = presentation }
-        if let liveTurn = live {
+        if var liveTurn = live {
             // The durable projection is authoritative for whether a turn is
-            // still open. A `turn/end` live frame can be lost when the scene
-            // pauses or the Worker is replaced; without this check the live
-            // turn (and its failed tool rows) stayed mounted forever, keeping
-            // the lazy transcript in a placement loop after the incident.
-            if presentation.runningTurnID == nil {
-                let committed = liveTurn.turn.map { number in
-                    rows.contains { Self.isAnswer($0) && Self.turn(of: $0) == number }
-                } ?? false
-                if liveTurn.ended || committed {
-                    settleDurableLive(presentation)
+            // still open, EXCEPT that during a multi-step turn it can report
+            // `runningTurnID == nil` before the log flushes. Treating that as
+            // "closed" nuked `live` on every 800ms poll, so all bubbles of the
+            // open turn vanished and reappeared (the 「有回复却不显示」 symptom).
+            if let durableRunningTurn = presentation.runningTurnID {
+                if cancelledTurnIDs.contains(durableRunningTurn)
+                    || endedTurnIDs.contains(durableRunningTurn) {
                     return
                 }
+                if let liveNum = liveTurn.turn {
+                    if durableRunningTurn == String(liveNum) {
+                        if !liveTurn.observedInDurable {
+                            liveTurn.observedInDurable = true
+                            live = liveTurn
+                        }
+                        if runningTurnID != durableRunningTurn {
+                            runningTurnID = durableRunningTurn
+                        }
+                        return
+                    }
+                    // A genuinely newer uncancelled turn is running on disk
+                    // while `live` still holds an older/ended turn (e.g. the
+                    // live `turn/start` was dropped). Drop the stale `live` and
+                    // fall through to track the new durable running turn.
+                    dropStaleLiveForNewDurableTurn()
+                } else if !liveTurn.ended {
+                    if runningTurnID != durableRunningTurn {
+                        runningTurnID = durableRunningTurn
+                    }
+                    lineSuppressed = false
+                    clearAwaitingTurn()
+                    return
+                } else {
+                    dropStaleLiveForNewDurableTurn()
+                }
+            } else {
+                // A turn is not open on disk. Answer, error notice, or finished
+                // card row of this turn proves it closed even when the live
+                // `tool/result` / `turn/end` frame was dropped (scene pause,
+                // rebind, Worker replacement); so does an ended turn process
+                // and a live stream that has gone quiet.
+                let committed = liveTurn.turn.map { number in
+                    rows.contains { row in
+                        guard Self.turn(of: row) == number else { return false }
+                        if Self.isAnswer(row) { return true }
+                        if Self.isNotice(row), (row.body["tone"]?.string ?? "error") == "error" {
+                            return true
+                        }
+                        if !liveTurn.hasPendingToolCalls,
+                           row.role != "user",
+                           let card = BotUICardContent.parse(row: row),
+                           card.kind == .question || card.kind == .steps {
+                            return true
+                        }
+                        return false
+                    }
+                } ?? false
+                let stoppedByUser = liveTurn.turn.map {
+                    cancelledTurnIDs.contains(String($0))
+                } ?? false
+                let durableProcessEnded = liveTurn.turn.flatMap { turnProcesses[$0] }.map {
+                    $0.endKind != nil || $0.endedAt != nil
+                } ?? false
+                let liveQuietEnoughToSettle = !liveTurn.hasPendingToolCalls
+                    && Date().timeIntervalSince(lastLiveFrameAt) >= supervision.liveIdleSettleGrace
+                if liveTurn.ended || liveTurn.observedInDurable || stoppedByUser
+                    || durableProcessEnded || committed || liveQuietEnoughToSettle {
+                    settleDurableLive(presentation)
+                }
+                return
             }
-            return
         }
         if reaction != presentation.reaction { reaction = presentation.reaction }
         if let turn = presentation.runningTurnID {
-            if runningTurnID == nil, !cancelledTurnIDs.contains(turn) {
-                runningTurnID = turn
+            if !cancelledTurnIDs.contains(turn), !endedTurnIDs.contains(turn) {
+                if runningTurnID != turn {
+                    runningTurnID = turn
+                }
+                lineSuppressed = false
+                clearAwaitingTurn()
             }
-            clearAwaitingTurn()
         } else if let turn = runningTurnID, !cancelledTurnIDs.contains(turn) {
             runningTurnID = nil
             streamingText = nil
@@ -947,8 +1078,50 @@ final class BotChatModel: ObservableObject {
             // projection is authoritative once no turn is running, so stop a
             // coalescer that is still waiting for its next pending delta.
             stream.cancel()
+            clearAwaitingTurn()
+        } else if awaitingTurn, hasDurableTurnOutcomeAfterAwaitingNonce() {
+            // Fast turn (text answer, error notice, or card-only turn) completed
+            // before any watch poll observed `runningTurnID != nil`; without
+            // this the 「等待响应」 line stayed until its timeout fallback.
+            clearAwaitingTurn()
         }
         scheduleIdleSleep()
+    }
+
+    /// Drops a `live` turn that is no longer the turn the durable projection
+    /// reports running, keeping the durable rows as the single source.
+    private func dropStaleLiveForNewDurableTurn() {
+        live = nil
+        livePresentation = nil
+        liveFish = BotLiveFishProjection(botID: context.botID)
+        fishExpiryTask?.cancel()
+        fishExpiryTask = nil
+        stream.cancel()
+        deltaFlush?.cancel()
+        deltaFlush = nil
+        pendingDelta = ""
+        streamingText = nil
+    }
+
+    /// True when the transcript already holds a durable outcome (answer, error
+    /// notice, or card) produced *after* the user row of the awaiting send.
+    private func hasDurableTurnOutcomeAfterAwaitingNonce() -> Bool {
+        guard let nonce = awaitingTurnNonce else { return false }
+        guard let userIndex = rows.lastIndex(where: {
+            $0.chatActionNonce == nonce || $0.id == "local-\(nonce)"
+        }) else {
+            return false
+        }
+        return rows.dropFirst(userIndex + 1).contains { row in
+            if Self.isAnswer(row) { return true }
+            if Self.isNotice(row), (row.body["tone"]?.string ?? "error") == "error" {
+                return true
+            }
+            if row.role != "user", BotUICardContent.parse(row: row) != nil {
+                return true
+            }
+            return false
+        }
     }
 
     /// Drop a live turn the durable projection has already closed. The next
@@ -967,6 +1140,12 @@ final class BotChatModel: ObservableObject {
         pendingDelta = ""
         streamingText = nil
         runningTurnID = nil
+        // Only clear `awaitingTurn` if a durable outcome already arrived for
+        // the awaiting send; settling a previous ended/stopped turn's `live`
+        // must never cancel a fresh post-stop/post-end send's awaiting state.
+        if awaitingTurn, hasDurableTurnOutcomeAfterAwaitingNonce() {
+            clearAwaitingTurn()
+        }
         scheduleIdleSleep(reset: true)
     }
 
@@ -1014,6 +1193,8 @@ final class BotChatModel: ObservableObject {
     func apply(_ batch: BotUIRowBatch) {
         var incoming = batch.rows[...]
         if batch.reset {
+            cancelledTurnIDs.removeAll()
+            endedTurnIDs.removeAll()
             rows.removeAll { !$0.id.hasPrefix("local-") }
             if driver != nil {
                 incoming = incoming.suffix(historyPageSize)
@@ -1300,6 +1481,7 @@ final class BotChatModel: ObservableObject {
     /// enough to re-subscribe instead of staying on the old observer.
     func replaceDriver(_ driver: BotChatDriver?) {
         self.driver = driver
+        driverGeneration &+= 1
         forceResync(.rebind)
     }
 
@@ -1740,6 +1922,9 @@ struct BotChatSupervision {
     var liveStallTimeout: TimeInterval = 20
     /// How often the live watchdog checks the page, generation and frames.
     var liveStallCheckInterval: TimeInterval = 2
+    /// A live stream this quiet is treated as closed when the durable
+    /// projection reports no running turn (a dropped `turn/end` frame).
+    var liveIdleSettleGrace: TimeInterval = 15
 
     static let production = BotChatSupervision()
 

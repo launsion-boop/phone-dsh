@@ -1272,6 +1272,12 @@ private struct BotComposerDock: View {
     var onSend: () -> Void = {}
 
     @State private var draft: String
+    /// Bumped on every send so the composer's `TextField` is rebuilt after the
+    /// draft is cleared. A live Chinese IME keeps a `markedTextRange` in the
+    /// underlying UITextView; clearing `$draft` while it is focused either gets
+    /// ignored or is re-populated by the pending IME commit callback, leaving
+    /// the sent text stuck in the composer.
+    @State private var composerResetID = 0
     @State private var pendingAttachments: [BotDraftAttachment]
     @State private var attachmentNotice: String?
     @State private var photoItems: [PhotosPickerItem] = []
@@ -1346,6 +1352,7 @@ private struct BotComposerDock: View {
                         .textFieldStyle(.plain)
                         .lineLimit(1...5)
                         .focused(focus)
+                        .id(composerResetID)
                         .padding(.vertical, isExpanded ? 12 : 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("bot.composer.input")
@@ -1616,16 +1623,24 @@ private struct BotComposerDock: View {
         // is configured yet (or its API key is missing/unreadable) so they can
         // send right after configuring one.
         guard model.ensureModelProviderReadyForSend() else { return }
+        // Dismiss the keyboard and end any active IME composition (e.g. a
+        // Pinyin `markedTextRange`) before clearing the draft; otherwise the
+        // UITextView can ignore the empty-string write while focused, or commit
+        // buffered text back into `$draft` on resign. Bumping `composerResetID`
+        // discards the old field so no deferred IME callback can repopulate it.
+        focus.wrappedValue = false
+        _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                           to: nil, from: nil, for: nil)
         draft = ""
         pendingAttachments = []
         attachmentNotice = nil
+        composerResetID &+= 1
         // Fire on the gesture itself: waiting for the runtime's accepted-send
         // callback made this cue depend on a round trip (and feel like it was
         // missing), while approval haptics already proved the generator works.
         PhoneHaptics.thinking()
         model.send(text: text, files: files)
         onSend()
-        focus.wrappedValue = true
     }
 }
 

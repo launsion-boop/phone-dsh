@@ -127,16 +127,25 @@ extension BotUIRow {
     }
 }
 
-private extension BotJSONValue {
-    /// The row projection and the UI body are two JSON models. Bridge through
-    /// their shared Codable representation instead of re-mapping every case.
+extension BotJSONValue {
+    /// Direct structural bridge from `PhoneDSHBot.BotJSONValue` (`JSONValue`)
+    /// without per-row `JSONEncoder`/`JSONDecoder` round trips. Both models
+    /// carry exactly the same six cases, so this is value-identical.
     init(production value: PhoneDSHBot.BotJSONValue) {
-        guard let data = try? JSONEncoder().encode(value),
-              let converted = try? JSONDecoder().decode(BotJSONValue.self, from: data) else {
+        switch value {
+        case .null:
             self = .null
-            return
+        case .bool(let flag):
+            self = .bool(flag)
+        case .number(let number):
+            self = .number(number)
+        case .string(let text):
+            self = .string(text)
+        case .array(let items):
+            self = .array(items.map(BotJSONValue.init(production:)))
+        case .object(let dict):
+            self = .object(dict.mapValues(BotJSONValue.init(production:)))
         }
-        self = converted
     }
 }
 

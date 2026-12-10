@@ -538,6 +538,7 @@ actor BotProductionRowService {
     private var projectionDirty = true
     private(set) var projectionRebuildCount = 0
     private var liveGeneration = 0
+    private var activeLiveContinuation: AsyncStream<BotLiveTurnFrame>.Continuation?
     /// Read-only evidence of session-log records the last `rebuild()` skipped.
     private(set) var sessionLogDiagnostics = BotDSHSessionLogDiagnostics.empty
     /// The realtime lane's verdict for `watchHealth()`: a failed read is kept
@@ -717,26 +718,52 @@ actor BotProductionRowService {
     func turnProcesses() -> [Int: BotTurnProcess] { processes }
 
     /// Live frames of the visible main-chat turn. One subscriber at a time;
-    /// a newer subscription replaces an older one, and only the current one
-    /// detaches the observer when it ends.
-    func liveFrames() -> AsyncStream<BotLiveTurnFrame> {
+    /// a newer subscription replaces and finishes an older one, installs its
+    /// observer before returning, and re-reconciles across actor re-entrancy so
+    /// an older teardown or install can never overwrite a newer subscriber.
+    ///
+    /// The observer install must be awaited here: the previous fire-and-forget
+    /// `Task { await remote.setLiveObserver … }` raced the live loop, so a
+    /// subscription that ended immediately after attaching could leave the
+    /// remote with a dead observer (or none at all) and the open turn's live
+    /// text never reached the transcript.
+    func liveFrames() async -> AsyncStream<BotLiveTurnFrame> {
         liveGeneration += 1
         let generation = liveGeneration
+        activeLiveContinuation?.finish()
+        activeLiveContinuation = nil
         let (stream, continuation) = AsyncStream<BotLiveTurnFrame>.makeStream(bufferingPolicy: .bufferingNewest(512))
         guard let remote else {
             continuation.finish()
             return stream
         }
+        activeLiveContinuation = continuation
         continuation.onTermination = { [weak self] _ in
             Task { await self?.endLive(generation: generation) }
         }
-        Task { await remote.setLiveObserver { frame in continuation.yield(frame) } }
+        await remote.setLiveObserver { frame in continuation.yield(frame) }
+        if generation != liveGeneration {
+            continuation.finish()
+            await syncLiveObserver()
+        }
         return stream
     }
 
     private func endLive(generation: Int) async {
         guard generation == liveGeneration else { return }
+        activeLiveContinuation = nil
         await remote?.setLiveObserver(nil)
+    }
+
+    /// Re-installs the observer for the newest subscriber after actor
+    /// re-entrancy moved `liveGeneration` while an await was in flight.
+    private func syncLiveObserver() async {
+        guard let remote else { return }
+        if let current = activeLiveContinuation {
+            await remote.setLiveObserver { frame in current.yield(frame) }
+        } else {
+            await remote.setLiveObserver(nil)
+        }
     }
 
     func presentation() async throws -> BotRuntimePresentation {
@@ -867,6 +894,20 @@ actor BotProductionRowService {
     }
 
     func stopCurrentTurn(turnID: String?) async throws {
+        // An explicit user Stop must cancel any queued/in-flight pending-action
+        // replay and drop this Bot's deferred rows BEFORE the turn is stopped
+        // (and even when the engine is offline), so a stopped turn can never
+        // phantom-replay on a later rebind.
+        let botID = environment.botID
+        await MainActor.run {
+            _ = ChatModel.shared.botRuntime?.cancelPendingActionReplay(for: botID)
+        }
+        let cleared = (try? await environment.domain.clearPendingActions(botID: botID)) ?? 0
+        if cleared > 0 {
+            await MainActor.run {
+                ChatModel.appendDiagnostic("bot-stop-clear-pending bot=\(botID) cleared=\(cleared)")
+            }
+        }
         guard let stopping = await environment.currentTurnStopping() else {
             throw BotProductionError.brainUnavailable
         }

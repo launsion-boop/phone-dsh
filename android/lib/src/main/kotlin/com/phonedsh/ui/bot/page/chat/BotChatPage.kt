@@ -909,6 +909,8 @@ private fun BotComposer(
     onInteraction: () -> Unit,
 ) {
     val tokens = LocalUiTokens.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var picking by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     val isExpanded = inputFocused || state.draft.isNotEmpty() || state.draftAttachments.isNotEmpty()
@@ -1061,7 +1063,14 @@ private fun BotComposer(
                         enabled = if (state.runningTurnID != null && !canSend) true else canSend,
                         role = Role.Button,
                     ) {
-                        if (state.runningTurnID != null && !canSend) onStop() else onSend()
+                        if (state.runningTurnID != null && !canSend) onStop() else {
+                            // Commit/close the IME composition before the draft is cleared by the
+                            // send, so a live Chinese IME cannot re-populate the composer with the
+                            // already-sent text (mirrors BotChatPage.swift `composerResetID`).
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            onSend()
+                        }
                     }
                     .semantics {
                         contentDescription = when {
