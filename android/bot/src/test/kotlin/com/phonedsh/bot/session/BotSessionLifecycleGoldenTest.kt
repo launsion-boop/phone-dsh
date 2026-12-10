@@ -347,6 +347,12 @@ class BotSessionLifecycleGoldenTest {
                     row["kind"] = "textDelta"
                     row["text"] = frame.text
                 }
+                BotSessionLiveFrame.ReasoningStarted -> row["kind"] = "reasoningStarted"
+                is BotSessionLiveFrame.ToolCallProgress -> {
+                    row["kind"] = "toolCallProgress"
+                    row["name"] = frame.name
+                    row["bytes"] = frame.bytes.toString()
+                }
                 is BotSessionLiveFrame.Event -> {
                     row["kind"] = "event"
                     row["type"] = frame.type

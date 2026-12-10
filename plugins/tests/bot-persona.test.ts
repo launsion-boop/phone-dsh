@@ -46,7 +46,9 @@ test('activity guidance teaches one short, object-bearing, result-carrying sente
       assert.ok(persona.includes('下一句要接住上一句的真实结果'))
       assert.ok(persona.includes('不要往未声明的字段写 intent'))
       assert.ok(persona.includes('不另开摘要模型或请求'))
-      assert.ok(persona.includes('不调用专用活动工具'))
+      assert.ok(persona.includes('SetStatus'))
+      assert.ok(persona.includes('并行调用 `SetStatus`'))
+      assert.ok(persona.includes('纯问答/纯推理禁止单独调用 `SetStatus`'))
       assert.ok(persona.includes('不为刷新气泡发旁白'))
       assert.equal(persona.includes('不要包含文件名、路径、扩展名、网址、命令、内部 ID 或代码'), false,
         'zh must not keep the generalized filename/path prohibition')
@@ -61,8 +63,10 @@ test('activity guidance teaches one short, object-bearing, result-carrying sente
       assert.ok(persona.includes('the next sentence must build on the real result'))
       assert.ok(persona.includes('never write intent into an undeclared field'))
       assert.ok(persona.includes('no separate summary model or request'))
-      assert.ok(persona.includes('no dedicated activity tool'))
-      assert.ok(persona.includes('no narration just to refresh the bubble'))
+      assert.ok(persona.includes('SetStatus'))
+      assert.ok(persona.includes('IN PARALLEL in the same assistant turn'))
+      assert.ok(persona.includes('never call `SetStatus` alone on quick or tool-free pure-reasoning replies'))
+      assert.ok(persona.includes('narration just to refresh the bubble'))
       assert.equal(persona.includes('Do not include filenames, paths, extensions, URLs, commands, internal IDs or code'), false,
         'en must not keep the generalized filename/path prohibition')
     }

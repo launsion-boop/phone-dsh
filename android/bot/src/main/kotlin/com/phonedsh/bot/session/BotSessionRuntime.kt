@@ -52,6 +52,15 @@ public sealed interface BotSessionLiveFrame {
 
     public data class TextDelta(public val text: String) : BotSessionLiveFrame
 
+    /** The model entered reasoning/thinking before text or tool execution. */
+    public data object ReasoningStarted : BotSessionLiveFrame
+
+    /** The model is streaming tool-call arguments (e.g. writing code) before `tool/call`. */
+    public data class ToolCallProgress(
+        public val name: String,
+        public val bytes: Int,
+    ) : BotSessionLiveFrame
+
     public data class Event(
         public val type: String,
         public val event: JsonValue,
@@ -1005,6 +1014,10 @@ public class BotSessionRuntime(
         val resultTexts = ArrayList<String>()
         val toolNames = HashMap<String, String>()
         var suppressWrapUp = false
+        var streamReasoningEmitted = false
+        var streamToolName = ""
+        var streamToolBytes = 0
+        var streamToolLastReportedKb = -1
 
         fun publish(frame: BotSessionLiveFrame) {
             if (!live) return
@@ -1038,13 +1051,56 @@ public class BotSessionRuntime(
                 val streamFrame = value["frame"] as? JsonObject
                 val frameType = (streamFrame?.members?.get("type") as? JsonString)?.value
                 val chunk = streamFrame?.members?.get("chunk") as? JsonObject
-                if (frameType == "start") publish(BotSessionLiveFrame.StreamStart)
-                if (frameType == "chunk" &&
-                    (chunk?.members?.get("type") as? JsonString)?.value == "text-delta"
-                ) {
-                    val text = (chunk.members["text"] as? JsonString)?.value
-                    if (!text.isNullOrEmpty() && !suppressWrapUp) {
-                        publish(BotSessionLiveFrame.TextDelta(text))
+                if (frameType == "start") {
+                    streamReasoningEmitted = false
+                    streamToolName = ""
+                    streamToolBytes = 0
+                    streamToolLastReportedKb = -1
+                    publish(BotSessionLiveFrame.StreamStart)
+                }
+                if (frameType == "chunk") {
+                    when ((chunk?.members?.get("type") as? JsonString)?.value) {
+                        "text-delta" -> {
+                            streamToolName = ""
+                            streamToolBytes = 0
+                            val text = (chunk.members["text"] as? JsonString)?.value
+                            if (!text.isNullOrEmpty() && !suppressWrapUp) {
+                                publish(BotSessionLiveFrame.TextDelta(text))
+                            }
+                        }
+                        "reasoning-delta" -> {
+                            val text = (chunk.members["text"] as? JsonString)?.value
+                            if (!text.isNullOrEmpty() && !streamReasoningEmitted) {
+                                streamReasoningEmitted = true
+                                publish(BotSessionLiveFrame.ReasoningStarted)
+                            }
+                        }
+                        "tool-input-start", "tool-input-delta", "tool-call" -> {
+                            streamReasoningEmitted = false
+                            val part = (chunk.members["toolCall"] as? JsonObject)
+                                ?: (chunk.members["tool"] as? JsonObject)
+                            val name = (part?.members?.get("toolName") as? JsonString)?.value
+                                ?: (chunk.members["toolName"] as? JsonString)?.value
+                                ?: (part?.members?.get("name") as? JsonString)?.value
+                                ?: ""
+                            if (name.isNotEmpty()) {
+                                if (name != streamToolName) {
+                                    streamToolName = name
+                                    streamToolBytes = 0
+                                    streamToolLastReportedKb = -1
+                                }
+                                val raw = (chunk.members["delta"] as? JsonString)?.value
+                                    ?: (chunk.members["textDelta"] as? JsonString)?.value
+                                    ?: (part?.members?.get("arguments") as? JsonString)?.value
+                                    ?: ""
+                                streamToolBytes += raw.toByteArray(Charsets.UTF_8).size
+                                val kb = streamToolBytes / 1024
+                                if (kb != streamToolLastReportedKb) {
+                                    streamToolLastReportedKb = kb
+                                    publish(BotSessionLiveFrame.ToolCallProgress(name, streamToolBytes))
+                                }
+                            }
+                        }
                     }
                 }
                 continue

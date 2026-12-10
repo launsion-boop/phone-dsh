@@ -152,6 +152,64 @@ public object BotActivityReducer {
             BotActivityCategory.MESSAGING, "创建协作 Bot",
             objectKeys = listOf("name"), allowsPublicText = false,
         ),
+        // Built-in browser (P04 native MCP tools) — one concrete phrase each so the
+        // activity line names the actual browser step instead of "等待操作结果".
+        "browser_navigate" to Rule(BotActivityCategory.BROWSING, "正在打开网页", objectKeys = listOf("url"), objectKind = ObjectKind.URL),
+        "browser_snapshot" to Rule(BotActivityCategory.BROWSING, "正在查看页面"),
+        "browser_screenshot" to Rule(BotActivityCategory.BROWSING, "正在截取网页"),
+        "browser_click" to Rule(BotActivityCategory.BROWSING, "正在点击网页元素"),
+        "browser_fill" to Rule(BotActivityCategory.BROWSING, "正在填写网页表单"),
+        "browser_press" to Rule(BotActivityCategory.BROWSING, "正在操作网页"),
+        "browser_select_option" to Rule(BotActivityCategory.BROWSING, "正在选择网页选项"),
+        "browser_scroll" to Rule(BotActivityCategory.BROWSING, "正在滚动页面"),
+        "browser_wait_for" to Rule(BotActivityCategory.BROWSING, "正在等待页面响应"),
+        "browser_fetch" to Rule(BotActivityCategory.BROWSING, "正在请求网页接口"),
+        "browser_eval" to Rule(BotActivityCategory.BROWSING, "正在检查页面状态"),
+        "browser_handoff" to Rule(BotActivityCategory.WAITING, "等你操作浏览器", allowsPublicText = false),
+        // Device discovery / phone control / BLE families (P26 host tools).
+        "bluetooth.scan" to Rule(BotActivityCategory.SEARCHING, "找找设备"),
+        "network.browse" to Rule(BotActivityCategory.SEARCHING, "看看网络"),
+        "android_connect" to Rule(BotActivityCategory.RUNNING, "连接手机"),
+        "android_status" to Rule(BotActivityCategory.READING, "看看手机状态"),
+        "android_device_info" to Rule(BotActivityCategory.READING, "看设备信息"),
+        "android_shell" to Rule(BotActivityCategory.RUNNING, "在手机上操作"),
+        "android_screenshot" to Rule(BotActivityCategory.READING, "看看屏幕"),
+        "android_ui_dump" to Rule(BotActivityCategory.READING, "看看界面"),
+        "android_tap" to Rule(BotActivityCategory.RUNNING, "点点屏幕"),
+        "android_swipe" to Rule(BotActivityCategory.RUNNING, "滑一下屏幕"),
+        "android_key" to Rule(BotActivityCategory.RUNNING, "按一下键"),
+        "android_input_text" to Rule(BotActivityCategory.RUNNING, "输入文字"),
+        "android_launch_app" to Rule(BotActivityCategory.RUNNING, "打开应用"),
+        "android_force_stop" to Rule(BotActivityCategory.RUNNING, "关掉应用"),
+        "android_clear_app_data" to Rule(BotActivityCategory.RUNNING, "清除应用数据"),
+        "android_set_app_enabled" to Rule(BotActivityCategory.RUNNING, "启用或停用应用"),
+        "android_install_apk" to Rule(
+            BotActivityCategory.RUNNING, "安装应用",
+            objectKeys = listOf("path"), pathKeys = setOf("path"),
+        ),
+        "android_install_existing_app" to Rule(BotActivityCategory.RUNNING, "恢复应用"),
+        "android_uninstall_app" to Rule(BotActivityCategory.RUNNING, "卸载应用"),
+        "android_app_permission" to Rule(BotActivityCategory.RUNNING, "调整应用权限"),
+        "android_list_packages" to Rule(BotActivityCategory.SEARCHING, "看看有哪些应用", objectKeys = listOf("query")),
+        "android_package_info" to Rule(BotActivityCategory.READING, "看看应用信息"),
+        "android_list_users" to Rule(BotActivityCategory.READING, "看看用户"),
+        "android_open_uri" to Rule(
+            BotActivityCategory.BROWSING, "打开链接",
+            objectKeys = listOf("uri", "url"), objectKind = ObjectKind.URL,
+        ),
+        "android_logcat" to Rule(BotActivityCategory.READING, "看看手机情况"),
+        "android_list_apk_files" to Rule(BotActivityCategory.SEARCHING, "找找安装包"),
+        "android_delete_apk_file" to Rule(
+            BotActivityCategory.RUNNING, "删除安装包",
+            objectKeys = listOf("path"), pathKeys = setOf("path"),
+        ),
+        "android_command_help" to Rule(BotActivityCategory.READING, "看看怎么操作"),
+        "ble_devices" to Rule(BotActivityCategory.SEARCHING, "找找设备"),
+        "ble_read" to Rule(BotActivityCategory.READING, "看看设备状态", objectKeys = listOf("device_name", "deviceName")),
+        "ble_alert" to Rule(BotActivityCategory.RUNNING, "让设备提醒", objectKeys = listOf("device_name", "deviceName")),
+        "ble_link_tools" to Rule(BotActivityCategory.READING, "看看设备功能", objectKeys = listOf("device_name", "deviceName")),
+        "ble_link_call" to Rule(BotActivityCategory.RUNNING, "操作设备", objectKeys = listOf("device_name", "deviceName")),
+        "ble_link_result" to Rule(BotActivityCategory.READING, "看看设备反馈", objectKeys = listOf("device_name", "deviceName")),
     )
 
     private val unknownRule = Rule(BotActivityCategory.GENERIC, "等待操作结果")
@@ -203,6 +261,49 @@ public object BotActivityReducer {
         val time: Long,
     )
 
+    private val leadingIsRegex = Regex("(?i)^is\\s+")
+    private val whitespaceRegex = Regex("\\s+")
+    private val trailingSetStatusPunctuation = setOf('。', '！', '？', '!', '?', '；', ';', '，', ',', '、', '.')
+
+    /**
+     * Grok-Bot-style `SetStatus` sanitizer (`qDt`): collapses whitespace,
+     * strips a leading `"is "`, rejects credential-like strings, capitalizes
+     * leading ASCII letters, and caps length (28 chars for CJK, 60 for Latin).
+     */
+    public fun cleanSetStatus(raw: String?): String? {
+        if (raw == null) return null
+        var text = raw.trim().replace(whitespaceRegex, " ")
+        if (text.isEmpty()) return null
+        text = text.replaceFirst(leadingIsRegex, "")
+        while (text.isNotEmpty() && text.last() in trailingSetStatusPunctuation) {
+            text = text.dropLast(1)
+        }
+        text = text.trim()
+        if (text.isEmpty()) return null
+        if (credentialRegex.containsMatchIn(text)) return null
+        val first = text.first()
+        if (first in 'a'..'z') {
+            text = first.uppercaseChar() + text.substring(1)
+        }
+        val hasCjk = text.any { ch -> ch.code in 0x3400..0x4DBF || ch.code in 0x4E00..0x9FFF }
+        val limit = if (hasCjk) 28 else 60
+        return if (text.length > limit) text.take(limit - 1) + "…" else text
+    }
+
+    private fun isSetStatusTool(rawName: String): Boolean =
+        bareToolName(rawName).equals("SetStatus", ignoreCase = true)
+
+    /**
+     * The turn's latest `SetStatus` phrase. It is ephemeral: it survives its own
+     * `tool/result` and is replaced by a newer `SetStatus`, a visible tool call,
+     * a streaming reply, or `turn/end` (spec/bot/v1/tool-contracts.md §13).
+     */
+    private data class ActiveSetStatus(
+        val text: String,
+        val index: Int,
+        val time: Long,
+    )
+
     /** Fold the open turn's ordered events into the single visible [BotActivity]. */
     public fun activity(events: List<BotSessionLogRecord>): BotActivity? {
         val firstEvent = events.firstOrNull() ?: return null
@@ -210,6 +311,7 @@ public object BotActivityReducer {
         val pending = mutableListOf<PendingCall>()
         val seenIds = mutableSetOf<String>()
         var lastReturn: LastReturn? = null
+        var activeSetStatus: ActiveSetStatus? = null
         var phase: Phase? = null
         var currentStep: Int? = null
         var streamText = ""
@@ -230,6 +332,7 @@ public object BotActivityReducer {
             when (event.type) {
                 "turn/start" -> {
                     currentStep = null
+                    activeSetStatus = null
                     clearCandidate()
                 }
                 "step/start" -> {
@@ -270,6 +373,16 @@ public object BotActivityReducer {
                     if (id.isNotEmpty() && !seenIds.add(id)) return@forEachIndexed
                     val name = (event.data["name"] as? JsonString)?.value.orEmpty()
                     val args = parseArguments(event.data["arguments"])
+                    if (isSetStatusTool(name)) {
+                        // Ephemeral status: never enters the pending/visible tool list,
+                        // never reaches the transcript (BotDisplayContract hides it).
+                        val rawStatus = (args["status"] as? JsonString)?.value
+                            ?: (args["detail"] as? JsonString)?.value
+                        cleanSetStatus(rawStatus)?.let { cleaned ->
+                            activeSetStatus = ActiveSetStatus(text = cleaned, index = index, time = time)
+                        }
+                        return@forEachIndexed
+                    }
                     pending += PendingCall(
                         id = id,
                         name = name,
@@ -287,19 +400,27 @@ public object BotActivityReducer {
                     }
                     if (matchIndex < 0) return@forEachIndexed
                     val call = pending.removeAt(matchIndex)
+                    // Cosmetic-only tools (`FishAction`, `SetStatus`) never become the
+                    // visible activity step even when a result arrives for them.
+                    if (!com.phonedsh.bot.rows.BotDisplayContract.isToolCallVisible(call.name)) {
+                        return@forEachIndexed
+                    }
                     val messageObj = (event.data["message"] as? JsonObject)?.members
                     val isError = (messageObj?.get("isError") as? JsonBool)?.value == true ||
                         event.data["error"] is JsonObject
                     lastReturn = LastReturn(call, index, isError, time)
                 }
                 "turn/end" -> {
+                    activeSetStatus = null
                     clearCandidate()
                     return null
                 }
             }
         }
 
-        val activeCall = pending.lastOrNull()
+        val activeCall = pending.lastOrNull {
+            com.phonedsh.bot.rows.BotDisplayContract.isToolCallVisible(it.name)
+        }
         if (activeCall != null) {
             return BotActivity(
                 status = BotActivityStatus.TOOL_RUNNING,
@@ -309,27 +430,56 @@ public object BotActivityReducer {
             )
         }
         val latestPhase = phase
-        if (latestPhase != null && latestPhase.streaming && latestPhase.index > (lastReturn?.index ?: -1)) {
+        val lastToolOrStatusIndex = maxOf(lastReturn?.index ?: -1, activeSetStatus?.index ?: -1)
+        if (latestPhase != null && latestPhase.streaming && latestPhase.index > lastToolOrStatusIndex) {
             return BotActivity(
                 status = BotActivityStatus.STREAMING,
-                detail = "正在回复",
+                detail = "正在输入…",
                 category = BotActivityCategory.REPLYING,
                 startedAt = latestPhase.time,
             )
         }
+        val status = activeSetStatus
         val ret = lastReturn
-        if (ret != null) {
+        if (ret != null && ret.failed) {
+            if (status != null && status.index > ret.index) {
+                return BotActivity(
+                    status = BotActivityStatus.TOOL_RUNNING,
+                    detail = status.text,
+                    category = BotActivityCategory.GENERIC,
+                    startedAt = status.time,
+                )
+            }
             val started = if (latestPhase != null && latestPhase.index > ret.index) latestPhase.time else ret.time
             return BotActivity(
                 status = BotActivityStatus.THINKING,
-                detail = if (ret.failed) "这步遇到问题" else ret.call.resolution.text,
+                detail = "上一步遇到问题，正在调整…",
                 category = BotActivityCategory.REVIEWING,
                 startedAt = started,
             )
         }
+        if (status != null) {
+            return BotActivity(
+                status = BotActivityStatus.TOOL_RUNNING,
+                detail = status.text,
+                category = BotActivityCategory.GENERIC,
+                startedAt = status.time,
+            )
+        }
+        if (ret != null) {
+            // Carry forward the completed tool call's action phrase and category
+            // instead of flashing a transient "正在整理结果…" that the next
+            // SetStatus, tool call or streaming reply immediately replaces.
+            return BotActivity(
+                status = BotActivityStatus.TOOL_RUNNING,
+                detail = ret.call.resolution.text,
+                category = ret.call.resolution.category,
+                startedAt = ret.call.time,
+            )
+        }
         return BotActivity(
             status = BotActivityStatus.THINKING,
-            detail = "",
+            detail = "正在思考…",
             category = BotActivityCategory.THINKING,
             startedAt = latestPhase?.time ?: startTime,
         )

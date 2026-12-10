@@ -112,7 +112,20 @@ public object BotApprovalPatternAnalyzer {
             policy = BotToolPolicy.ASK,
             label = it.label,
             detail = it.detail,
+            actionClass = actionClass(it.kind),
         )
+    }
+
+    /**
+     * The standing-approval class one destructive pattern belongs to. The
+     * pattern itself stays the exact audit/instance key; the class is only the
+     * key a standing decision is stored under. Network patterns no longer
+     * reach this analyzer, so they have no class.
+     */
+    public fun actionClass(kind: String): BotActionClass? = when (kind) {
+        "rm-destructive", "find-delete" -> BotActionClass.EXEC_DELETE
+        "git-destructive" -> BotActionClass.EXEC_GIT_RESET
+        else -> null
     }
 
     private fun match(

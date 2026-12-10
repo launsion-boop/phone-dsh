@@ -25,7 +25,7 @@ class BotActivityReducerTest {
     )
 
     @Test
-    fun `initial turn start emits empty detail with no placeholder text`() {
+    fun `initial turn start emits concise thinking label`() {
         val events = listOf(
             record("turn/start", 1, 1_000L),
             record("step/start", 2, 1_050L, mapOf("step" to JsonNumber("1"))),
@@ -34,7 +34,7 @@ class BotActivityReducerTest {
         assertEquals(
             BotActivity(
                 status = BotActivityStatus.THINKING,
-                detail = "",
+                detail = "正在思考…",
                 category = BotActivityCategory.THINKING,
                 startedAt = 1_050L,
             ),
@@ -140,7 +140,7 @@ class BotActivityReducerTest {
     }
 
     @Test
-    fun `tool result transitions to reviewing or failure and stream transitions to replying`() {
+    fun `tool result transitions to reviewing or failure and stream transitions to typing`() {
         val events = mutableListOf(
             record("turn/start", 1, 1_000L),
             record(
@@ -160,7 +160,7 @@ class BotActivityReducerTest {
             ),
         )
         val failed = BotActivityReducer.activity(events)
-        assertEquals("这步遇到问题", failed?.detail)
+        assertEquals("上一步遇到问题，正在调整…", failed?.detail)
         assertEquals(BotActivityCategory.REVIEWING, failed?.category)
 
         events += record(
@@ -168,7 +168,7 @@ class BotActivityReducerTest {
             mapOf("channel" to JsonString("text"), "text" to JsonString("好的")),
         )
         val streaming = BotActivityReducer.activity(events)
-        assertEquals("正在回复", streaming?.detail)
+        assertEquals("正在输入…", streaming?.detail)
         assertEquals(BotActivityCategory.REPLYING, streaming?.category)
 
         events += record("turn/end", 5, 3_000L)

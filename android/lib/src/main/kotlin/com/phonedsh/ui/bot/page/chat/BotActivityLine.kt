@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -49,9 +50,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phonedsh.ui.HomeMetrics
+import com.phonedsh.ui.bot.state.BotActivity
 import com.phonedsh.ui.bot.state.BotActivityCategory
+import com.phonedsh.ui.bot.state.BotActivityPacer
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
+import kotlinx.coroutines.delay
 
 private val suppressedBubblePlaceholders: Set<String> = setOf(
     "等待响应",
@@ -166,12 +171,55 @@ internal fun BotActivityBubbleBand(
     problem: Boolean,
     pageActive: Boolean,
     modifier: Modifier = Modifier,
+    activity: BotActivity? = null,
+    turnActive: Boolean = visible && !quiet && !problem,
 ) {
     val reducedMotion = systemReducedMotion(pageActive to quiet to problem)
     val fadeMs = if (reducedMotion || !pageActive) 0 else BotChatMetrics.ACTIVITY_BUBBLE_FADE_MS
     val bandHeight = botActivityBandHeightDp(LocalDensity.current.fontScale).dp
-    val displayText = botActivityDisplayText(text = text, category = category, problem = problem)
-    val showBubble = visible && (displayText.isNotEmpty() || problem)
+
+    // Grok-Bot-parity pacing (`BotActivityPacer`): 800ms dwell, 800ms gap hold,
+    // 2.5s thinking / 5s generic quiet window, 220ms exit freeze, 60s timer.
+    // Without a pacer this band showed the raw reducer step, so a concrete tool
+    // phrase was replaced mid-step by rotation and dropped to blank during the
+    // gap between two tools.
+    val pacer = remember { BotActivityPacer() }
+    var tickVersion by remember { mutableIntStateOf(0) }
+    val effectiveActivity = if (visible) activity else null
+
+    // Re-drive the pacer synchronously ONLY when upstream inputs change; timer
+    // ticks call `tick` below so a periodic recomposition cannot reset dwell.
+    remember(effectiveActivity, turnActive, quiet, problem) {
+        pacer.receive(
+            rawNext = effectiveActivity,
+            turnActive = turnActive,
+            urgent = quiet || problem,
+            problem = problem,
+            now = System.currentTimeMillis(),
+        )
+        Unit
+    }
+    // Subscribe this composition to the earliest wake deadline the pacer holds.
+    val observedTick = tickVersion
+    val nextDeadline = pacer.nextDeadline
+    LaunchedEffect(pageActive, nextDeadline, observedTick) {
+        if (!pageActive || nextDeadline == null) return@LaunchedEffect
+        val waitMs = (nextDeadline - System.currentTimeMillis()).coerceAtLeast(1L)
+        delay(waitMs)
+        pacer.tick(System.currentTimeMillis())
+        tickVersion += 1
+    }
+
+    val rawDisplay = if (activity != null || pacer.isExiting) {
+        pdshLocalize(pacer.displayText)
+    } else {
+        botActivityDisplayText(text = text, category = category, problem = problem)
+    }
+    val showBubble = if (activity != null || pacer.isExiting) {
+        pacer.isVisible && (problem || rawDisplay.isNotEmpty())
+    } else {
+        visible && (rawDisplay.isNotEmpty() || problem)
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -188,11 +236,11 @@ internal fun BotActivityBubbleBand(
             label = "bot-activity-band-fade",
         ) {
             BotActivityLine(
-                text = displayText,
+                text = rawDisplay,
                 quiet = quiet,
                 problem = problem,
                 pageActive = pageActive,
-                category = category,
+                category = pacer.shown?.category ?: category,
             )
         }
     }

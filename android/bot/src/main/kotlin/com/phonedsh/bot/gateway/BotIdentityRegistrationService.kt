@@ -31,7 +31,7 @@ public object BotToolNames {
         "browser_switch_tab", "browser_close_tab", "browser_clear_data", "browser_handoff",
     )
     public val TEAM_TOOLS: Set<String> = setOf("SendToAgent", "CreateTeammate")
-    public val BOT_TOOLS: Set<String> = setOf("FishAction", "attach_to_model")
+    public val BOT_TOOLS: Set<String> = setOf("FishAction", "SetStatus", "attach_to_model")
     public val DEVICE_DISCOVERY_TOOLS: Set<String> =
         com.phonedsh.bot.devicebot.BotDeviceDiscoveryToolNames.ALL
 

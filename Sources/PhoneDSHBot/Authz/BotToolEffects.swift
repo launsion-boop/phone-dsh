@@ -118,6 +118,7 @@ public enum BotToolEffectClassifier {
         "show_callout": ("显示提示卡片", "Show a callout card"),
         "ReportVerification": ("记录验证结论", "Record a verification verdict"),
         "FishAction": ("播放角色动作", "Play a character action"),
+        "SetStatus": ("更新状态提示", "Update status indicator"),
         "RequestApproval": ("请求用户授权", "Request user approval"),
     ]
 

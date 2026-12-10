@@ -90,6 +90,7 @@ have no useful object and use a label only.
 | `SendToAgent` | `bot_name` | `给其他 Bot 发消息 · <bot_name>` |
 | `CreateTeammate` | `name` | `创建协作 Bot · <name>` |
 | `FishAction` | hidden | never displayed; correlation only |
+| `SetStatus` | hidden (`status` / `detail`) | Grok-Bot-style ephemeral progress phrase; hidden from transcript rows, persists across its own `tool/result` until superseded by a visible tool, a newer `SetStatus`, streaming reply, or `turn/end` |
 | unknown visible tool | none | `等待操作结果` |
 
 ## Explicit non-sources
@@ -145,7 +146,9 @@ action + this task's short object
 result. Full paths, long URLs, whole commands, JSON, raw long answers and technical
 parameters stay off the line; credentials and internal ids are not allowed. Keep
 `等待响应` as the no-evidence state, and state that the client uses real events and that no
-extra status tool, summary model or extra request exists; the only added model-facing field
+summary model or extra request exists: the only status affordance is the App-owned,
+zero-side-effect `SetStatus` tool (`ui.SetStatus`, auto policy, emitted in parallel with real
+tools and never in a standalone turn). The only added model-facing field
 is the seven-tool `activity` declared by the wrapper, which is stripped before identity/approval digesting and before the handler.
 The final answer
 stays brief; at a meaningful progress, result or direction-change node the same main model

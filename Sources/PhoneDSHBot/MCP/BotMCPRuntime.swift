@@ -2086,6 +2086,8 @@ public actor BotMCPRuntime {
         case BotToolCatalog.attachToModelName:
             return try await attachToModel(arguments, call: call)
         case "SendToUser": return try await sendToUser(arguments, call: call)
+        case BotToolCatalog.setStatusName:
+            return try setStatus(arguments)
         case BotFeedbackTools.toolName:
             guard let feedbackTools else {
                 return .failure("unavailable", "反馈服务没有装配")
@@ -2095,6 +2097,19 @@ public actor BotMCPRuntime {
                 context: BotMCPRequestContext(callId: call.callId))
         default: throw BotMCPError.unknownTool(name)
         }
+    }
+
+    private func setStatus(_ arguments: BotJSONValue) throws -> BotMCPCallResult {
+        guard case .object(let args) = arguments else {
+            throw BotMCPError.invalidRequest("SetStatus 的参数必须是对象")
+        }
+        let raw = string(args["status"]) ?? string(args["detail"]) ?? ""
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw BotMCPError.invalidRequest("SetStatus 需要非空的 status 文本")
+        }
+        let capped = trimmed.count > 80 ? String(trimmed.prefix(80)) : trimmed
+        return .success(.object(["ok": .bool(true), "status": .string(capped)]))
     }
 
     /// Hand one existing image to the model as an MCP image block. The DSH MCP

@@ -301,14 +301,23 @@ final class BotActivityLineTests: XCTestCase {
         XCTAssertEqual(label.text, "读一读日记")
     }
 
-    func testDescriptionIsCappedAtTwentyCharacters() {
+    func testDescriptionIsCappedAtTheShortProgressBound() {
         let twenty = "一二三四五六七八九十一二三四五六七八九十"
         XCTAssertEqual(BotActivityPhrases.cleanedModelText(twenty), twenty)
-        let longer = twenty + "多余的字"
+        // CJK phrases cap at 28 characters including the ellipsis.
+        let longer = String(repeating: "多", count: 40)
         let capped = BotActivityPhrases.cleanedModelText(longer)
-        XCTAssertEqual(capped?.count, 20)
+        XCTAssertEqual(capped?.count, 28)
         XCTAssertEqual(capped?.hasSuffix("…"), true)
-        XCTAssertEqual(capped, String(twenty.prefix(19)) + "…")
+        XCTAssertEqual(capped, String(longer.prefix(27)) + "…")
+        // Latin phrases cap at 60 characters including the ellipsis.
+        let latin = String(repeating: "a", count: 80)
+        let cappedLatin = BotActivityPhrases.cleanedModelText(latin)
+        XCTAssertEqual(cappedLatin?.count, 60)
+        XCTAssertEqual(cappedLatin, String(latin.prefix(59)) + "…")
+        // A leading "is " is stripped and a leading ASCII letter is capitalized.
+        XCTAssertEqual(BotActivityPhrases.cleanedModelText("  is checking flight prices. "),
+                       "Checking flight prices")
     }
 
     // MARK: - Phase derivation

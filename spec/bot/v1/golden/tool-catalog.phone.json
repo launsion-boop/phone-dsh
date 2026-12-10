@@ -103,6 +103,17 @@
       "沒有改變任何工作狀態"
     ]
   },
+  "status": {
+    "tools": [
+      "SetStatus"
+    ],
+    "required": [
+      "status"
+    ],
+    "properties": [
+      "status"
+    ]
+  },
   "memory": {
     "updateMemory": {
       "required": [

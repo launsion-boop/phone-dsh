@@ -39,6 +39,7 @@ import com.phonedsh.ui.bot.state.BotStreamingState
 import com.phonedsh.ui.bot.state.BotTimers
 import com.phonedsh.ui.bot.state.BotTranscriptState
 import com.phonedsh.ui.bot.state.BotUiContext
+import com.phonedsh.ui.bot.state.BotUiState
 import com.phonedsh.ui.bot.state.BotUiStateDerivation
 import com.phonedsh.ui.bot.state.BotUiStateInput
 import com.phonedsh.ui.bot.state.BotUICardContent
@@ -146,6 +147,7 @@ public data class BotLiveChatTurn(
                 next = next.copy(buffer = "")
             }
             "tool/call" -> {
+                next = next.copy(buffer = "")
                 val callID = JsonSupport.string(data["callId"])
                 val name = JsonSupport.string(data["name"])
                 if (!name.isNullOrEmpty()) {
@@ -163,6 +165,9 @@ public data class BotLiveChatTurn(
                         next.copy(segments = next.segments + BotLiveSegment.Tools(listOf(callID)))
                     }
                 }
+            }
+            "tool/result" -> {
+                next = next.copy(buffer = "")
             }
             "turn/end" -> {
                 next = if (next.buffer.trim().isNotEmpty()) {
@@ -221,12 +226,23 @@ public data class BotChatSnapshot(
     public val awaitingTurn: Boolean,
     public val scrollRequestID: String?,
     public val importingAttachments: Boolean = false,
+    /** True while a cold Bot driver is still loading its initial local history (suppresses empty-state flash). */
+    public val awaitingInitialHistory: Boolean = false,
     /** Shown when an interactive send is blocked because no usable model provider is configured. */
     public val modelProviderPrompt: BotModelProviderPrompt? = null,
 ) {
-    /** True when the message area has no content (`bot.chat.empty`). */
+    /** True when the message area has no visible messages yet (`bot.chat.empty`). */
     public val isEmpty: Boolean
-        get() = rows.isEmpty() && live == null && streamingText == null
+        get() {
+            if (awaitingInitialHistory) return false
+            if (rows.isNotEmpty()) return false
+            if (streamingText?.isNotBlank() == true) return false
+            val currentLive = live ?: return true
+            if (currentLive.buffer.isNotBlank()) return false
+            return currentLive.segments.none { segment ->
+                segment is BotLiveSegment.Text && segment.text.isNotBlank()
+            }
+        }
 }
 
 /** What a checklist card sends back as one normal `chat` message. */
@@ -262,10 +278,17 @@ public class BotChatModel(
     isMainBot: Boolean = false,
     private val modelProviderPromptProvider: (() -> BotModelProviderPrompt?)? = null,
 ) {
+    private val seededRows: List<BotRow> = if (initialRows.isNotEmpty()) {
+        initialRows
+    } else {
+        driver?.cachedRowsSnapshot().orEmpty()
+    }
     private var transcript: BotTranscriptState = BotTranscriptState(
-        rows = initialRows.sortedBy { it.seq },
+        rows = seededRows.sortedBy { it.seq },
         hasMoreHistory = driver != null || fixtureHistory.isNotEmpty(),
     )
+    private var receivedInitialBatch: Boolean =
+        driver == null || driver.initialHistoryLoaded || seededRows.isNotEmpty()
     private var loadingHistory: Boolean = false
     private var actionMachine: BotActionStateMachine = BotActionStateMachine()
     private val checklistProgress: MutableMap<String, BotChecklistProgress> = LinkedHashMap()
@@ -281,6 +304,7 @@ public class BotChatModel(
     private var pendingDelta: String = ""
     private var streamingText: String? = null
     private var runningTurnID: String? = null
+    private var sawDurableRunningTurn: Boolean = false
     private var awaitingTurn: Boolean = false
     private var lineSuppressed: Boolean = false
     private var idleSleeping: Boolean = false
@@ -300,7 +324,28 @@ public class BotChatModel(
     private var nowMs: Long = clock()
     private var sequence: Long = initialRows.maxOfOrNull { it.seq } ?: 0L
     private val lineState: BotActivityLineState = BotActivityLineState()
+    private var lastLoggedActivityKey: String = ""
+    private var activeLiveSetStatus: String? = null
+    private var derivedCache: BotUiState? = null
+    private var derivedCacheKey: DerivedCacheKey? = null
     private val cancelledTurnIDs: MutableSet<String> = mutableSetOf()
+    private val endedTurnIDs: MutableSet<String> = mutableSetOf()
+
+    /**
+     * Cache key for one [BotUiState] derivation. Every member is either an
+     * identity-stable reference (replaced only when the underlying list/map is
+     * rebuilt) or a value that changes exactly when the derived rows can.
+     */
+    private data class DerivedCacheKey(
+        val rows: List<BotRow>,
+        val liveTurn: BotLiveTurn?,
+        val actionStates: Map<String, BotActionState>,
+        val dismissedCardIDs: Set<String>,
+        val autoDeclinedApprovalIDs: Set<String>,
+        val answeredOptionIDs: Map<String, String>,
+        val checklistProgress: Map<String, BotChecklistProgress>,
+        val inputFollowingCount: Int?,
+    )
     private val fixtureResults: MutableMap<String, String> = LinkedHashMap()
     private var fixtureAccepted: Int = 0
     private var pendingChecklist: ChecklistSend? = null
@@ -370,7 +415,9 @@ public class BotChatModel(
                 try {
                     source.watch(transcript.watchCursor).collect { batch ->
                         applyBatch(batch)
-                        runCatching { source.turnProcesses() }
+                        if (source.initialHistoryLoaded || transcript.rows.isNotEmpty()) {
+                            receivedInitialBatch = true
+                        }
                         settleLive()
                         tick()
                     }
@@ -419,6 +466,7 @@ public class BotChatModel(
         streamingText = null
         live = null
         livePresentation = null
+        sawDurableRunningTurn = false
         reaction = null
         tick()
     }
@@ -695,21 +743,36 @@ public class BotChatModel(
         scope.launch { perform(action, BotActionKeys.approval(row.id), localRowID = null) }
     }
 
-    /** Stops the running turn and hides the line while the live text stays. */
+    /**
+     * Stops the running turn and hides the line while the live text stays.
+     *
+     * `runningTurnID` can be null while a live turn is still settling (the
+     * durable presentation already flipped to idle). Derive the id from `live`
+     * so a stop in that window still cancels the Worker turn instead of
+     * leaving the UI wedged in `TOOL_RUNNING`.
+     */
     public fun stop() {
+        val wasAwaiting = awaitingTurn
         clearAwaitingTurn()
         lineSuppressed = true
-        val turnID = runningTurnID ?: run {
-            tick()
-            return
+        val liveTurnID = live?.turn?.let { "turn-$it" }
+        val turnID = runningTurnID ?: liveTurnID
+        if (turnID != null) {
+            cancelledTurnIDs.add(turnID)
         }
-        cancelledTurnIDs.add(turnID)
+        if (live != null && live?.ended == false) {
+            live = live?.copy(ended = true)
+        }
         runningTurnID = null
+        livePresentation = null
+        pendingDelta = ""
         streamingText = null
         deltaFlush?.cancel()
         deltaFlush = null
         scheduleIdleSleep(reset = true)
-        scope.launch { driver?.stopCurrentTurn(turnID) }
+        if (turnID != null || wasAwaiting || live != null) {
+            scope.launch { driver?.stopCurrentTurn(turnID) }
+        }
         tick()
     }
 
@@ -718,6 +781,7 @@ public class BotChatModel(
         clearAwaitingTurn()
         lineSuppressed = false
         cancelledTurnIDs.remove(turnID)
+        endedTurnIDs.remove(turnID)
         runningTurnID = turnID
         streamingText = null
         sleepJob?.cancel()
@@ -840,17 +904,22 @@ public class BotChatModel(
     private fun buildSnapshot(now: Long): BotChatSnapshot {
         val currentRows = rowsOf(transcript)
         val checklist = checklistProgress.toMap()
+        val liveTurn = live?.let { BotLiveTurn(it.turn, it.ended) }
+        val currentActionStates = actionMachine.states
+        val currentDismissed = actionMachine.dismissedCardIDs
+        val currentAutoDeclined = actionMachine.autoDeclinedApprovalIDs
+        val currentAnswered = actionMachine.answeredOptionIDs
         val input = BotUiStateInput(
             context = BotUiContext(context.botID, botName, context.followingCount),
             rows = currentRows,
-            actionStates = actionMachine.states,
-            dismissedCardIDs = actionMachine.dismissedCardIDs,
-            autoDeclinedApprovalIDs = actionMachine.autoDeclinedApprovalIDs,
-            answeredOptionIDs = actionMachine.answeredOptionIDs,
+            actionStates = currentActionStates,
+            dismissedCardIDs = currentDismissed,
+            autoDeclinedApprovalIDs = currentAutoDeclined,
+            answeredOptionIDs = currentAnswered,
             checklistProgress = checklist,
             runtimePresentation = runtimePresentation,
             livePresentation = livePresentation,
-            live = live?.let { BotLiveTurn(it.turn, it.ended) },
+            live = liveTurn,
             runningTurnID = runningTurnID,
             awaitingTurn = awaitingTurn,
             lineSuppressed = lineSuppressed,
@@ -864,8 +933,37 @@ public class BotChatModel(
             problem = transcript.runtimeNotice,
             now = now,
         )
-        val derived = BotUiStateDerivation.derive(input)
+        // Row/settlement/count derivation is the expensive part of a snapshot and it
+        // cannot change unless one of these members changes; a token delta or the
+        // activity-line clock must not recompute it.
+        val cacheKey = DerivedCacheKey(
+            rows = currentRows,
+            liveTurn = liveTurn,
+            actionStates = currentActionStates,
+            dismissedCardIDs = currentDismissed,
+            autoDeclinedApprovalIDs = currentAutoDeclined,
+            answeredOptionIDs = currentAnswered,
+            checklistProgress = checklist,
+            inputFollowingCount = context.followingCount,
+        )
+        val derived = if (derivedCacheKey == cacheKey) {
+            derivedCache
+        } else {
+            BotUiStateDerivation.derive(input).also {
+                derivedCache = it
+                derivedCacheKey = cacheKey
+            }
+        } ?: BotUiStateDerivation.derive(input)
         lineState.receive(derived.header.line, now)
+        val hasLiveText = live?.buffer?.isNotEmpty() == true || pendingDelta.isNotEmpty()
+        val activityKey = "${derived.header.line?.status}|${derived.header.line?.category}|" +
+            "${lineState.text}|running=${runningTurnID != null}|live=${live != null}|streaming=$hasLiveText"
+        if (activityKey != lastLoggedActivityKey) {
+            lastLoggedActivityKey = activityKey
+            runCatching {
+                android.util.Log.i("PdshActivity", "bot=${context.botID} $activityKey")
+            }
+        }
         val visible = BotUiStateDerivation.visibleRows(currentRows).associateBy { it.id }
         val displayRows = derived.displayRowIDs.mapNotNull { visible[it] }
         return BotChatSnapshot(
@@ -878,7 +976,7 @@ public class BotChatModel(
             settlements = derived.settlements.associate { it.rowID to it.settlement },
             mutedCardIDs = derived.mutedCardIDs.toSet(),
             checklistProgress = checklist,
-            actionStates = actionMachine.states,
+            actionStates = currentActionStates,
             pendingApprovalCount = derived.pendingApprovalCount,
             needsAttentionCount = derived.needsAttentionCount,
             followingCount = derived.followingCount,
@@ -895,6 +993,8 @@ public class BotChatModel(
             draft = draft,
             draftAttachments = draftAttachments.toList(),
             importingAttachments = importingAttachments,
+            awaitingInitialHistory = !receivedInitialBatch && displayRows.isEmpty() &&
+                !(driver?.initialHistoryLoaded ?: true),
             attachmentNotice = attachmentNotice,
             runningTurnID = runningTurnID,
             awaitingTurn = awaitingTurn,
@@ -925,6 +1025,11 @@ public class BotChatModel(
 
     /** Applies one watch batch in the frozen `BotTranscriptState` order. */
     private fun applyBatch(batch: BotRowBatch) {
+        // A reset batch renumbers history from scratch; ids from the discarded
+        // window must not suppress the rows that replace them.
+        if (batch.reset) {
+            endedTurnIDs.clear()
+        }
         val noticeBefore = transcript.runtimeNotice
         transcript = transcript.apply(batch)
         sequence = maxOf(sequence, transcript.rows.maxOfOrNull { it.seq } ?: 0L)
@@ -933,35 +1038,98 @@ public class BotChatModel(
         }
     }
 
+    /**
+     * Folds the durable presentation into the page state.
+     *
+     * The durable projection is the authority for "is a turn running", so a
+     * live turn that the durable side no longer reports must be dropped instead
+     * of lingering as a stale live row; conversely a brand-new durable turn
+     * whose `turn/start` frame was lost must be adopted so the composer does
+     * not show a dead Stop button.
+     */
     private fun applyDurablePresentation(presentation: BotRuntimePresentation) {
         runtimePresentation = presentation
         if (live == null) reaction = presentation.reaction
-        if (live != null) {
-            tick()
-            return
+        val durableTurn = presentation.runningTurnID
+        if (durableTurn != null) {
+            sawDurableRunningTurn = true
         }
-        if (presentation.runningTurnID != null) {
-            val turn = presentation.runningTurnID
-            if (runningTurnID == null && turn !in cancelledTurnIDs) runningTurnID = turn
-            clearAwaitingTurn()
+        if (live != null) {
+            val currentLive = live
+            val liveTurnID = currentLive?.turn?.let { "turn-$it" }
+            if (durableTurn == null && sawDurableRunningTurn && currentLive?.ended != true) {
+                // Worker parked, crashed, or restarted mid-turn without delivering
+                // `turn/end`: the durable presentation transitioned non-null -> null,
+                // so tear down the orphaned live turn instead of wedging in
+                // `TOOL_RUNNING` forever.
+                live = null
+                livePresentation = null
+                activeLiveSetStatus = null
+                runningTurnID = null
+                streamingText = null
+                pendingDelta = ""
+                deltaFlush?.cancel()
+                deltaFlush = null
+                sawDurableRunningTurn = false
+                clearAwaitingTurn()
+                scheduleIdleSleep(reset = true)
+                tick()
+                return
+            } else if (currentLive?.ended == true &&
+                durableTurn != null &&
+                durableTurn != liveTurnID &&
+                durableTurn !in cancelledTurnIDs &&
+                durableTurn !in endedTurnIDs
+            ) {
+                // A new durable turn started while `live` still holds the previous
+                // ended one: adopt the durable turn instead of showing the old row.
+                live = null
+                livePresentation = null
+                runningTurnID = durableTurn
+                clearAwaitingTurn()
+            } else {
+                tick()
+                return
+            }
+        }
+        if (durableTurn != null) {
+            if (runningTurnID == null && durableTurn !in cancelledTurnIDs && durableTurn !in endedTurnIDs) {
+                runningTurnID = durableTurn
+                clearAwaitingTurn()
+            }
         } else if (runningTurnID != null && runningTurnID !in cancelledTurnIDs) {
             runningTurnID = null
             streamingText = null
             deltaFlush?.cancel()
             deltaFlush = null
+            sawDurableRunningTurn = false
         }
         scheduleIdleSleep()
     }
+
+    /**
+     * An untagged live frame (no `turn` in its payload) belongs to whichever turn
+     * is running. After `stop()` or a `turn/end` there is none, so such a frame is
+     * a late fragment of the previous turn and must not resurrect it.
+     */
+    private fun shouldIgnoreUntaggedStreamFrame(): Boolean =
+        runningTurnID == null && (lineSuppressed || cancelledTurnIDs.isNotEmpty() || live?.ended == true)
 
     /** One live frame (`BotChatModel.receive(_:)`, `:971-1021`). */
     private fun receive(frame: BotLiveFrame) {
         when (frame) {
             BotLiveFrame.StreamStart -> {
+                if (shouldIgnoreUntaggedStreamFrame()) return
                 pendingDelta = ""
+                deltaFlush?.cancel()
+                deltaFlush = null
                 if (live == null) lineSuppressed = false
                 live = (live ?: BotLiveChatTurn()).copy(buffer = "")
             }
             is BotLiveFrame.TextDelta -> {
+                if (shouldIgnoreUntaggedStreamFrame()) return
+                val wasStreamingText = live != null &&
+                    (live?.buffer?.isNotEmpty() == true || pendingDelta.isNotEmpty())
                 if (live == null) {
                     lineSuppressed = false
                     live = BotLiveChatTurn()
@@ -973,11 +1141,97 @@ public class BotChatModel(
                         flushDelta()
                     }
                 }
+                // Once streaming text is already reflected in `live` and
+                // `awaitingTurn` is cleared, coalesce the following tokens into
+                // the `LIVE_TEXT_FLUSH` window instead of running a full
+                // `buildSnapshot()` for every token.
+                if (wasStreamingText && !awaitingTurn) return
+            }
+            BotLiveFrame.ReasoningStarted -> {
+                if (shouldIgnoreUntaggedStreamFrame()) return
+                pendingDelta = ""
+                deltaFlush?.cancel()
+                deltaFlush = null
+                if (live == null) {
+                    lineSuppressed = false
+                    live = BotLiveChatTurn()
+                } else {
+                    live = live?.copy(buffer = "")
+                }
+                if (livePresentation?.activity?.status != BotActivityStatus.TOOL_RUNNING) {
+                    livePresentation = BotRuntimePresentation(
+                        fishState = runtimePresentation.fishState,
+                        runningTurnID = runningTurnID,
+                        activity = BotActivity(
+                            status = BotActivityStatus.THINKING,
+                            detail = "正在思考…",
+                            category = BotActivityCategory.THINKING,
+                            startedAt = livePresentation?.activity?.startedAt ?: clock(),
+                        ),
+                    )
+                }
+            }
+            is BotLiveFrame.ToolCallProgress -> {
+                if (shouldIgnoreUntaggedStreamFrame()) return
+                pendingDelta = ""
+                deltaFlush?.cancel()
+                deltaFlush = null
+                if (live == null) {
+                    lineSuppressed = false
+                    live = BotLiveChatTurn()
+                } else {
+                    live = live?.copy(buffer = "")
+                }
+                val (detail, category) = streamingToolCallProgressActivity(frame.name, frame.bytes)
+                val startedAt = livePresentation?.activity
+                    ?.takeIf { it.status == BotActivityStatus.TOOL_RUNNING }
+                    ?.startedAt ?: clock()
+                livePresentation = BotRuntimePresentation(
+                    fishState = runtimePresentation.fishState,
+                    runningTurnID = runningTurnID,
+                    activity = BotActivity(
+                        status = BotActivityStatus.TOOL_RUNNING,
+                        detail = detail,
+                        category = category,
+                        startedAt = startedAt,
+                    ),
+                )
             }
             is BotLiveFrame.Event -> {
                 val event = frame.event
                 val type = JsonSupport.string(event["type"]) ?: ""
+                val eventData = (event["data"] as? JsonObject)?.members ?: emptyMap()
+                val eventTurnNumber = JsonSupport.long(eventData["turn"])?.toInt()
+                val eventTurnID = eventTurnNumber?.let { "turn-$it" }
+                if (type != "turn/start") {
+                    if (eventTurnID != null &&
+                        (eventTurnID in cancelledTurnIDs || eventTurnID in endedTurnIDs)
+                    ) {
+                        // A stopped/finished turn keeps streaming for a moment; its
+                        // frames must not reopen the row or the activity line.
+                        if (type == "turn/end") {
+                            endedTurnIDs.add(eventTurnID)
+                        }
+                        return
+                    }
+                    if (type == "turn/end") {
+                        if (eventTurnID != null) endedTurnIDs.add(eventTurnID)
+                        val activeTurnID = runningTurnID ?: live?.turn?.let { "turn-$it" }
+                        if (live == null && runningTurnID == null) {
+                            return
+                        }
+                        if (eventTurnID != null && activeTurnID != null && eventTurnID != activeTurnID) {
+                            return
+                        }
+                    } else if (eventTurnID == null && shouldIgnoreUntaggedStreamFrame()) {
+                        return
+                    }
+                }
                 if (type == "turn/start") {
+                    if (eventTurnID != null) {
+                        cancelledTurnIDs.remove(eventTurnID)
+                        endedTurnIDs.remove(eventTurnID)
+                    }
                     pendingDelta = ""
                     deltaFlush?.cancel()
                     deltaFlush = null
@@ -986,6 +1240,13 @@ public class BotChatModel(
                     sleepJob?.cancel()
                     sleepJob = null
                     idleSleeping = false
+                } else if (type == "step/start" || type == "tool/call" || type == "tool/result") {
+                    // A new step or tool boundary ends the current live text
+                    // segment: flush nothing and start the next segment clean.
+                    pendingDelta = ""
+                    deltaFlush?.cancel()
+                    deltaFlush = null
+                    if (live == null) lineSuppressed = false
                 } else {
                     flushDelta()
                     if (live == null) lineSuppressed = false
@@ -994,11 +1255,42 @@ public class BotChatModel(
                 live = next
                 when (type) {
                     "turn/start" -> {
+                        activeLiveSetStatus = null
                         runningTurnID = next.turn?.let { "turn-$it" } ?: runningTurnID
                         streamingText = null
+                        livePresentation = BotRuntimePresentation(
+                            fishState = runtimePresentation.fishState,
+                            runningTurnID = runningTurnID,
+                            activity = BotActivity(
+                                status = BotActivityStatus.THINKING,
+                                detail = "正在思考…",
+                                category = BotActivityCategory.THINKING,
+                                startedAt = clock(),
+                            ),
+                        )
+                    }
+                    "step/start" -> {
+                        val existing = livePresentation?.activity
+                        if (existing == null || existing.category == BotActivityCategory.THINKING) {
+                            livePresentation = BotRuntimePresentation(
+                                fishState = runtimePresentation.fishState,
+                                runningTurnID = runningTurnID,
+                                activity = BotActivity(
+                                    status = BotActivityStatus.THINKING,
+                                    detail = "正在思考…",
+                                    category = BotActivityCategory.THINKING,
+                                    startedAt = existing?.startedAt ?: clock(),
+                                ),
+                            )
+                        }
                     }
                     "turn/end" -> {
+                        val finishedID = eventTurnID ?: runningTurnID ?: next.turn?.let { "turn-$it" }
+                        if (finishedID != null) endedTurnIDs.add(finishedID)
+                        activeLiveSetStatus = null
                         runningTurnID = null
+                        livePresentation = null
+                        sawDurableRunningTurn = false
                         scheduleIdleSleep(reset = true)
                     }
                     "tool/call" -> {
@@ -1012,36 +1304,117 @@ public class BotChatModel(
                                     .getOrNull()?.members.orEmpty()
                                 else -> emptyMap()
                             }
-                            val activity = BotActivityPhrases.toolActivity(name, args)
+                            if (name.substringAfterLast("__").equals("SetStatus", ignoreCase = true)) {
+                                // Ephemeral: replaces the activity phrase only.
+                                val rawStatus = (args["status"] as? JsonString)?.value
+                                    ?: (args["detail"] as? JsonString)?.value
+                                com.phonedsh.ui.bot.state.BotActivityReducer.cleanSetStatus(rawStatus)?.let { cleaned ->
+                                    activeLiveSetStatus = cleaned
+                                    livePresentation = BotRuntimePresentation(
+                                        fishState = runtimePresentation.fishState,
+                                        runningTurnID = runningTurnID,
+                                        activity = BotActivity(
+                                            status = BotActivityStatus.TOOL_RUNNING,
+                                            detail = cleaned,
+                                            category = BotActivityCategory.GENERIC,
+                                            startedAt = clock(),
+                                        ),
+                                    )
+                                }
+                            } else {
+                                val activity = BotActivityPhrases.toolActivity(name, args)
+                                livePresentation = BotRuntimePresentation(
+                                    fishState = runtimePresentation.fishState,
+                                    runningTurnID = runningTurnID,
+                                    activity = BotActivity(
+                                        status = BotActivityStatus.TOOL_RUNNING,
+                                        detail = activity.text,
+                                        category = activity.category,
+                                        startedAt = clock(),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    "tool/result" -> {
+                        val data = (event["data"] as? JsonObject)?.members ?: emptyMap()
+                        val msg = data["message"] as? JsonObject
+                        val failed = (msg?.get("isError") as? com.phonedsh.agentcore.JsonBool)?.value == true ||
+                            data["error"] != null
+                        if (failed) {
                             livePresentation = BotRuntimePresentation(
                                 fishState = runtimePresentation.fishState,
                                 runningTurnID = runningTurnID,
                                 activity = BotActivity(
-                                    status = BotActivityStatus.TOOL_RUNNING,
-                                    detail = activity.text,
-                                    category = activity.category,
+                                    status = BotActivityStatus.THINKING,
+                                    detail = "上一步遇到问题，正在调整…",
+                                    category = BotActivityCategory.REVIEWING,
                                     startedAt = clock(),
                                 ),
                             )
+                        } else {
+                            // Carry the turn's active SetStatus forward instead of
+                            // flashing a transient "正在整理结果…".
+                            val statusText = activeLiveSetStatus
+                            if (statusText != null) {
+                                val existing = livePresentation?.activity
+                                if (existing?.detail != statusText) {
+                                    livePresentation = BotRuntimePresentation(
+                                        fishState = runtimePresentation.fishState,
+                                        runningTurnID = runningTurnID,
+                                        activity = BotActivity(
+                                            status = BotActivityStatus.TOOL_RUNNING,
+                                            detail = statusText,
+                                            category = BotActivityCategory.GENERIC,
+                                            startedAt = existing?.startedAt ?: clock(),
+                                        ),
+                                    )
+                                }
+                            }
                         }
                     }
-                    "assistant/message", "step/start" -> {
-                        livePresentation = BotRuntimePresentation(
-                            fishState = runtimePresentation.fishState,
-                            runningTurnID = runningTurnID,
-                            activity = BotActivity(
-                                status = BotActivityStatus.STREAMING,
-                                detail = "",
-                                category = BotActivityCategory.REPLYING,
-                                startedAt = clock(),
-                            ),
-                        )
+                    "assistant/message" -> {
+                        // A committed assistant message finishes that step's streaming
+                        // text; release `livePresentation` to `runtimePresentation` (or
+                        // the next `tool/call` / `turn/end`) instead of locking a
+                        // suppressed REPLYING badge.
+                        if (livePresentation?.activity?.status != BotActivityStatus.TOOL_RUNNING) {
+                            livePresentation = null
+                        }
                     }
                 }
             }
         }
-        if (runningTurnID != null || live != null) clearAwaitingTurn()
+        if (runningTurnID != null || (live != null && live?.ended == false)) clearAwaitingTurn()
         tick()
+    }
+
+    /**
+     * The phrase shown while a tool call's arguments are still streaming. Real
+     * events decide completion; this only names the step a fraction earlier.
+     */
+    private fun streamingToolCallProgressActivity(
+        toolName: String,
+        bytes: Int,
+    ): Pair<String, BotActivityCategory> {
+        val bare = toolName.substringAfterLast("__").lowercase()
+        val kb = bytes.coerceAtLeast(0) / 1024
+        return when {
+            bare == "xiaozhifirmwarebuild" ->
+                (if (kb > 0) "正在编写固件代码 · $kb KB" else "正在编写固件代码") to BotActivityCategory.WRITING
+            bare == "xiaozhifirmwareflash" ->
+                "正在准备写入固件" to BotActivityCategory.RUNNING
+            bare == "write" || bare == "edit" || bare == "str_replace_editor" ->
+                (if (kb > 0) "正在编写代码 · $kb KB" else "正在编写代码") to BotActivityCategory.WRITING
+            bare == "bash" ->
+                "正在准备命令" to BotActivityCategory.RUNNING
+            bare.startsWith("browser_") ->
+                "正在准备操作浏览器" to BotActivityCategory.BROWSING
+            bare == "web_search" || bare == "web_fetch" ->
+                "正在准备联网查询" to BotActivityCategory.SEARCHING
+            else ->
+                "正在准备操作" to BotActivityCategory.WRITING
+        }
     }
 
     private fun flushDelta() {

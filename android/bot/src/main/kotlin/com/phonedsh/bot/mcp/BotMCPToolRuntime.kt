@@ -264,9 +264,36 @@ public class BotMCPToolRuntime(
             "RequestApproval" -> requestApproval(arguments, context)
             BotToolCatalog.ATTACH_TO_MODEL_NAME -> attachToModel(arguments, context)
             "SendToUser" -> sendToUser(arguments, context)
+            BotToolCatalog.SET_STATUS_NAME -> setStatus(arguments)
             BotToolCatalog.RECORD_FEEDBACK_NAME -> recordFeedback(arguments, context)
             else -> throw BotMCPToolException("unknown_tool", MESSAGE_UNKNOWN_TOOL + name)
         }
+    }
+
+    /**
+     * Live activity status (`SetStatus`, `BotMCPRuntime.swift: setStatus`).
+     *
+     * Zero side effects: the phrase only feeds the ephemeral client-side
+     * activity line. The 80-character cap is enforced here so the host, not the
+     * model, bounds what the bubble can show.
+     */
+    private fun setStatus(arguments: JsonValue): BotMCPCallResult {
+        val obj = arguments as? JsonObject
+            ?: return BotMCPCallResult.failure("invalid_arguments", "SetStatus 的参数必须是对象")
+        val raw = (obj.members["status"] as? JsonString)?.value
+            ?: (obj.members["detail"] as? JsonString)?.value
+            ?: ""
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) {
+            return BotMCPCallResult.failure("invalid_arguments", "SetStatus 需要非空的 status 文本")
+        }
+        val capped = if (trimmed.length > 80) trimmed.take(80) else trimmed
+        return BotMCPCallResult.success(
+            BotJson.objectOf(
+                "ok" to JsonBool(true),
+                "status" to JsonString(capped),
+            ),
+        )
     }
 
     // ------------------------------------------------------------------

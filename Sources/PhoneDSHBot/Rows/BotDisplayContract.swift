@@ -87,6 +87,7 @@ public enum BotDisplayContract {
     /// `mcp__phone__`/`mcp__dshbot__` prefixed names.
     public static let hiddenToolNames: Set<String> = [
         BotToolCatalog.fishActionName,
+        BotToolCatalog.setStatusName,
     ]
 
     public static func isToolCallVisible(named name: String) -> Bool {

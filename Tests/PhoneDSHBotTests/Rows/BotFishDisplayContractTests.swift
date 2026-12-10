@@ -28,7 +28,20 @@ final class BotFishDisplayContractTests: XCTestCase {
             ["bash", "mcp__phone__show_progress"])
     }
 
+    func testSetStatusToolCallNeverReachesTheTranscriptOrProcessList() {
+        let projected = BotDisplayContract.project([
+            "kind": .string("tool-call"),
+            "toolName": .string("mcp__phone__SetStatus"),
+            "name": .string("SetStatus"),
+            "arguments": .object(["status": .string("正在查北京天气")]),
+        ])
+        XCTAssertEqual(projected.surface, BotDisplayContract.hidden)
+        XCTAssertFalse(projected.renderable)
+        XCTAssertFalse(BotDisplayContract.isToolCallVisible(named: "SetStatus"))
+        XCTAssertFalse(BotDisplayContract.isToolCallVisible(named: "mcp__phone__SetStatus"))
+    }
+
     func testFishActionIsTheOnlyHiddenToolThusFar() {
-        XCTAssertEqual(BotDisplayContract.hiddenToolNames, ["FishAction"])
+        XCTAssertEqual(BotDisplayContract.hiddenToolNames, ["FishAction", "SetStatus"])
     }
 }

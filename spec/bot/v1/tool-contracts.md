@@ -435,3 +435,27 @@ Owned by P26 for the Bot surface; card payload shape, `bound`/`connected`/`onlin
 - Worker approval gate: `DiscoverDevices` is listed in `AUTO_TOOLS` as an App-owned read-only tool so the Worker raises no approval card of its own.
 - Side effects: writes one durable `card.presented` event (`cardType: "device_connect"`, required `fallbackText`, stable `cardKey`) plus one companion rollback-safe `ui.send_to_user` fallback row (`id: "fallback-<cardId>"`, `fallbackForCardID: <cardId>`, `text: <fallbackText>`). Trailing assistant prose and the companion fallback row are suppressed at the UI render layer only while the `device_connect` card renders (`cards.md` §10). Client-local `重新扫描` appends one durable `device_connect.refresh` event (`ignorable: true`) without starting an LLM turn.
 
+
+## 13. Live status tool (`SetStatus`, phone-only additive Bot tool)
+
+Owned by P26 for the Bot surface. Names, descriptions and inputs are frozen by the `status`
+section of `golden/tool-catalog.phone.json`; the classification in `golden/tool-effects.phone.json`.
+
+- `SetStatus {status}`: `status` is required, a non-empty string (host caps at 80 characters).
+  An optional `detail` is accepted as an alias for the same phrase. No other property.
+- Result: `{ok:true, status}` with the sanitized phrase. Failure: `invalid_arguments` when the
+  arguments are not an object or `status` is empty after trimming.
+- Registration seam: an additive Bot tool advertised by `BotToolCatalog.allDefinitions` (and
+  `workerDefinitions`); it is NOT in `p0Names` and does not change the upstream P0/P1 counts.
+- Authorization: effect `read`/`auto`, operation `ui.SetStatus`, resource `*` — zero side effects,
+  never raises an approval card, and is safe to run in parallel with real tool calls.
+- Presentation: `BotDisplayContract.hiddenToolNames` includes `SetStatus`, so a `tool-call` row for
+  it never reaches the transcript or the process list. The phrase only feeds the ephemeral
+  client-side activity/status line (Android `BotActivityPacer`, iOS `BotActivityPhrases`), which is
+  driven by real events: `turn/start`, `tool/call`, `tool/result`, `turn/end` still decide
+  start/progress/completion/failure.
+- Turn discipline (persona contract, `plugins/bot-runtime/prompts/system-prompt*.md`): emit
+  `SetStatus` IN PARALLEL in the same assistant turn as tool calls that lack an `activity` field,
+  or when batching several tools into one phase label. Never spend a standalone turn on it, skip it
+  for single calls that already declare `activity`/`description`/`task_title`, and never include raw
+  commands, full paths, long URLs, internal IDs or credentials.

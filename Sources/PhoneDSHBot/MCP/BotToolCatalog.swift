@@ -35,6 +35,11 @@ public enum BotToolCatalog {
     public static let fishExpressions = BotFishReactionVocabulary.expressions
     public static let fishReactions = BotFishReactionVocabulary.reactions
 
+    /// Grok-Bot-style live activity status tool: updates the ephemeral
+    /// status bubble above the composer with a concise user-language progress
+    /// phrase. Zero side effects; hidden from the chat transcript.
+    public static let setStatusName = "SetStatus"
+
     public static let definitions: [BotMCPToolDefinition] = [
         tool("ask_user", "Show a question card with 2-4 concrete suggested replies. The host assigns each option a stable optionID. Put a clearly best option first, mark at most one option recommended:true (or style:primary), and never recommend a danger option. A successful card ends the turn.", schema([
             "question": string(), "options": array(object([
@@ -218,7 +223,7 @@ public enum BotToolCatalog {
 
     public static func allDefinitions(roster: BotRoster,
                                       callerBotID: String?) -> [BotMCPToolDefinition] {
-        definitions + [fishActionDefinition, volatileContextDefinition,
+        definitions + [fishActionDefinition, setStatusDefinition, volatileContextDefinition,
                        attachToModelDefinition,
                        BotFeedbackTools.definition]
             + teamDefinitions(roster: roster, callerBotID: callerBotID)
@@ -259,6 +264,33 @@ public enum BotToolCatalog {
         inputSchema: schema([
             "action": enumString(fishReactions),
         ], required: ["action"], additionalProperties: false))
+
+    public static let setStatusDescription =
+        "Update the ephemeral live status line shown above the chat composer during multi-step work. "
+        + "Pass one concise user-language progress phrase (about 4-19 Chinese characters or up to 60 Latin characters) "
+        + "naming the current task object and step (for example '正在查东京周五航班' or 'Checking flight prices'). "
+        + "Always emit SetStatus IN PARALLEL in the same assistant turn alongside real tool call(s) that lack an `activity` field "
+        + "or when batching multiple tools into one phase label — never spend a standalone turn on SetStatus before calling tools. "
+        + "Skip SetStatus for single calls that already carry `activity` / `bash.description` / `Task.task_title`, "
+        + "and never call SetStatus alone on quick or tool-free pure-reasoning replies. "
+        + "Never put raw commands, full paths, long URLs, internal IDs, or credentials here; has no side effects."
+
+    public static let setStatusDefinition = BotMCPToolDefinition(
+        name: setStatusName,
+        description: setStatusDescription,
+        inputSchema: .object([
+            "type": .string("object"),
+            "properties": .object([
+                "status": .object([
+                    "type": .string("string"),
+                    "minLength": .number(1),
+                    "maxLength": .number(80),
+                    "description": .string("Concise user-language progress phrase for the live status indicator."),
+                ]),
+            ]),
+            "required": .array([.string("status")]),
+            "additionalProperties": .bool(false),
+        ]))
 
     public static let volatileContextDefinition = BotMCPToolDefinition(
         name: volatileContextName,
@@ -344,13 +376,14 @@ public enum BotToolCatalog {
 
     public static var allDefinitions: [BotMCPToolDefinition] {
         definitions + baseTeamDefinitions
-            + [fishActionDefinition, volatileContextDefinition,
+            + [fishActionDefinition, setStatusDefinition, volatileContextDefinition,
                attachToModelDefinition, BotFeedbackTools.definition]
     }
 
     public static func isRegistered(_ name: String) -> Bool {
         name == volatileContextName || name == attachToModelName
             || name == decisionContextName
+            || name == setStatusName
             || name == BotFeedbackTools.definition.name
             || p0Names.contains(name)
     }

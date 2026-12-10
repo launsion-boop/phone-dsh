@@ -87,6 +87,7 @@ import com.phonedsh.ui.bot.driver.BotChatSnapshot
 import com.phonedsh.ui.bot.driver.BotDraftAttachment
 import com.phonedsh.ui.bot.driver.BotModelProviderPrompt
 import com.phonedsh.ui.bot.page.BotFishSlot
+import com.phonedsh.ui.bot.state.BotHeaderPhase
 import com.phonedsh.ui.bot.state.BotUICardContent
 import com.phonedsh.ui.bot.state.BotUIRendering
 import com.phonedsh.ui.bot.state.BotUiStrings
@@ -293,6 +294,8 @@ public fun BotChatPage(
                     quiet = state.presence.lineIsQuiet,
                     problem = state.presence.lineIsProblem,
                     pageActive = pageActive,
+                    activity = state.presence.line,
+                    turnActive = state.presence.phase == BotHeaderPhase.WORKING,
                 )
                 com.phonedsh.ui.surface.LiveVoiceCaptionDock(
                     streamingOutputText = state.streamingText.orEmpty(),

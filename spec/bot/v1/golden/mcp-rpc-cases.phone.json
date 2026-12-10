@@ -179,13 +179,14 @@
             "SendToAgent",
             "CreateTeammate",
             "FishAction",
+            "SetStatus",
             "BotVolatileContext",
             "attach_to_model",
             "RecordFeedback",
             "BotDecisionContext",
             "native_echo"
           ],
-          "count": 25,
+          "count": 26,
           "last": "native_echo",
           "notContains": [
             "show_table",
@@ -212,10 +213,11 @@
       },
       "expect": {
         "toolList": {
-          "count": 23,
+          "count": 24,
           "contains": [
             "SendToAgent",
-            "FishAction"
+            "FishAction",
+            "SetStatus"
           ],
           "notContains": [
             "CreateTeammate",
