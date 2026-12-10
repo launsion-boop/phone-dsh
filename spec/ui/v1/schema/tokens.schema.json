@@ -273,7 +273,9 @@
                 "enum": [
                   "linear",
                   "easeOut",
-                  "easeInOut"
+                  "easeInOut",
+                  "shellOpen",
+                  "shellClose"
                 ]
               },
               "repeat": {

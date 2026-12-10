@@ -31,6 +31,7 @@ struct ChatPage: View {
 
     var openDrawer: (() -> Void)? = nil
     var drawerExpanded: Bool = false
+    var onOpenSettings: (() -> Void)? = nil
     /// Optional deep entry used by the preview router/debug route.
     var initialPreviewTarget: PreviewTarget? = nil
     #if DEBUG
@@ -43,6 +44,7 @@ struct ChatPage: View {
 
     @Environment(\.workspaceModels) private var workspaceModels
     @Environment(\.chatPageVisible) private var presentationVisible
+    @Environment(\.homeInlineTopBar) private var inlineTopBar
     private var model: ChatModel { modelOverride ?? workspaceModels.currentChat ?? ChatModel.shared }
     private var management: DSHManagementModel {
         managementOverride ?? workspaceModels.currentManagement ?? DSHManagementModel.shared
@@ -131,7 +133,12 @@ struct ChatPage: View {
     /// Turns the person opened by hand: a later auto-fold must never close
     /// one of them again, in either folding-timing mode.
     @State private var manuallyExpandedTurns: Set<Int> = []
-    @State private var tailUsage: NativeTurnUsage?
+    private struct PresentedTurnUsage: Identifiable {
+        let id = UUID()
+        let usage: NativeTurnUsage
+    }
+
+    @State private var tailUsage: PresentedTurnUsage?
     @State private var copiedTurn: Int?
     @State private var queue = ComposerQueueStore()
     @State private var queueExpanded = false
@@ -304,7 +311,7 @@ struct ChatPage: View {
     /// 首页页头(HomeSpec):不画底条,浮在页面上。左边 44 圆按钮开会话列表,
     /// 标题块从 x 76 起(16 + 44 + 16),右边 92×44 胶囊放新建对话和更多。
     private var chatHeader: some View {
-        HStack(spacing: 0) {
+        ChatInlineHeaderShell(inlineTopBar: inlineTopBar) {
             Button {
                 openDrawer?()
             } label: {
@@ -314,14 +321,11 @@ struct ChatPage: View {
                 }
                 .foregroundStyle(HomeSpec.primaryButton)
                 .frame(width: HomeSpec.navButton, height: HomeSpec.navButton)
-                .background(HomeSpec.surface, in: Circle())
-                .homeFloatingShadow()
-                .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
             .accessibilityLabel("打开会话列表")
             .accessibilityIdentifier("chat.header.drawer")
-
+        } title: {
             Button { beginRename() } label: {
                 Text(sessionTitle)
                     .font(.system(size: HomeSpec.navTitleSize, weight: .semibold))
@@ -337,19 +341,47 @@ struct ChatPage: View {
             .accessibilityIdentifier("chat.session-title")
             .accessibilityHint("点按重命名会话")
             .padding(.horizontal, 16)
-
+        } trailing: {
             HeaderActionPill(hasOnlineDevices: deviceCoordinator.hasOnlineDevices,
                              showsConnect: model.capabilities.phoneOnlyEndpoints,
                              connectIdentifier: "chat.connect-device",
-                             menuIdentifier: nil,
+                             trailingSymbol: "ellipsis",
+                             trailingAccessibilityLabel: NativeText("设置", "Settings"),
+                             menuIdentifier: "chat.header.settings",
                              showsMenuActivityDot: headerActivityRunning,
-                             onConnect: { showDeviceConnections = true }) {
+                             onConnect: { showDeviceConnections = true },
+                             onTrailingAction: onOpenSettings ?? { showSettings = true }) {
                 chatHeaderMenuItems
             }
         }
-        .padding(.horizontal, HomeSpec.chromeInset)
-        .padding(.top, HomeSpec.navTop)
-        .frame(height: HomeSpec.navTop + HomeSpec.navButton)
+    }
+
+    /// Isolated leaf view that reads `\.homeShellTopBarMotion` so 120Hz shell
+    /// drag updates only this 44pt header and never invalidates `ChatPage.body`.
+    private struct ChatInlineHeaderShell<Leading: View, Title: View, Trailing: View>: View {
+        @Environment(\.homeShellTopBarMotion) private var motion
+        let inlineTopBar: HomeInlineTopBar?
+        @ViewBuilder let leading: () -> Leading
+        @ViewBuilder let title: () -> Title
+        @ViewBuilder let trailing: () -> Trailing
+
+        var body: some View {
+            let layout = inlineTopBar.map { $0.resolvedLayout(for: motion, cardWidth: $0.windowWidth) }
+            let leadingPad = inlineTopBar?.leadingInset ?? HomeSpec.chromeInset
+            let trailingPad = layout?.effectiveTrailingPad ?? HomeSpec.chromeInset
+            let topPad = inlineTopBar?.topPadding ?? HomeSpec.navTop
+            let bottomPad: CGFloat = inlineTopBar != nil ? 6 : 0
+            HStack(spacing: 0) {
+                leading()
+                title()
+                trailing()
+            }
+            .padding(.leading, leadingPad)
+            .padding(.trailing, trailingPad)
+            .padding(.top, topPad)
+            .padding(.bottom, bottomPad)
+            .frame(height: topPad + HomeSpec.navButton + bottomPad)
+        }
     }
 
     @ViewBuilder
@@ -421,9 +453,9 @@ struct ChatPage: View {
         return lastResult
     }
 
-    // D2: PC-only status strips. They are plain text on purpose: the offline
-    // recovery action lives in the drawer's empty state, and a new Button here
-    // would be a new page-contract action.
+    // D2: PC-only status strips. While `.offline`, exposes the manual「重试」
+    // action via `PCOfflineStatusBar` so cached PC conversations remain
+    // retryable directly as well as from the drawer.
     @ViewBuilder
     private var pcStatusStrips: some View {
         if model.backendID != .phone {
@@ -436,13 +468,12 @@ struct ChatPage: View {
                 // `connecting` is a bounded resume the phone started on
                 // foreground return; only a failed dial is an offline PC
                 // (§10, PC-20261110-pclink-foreground-resume-presence).
-                Text(pcStatusStripText)
-                    .font(.system(size: 12))
-                    .foregroundStyle(HomeSpec.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10))
+                PCOfflineStatusBar(
+                    text: pcStatusStripText,
+                    showsRetry: PCLinkDrawerPolicy.showsStatusStripRetry(
+                        presence: workspaceModels.pcLink.presence),
+                    retryIdentifier: "chat.pc-offline-retry",
+                    onRetry: { Task { await workspaceModels.pcLink.retry() } })
                     .padding(.horizontal, HomeSpec.chromeInset)
                     .padding(.bottom, 6)
             }
@@ -514,14 +545,23 @@ struct ChatPage: View {
     }
 
     private var pageStack: some View {
-        VStack(spacing: 0) {
-            chatHeader
-            pcStatusStrips
-            failureBanners
-            resourceBanner
-            cardsRegion
-            transcript
-        }
+        transcript
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    chatHeader
+                    CloudCreditsBanner() // tono-account.md §11
+                    pcStatusStrips
+                    failureBanners
+                    resourceBanner
+                    cardsRegion
+                }
+                .background {
+                    HomeChromeEdgeFade(edge: .top)
+                        .padding(.bottom, -24)
+                        .ignoresSafeArea(edges: .top)
+                }
+            }
+            .ignoresSafeArea(.container, edges: inlineTopBar != nil ? .top : [])
     }
 
     private var pageChrome: some View {
@@ -719,7 +759,10 @@ struct ChatPage: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { previewPlan = nil }.fontWeight(.semibold)
+                        Button { previewPlan = nil } label: {
+                            Image(systemName: "checkmark")
+                        }
+                        .accessibilityLabel("完成")
                     }
                 }
             }
@@ -748,6 +791,10 @@ struct ChatPage: View {
                 NavigationStack { SessionActivityPage(sessionID: sessionID) }
                     .homeSheetChrome()
             }
+        }
+        .sheet(item: $tailUsage) { presented in
+            NativeTurnUsageDetails(usage: presented.usage)
+                .homeSheetChrome()
         }
     }
 
@@ -1106,13 +1153,7 @@ struct ChatPage: View {
                     guard let messageID = facts.closingMessageID else { return }
                     Task { _ = await model.rateMessage(messageID, positive: feedback == .like) }
                 },
-                onUsage: { tailUsage = facts.usage })
-                .sheet(isPresented: Binding(
-                    get: { tailUsage != nil },
-                    set: { if !$0 { tailUsage = nil } }
-                )) {
-                    if let usage = tailUsage { NativeTurnUsageDetails(usage: usage) }
-                }
+                onUsage: { tailUsage = facts.usage.map { PresentedTurnUsage(usage: $0) } })
         }
     }
 
@@ -1357,15 +1398,19 @@ struct ChatPage: View {
     }
 
     private func errorBanner(_ message: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .center, spacing: 8) {
             Text(message)
                 .font(.system(size: 13))
                 .foregroundStyle(ChatPage.warning)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
             if model.failedPrompt != nil {
                 Button("重试") { Task { _ = await model.retryFailedPrompt() } }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(ChatPage.accent)
+                    .fixedSize()
+                    .frame(minHeight: 36)
             }
             // A host that failed loud stays down until the user acknowledges it
             // (D14). Without this button that acknowledgement was unreachable,
@@ -1374,13 +1419,31 @@ struct ChatPage: View {
                 Button("重新启动引擎") { Task { await model.restartEngine() } }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(ChatPage.accent)
+                    .fixedSize()
+                    .frame(minHeight: 36)
             }
-            Button { model.clearError() } label: { Image(systemName: "xmark").font(.caption.weight(.bold)) }
-                .accessibilityLabel("关闭提示")
-                .foregroundStyle(ChatPage.inkSecondary)
+            Button { model.clearError() } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("关闭提示")
+            .foregroundStyle(ChatPage.inkSecondary)
         }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 6)
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .padding(.vertical, 2)
+        .background(ChatPage.warning.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(ChatPage.warning.opacity(0.22), lineWidth: 0.5)
+        )
+        .padding(.horizontal, HomeSpec.chromeInset)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
     }
 
     private func toolFailureBanner(_ item: ChatItem) -> some View {
@@ -1876,7 +1939,10 @@ struct ChatPage: View {
                         .background(Self.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(Color(uiColor: .separator)))
+                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
+                .buttonStyle(.plain)
+                .hoverEffectDisabled()
                 .padding(.bottom, 12)
             }
         }
@@ -2879,18 +2945,30 @@ struct ChatPage: View {
     }
 
     private var composer: some View {
-        VStack(spacing: NativeParityTokens.flowGap) {
+        let hasStats = NativeComposerStats.hasVisibleContent(
+            stats: model.sessionStats,
+            usage: model.tokenUsage,
+            pressure: model.contextPressure,
+            mode: preferences.performanceUsage
+        )
+        return VStack(spacing: NativeParityTokens.flowGap) {
             composerDocks
-            AnyView(composerCard)
-            NativeComposerStats(stats: model.sessionStats, usage: model.tokenUsage,
-                                pressure: model.contextPressure, breakdown: model.contextBreakdown)
+            VStack(spacing: 4) {
+                AnyView(composerCard)
+                if hasStats {
+                    NativeComposerStats(stats: model.sessionStats, usage: model.tokenUsage,
+                                        pressure: model.contextPressure, breakdown: model.contextBreakdown)
+                }
+            }
         }
         .padding(.horizontal, HomeSpec.chromeInset)
         .padding(.top, 8)
-        // The composer (or its stats line) sits right on the bottom menu's top
-        // edge; the menu's own 14pt top inset gives the icons their air.
-        .padding(.bottom, 0)
-        .background(HomeSpec.page)
+        .padding(.bottom, hasStats ? 0 : 4)
+        .background {
+            HomeChromeEdgeFade(edge: .bottom)
+                .padding(.top, -16)
+                .ignoresSafeArea(edges: .bottom)
+        }
         // The command catalog is pulled the first time the trigger opens, the
         // same lazy load the DSH command directory does per session.
         .onChange(of: slashToken) { _, token in
@@ -2913,18 +2991,26 @@ struct ChatPage: View {
         }
     }
 
-    /// Home composer (HomeSpec): one 104pt+ white card, r24. The text area
-    /// sits on top; the full control row (+, 语音, 权限, 模型, 发送) is always
-    /// docked inside the lower edge, so no tool hides behind a focus state.
+    private var composerExpanded: Bool {
+        inputFocused || !draft.isEmpty || !pendingAttachments.isEmpty
+    }
+
+    /// Home composer (HomeSpec): compact single-row pill when unfocused and
+    /// empty; smoothly expands to a two-row rounded white card (r24) on focus,
+    /// text input, or pending attachments.
     private var composerCard: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 0) {
+        let cornerRadius: CGFloat = composerExpanded ? HomeSpec.composerOpenRadius : 26
+        return VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 6) {
+                if !composerExpanded {
+                    composerPlusMenu(tint: HomeSpec.textPrimary, compact: true)
+                }
                 ZStack(alignment: .topLeading) {
                     if draft.isEmpty {
                         Text(composerPlaceholder)
                             .font(.system(size: HomeSpec.bodySize))
                             .foregroundStyle(HomeSpec.inputPlaceholder)
-                            .lineLimit(2)
+                            .lineLimit(composerExpanded ? 2 : 1)
                             .padding(.leading, 5)
                             .padding(.top, 8)
                             .allowsHitTesting(false)
@@ -2942,13 +3028,17 @@ struct ChatPage: View {
                         onReturn: { handleComposerReturn(accelerated: $0) },
                         onMenuKey: { handleComposerMenuKey($0) },
                         onHeightChange: { composerHeight = $0 })
-                        .frame(height: max(56, composerHeight))
+                        .frame(height: max(composerExpanded ? 38 : 36, composerHeight))
                 }
                 .frame(minHeight: 36)
+                if !composerExpanded {
+                    actionButton
+                }
             }
-            .padding(.leading, 11)
-            .padding(.trailing, 8)
-            .padding(.top, 8)
+            .padding(.leading, composerExpanded ? 11 : 8)
+            .padding(.trailing, composerExpanded ? 11 : 8)
+            .padding(.top, composerExpanded ? 10 : 6)
+            .padding(.bottom, composerExpanded ? 4 : 6)
             .onChange(of: draft) { _, value in
                 if value.count > 8_000 {
                     draft = String(value.prefix(8_000))
@@ -2959,18 +3049,22 @@ struct ChatPage: View {
                 }
             }
 
-            composerControls
-                .padding(.leading, 8)
-                .padding(.trailing, 8)
-                .frame(height: 44)
-                .padding(.top, 4)
-                .padding(.bottom, 4)
+            if composerExpanded {
+                composerControls
+                    .padding(.horizontal, 10)
+                    .padding(.top, 2)
+                    .padding(.bottom, 10)
+                    .transition(.opacity)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(minHeight: HomeSpec.composerOpenMinHeight)
+        .frame(minHeight: composerExpanded ? HomeSpec.composerOpenMinHeight : 52)
         .background(HomeSpec.surface,
-                    in: RoundedRectangle(cornerRadius: HomeSpec.composerOpenRadius, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(HomeSpec.borderList, lineWidth: 0.5))
         .homeComposerShadow()
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: composerExpanded)
         .contentShape(Rectangle())
         .onTapGesture { if composerEnabled { inputFocused = true } }
     }
@@ -3074,8 +3168,8 @@ struct ChatPage: View {
     /// left in 40×44 hit boxes, the model chip and the 36pt send/stop button
     /// on the right, 8pt from the card edge.
     private var composerControls: some View {
-        HStack(spacing: 0) {
-            composerPlusMenu(tint: HomeSpec.primaryButton)
+        HStack(alignment: .center, spacing: 4) {
+            composerPlusMenu(tint: HomeSpec.textPrimary, compact: true)
             if Self.showsVoiceInput {
                 Button {
                     if voice.recording { voice.finish() }
@@ -3083,7 +3177,7 @@ struct ChatPage: View {
                 } label: {
                     Image(systemName: voice.recording ? "stop.circle.fill" : "mic")
                         .font(.system(size: 19, weight: .regular))
-                        .frame(width: 40, height: 44)
+                        .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -3092,27 +3186,26 @@ struct ChatPage: View {
                 .disabled(voice.recognizing && !voice.recording)
             }
             accessModeMenu
-                .frame(minWidth: 40)
+                .frame(minWidth: 36, minHeight: 36)
             if let plan = model.planModeState, plan.isPlanTarget {
                 NativePlanChip(mode: plan,
                                isLocked: model.pendingQuestion != nil || model.pendingPermission != nil,
                                onExit: { Task { await model.exitPlanMode() } })
-                    .padding(.leading, 4)
             }
             Spacer(minLength: 8)
             PCWorkspaceMenu()
                 .layoutPriority(-1)
             modelMenu
                 .layoutPriority(-1)
-            HStack(spacing: 8) {
+            HStack(alignment: .center, spacing: 6) {
                 if model.turnRunning, canSubmit { stopButton }
                 actionButton
             }
-            .padding(.leading, 8)
+            .padding(.leading, 4)
         }
     }
 
-    private func composerPlusMenu(tint: Color) -> some View {
+    private func composerPlusMenu(tint: Color, compact: Bool = false) -> some View {
         Menu {
             Button("调用指令", systemImage: "slash.square") {
                 draft = "/"
@@ -3133,13 +3226,15 @@ struct ChatPage: View {
             }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 21, weight: .light))
+                .font(.system(size: compact ? 20 : 21, weight: compact ? .regular : .light))
                 .foregroundStyle(tint)
-                .frame(width: HomeSpec.composerIcon, height: HomeSpec.composerIcon)
-                .frame(minWidth: 40, minHeight: 44)
-                .contentShape(Rectangle())
+                .frame(width: compact ? 36 : HomeSpec.composerIcon, height: compact ? 36 : HomeSpec.composerIcon)
+                .frame(minWidth: compact ? 36 : 40, minHeight: compact ? 36 : 44)
+                .contentShape(Circle())
+                .contentShape(.contextMenuPreview, Circle())
         }
         .buttonStyle(.plain)
+        .hoverEffectDisabled()
         .disabled(!composerEnabled)
         .accessibilityLabel("添加指令、引用或附件")
     }
@@ -3234,8 +3329,11 @@ struct ChatPage: View {
             }
             .foregroundStyle(HomeSpec.iconMuted)
             .frame(height: HomeSpec.sendButton)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
+            .contentShape(.contextMenuPreview, Capsule())
         }
+        .buttonStyle(.plain)
+        .hoverEffectDisabled()
         // Opening the menu after a failed read starts the automatic read again.
         .simultaneousGesture(TapGesture().onEnded {
             if model.accessModeError != nil && !model.accessModeLoading {
@@ -3320,6 +3418,8 @@ struct ChatPage: View {
             // 宁可少一个「Max」,也不能把模型名截成 deepseek-…。
             modelNameBlock
         }
+        .buttonStyle(.plain)
+        .hoverEffectDisabled()
         .disabled(!model.canSend || model.turnRunning || model.pendingQuestion != nil || model.pendingPermission != nil)
         .accessibilityLabel("选择模型")
     }
@@ -3346,7 +3446,8 @@ struct ChatPage: View {
         }
         .foregroundStyle(modelControlTint)
         .frame(height: HomeSpec.sendButton)
-        .contentShape(Rectangle())
+        .contentShape(Capsule())
+        .contentShape(.contextMenuPreview, Capsule())
         .layoutPriority(1)
     }
 
@@ -3425,9 +3526,13 @@ struct ChatPage: View {
                         Image(systemName: "photo")
                         Text(attachment.name).lineLimit(1)
                         Button { pendingAttachments.remove(at: index) } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Circle())
                         }
-                        .frame(minWidth: 44, minHeight: 44)
+                        .buttonStyle(.plain)
+                        .hoverEffectDisabled()
                         .accessibilityLabel("移除图片 \(attachment.name)")
                     }
                     .font(.caption)
@@ -5658,7 +5763,12 @@ private struct CommandExecutionResultPage: View {
             .navigationTitle("命令结果")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.fontWeight(.semibold) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                    }
+                    .accessibilityLabel("完成")
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     ShareLink(item: execution.text ?? execution.line,
                               subject: Text("命令结果"),
@@ -5931,6 +6041,8 @@ private struct PCWorkspaceMenu: View {
                 } label: {
                     workspaceNameBlock(title, showsChevron: true)
                 }
+                .buttonStyle(.plain)
+                .hoverEffectDisabled()
                 .disabled(!model.canSend || model.turnRunning)
                 .accessibilityLabel("选择工作区")
             } else {
@@ -5959,6 +6071,7 @@ private struct PCWorkspaceMenu: View {
         .foregroundStyle(model.canSend ? HomeSpec.textPrimary : HomeSpec.textPlaceholder)
         .frame(height: HomeSpec.sendButton)
         .frame(maxWidth: 150)
-        .contentShape(Rectangle())
+        .contentShape(Capsule())
+        .contentShape(.contextMenuPreview, Capsule())
     }
 }

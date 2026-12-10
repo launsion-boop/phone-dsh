@@ -25,6 +25,9 @@ public object BotChatTags {
     public const val COMPOSER_SEND: String = "bot.composer.send"
     public const val COMPOSER_STOP: String = "bot.composer.stop"
     public const val COMPOSER_ATTACHMENT_NOTICE: String = "bot.composer.attachment.notice"
+    public const val PROVIDER_PROMPT: String = "bot.provider.prompt"
+    public const val PROVIDER_CONFIGURE: String = "bot.provider.configure"
+    public const val PROVIDER_DISMISS: String = "bot.provider.dismiss"
     public const val MESSAGE_ATTACHMENT: String = "bot.message.attachment"
     public const val AGENT_COMM_ROW: String = "bot.agent-comm.row"
 

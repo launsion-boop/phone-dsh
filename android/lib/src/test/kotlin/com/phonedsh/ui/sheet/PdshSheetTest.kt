@@ -38,12 +38,12 @@ class PdshSheetTest {
     private val contentTag = "sheet_test_content"
 
     @Test
-    fun `connector chrome draws the grabber and catalog chrome hides it`() {
-        var chrome by mutableStateOf(SheetChrome.Connectors)
+    fun `home sheet chrome draws the grabber and catalog chrome hides it`() {
+        var chrome by mutableStateOf(SheetChrome.HomeSheet)
         compose.setContent {
             PdshTheme(darkTheme = false) {
                 PdshSheet(
-                    pageId = "connectors",
+                    pageId = "previewShare",
                     onDismissRequest = {},
                     chrome = chrome,
                 ) {
@@ -140,8 +140,8 @@ class PdshSheetTest {
     }
 
     private fun show(
-        pageId: String = "connectors",
-        chrome: SheetChrome = SheetChrome.Connectors,
+        pageId: String = "previewShare",
+        chrome: SheetChrome = SheetChrome.HomeSheet,
         inner: SheetInnerNavigation? = null,
         backHost: SheetBackHost? = null,
         onDismiss: () -> Unit = {},

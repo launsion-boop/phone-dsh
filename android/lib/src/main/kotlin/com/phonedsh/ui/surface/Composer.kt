@@ -18,6 +18,7 @@ package com.phonedsh.ui.surface
 
 import android.icu.text.BreakIterator
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.KeyEvent
@@ -77,6 +80,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.UiTags
 import com.phonedsh.ui.ChatMetrics
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.composer.PdshComposerSendKeys
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
@@ -170,6 +174,8 @@ public fun Composer(
     stat: String? = null,
     contextPercent: Int? = null,
     controls: (@Composable () -> Unit)? = null,
+    collapsedLeading: (@Composable () -> Unit)? = null,
+    hasAttachments: Boolean = false,
     outerTopInset: Dp? = null,
     onTruncated: () -> Unit = {},
     onMenuKey: (KeyEvent) -> Boolean = { false },
@@ -182,9 +188,11 @@ public fun Composer(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    val shape = RoundedCornerShape(tokens.radius.composer)
     val resolvedOuterTopInset = outerTopInset ?: tokens.geometry.composerOuterMarginTop
     val focusRequester = remember { FocusRequester() }
+    var inputFocused by remember { mutableStateOf(false) }
+    val expanded = inputFocused || text.isNotEmpty() || hasAttachments || running
+    val shape = if (expanded) RoundedCornerShape(tokens.radius.composer) else RoundedCornerShape(percent = 50)
     // Keep selection/composition data from the platform editor while the host
     // continues to own the plain-text draft. External command/reference picks
     // are synchronized without resetting an in-progress IME composition.
@@ -204,6 +212,23 @@ public fun Composer(
         return true
     }
 
+    val showStats = hasVisibleComposerStats(
+        mode = statsMode,
+        sessionStats = sessionStats,
+        tokenUsage = tokenUsage,
+        contextPressure = contextPressure,
+        stat = stat,
+        contextPercent = contextPercent,
+    )
+    // When no stats pills are present, drop the empty 22dp placeholder row and align
+    // the card's bottom margin (`8dp`) with BotComposer so DSH never leaves a dead gap
+    // above the navigation gesture bar after removing HomeTabBar (BUG-AND-731 / BUG-IOS-316).
+    val resolvedBottomInset = if (showStats) {
+        ChatMetrics.COMPOSER_OUTER_MARGIN_BOTTOM_PT.dp
+    } else {
+        maxOf(ChatMetrics.COMPOSER_OUTER_MARGIN_BOTTOM_PT.dp, tokens.geometry.composerOuterMarginTop)
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -212,22 +237,18 @@ public fun Composer(
                 start = tokens.geometry.composerOuterMarginH,
                 end = tokens.geometry.composerOuterMarginH,
                 top = resolvedOuterTopInset,
-                // PR22 ChatPage.swift removes the former 8 pt dock bottom inset;
-                // only the system navigation safe area remains below this card.
-                bottom = ChatMetrics.COMPOSER_OUTER_MARGIN_BOTTOM_PT.dp,
+                bottom = resolvedBottomInset,
             ),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                // The iOS `composer` VStack keeps one `flowGap` (6 pt) above the
-                // card even while `composerDocks` is empty (`ChatPage.swift:2341`).
-                // The dock's rows live in the page, so the empty gap is reserved
-                // here; without it the card sits 6 pt lower than the source.
-                .padding(top = tokens.spacing.iconText)
+                // Reserve the 6 pt iOS `flowGap` above the expanded card; collapsed
+                // 52dp capsule aligns flush with `BotComposer`'s 8dp top/bottom insets (BUG-AND-759).
+                .then(if (expanded) Modifier.padding(top = tokens.spacing.iconText) else Modifier)
                 .onPreviewKeyEvent(onMenuKey)
-                .heightIn(min = ChatMetrics.COMPOSER_HEIGHT_PT.dp)
+                .heightIn(min = if (expanded) ChatMetrics.COMPOSER_HEIGHT_PT.dp else 52.dp)
                 .shadow(
                     elevation = tokens.shadow.composerRadius,
                     shape = shape,
@@ -235,151 +256,211 @@ public fun Composer(
                     ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = tokens.shadow.composerOpacity),
                     spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = tokens.shadow.composerOpacity),
                 )
-                .background(color = tokens.colors.surface, shape = shape)
                 // ChatPage.swift's card tap focuses the editor; nested button
                 // click targets consume their own tap and keep their actions.
                 .pointerInput(enabled, focusRequester) {
                     detectTapGestures(onTap = { if (enabled) focusRequester.requestFocus() })
                 }
+                .clip(shape)
+                .background(color = tokens.colors.surface, shape = shape)
+                .border(tokens.stroke.hairline, tokens.colors.borderLight, shape)
                 .testTag(COMPOSER_CARD_TAG),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = tokens.geometry.composerPortTop),
+                    .then(
+                        if (expanded) Modifier.padding(top = tokens.geometry.composerPortTop)
+                        else Modifier.padding(vertical = 4.dp),
+                    ),
             ) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = ChatMetrics.COMPOSER_PORT_LEADING_PT.dp,
-                            end = ChatMetrics.COMPOSER_PORT_TRAILING_PT.dp,
+                            start = if (!expanded && collapsedLeading != null) {
+                                ChatMetrics.COMPOSER_CONTROL_LEADING_PT.dp
+                            } else {
+                                ChatMetrics.COMPOSER_PORT_LEADING_PT.dp
+                            },
+                            end = if (expanded) ChatMetrics.COMPOSER_PORT_TRAILING_PT.dp else ChatMetrics.COMPOSER_CONTROL_TRAILING_PT.dp,
                         )
                         // iOS `frame(height: max(56, composerHeight))`: the *port*
                         // row is floored at 56 while the editable surface itself
                         // measures 36…336 (`ChatPage.swift:2405`, `:85`).
-                        .heightIn(min = ChatMetrics.COMPOSER_PORT_MIN_HEIGHT_PT.dp),
+                        .heightIn(min = if (expanded) ChatMetrics.COMPOSER_PORT_MIN_HEIGHT_PT.dp else 44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (text.isEmpty()) {
-                        BasicText(
-                            text = placeholder,
-                            style = type.body.copy(color = tokens.colors.inputPlaceholder),
-                            maxLines = 2,
-                            modifier = Modifier.padding(
-                                start = ChatMetrics.COMPOSER_PLACEHOLDER_LEADING_PT.dp,
-                                top = ChatMetrics.COMPOSER_PLACEHOLDER_TOP_PT.dp,
+                    if (!expanded && collapsedLeading != null) {
+                        Box(
+                            modifier = Modifier.padding(end = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            collapsedLeading()
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        val localizedPlaceholder = pdshLocalize(placeholder)
+                        val disabledStateDesc = pdshLocalize(UiStrings.PENDING_SLOT.format(1))
+                        if (text.isEmpty()) {
+                            BasicText(
+                                text = localizedPlaceholder,
+                                style = type.body.copy(color = tokens.colors.inputPlaceholder),
+                                maxLines = if (expanded) 2 else 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(
+                                    start = if (expanded || collapsedLeading == null) ChatMetrics.COMPOSER_PLACEHOLDER_LEADING_PT.dp else 0.dp,
+                                    top = if (expanded) ChatMetrics.COMPOSER_PLACEHOLDER_TOP_PT.dp else 0.dp,
+                                ),
+                            )
+                        }
+                        BasicTextField(
+                            value = fieldValue,
+                            onValueChange = { value ->
+                                val limited = enforceComposerDraftLimit(value)
+                                fieldValue = limited.value
+                                onTextChange(limited.value.text)
+                                if (limited.truncated) onTruncated()
+                            },
+                            enabled = enabled,
+                            textStyle = type.body.copy(
+                                color = tokens.colors.textPrimary,
                             ),
+                            cursorBrush = SolidColor(tokens.colors.accent),
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                // iOS gives the software keyboard a Send return key and
+                                // intercepts Return before it inserts a newline. Keep
+                                // multiline editing for hardware/newline input, while
+                                // the soft keyboard's primary action submits the draft.
+                                imeAction = ImeAction.Send,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (fieldValue.composition == null && !onMenuSubmit() && enabled && canSubmit) onSend()
+                                },
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                // The editable surface's own measured floor is 36 pt
+                                // (`ChatPage.swift:85`, `:3893`); the port row above
+                                // keeps the source's 56 pt frame.
+                                .heightIn(
+                                    min = ChatMetrics.COMPOSER_TEXT_MIN_HEIGHT_PT.dp,
+                                    max = tokens.geometry.composerMaxHeight,
+                                )
+                                .align(Alignment.CenterStart)
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { inputFocused = it.isFocused }
+                                .onPreviewKeyEvent(::handleHardwareEnter)
+                                .testTag(UiTags.COMPOSER_FIELD)
+                                .semantics {
+                                    contentDescription = localizedPlaceholder
+                                    if (!enabled) stateDescription = disabledStateDesc
+                                },
                         )
                     }
-                    BasicTextField(
-                        value = fieldValue,
-                        onValueChange = { value ->
-                            val limited = enforceComposerDraftLimit(value)
-                            fieldValue = limited.value
-                            onTextChange(limited.value.text)
-                            if (limited.truncated) onTruncated()
-                        },
-                        enabled = enabled,
-                        textStyle = type.body.copy(
-                            color = tokens.colors.textPrimary,
-                        ),
-                        cursorBrush = SolidColor(tokens.colors.accent),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            // iOS gives the software keyboard a Send return key and
-                            // intercepts Return before it inserts a newline. Keep
-                            // multiline editing for hardware/newline input, while
-                            // the soft keyboard's primary action submits the draft.
-                            imeAction = ImeAction.Send,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (fieldValue.composition == null && !onMenuSubmit() && enabled && canSubmit) onSend()
-                            },
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // The editable surface's own measured floor is 36 pt
-                            // (`ChatPage.swift:85`, `:3893`); the port row above
-                            // keeps the source's 56 pt frame.
-                            .heightIn(
-                                min = ChatMetrics.COMPOSER_TEXT_MIN_HEIGHT_PT.dp,
-                                max = tokens.geometry.composerMaxHeight,
-                            )
-                            .align(Alignment.CenterStart)
-                            .focusRequester(focusRequester)
-                            .onPreviewKeyEvent(::handleHardwareEnter)
-                            .testTag(UiTags.COMPOSER_FIELD)
-                            .semantics {
-                                contentDescription = placeholder
-                                if (!enabled) stateDescription = UiStrings.PENDING_SLOT.format(1)
-                            },
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // PR22 keeps actions inline in composerControls. The model
-                        // is measured only after the action cluster takes its width.
-                        .padding(
-                            start = ChatMetrics.COMPOSER_CONTROL_LEADING_PT.dp,
-                            end = ChatMetrics.COMPOSER_CONTROL_TRAILING_PT.dp,
-                            top = tokens.geometry.composerControlTop,
-                            bottom = tokens.geometry.composerControlBottom,
-                        )
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(tokens.geometry.composerControlRowHeight),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) { controls?.invoke() }
-                        // interaction.md §5 rule 1: the stop key comes first, the
-                        // send key follows 8 pt later when both are visible; the
-                        // component owns the 36 pt circle, colours, transition and
-                        // verbatim labels.
+                    if (!expanded) {
                         PdshComposerSendKeys(
                             canSubmit = canSubmit,
                             turnRunning = running,
                             steer = steer,
                             onSend = onSend,
                             onStop = onStop,
-                            // `ChatPage.swift:2571` `.padding(.leading, 8)`: the
-                            // action group keeps the source's leading inset.
                             modifier = Modifier.padding(start = ChatMetrics.COMPOSER_ACTION_GAP_PT.dp),
                         )
                     }
                 }
-            }
-        }
-        Row(
-            // NativeComposerStats reserves `reservedHeight = 22` (a 20 pt pill
-            // line plus its 2 pt top padding) even with no metrics, and the 6 pt
-            // parent gap above it remains. Hiding either shifts the card.
-            modifier = Modifier.fillMaxWidth()
-                .padding(top = com.phonedsh.ui.ChatMetrics.COMPOSER_STATS_TOP_PT.dp)
-                .heightIn(min = tokens.geometry.statPillMinHeight),
-            // ios-chat-official.png: the stats line sits under the card's leading
-            // edge (x 29.3), not centred under it.
-            horizontalArrangement = Arrangement.spacedBy(if (statsMode == ComposerStatsMode.COMPACT) 8.dp else 4.dp, Alignment.Start),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (sessionStats != null || tokenUsage != null || contextPressure != null || contextBreakdown != null) {
-                ComposerMetrics(statsMode, sessionStats, tokenUsage, contextPressure, contextBreakdown)
-            } else {
-                if (stat != null) {
-                    StatPill(modifier = Modifier.testTag(UiTags.COMPOSER_STAT)) {
-                        BasicText(text = stat, style = type.secondary.copy(color = tokens.colors.tertiary), maxLines = 1)
+                if (expanded) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            // PR22 keeps actions inline in composerControls. The model
+                            // is measured only after the action cluster takes its width.
+                            .padding(
+                                start = ChatMetrics.COMPOSER_CONTROL_LEADING_PT.dp,
+                                end = ChatMetrics.COMPOSER_CONTROL_TRAILING_PT.dp,
+                                top = tokens.geometry.composerControlTop,
+                                bottom = tokens.geometry.composerControlBottom,
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(tokens.geometry.composerControlRowHeight),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) { controls?.invoke() }
+                            // interaction.md §5 rule 1: the stop key comes first, the
+                            // send key follows 8 pt later when both are visible; the
+                            // component owns the 36 pt circle, colours, transition and
+                            // verbatim labels.
+                            PdshComposerSendKeys(
+                                canSubmit = canSubmit,
+                                turnRunning = running,
+                                steer = steer,
+                                onSend = onSend,
+                                onStop = onStop,
+                                // `ChatPage.swift:2571` `.padding(.leading, 8)`: the
+                                // action group keeps the source's leading inset.
+                                modifier = Modifier.padding(start = ChatMetrics.COMPOSER_ACTION_GAP_PT.dp),
+                            )
+                        }
                     }
                 }
-                if (contextPercent != null) {
-                    StatPill {
-                        ContextRing(percent = contextPercent)
-                        BasicText(text = "$contextPercent%", style = type.secondary.copy(color = tokens.colors.tertiary), maxLines = 1)
+            }
+        }
+        if (showStats) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(top = com.phonedsh.ui.ChatMetrics.COMPOSER_STATS_TOP_PT.dp)
+                    .heightIn(min = tokens.geometry.statPillMinHeight),
+                // ios-chat-official.png: the stats line sits under the card's leading
+                // edge (x 29.3), not centred under it.
+                horizontalArrangement = Arrangement.spacedBy(if (statsMode == ComposerStatsMode.COMPACT) 8.dp else 4.dp, Alignment.Start),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (sessionStats != null || tokenUsage != null || contextPressure != null || contextBreakdown != null) {
+                    ComposerMetrics(statsMode, sessionStats, tokenUsage, contextPressure, contextBreakdown)
+                } else {
+                    if (stat != null) {
+                        StatPill(modifier = Modifier.testTag(UiTags.COMPOSER_STAT)) {
+                            BasicText(text = stat, style = type.secondary.copy(color = tokens.colors.tertiary), maxLines = 1)
+                        }
+                    }
+                    if (contextPercent != null) {
+                        StatPill {
+                            ContextRing(percent = contextPercent)
+                            BasicText(text = "$contextPercent%", style = type.secondary.copy(color = tokens.colors.tertiary), maxLines = 1)
+                        }
                     }
                 }
             }
         }
     }
+}
+
+private fun hasVisibleComposerStats(
+    mode: ComposerStatsMode,
+    sessionStats: SessionStats?,
+    tokenUsage: SessionTokenUsage?,
+    contextPressure: ContextPressure?,
+    stat: String?,
+    contextPercent: Int?,
+): Boolean {
+    if (sessionStats != null || tokenUsage != null || contextPressure != null) {
+        val speed = sessionStats?.tokensPerSecond?.takeIf(Double::isFinite)
+        val cacheHit = tokenUsage?.cacheHitPercent
+        return if (mode == ComposerStatsMode.COMPACT) {
+            speed != null || cacheHit != null
+        } else {
+            (sessionStats != null && (sessionStats.steps > 0 || speed != null)) ||
+                (tokenUsage != null && (tokenUsage.billedInputTokens > 0 || tokenUsage.outputTokens > 0)) ||
+                contextPressure?.percent != null
+        }
+    }
+    return stat != null || contextPercent != null
 }
 
 private enum class ComposerMetricDetail { ACTIVITY, USAGE, CONTEXT }
@@ -407,6 +488,8 @@ private fun ComposerMetrics(
     val closeDetail: () -> Unit = { sheetBackHost.dispatch() }
     val speed = stats?.tokensPerSecond?.takeIf(Double::isFinite)
     val cacheHit = usage?.cacheHitPercent
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
+    val cacheHitPrefix = if (isEnglish) "Cache hit" else "缓存命中"
     if (mode == ComposerStatsMode.COMPACT) {
         StatPill(modifier = Modifier.testTag("pdsh.composer.metrics.compact"), contentSpacing = 8.dp) {
             if (speed != null) {
@@ -415,7 +498,7 @@ private fun ComposerMetrics(
             }
             if (cacheHit != null) {
                 PdshIconView(PdshIcon.DATABASE, 14.dp, tokens.colors.tertiary, null)
-                BasicText("缓存命中 ${formatMetricPercent(cacheHit)}%", style = pillStyle, maxLines = 1)
+                BasicText("$cacheHitPrefix ${formatMetricPercent(cacheHit)}%", style = pillStyle, maxLines = 1)
             }
         }
     } else {
@@ -425,7 +508,16 @@ private fun ComposerMetrics(
                 onClick = { detail = ComposerMetricDetail.ACTIVITY },
             ) {
                 PdshIconView(PdshIcon.GAUGE, 14.dp, tokens.colors.tertiary, null)
-                if (stats.steps > 0) BasicText("${stats.turns} 轮 ${stats.steps} 步", style = pillStyle, maxLines = 1)
+                if (stats.steps > 0) {
+                    val activityText = if (isEnglish) {
+                        val turnWord = if (stats.turns == 1L) "turn" else "turns"
+                        val stepWord = if (stats.steps == 1L) "step" else "steps"
+                        "${stats.turns} $turnWord ${stats.steps} $stepWord"
+                    } else {
+                        "${stats.turns} 轮 ${stats.steps} 步"
+                    }
+                    BasicText(activityText, style = pillStyle, maxLines = 1)
+                }
                 if (speed != null) BasicText((if (stats.steps > 0) "· " else "") + "${speed.roundToInt()} tok/s", style = pillStyle, maxLines = 1)
             }
         }
@@ -436,7 +528,7 @@ private fun ComposerMetrics(
             ) {
                 PdshIconView(PdshIcon.DATABASE, 14.dp, tokens.colors.tertiary, null)
                 BasicText("${compactMetricTokens(usage.totalTokens)} tok", style = pillStyle, maxLines = 1)
-                if (cacheHit != null) BasicText("· 缓存命中 ${formatMetricPercent(cacheHit)}%", style = pillStyle, maxLines = 1)
+                if (cacheHit != null) BasicText("· $cacheHitPrefix ${formatMetricPercent(cacheHit)}%", style = pillStyle, maxLines = 1)
             }
         }
         val percent = pressure?.percent
@@ -460,9 +552,9 @@ private fun ComposerMetrics(
         when (selected) {
             ComposerMetricDetail.ACTIVITY -> stats?.let {
                 add("轮 / 步" to "${it.turns} / ${it.steps}")
-                if (it.llmMs > 0) add("模型用时" to formatMetricDuration(it.llmMs))
-                if (it.toolMs > 0) add("工具调用用时" to formatMetricDuration(it.toolMs))
-                if (it.ttftSteps > 0) add("首 token 平均（TTFT）" to formatMetricDuration(it.ttftMs / it.ttftSteps))
+                if (it.llmMs > 0) add("模型用时" to formatMetricDuration(it.llmMs, isEnglish))
+                if (it.toolMs > 0) add("工具调用用时" to formatMetricDuration(it.toolMs, isEnglish))
+                if (it.ttftSteps > 0) add("首 token 平均（TTFT）" to formatMetricDuration(it.ttftMs / it.ttftSteps, isEnglish))
                 speed?.let { rate -> add("输出速度（TPS）" to "${rate.roundToInt()} tok/s") }
             }
             ComposerMetricDetail.USAGE -> usage?.let {
@@ -535,11 +627,18 @@ private fun compactMetricTokens(value: Long): String = when {
 
 private fun scaledMetric(value: Double): String = if (value >= 100) value.roundToInt().toString() else (value * 10).roundToInt().div(10.0).toString()
 private fun formatMetricPercent(value: Double): String = if (value >= 10) value.roundToInt().toString() else (value * 10).roundToInt().div(10.0).toString()
-private fun formatMetricDuration(milliseconds: Double): String {
+private fun formatMetricDuration(milliseconds: Double, isEnglish: Boolean = false): String {
     val seconds = milliseconds / 1_000.0
-    return if (seconds < 60) "${(seconds * 10).roundToInt() / 10.0}秒" else {
-        val whole = seconds.roundToInt()
-        "${whole / 60}分${whole % 60}秒"
+    return if (isEnglish) {
+        if (seconds < 60) "${(seconds * 10).roundToInt() / 10.0}s" else {
+            val whole = seconds.roundToInt()
+            "${whole / 60}m ${whole % 60}s"
+        }
+    } else {
+        if (seconds < 60) "${(seconds * 10).roundToInt() / 10.0}秒" else {
+            val whole = seconds.roundToInt()
+            "${whole / 60}分${whole % 60}秒"
+        }
     }
 }
 
@@ -593,7 +692,7 @@ private fun ContextRing(percent: Int) {
     val tokens = LocalUiTokens.current
     val size = 14.dp
     androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
-        val stroke = tokens.stroke.hairline.value * 2f
+        val stroke = (tokens.stroke.hairline * 3).toPx()
         val radius = (this.size.minDimension - stroke) / 2f
         drawCircle(
             color = tokens.colors.borderLight,

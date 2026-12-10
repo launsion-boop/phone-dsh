@@ -17,11 +17,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -35,10 +46,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.i18n.pdshText
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.page.PcDrawerBackend
 import com.phonedsh.ui.page.PcDrawerGroup
 import com.phonedsh.ui.page.PcDrawerListState
@@ -51,6 +68,8 @@ import com.phonedsh.ui.page.SessionActionTone
 import com.phonedsh.ui.page.SessionTextAction
 import com.phonedsh.ui.press.pillPressed
 import com.phonedsh.ui.press.rowPressed
+import com.phonedsh.ui.surface.HomePrimaryAction
+import com.phonedsh.ui.surface.PdshFloatingSurfaceButton
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
@@ -68,6 +87,13 @@ public object PcDrawerTags {
     public const val ERROR: String = "home.drawer.pc.error"
     public const val GROUP_PREFIX: String = "home.drawer.pc.group."
     public const val SESSION_PREFIX: String = "home.drawer.pc.session."
+    public const val WORKSPACE_PLACEHOLDER: String = "home.pc.workspace.placeholder"
+    public const val WORKSPACE_HEADER_DRAWER: String = "home.pc.workspace.drawer"
+    public const val WORKSPACE_HEADER_SETTINGS: String = "home.pc.workspace.settings"
+    public const val WORKSPACE_SWITCH_PHONE: String = "home.pc.workspace.switch-phone"
+    public const val WORKSPACE_CREATE_SESSION: String = "home.pc.workspace.create-session"
+    public const val WORKSPACE_BROWSE_SESSIONS: String = "home.pc.workspace.browse-sessions"
+    public const val WORKSPACE_CONNECTED_COMPUTER: String = "home.pc.workspace.connected-computer"
 }
 
 /**
@@ -98,16 +124,18 @@ public fun PcDrawer(
     modifier: Modifier = Modifier,
     segment: @Composable RowScope.() -> Unit = {
         PcSegmentButton(
-            label = UiStrings.PC_BACKEND_PHONE,
+            label = pdshLocalize(UiStrings.PC_BACKEND_PHONE),
             selected = state.selected == PcDrawerBackend.PHONE,
             onClick = { onSelectBackend(PcDrawerBackend.PHONE) },
             modifier = Modifier.weight(1f),
+            tagKey = UiStrings.PC_BACKEND_PHONE,
         )
         PcSegmentButton(
             label = UiStrings.PC_BACKEND_PC,
             selected = state.selected == PcDrawerBackend.PC,
             onClick = { onSelectBackend(PcDrawerBackend.PC) },
             modifier = Modifier.weight(1f),
+            tagKey = UiStrings.PC_BACKEND_PC,
         )
     },
 ) {
@@ -124,11 +152,11 @@ public fun PcDrawer(
             )
         } else {
             if (state.cachedListNote != null) {
-                PcCachedListNote(state.cachedListNote)
+                PcCachedListNote(pdshLocalize(state.cachedListNote))
             }
             when (state.resolvedListState) {
                 PcDrawerListState.LOADING -> BasicText(
-                    text = PcLinkText.LOADING_PC_SESSIONS,
+                    text = pdshLocalize(PcLinkText.LOADING_PC_SESSIONS),
                     style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.textPlaceholder),
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                         .testTag(PcDrawerTags.LOADING),
@@ -139,7 +167,7 @@ public fun PcDrawer(
                         .testTag(PcDrawerTags.ERROR),
                 ) {
                     BasicText(
-                        text = state.error.orEmpty(),
+                        text = pdshLocalize(state.error.orEmpty()),
                         style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.pageDanger),
                     )
                     SessionTextAction(
@@ -151,7 +179,7 @@ public fun PcDrawer(
                 }
 
                 PcDrawerListState.EMPTY -> BasicText(
-                    text = PcLinkText.NO_PC_SESSIONS,
+                    text = pdshLocalize(PcLinkText.NO_PC_SESSIONS),
                     style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.textPlaceholder),
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
                         .testTag(PcDrawerTags.EMPTY),
@@ -173,6 +201,7 @@ public fun PcDrawerSegment(
     content: @Composable RowScope.() -> Unit,
 ) {
     val tokens = LocalUiTokens.current
+    val groupDesc = pdshLocalize(UiStrings.PC_BACKEND_GROUP)
     Row(
         modifier
             .fillMaxWidth()
@@ -180,7 +209,7 @@ public fun PcDrawerSegment(
             .background(tokens.colors.userBubble)
             .padding(2.dp)
             .testTag(PcDrawerTags.SEGMENT)
-            .semantics { contentDescription = UiStrings.PC_BACKEND_GROUP },
+            .semantics { contentDescription = groupDesc },
         horizontalArrangement = Arrangement.spacedBy(0.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -198,11 +227,14 @@ public fun PcSegmentButton(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tagKey: String = label,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(percent = 50)
+    val selectedStateDesc = if (selected) pdshText("已选择", "Selected") else ""
+    val displayLabel = pdshLocalize(label)
     Box(
         modifier = modifier
             .height(34.dp)
@@ -216,12 +248,12 @@ public fun PcSegmentButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .testTag(PcDrawerTags.BACKEND_PREFIX + label)
-            .semantics { stateDescription = if (selected) "已选择" else "" },
+            .testTag(PcDrawerTags.BACKEND_PREFIX + tagKey)
+            .semantics { stateDescription = selectedStateDesc },
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
-            text = label,
+            text = displayLabel,
             style = type.homeBody.copy(
                 fontSize = 15.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -280,12 +312,12 @@ private fun PcDrawerStateCard(
     ) {
         if (title != null) {
             BasicText(
-                text = title,
+                text = pdshLocalize(title),
                 style = type.headline.copy(color = tokens.colors.textPrimary),
             )
         }
         BasicText(
-            text = message,
+            text = pdshLocalize(message),
             style = type.secondary.copy(color = tokens.colors.textSecondary),
         )
         if (actionLabel != null && action != null) {
@@ -298,7 +330,7 @@ private fun PcDrawerStateCard(
         }
         if (state.phase == PcDrawerPhase.OFFLINE && state.longOffline) {
             BasicText(
-                text = PcLinkText.LONG_OFFLINE,
+                text = pdshLocalize(PcLinkText.LONG_OFFLINE),
                 style = type.caption.copy(color = tokens.colors.textSecondary),
             )
             if (onOpenConnectedComputer != null) {
@@ -344,7 +376,7 @@ private fun PcDrawerGroups(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicText(
-                    text = group.title,
+                    text = pdshLocalize(group.title),
                     style = type.secondary.copy(color = tokens.colors.textPrimary, fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
@@ -407,9 +439,226 @@ private fun PcSessionRow(session: PcDrawerSession, onClick: (() -> Unit)?) {
         )
         if (session.relativeTime != null) {
             BasicText(
-                text = session.relativeTime,
+                text = pdshLocalize(session.relativeTime),
                 style = type.caption.copy(color = tokens.colors.textPlaceholder),
             )
+        }
+    }
+}
+
+/**
+ * Main-area PC workspace placeholder shown on the DSH tab when the sidebar is switched to `PC`
+ * (`PCDrawerSection.swift:177-235`, `BUG-AND-759`). Keeps identical top floating chrome geometry
+ * to `ChatHeader` so switching between 手机 and PC causes zero header shift.
+ */
+@Composable
+public fun PcWorkspaceChatPlaceholder(
+    state: PcDrawerUiState,
+    peerName: String? = null,
+    onOpenDrawer: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onPair: () -> Unit,
+    onRetry: () -> Unit,
+    onSwitchToPhone: () -> Unit,
+    onCreatePcSession: (() -> Unit)? = null,
+    onOpenConnectedComputer: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    val resolvedPeer = peerName?.trim()?.takeIf { it.isNotEmpty() }
+        ?: state.presence.pcName?.trim()?.takeIf { it.isNotEmpty() }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(tokens.colors.page)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .testTag(PcDrawerTags.WORKSPACE_PLACEHOLDER),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(
+                    top = HomeMetrics.navTop,
+                    start = HomeMetrics.chromeInset,
+                    end = HomeMetrics.chromeInset,
+                )
+                .height(HomeMetrics.navButton),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PdshFloatingSurfaceButton(
+                onClick = onOpenDrawer,
+                contentDescription = pdshLocalize(UiStrings.HEADER_DRAWER),
+                modifier = Modifier
+                    .size(HomeMetrics.navButton)
+                    .testTag(PcDrawerTags.WORKSPACE_HEADER_DRAWER),
+            ) {
+                PdshIconView(
+                    icon = PdshIcon.CHAT_DRAWER,
+                    size = HomeMetrics.navIcon,
+                    tint = tokens.colors.primaryButton,
+                    contentDescription = null,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                BasicText(
+                    text = pdshText("PC 工作区", "PC Workspace"),
+                    style = type.navTitle.copy(color = tokens.colors.textPrimary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                BasicText(
+                    text = resolvedPeer ?: pdshText("未配对", "Unpaired"),
+                    style = type.navSubtitle.copy(color = tokens.colors.textSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            PdshFloatingSurfaceButton(
+                onClick = onOpenSettings,
+                contentDescription = pdshText("设置", "Settings"),
+                modifier = Modifier
+                    .size(HomeMetrics.navButton)
+                    .testTag(PcDrawerTags.WORKSPACE_HEADER_SETTINGS),
+            ) {
+                PdshIconView(
+                    icon = PdshIcon.CHAT_MORE,
+                    size = 18.dp,
+                    tint = tokens.colors.primaryButton,
+                    contentDescription = null,
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (state.showsStateCard) {
+                    PcDrawerStateCard(
+                        state = state,
+                        onPair = onPair,
+                        onRetry = onRetry,
+                        onOpenConnectedComputer = onOpenConnectedComputer,
+                    )
+                    SessionTextAction(
+                        label = pdshText("切回手机工作区", "Switch to Phone Workspace"),
+                        onClick = onSwitchToPhone,
+                        tone = SessionActionTone.SECONDARY,
+                        modifier = Modifier.testTag(PcDrawerTags.WORKSPACE_SWITCH_PHONE),
+                    )
+                } else {
+                    val isOnline = state.presence.presence == PcLinkPresence.ONLINE
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(tokens.colors.surface)
+                            .border(0.5.dp, tokens.colors.borderList, RoundedCornerShape(18.dp))
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(tokens.colors.userBubble),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PdshIconView(
+                                icon = PdshIcon.DESKTOP_COMPUTER,
+                                size = 24.dp,
+                                tint = tokens.colors.textPrimary,
+                                contentDescription = null,
+                            )
+                        }
+                        BasicText(
+                            text = resolvedPeer ?: pdshText("已连接的电脑", "Connected Computer"),
+                            style = type.headline.copy(
+                                color = tokens.colors.textPrimary,
+                                textAlign = TextAlign.Center,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        BasicText(
+                            text = if (isOnline) {
+                                pdshText(
+                                    "电脑在线，可直接新建电脑会话或在侧边栏浏览历史会话。",
+                                    "Computer is online. Start a new PC session or browse sessions in the sidebar.",
+                                )
+                            } else {
+                                state.cachedListNote?.let { pdshLocalize(it) }
+                                    ?: pdshText("当前显示已缓存的电脑会话。", "Showing cached PC sessions.")
+                            },
+                            style = type.secondary.copy(
+                                color = tokens.colors.textSecondary,
+                                textAlign = TextAlign.Center,
+                            ),
+                        )
+                        if (isOnline && onCreatePcSession != null) {
+                            HomePrimaryAction(
+                                label = pdshText("新建电脑会话", "New PC Session"),
+                                onClick = onCreatePcSession,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(PcDrawerTags.WORKSPACE_CREATE_SESSION),
+                            )
+                            SessionTextAction(
+                                label = pdshText("浏览电脑会话", "Browse PC Sessions"),
+                                onClick = onOpenDrawer,
+                                tone = SessionActionTone.ACCENT,
+                                modifier = Modifier.testTag(PcDrawerTags.WORKSPACE_BROWSE_SESSIONS),
+                            )
+                        } else {
+                            HomePrimaryAction(
+                                label = pdshText("打开电脑会话列表", "Open PC Sessions"),
+                                onClick = onOpenDrawer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(PcDrawerTags.WORKSPACE_BROWSE_SESSIONS),
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (onOpenConnectedComputer != null) {
+                                SessionTextAction(
+                                    label = pdshText("已连接的电脑", "Connected Computer"),
+                                    onClick = onOpenConnectedComputer,
+                                    tone = SessionActionTone.SECONDARY,
+                                    modifier = Modifier.testTag(PcDrawerTags.WORKSPACE_CONNECTED_COMPUTER),
+                                )
+                            }
+                            SessionTextAction(
+                                label = pdshText("切回手机工作区", "Switch to Phone Workspace"),
+                                onClick = onSwitchToPhone,
+                                tone = SessionActionTone.SECONDARY,
+                                modifier = Modifier.testTag(PcDrawerTags.WORKSPACE_SWITCH_PHONE),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

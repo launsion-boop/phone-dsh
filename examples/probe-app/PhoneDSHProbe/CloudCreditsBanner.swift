@@ -37,8 +37,13 @@ struct CloudCreditsBanner: View {
                         .accessibilityIdentifier("credits.banner.claim")
                     }
                     Button { center.dismissNotice() } label: {
-                        Image(systemName: "xmark").font(.caption.weight(.bold))
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .frame(minWidth: 28, minHeight: 28)
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(.plain)
+                    .hoverEffectDisabled()
                     .accessibilityLabel("关闭提示")
                     .foregroundStyle(HomeSpec.textSecondary)
                 }

@@ -484,8 +484,11 @@ struct SessionsPage: View {
                     .font(.system(size: 20))
                     .foregroundStyle(SessionsPage.ink)
                     .frame(width: 32, height: 44)
-                    .contentShape(Rectangle())
+                    .contentShape(Circle())
+                    .contentShape(.contextMenuPreview, Circle())
             }
+            .buttonStyle(.plain)
+            .hoverEffectDisabled()
             .accessibilityLabel("\(displayWorkspaceTitle(workspace)) 的选项")
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
@@ -518,8 +521,11 @@ struct SessionsPage: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .frame(width: 32, height: 30)
-                    .contentShape(Rectangle())
+                    .contentShape(Circle())
+                    .contentShape(.contextMenuPreview, Circle())
             }
+            .buttonStyle(.plain)
+            .hoverEffectDisabled()
             .accessibilityLabel("\(displayWorkspaceTitle(workspace)) 的选项")
         }
         .textCase(nil)
@@ -724,11 +730,19 @@ private struct SessionQueuePage: View {
                     .padding()
                     .navigationTitle("编辑队列消息")
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("取消") { editingItem = nil }.leadingBarText() }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("保存") {
-                                Task { await management.updateQueue(item, action: "edit", replacement: replacement); editingItem = nil }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button { editingItem = nil } label: {
+                                Image(systemName: "xmark")
                             }
+                            .accessibilityLabel("取消")
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button {
+                                Task { await management.updateQueue(item, action: "edit", replacement: replacement); editingItem = nil }
+                            } label: {
+                                Image(systemName: "checkmark")
+                            }
+                            .accessibilityLabel("保存")
                         }
                     }
             }

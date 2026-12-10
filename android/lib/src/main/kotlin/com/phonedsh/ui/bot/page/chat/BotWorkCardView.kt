@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.bot.page.chat
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +30,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -37,6 +50,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phonedsh.agentcore.JsonArray
@@ -275,11 +289,11 @@ private fun BotChecklistCardView(
                         Modifier.width(BotChatMetrics.GLYPH_COLUMN_PT.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        PdshIconView(
-                            if (item.done) PdshIcon.CHECK else PdshIcon.READ,
-                            BotChatMetrics.ICON_17_PT.dp,
-                            if (item.done) tokens.colors.textPrimary else tokens.colors.iconMuted,
-                            null,
+                        BotChecklistCheckboxIcon(
+                            done = item.done,
+                            tint = if (item.done) tokens.colors.textPrimary else tokens.colors.iconMuted,
+                            checkmarkInk = tokens.colors.surface,
+                            size = BotChatMetrics.ICON_17_PT.dp,
                         )
                     }
                     BasicText(
@@ -368,7 +382,7 @@ private fun BotLinkCardView(row: BotRow, onOpenUrl: (String) -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_12_PT.dp),
                     ) {
-                        BotCardTile(linkIcon(link.kind))
+                        BotLinkCardTile(linkIconKind(link.kind))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_2_PT.dp)) {
                             BasicText(
                                 text = link.title,
@@ -396,13 +410,158 @@ private fun BotLinkCardView(row: BotRow, onOpenUrl: (String) -> Unit) {
     }
 }
 
-private fun linkIcon(kind: String): PdshIcon = when (kind) {
-    "doc" -> PdshIcon.DOCUMENT
-    "repo" -> PdshIcon.TERMINAL
-    "article" -> PdshIcon.TEXT_ALIGN_LEFT
-    "video" -> PdshIcon.CHAT_BUBBLE
-    "tool" -> PdshIcon.GAUGE
-    else -> PdshIcon.GLOBE
+/**
+ * Link-card tile icon kinds matching iOS `BotWorkCardView.swift:238-247`
+ * (`doc.text`, `chevron.left.forwardslash.chevron.right`, `text.quote`,
+ * `play.rectangle`, `wrench.and.screwdriver`, `globe`).
+ */
+internal enum class BotLinkIconKind(val sfSymbol: String) {
+    DOC("doc.text"),
+    REPO("chevron.left.forwardslash.chevron.right"),
+    ARTICLE("text.quote"),
+    VIDEO("play.rectangle"),
+    TOOL("wrench.and.screwdriver"),
+    WEB("globe"),
+}
+
+internal fun linkIconKind(kind: String): BotLinkIconKind = when (kind) {
+    "doc" -> BotLinkIconKind.DOC
+    "repo" -> BotLinkIconKind.REPO
+    "article" -> BotLinkIconKind.ARTICLE
+    "video" -> BotLinkIconKind.VIDEO
+    "tool" -> BotLinkIconKind.TOOL
+    else -> BotLinkIconKind.WEB
+}
+
+@Composable
+private fun BotLinkCardTile(kind: BotLinkIconKind) {
+    val tokens = LocalUiTokens.current
+    val tint = tokens.colors.textPrimary
+    Box(
+        modifier = Modifier
+            .size(BotChatMetrics.TILE_PT.dp)
+            .background(
+                tokens.colors.userBubble.copy(alpha = 0.7f),
+                RoundedCornerShape(BotChatMetrics.GAP_10_PT.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (kind) {
+            BotLinkIconKind.DOC -> PdshIconView(PdshIcon.DOCUMENT, BotChatMetrics.ICON_17_PT.dp, tint, null)
+            BotLinkIconKind.ARTICLE -> PdshIconView(PdshIcon.TEXT_ALIGN_LEFT, BotChatMetrics.ICON_17_PT.dp, tint, null)
+            BotLinkIconKind.WEB -> PdshIconView(PdshIcon.GLOBE, BotChatMetrics.ICON_17_PT.dp, tint, null)
+            BotLinkIconKind.REPO,
+            BotLinkIconKind.VIDEO,
+            BotLinkIconKind.TOOL,
+            -> {
+                val vector = remember(kind, tint) { botLinkIconVector(kind, tint) }
+                Image(
+                    imageVector = vector,
+                    contentDescription = null,
+                    modifier = Modifier.size(BotChatMetrics.ICON_17_PT.dp),
+                )
+            }
+        }
+    }
+}
+
+private data class BotWorkCardVectorPath(val data: String, val filled: Boolean = false, val width: Float = 1.7f)
+
+internal fun botLinkIconVector(kind: BotLinkIconKind, tint: Color): ImageVector {
+    val parts = when (kind) {
+        BotLinkIconKind.REPO -> listOf(
+            BotWorkCardVectorPath("M7.5 8L3.5 12L7.5 16"),
+            BotWorkCardVectorPath("M16.5 8L20.5 12L16.5 16"),
+            BotWorkCardVectorPath("M13.5 6.5L10.5 17.5"),
+        )
+        BotLinkIconKind.VIDEO -> listOf(
+            BotWorkCardVectorPath(
+                "M4.5 5.5H19.5C20.6 5.5 21.5 6.4 21.5 7.5V16.5C21.5 17.6 20.6 18.5 19.5 18.5H4.5C3.4 18.5 2.5 17.6 2.5 16.5V7.5C2.5 6.4 3.4 5.5 4.5 5.5Z",
+            ),
+            BotWorkCardVectorPath("M10 9.2L15.6 12L10 14.8Z", filled = true),
+        )
+        BotLinkIconKind.TOOL -> listOf(
+            BotWorkCardVectorPath(
+                "M14.8 5.2C12.7 4.7 10.6 5.9 9.9 7.9C9.6 8.8 9.7 9.8 10.1 10.6L4.6 16.1C3.9 16.8 3.9 17.9 4.6 18.6C5.3 19.3 6.4 19.3 7.1 18.6L12.6 13.1C13.4 13.5 14.4 13.6 15.3 13.3C17.3 12.6 18.5 10.5 18.0 8.4L15.4 11.0L12.2 7.8L14.8 5.2Z",
+            ),
+            BotWorkCardVectorPath("M14.5 14.5L19.2 19.2"),
+            BotWorkCardVectorPath("M5.2 5.2L9.2 9.2"),
+            BotWorkCardVectorPath("M4.2 6.8L6.8 4.2"),
+        )
+        BotLinkIconKind.DOC,
+        BotLinkIconKind.ARTICLE,
+        BotLinkIconKind.WEB,
+        -> error("Standard PdshIcon should be rendered via PdshIconView for $kind")
+    }
+    val builder = ImageVector.Builder(
+        name = "BotLinkIcon.${kind.name}",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    )
+    parts.forEach { part ->
+        builder.addPath(
+            pathData = PathParser().parsePathString(part.data).toNodes(),
+            fill = if (part.filled) SolidColor(tint) else null,
+            stroke = if (part.filled) null else SolidColor(tint),
+            strokeLineWidth = part.width,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+    }
+    return builder.build()
+}
+
+/**
+ * Draws the checklist checkbox matching iOS `checkmark.square.fill` / `square`
+ * (`BotWorkCardView.swift:156-157`).
+ */
+@Composable
+private fun BotChecklistCheckboxIcon(
+    done: Boolean,
+    tint: Color,
+    checkmarkInk: Color,
+    size: Dp,
+) {
+    Canvas(modifier = Modifier.size(size)) {
+        val strokeWidth = 1.6.dp.toPx()
+        val inset = if (done) 0.75.dp.toPx() else strokeWidth / 2f + 0.5.dp.toPx()
+        val boxSide = this.size.minDimension - inset * 2f
+        val corner = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
+        if (done) {
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(inset, inset),
+                size = Size(boxSide, boxSide),
+                cornerRadius = corner,
+            )
+            val width = this.size.width
+            val height = this.size.height
+            val path = Path().apply {
+                moveTo(width * 0.27f, height * 0.52f)
+                lineTo(width * 0.44f, height * 0.68f)
+                lineTo(width * 0.74f, height * 0.34f)
+            }
+            drawPath(
+                path = path,
+                color = checkmarkInk,
+                style = Stroke(
+                    width = 1.8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+        } else {
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(inset, inset),
+                size = Size(boxSide, boxSide),
+                cornerRadius = corner,
+                style = Stroke(width = strokeWidth),
+            )
+        }
+    }
 }
 
 // MARK: - Approval
@@ -431,7 +590,7 @@ private fun BotApprovalCardView(
     val detail = JsonSupport.string(row.body["detail"])
     val scope = firstString(row.body, "alwaysScope")
         ?: JsonSupport.string(ask["alwaysScope"])
-        ?: "until"
+        ?: "none"
     val key = BotActionKeys.approval(row.id)
     val busy = state.actionStates[key] is BotActionState.Pending
     val failed = state.actionStates[key] as? BotActionState.Failed
@@ -561,11 +720,12 @@ private fun BotApprovalCardView(
                     style = botBodyStyle().copy(color = tokens.colors.textSecondary),
                 )
             }
+            val onceOnly = scope !in setOf("until", "session")
             BasicText(
                 text = when (scope) {
                     "session" -> "始终允许仅对本次对话有效。"
-                    "none" -> "此操作不支持持续授权，仅可允许一次或拒绝。"
-                    else -> "始终允许会在同一授权范围内持续有效。"
+                    "until" -> "始终允许会在同一授权范围内持续有效。"
+                    else -> "此操作不支持持续授权，仅可允许一次或拒绝。"
                 },
                 style = botMetaStyle().copy(color = tokens.colors.textPlaceholder),
             )
@@ -587,41 +747,68 @@ private fun BotApprovalCardView(
                 horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_4_PT.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BotCardButton(
-                    label = BotChatCopy.APPROVAL_ONCE,
-                    kind = BotCardButtonKind.SECONDARY,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                    tag = BotChatTags.APPROVAL_ONCE,
-                    onClick = {
-                        onInteraction()
-                        onApproval(row.id, BotApprovalDecision.ALLOW_ONCE)
-                    },
-                )
-                BotCardButton(
-                    label = BotChatCopy.APPROVAL_ALWAYS,
-                    kind = BotCardButtonKind.PRIMARY,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy && scope != "none",
-                    tag = BotChatTags.APPROVAL_ALWAYS,
-                    primaryColor = botToneInk(BotCardTone.APPROVAL),
-                    primaryInk = if (tokens.dark) Color(0xFF141416) else Color.White,
-                    onClick = {
-                        onInteraction()
-                        onApproval(row.id, BotApprovalDecision.ALWAYS)
-                    },
-                )
-                BotCardButton(
-                    label = BotChatCopy.APPROVAL_DENY,
-                    kind = BotCardButtonKind.SECONDARY,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                    tag = BotChatTags.APPROVAL_DENY,
-                    onClick = {
-                        onInteraction()
-                        onApproval(row.id, BotApprovalDecision.DENY)
-                    },
-                )
+                if (onceOnly) {
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_DENY,
+                        kind = BotCardButtonKind.SECONDARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_DENY,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.DENY)
+                        },
+                    )
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_ALLOW,
+                        kind = BotCardButtonKind.PRIMARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_ONCE,
+                        primaryColor = botToneInk(BotCardTone.APPROVAL),
+                        primaryInk = if (tokens.dark) Color(0xFF141416) else Color.White,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.ALLOW_ONCE)
+                        },
+                    )
+                } else {
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_ONCE,
+                        kind = BotCardButtonKind.SECONDARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_ONCE,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.ALLOW_ONCE)
+                        },
+                    )
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_ALWAYS,
+                        kind = BotCardButtonKind.PRIMARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_ALWAYS,
+                        primaryColor = botToneInk(BotCardTone.APPROVAL),
+                        primaryInk = if (tokens.dark) Color(0xFF141416) else Color.White,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.ALWAYS)
+                        },
+                    )
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_DENY,
+                        kind = BotCardButtonKind.SECONDARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_DENY,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.DENY)
+                        },
+                    )
+                }
             }
         }
     }

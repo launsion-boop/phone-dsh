@@ -40,13 +40,16 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -89,7 +93,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -130,6 +133,7 @@ import com.phonedsh.ui.page.PhoneCapability
 import com.phonedsh.ui.page.ProviderDraft
 import com.phonedsh.ui.page.ProviderKeyStatus
 import com.phonedsh.ui.page.BusyEnterMode
+import com.phonedsh.ui.page.SettingsPreferenceChoice
 import com.phonedsh.ui.page.SettingsScreenState
 import com.phonedsh.ui.page.WorkbenchSection
 import com.phonedsh.ui.page.ShellRun
@@ -165,6 +169,54 @@ import com.phonedsh.ui.theme.UiTypePreferences
 import com.phonedsh.ui.state.ChatScreenState
 import com.phonedsh.ui.state.StateRequestId
 import java.util.UUID
+
+/** Lifecycle of the async Bot runtime so cold start and failure are never conflated. */
+internal enum class BotPlatformStatus {
+    LOADING,
+    READY,
+    UNAVAILABLE,
+}
+
+/** Keep the Bot tab visible while loading or ready; hide it only when Bot init failed/unavailable. */
+internal fun shouldShowBotTab(
+    hasBotPlatform: Boolean,
+    status: BotPlatformStatus,
+): Boolean = hasBotPlatform || status == BotPlatformStatus.LOADING
+
+/**
+ * Whether the live animated IME inset currently exceeds [HomeTabBar]'s own height
+ * (`tabBarHeight + navigationBars.bottom`) and must therefore hide the tab bar
+ * (BUG-AND-716).
+ *
+ * `WindowInsets.isImeVisible` flips to `false` at the *start* of Android 11+'s
+ * dismiss animation while `WindowInsets.ime` is still ~300dp, mounting
+ * `HomeTabBar` beneath the still-descending keyboard and flashing the composer
+ * upward by the tab-bar height. Gating on the live bottom height (`imeBottomPx`)
+ * against `tabBarTotalHeightPx` — paired with `consumeWindowInsets` for that same
+ * height when `HomeTabBar` is shown — keeps the composer's bottom edge continuous
+ * across every frame of both open and dismiss animations.
+ */
+internal fun isHostImeHidingTabBar(
+    imeBottomPx: Int,
+    tabBarTotalHeightPx: Int,
+): Boolean = imeBottomPx > tabBarTotalHeightPx.coerceAtLeast(0)
+
+/** Show a lightweight Bot loading surface while Bot initializes instead of flashing DSH ChatPage. */
+internal fun shouldShowBotLoadingPlaceholder(
+    selectedTab: HomeTab,
+    currentRoute: PdshRoute,
+    hasBotPlatform: Boolean,
+    status: BotPlatformStatus,
+): Boolean = selectedTab == HomeTab.BOT &&
+    currentRoute == PdshRoute.Chat &&
+    !hasBotPlatform &&
+    status == BotPlatformStatus.LOADING
+
+/** Never hand HomeTabBar a selection pointing at a hidden Bot tab. */
+internal fun resolveHomeTabBarSelection(
+    homeTab: HomeTab,
+    showBot: Boolean,
+): HomeTab = if (!showBot && homeTab == HomeTab.BOT) HomeTab.TASKS else homeTab
 
 /** The installed app opens the real conversation; the diagnostic face is opt-in. */
 internal fun initialHostNavState(probeFaceOnLaunch: Boolean): PdshNavState =
@@ -215,29 +267,105 @@ internal fun PushBackState.mirroredTo(nav: PdshNavState, tab: HomeTab = selected
 internal data class HostBackChain(
     val nav: PdshNavState = productFloor,
     val pushBack: PushBackState = PushBackState(selectedTab = nav.selectedTab),
+    val revealedSide: com.phonedsh.ui.nav.PdshRevealSide = com.phonedsh.ui.nav.PdshRevealSide.NONE,
+    val meLocalOverlay: com.phonedsh.ui.nav.PdshMeLocalOverlay? = null,
 ) {
     private companion object {
         /** The product floor; the diagnostic `Home` face is built explicitly. */
         val productFloor: PdshNavState = PdshNavState(listOf(PdshRoute.Chat))
     }
 
-    /** True while the drawer's overlay layer is present (`interaction.md` §1 rule 9). */
-    val drawerOpen: Boolean get() = PushOverlay.DRAWER in pushBack.overlays
+    /** True while a recessed side or drawer overlay layer is present (`interaction.md` §1 rule 9). */
+    val drawerOpen: Boolean
+        get() = PushOverlay.DRAWER in pushBack.overlays ||
+            revealedSide != com.phonedsh.ui.nav.PdshRevealSide.NONE
 
     /** The selected tab's contract depth; the tab bar reads [PushBackState.tabBarVisible]. */
     val depth: Int get() = pushBack.depth
 
-    /** Push one route and add one level to the selected tab's mirrored depth. */
-    fun push(route: PdshRoute): HostBackChain = withNav(nav.push(route))
+    /**
+     * Push one route and add one level to the selected tab's mirrored depth.
+     *
+     * Opening `PdshRoute.MeTab` from the root chat screen reveals the recessed
+     * right `Me` under-layer (`BUG-AND-736`) instead of pushing a route. Pushing
+     * any secondary route (`ModelProvider`, `Bluetooth`, `SettingsMore`, etc.)
+     * while `RIGHT` is revealed keeps `RIGHT` (and any active [meLocalOverlay]
+     * such as `REMOTE_CONNECTIONS`) remembered and suspends the `DRAWER` back
+     * layer so system back pops the secondary page first before returning step
+     * by step to the overlay and then recessed `Me`.
+     */
+    fun push(route: PdshRoute): HostBackChain {
+        if (route == PdshRoute.MeTab && nav.current == PdshRoute.Chat) {
+            return openSide(com.phonedsh.ui.nav.PdshRevealSide.RIGHT)
+        }
+        val keptSide = if (revealedSide == com.phonedsh.ui.nav.PdshRevealSide.RIGHT) {
+            com.phonedsh.ui.nav.PdshRevealSide.RIGHT
+        } else {
+            com.phonedsh.ui.nav.PdshRevealSide.NONE
+        }
+        val keptOverlay = if (keptSide == com.phonedsh.ui.nav.PdshRevealSide.RIGHT) meLocalOverlay else null
+        val next = nav.push(route)
+        val tab = next.selectedHomeTab() ?: next.selectedTab
+        val mirrored = pushBack.closeOverlay(PushOverlay.DRAWER).mirroredTo(next, tab)
+        return copy(nav = next, pushBack = mirrored, revealedSide = keptSide, meLocalOverlay = keptOverlay)
+    }
+
+    /** Opens a Level-2 local overlay from recessed `Me` while remembering `RIGHT`. */
+    fun openMeLocalOverlay(overlay: com.phonedsh.ui.nav.PdshMeLocalOverlay): HostBackChain {
+        val armed = if (pushBack.depth == 0) pushBack.openOverlay(PushOverlay.DRAWER) else pushBack
+        return copy(
+            revealedSide = com.phonedsh.ui.nav.PdshRevealSide.RIGHT,
+            meLocalOverlay = overlay,
+            pushBack = armed,
+        )
+    }
+
+    /** Closes the active Level-2 local overlay and lands back on recessed `Me` (`RIGHT`). */
+    fun closeMeLocalOverlay(): HostBackChain {
+        val nextSide = if (revealedSide == com.phonedsh.ui.nav.PdshRevealSide.NONE) {
+            com.phonedsh.ui.nav.PdshRevealSide.RIGHT
+        } else {
+            revealedSide
+        }
+        val armed = if (pushBack.depth == 0) pushBack.openOverlay(PushOverlay.DRAWER) else pushBack
+        return copy(revealedSide = nextSide, meLocalOverlay = null, pushBack = armed)
+    }
+
+    /** Pushes a direct Level-2 route from recessed `Me`, clearing any prior local overlay. */
+    fun pushFromMe(route: PdshRoute): HostBackChain =
+        copy(revealedSide = com.phonedsh.ui.nav.PdshRevealSide.RIGHT, meLocalOverlay = null).push(route)
 
     /**
-     * Pop one route, mirroring the depth. The page header's back arrow calls
-     * this directly (there is no gesture to dispatch), so the tab bar returns
-     * at the same moment the route does.
+     * Pushes a Level-3 route (e.g. `MCP`, `SSH`, `AndroidAdb`, `WebSearch`, `Files`)
+     * from an active Level-2 `Me` local overlay while preserving [meLocalOverlay] so
+     * popping returns to that overlay before returning to `Me`.
+     */
+    fun pushFromMeOverlay(route: PdshRoute): HostBackChain =
+        copy(revealedSide = com.phonedsh.ui.nav.PdshRevealSide.RIGHT).push(route)
+
+    /**
+     * Pop one route, mirroring the depth. When returning to depth 0 with a
+     * remembered recessed side (`RIGHT`), re-arms `PushOverlay.DRAWER` so the
+     * next Android system back smoothly closes the recessed side instead of
+     * exiting the app.
      */
     fun pop(): HostBackChain {
-        if (!nav.canGoBack) return this
-        return withNav(nav.pop())
+        if (!nav.canGoBack) {
+            return when {
+                meLocalOverlay != null -> closeMeLocalOverlay()
+                revealedSide != com.phonedsh.ui.nav.PdshRevealSide.NONE -> closeSide()
+                else -> this
+            }
+        }
+        val next = nav.pop()
+        val tab = next.selectedHomeTab() ?: next.selectedTab
+        val base = pushBack.mirroredTo(next, tab)
+        val restored = if (base.depth == 0 && revealedSide != com.phonedsh.ui.nav.PdshRevealSide.NONE) {
+            base.openOverlay(PushOverlay.DRAWER)
+        } else {
+            base
+        }
+        return copy(nav = next, pushBack = restored)
     }
 
     /**
@@ -253,13 +381,72 @@ internal data class HostBackChain(
         return copy(nav = next, pushBack = selected.mirroredTo(next, tab))
     }
 
-    /** §1 rule 9: the drawer becomes the top overlay; the page stack is untouched. */
-    fun openDrawer(): HostBackChain = copy(pushBack = pushBack.openOverlay(PushOverlay.DRAWER))
+    /** Leaves the hidden Bot tab for DSH (TASKS) when the Bot runtime is unavailable. */
+    fun fallbackFromUnavailableBot(): HostBackChain =
+        if (nav.selectedTab == HomeTab.BOT) selectTab(HomeTab.TASKS) else this
 
-    /** Close the drawer overlay only; the motion stays mounted until `onClose`. */
-    fun closeDrawer(): HostBackChain = copy(pushBack = pushBack.closeOverlay(PushOverlay.DRAWER))
+    /**
+     * Switches between Bot and DSH primary chat modes from the recessed Me bottom
+     * bar (`BUG-AND-735` / `BUG-AND-736`), closing recessed Me and landing directly
+     * on the target workspace's chat root.
+     */
+    fun switchWorkspaceMode(target: HomeTab): HostBackChain {
+        val cleaned = if (nav.current == PdshRoute.MeTab && nav.canGoBack) pop() else this
+        val closed = cleaned.closeSide()
+        val switched = closed.selectTab(target)
+        val atRoot = if (switched.nav.current == target.root) {
+            switched
+        } else {
+            switched.resetTo(target.root, tab = target)
+        }
+        return atRoot.closeSide()
+    }
 
-    fun navigateFromDrawer(route: PdshRoute): HostBackChain = closeDrawer().push(route)
+    /**
+     * Switches workspace mode from the full-width bottom bar while the left sidebar
+     * is open (`BUG-AND-738`): tapping the currently selected mode closes back to
+     * chat; tapping the other mode swaps Bot ⇄ DSH in place without closing the sidebar.
+     */
+    fun switchWorkspaceModeFromSidebar(target: HomeTab): HostBackChain {
+        if (target == nav.selectedTab) return closeSide()
+        val switched = selectTab(target)
+        val atRoot = if (switched.nav.current == target.root) {
+            switched
+        } else {
+            switched.resetTo(target.root, tab = target)
+        }
+        return atRoot.openSide(com.phonedsh.ui.nav.PdshRevealSide.LEFT)
+    }
+
+    /** Reveals the left sidebar or right Me under-layer and arms system back. */
+    fun openSide(side: com.phonedsh.ui.nav.PdshRevealSide): HostBackChain {
+        if (side == com.phonedsh.ui.nav.PdshRevealSide.NONE) return closeSide()
+        val nextBack = if (pushBack.depth == 0) pushBack.openOverlay(PushOverlay.DRAWER) else pushBack
+        val nextOverlay = if (side == com.phonedsh.ui.nav.PdshRevealSide.RIGHT) meLocalOverlay else null
+        return copy(revealedSide = side, pushBack = nextBack, meLocalOverlay = nextOverlay)
+    }
+
+    /** Closes whichever recessed side is open and clears the `DRAWER` back layer. */
+    fun closeSide(): HostBackChain = copy(
+        revealedSide = com.phonedsh.ui.nav.PdshRevealSide.NONE,
+        pushBack = pushBack.closeOverlay(PushOverlay.DRAWER),
+        meLocalOverlay = null,
+    )
+
+    /** §1 rule 9: open the left sidebar under-layer; the page stack is untouched. */
+    fun openDrawer(): HostBackChain = openSide(com.phonedsh.ui.nav.PdshRevealSide.LEFT)
+
+    /** Close the open recessed side / drawer overlay. */
+    fun closeDrawer(): HostBackChain = closeSide()
+
+    fun navigateFromDrawer(route: PdshRoute): HostBackChain = when {
+        route == PdshRoute.MeTab && nav.current == PdshRoute.Chat ->
+            openSide(com.phonedsh.ui.nav.PdshRevealSide.RIGHT)
+        revealedSide == com.phonedsh.ui.nav.PdshRevealSide.RIGHT ->
+            push(route)
+        else ->
+            closeSide().push(route)
+    }
 
     /** §4 rule 4: the keyboard hides the bar without touching the stack. */
     fun withKeyboard(visible: Boolean): HostBackChain =
@@ -267,30 +454,52 @@ internal data class HostBackChain(
 
     /**
      * Return to a single-route floor (`Home` or `Chat`) and drop every overlay.
-     * The drawer stays mounted through its close motion because [drawerOpen]
-     * turns false here; the host clears `drawerMounted` only in `onClose`.
      */
     fun resetTo(route: PdshRoute, tab: HomeTab = HomeTab.TASKS): HostBackChain = copy(
         nav = PdshNavState(stacks = mapOf(tab to listOf(route)), selectedTab = tab),
         pushBack = pushBack.copy(selectedTab = tab, stackDepths = emptyMap(), overlays = emptyList()),
+        revealedSide = com.phonedsh.ui.nav.PdshRevealSide.NONE,
+        meLocalOverlay = null,
     )
 
     /**
      * Apply one [BackCoordinator] transition.
      *
      * The coordinator consumes exactly one layer (`interaction.md` §4 rule 5).
-     * A stack pop must also pop the route it names; an overlay close must leave
-     * the route stack alone. The depth difference is that decision, so the host
-     * never repeats the layer order here.
+     * A stack pop must also pop the route it names; an overlay close closes any
+     * active Level-2 [meLocalOverlay] first before closing the revealed recessed
+     * side, without touching the route stack.
      */
     fun applyPushState(next: PushBackState): HostBackChain {
         val pops = (pushBack.depth - next.depth).coerceAtLeast(0)
+        val drawerConsumed = (PushOverlay.DRAWER in pushBack.overlays) &&
+            (PushOverlay.DRAWER !in next.overlays)
         var nextNav = nav
         repeat(pops) { nextNav = nextNav.pop() }
         // A pop that lands on a tab root names that tab; a pop that lands on a
         // pushed page keeps the tab the person selected.
         val tab = if (pops > 0) nextNav.selectedHomeTab() ?: next.selectedTab else next.selectedTab
-        return copy(nav = nextNav, pushBack = next.mirroredTo(nextNav, tab))
+        if (drawerConsumed && pops == 0 && meLocalOverlay != null) {
+            return copy(
+                nav = nextNav,
+                pushBack = next.mirroredTo(nextNav, tab).openOverlay(PushOverlay.DRAWER),
+                revealedSide = com.phonedsh.ui.nav.PdshRevealSide.RIGHT,
+                meLocalOverlay = null,
+            )
+        }
+        val nextSide = if (drawerConsumed && pops == 0) {
+            com.phonedsh.ui.nav.PdshRevealSide.NONE
+        } else {
+            revealedSide
+        }
+        val nextOverlay = if (nextSide == com.phonedsh.ui.nav.PdshRevealSide.RIGHT) meLocalOverlay else null
+        val mirrored = next.mirroredTo(nextNav, tab)
+        val finalPushBack = if (pops > 0 && mirrored.depth == 0 && nextSide != com.phonedsh.ui.nav.PdshRevealSide.NONE) {
+            mirrored.openOverlay(PushOverlay.DRAWER)
+        } else {
+            mirrored
+        }
+        return copy(nav = nextNav, pushBack = finalPushBack, revealedSide = nextSide, meLocalOverlay = nextOverlay)
     }
 
     /** Move the route stack and keep `selectedTab` on the tab root under it. */
@@ -299,6 +508,44 @@ internal data class HostBackChain(
         return copy(nav = next, pushBack = pushBack.mirroredTo(next, tab))
     }
 }
+
+/**
+ * Whether dispatching [intent] from the recessed Bot sidebar should immediately
+ * dismiss the left sidebar back to the chat surface (aligned with iOS `BotDrawer.swift`).
+ */
+internal fun shouldDismissLeftSidebarForBotIntent(
+    intent: com.phonedsh.ui.bot.state.BotDrawerIntent,
+): Boolean = when (intent) {
+    com.phonedsh.ui.bot.state.BotDrawerIntent.Close,
+    is com.phonedsh.ui.bot.state.BotDrawerIntent.Select,
+    is com.phonedsh.ui.bot.state.BotDrawerIntent.Create,
+    is com.phonedsh.ui.bot.state.BotDrawerIntent.Appearance -> true
+    is com.phonedsh.ui.bot.state.BotDrawerIntent.Rename,
+    is com.phonedsh.ui.bot.state.BotDrawerIntent.SetMain,
+    is com.phonedsh.ui.bot.state.BotDrawerIntent.SetHidden,
+    is com.phonedsh.ui.bot.state.BotDrawerIntent.Delete,
+    com.phonedsh.ui.bot.state.BotDrawerIntent.Manage,
+    com.phonedsh.ui.bot.state.BotDrawerIntent.Retry -> false
+}
+
+internal enum class HostDrawerKind { DSH, BOT }
+
+/** Maps the selected workspace tab to its matching left-sidebar drawer kind. */
+internal fun drawerKindForTab(tab: HomeTab): HostDrawerKind =
+    if (tab == HomeTab.BOT) HostDrawerKind.BOT else HostDrawerKind.DSH
+
+/** Whether the DSH chat root should show the PC workspace placeholder instead of phone chat. */
+internal fun shouldShowPcWorkspaceChatPlaceholder(
+    showBotPlaceholder: Boolean,
+    selectedTab: HomeTab,
+    currentRoute: PdshRoute,
+    pcBackend: PcDrawerBackend,
+    probeOpen: Boolean,
+): Boolean = !showBotPlaceholder &&
+    selectedTab == HomeTab.TASKS &&
+    currentRoute == PdshRoute.Chat &&
+    pcBackend == PcDrawerBackend.PC &&
+    !probeOpen
 
 private fun ShellRun.withExecEvent(event: com.phonedsh.dsh.exec.ExecEvent): ShellRun = when (event) {
     is com.phonedsh.dsh.exec.ExecEvent.Start -> copy(runningExecId = event.execId)
@@ -328,6 +575,98 @@ private fun resolvePreferenceFont(id: String?): androidx.compose.ui.text.font.Fo
     "cursive" -> androidx.compose.ui.text.font.FontFamily.Cursive
     else -> null
 }
+
+/**
+ * Cache key for [HostShell]'s remembered [PdshNavFacts] snapshot.
+ *
+ * Every mutable input read inside the `remember` block (including `chatRunning`,
+ * `chatScreenEmpty`, and `chatScreenSessionId`) belongs here so retrying a
+ * turn, ending a turn, or switching provider-setup/session state rebuilds
+ * `actionAvailability` and `settings` instead of reusing a stale snapshot.
+ */
+internal fun hostNavFactsRememberKey(
+    state: Any? = null,
+    hostState: Any? = null,
+    handshake: Any? = null,
+    turn: Any? = null,
+    backgroundRevision: Int = 0,
+    permissionRevision: Int = 0,
+    settingsRevision: Int = 0,
+    preferences: Any? = null,
+    automationFacts: Any? = null,
+    chatId: String = "",
+    chatTitle: String = "",
+    chatWorkerSessionId: String? = null,
+    chatRunning: Boolean = false,
+    chatError: String? = null,
+    chatLastSubmission: String = "",
+    chatLastAttachments: Any? = null,
+    chatLastPromptRequestId: String? = null,
+    chatPendingNodes: Any? = null,
+    chatScreenPending: Any? = null,
+    chatScreenRows: Any? = null,
+    chatScreenQueueItems: Any? = null,
+    chatScreenEmpty: com.phonedsh.ui.state.ChatEmpty = com.phonedsh.ui.state.ChatEmpty.READY,
+    chatScreenSessionId: String = "",
+    onSpeakText: Any? = null,
+    shellRun: Any? = null,
+    speechNotice: String? = null,
+    providerConnectionTest: Any? = null,
+    providerSave: Any? = null,
+    providerModels: Any? = null,
+    providerCatalog: Any? = null,
+    permissionDefaults: Any? = null,
+    configurationFacts: Any? = null,
+    sessionSnapshot: Any? = null,
+    nav: Any? = null,
+    runtimeConfigKey: Any? = null,
+): List<Any?> = listOf(
+    state,
+    hostState,
+    handshake,
+    turn,
+    backgroundRevision,
+    permissionRevision,
+    settingsRevision,
+    preferences,
+    automationFacts,
+    chatId,
+    chatTitle,
+    chatWorkerSessionId,
+    chatRunning,
+    chatError,
+    chatLastSubmission,
+    chatLastAttachments,
+    chatLastPromptRequestId,
+    chatPendingNodes,
+    chatScreenPending,
+    chatScreenRows,
+    chatScreenQueueItems,
+    chatScreenEmpty,
+    chatScreenSessionId,
+    onSpeakText,
+    shellRun,
+    speechNotice,
+    providerConnectionTest,
+    providerSave,
+    providerModels,
+    providerCatalog,
+    permissionDefaults,
+    configurationFacts,
+    sessionSnapshot,
+    nav,
+    runtimeConfigKey,
+)
+
+/** Archiving the session whose turn is currently running is rejected until the turn stops. */
+internal fun canArchiveSession(
+    sessionId: String,
+    activeChatId: String,
+    activeChatRunning: Boolean,
+): Boolean = !(sessionId == activeChatId && activeChatRunning)
+
+internal const val ARCHIVE_RUNNING_SESSION_MESSAGE: String =
+    "当前回合运行中，请先停止后再归档"
 
 /** Verified Android native client artifacts (Maven POM evidence, 2026-11-03). */
 private val ANDROID_NATIVE_LICENSE_FACTS = listOf(
@@ -389,17 +728,16 @@ internal fun HostShell(
     onPickImages: () -> Unit,
     onPickWorkspaceFile: (String) -> Unit,
 ) {
-    // The facts are one host walk per lifecycle/HELLO/turn change: a page never
-    // asks the host for anything itself. `backgroundRevision` is the one key that
-    // is not engine state: a permission answer lands after the first walk and must
-    // not leave the runtime page showing the pre-answer verdict.
-    // `settingsRevision` is the same kind of key for a write this host performed:
-    // the device store changed, so the walk must run again — the facts themselves
-    // still come only from reads.
-    var settingsRevision by remember { mutableIntStateOf(0) }
+    // Single reactive UI-operation coordinator owned by the ViewModel (BUG-AND-714).
+    // Replaces scattered mutableStateOf vars, manual settingsRevision counters, and
+    // duplicate PdshHostAction vs PdshActionAvailabilities mutation handlers.
+    val coordinator = engine.uiCoordinator
+    val uiState by coordinator.state.collectAsState()
+    val settingsRevision = uiState.settingsRevision
     // The user preferences, collected so the theme and the facts follow a write.
     // The store is the view model's; this shell never reads the file itself.
     val preferences by engine.preferenceState.collectAsState()
+    val pendingConfigRestart = false
     val permissionDefaults by engine.permissionDefaults.collectAsState()
     val configurationFacts by engine.configuration.collectAsState()
     val agentPresetFacts by engine.agentPresets.collectAsState()
@@ -412,6 +750,7 @@ internal fun HostShell(
     // passes plain values into `:lib`. A construction failure leaves the tab
     // absent rather than rendering a fake conversation.
     val botPlatform by engine.botPlatformConfig.collectAsState()
+    val botStatus = if (botPlatform != null) BotPlatformStatus.READY else BotPlatformStatus.LOADING
     // PCLink C5: the view model owns the controller's lifetime (`onCleared`), so
     // this shell only observes its snapshot and maps it onto the plain `:lib`
     // page state. The camera prompt stays the Activity's one CAMERA request.
@@ -427,7 +766,7 @@ internal fun HostShell(
     }
     val pcPairingState = pcWiring.pairingState(pcState)
     val pcConnectedState = pcWiring.connectedState(pcState)
-    val pcDrawerState = pcWiring.drawerState(pcState)
+    val pcDrawerState = pcWiring.drawerState(pcState, preferences.language.id)
     val pcConnectedValue = pcWiring.settingsValue(pcState)
     // One successful unpair ends the attempt; otherwise a later, unrelated error
     // (a roster read, a turn) would reopen 解除没有完成 on a page with no pairing.
@@ -567,46 +906,10 @@ internal fun HostShell(
         if (state is EngineHostState.Running) engine.prepareChatSession()
     }
     val automationFacts by engine.automation.collectAsState()
-    var drawerRecords by remember { mutableStateOf<List<ChatRecord>?>(null) }
-    var drawerFolders by remember { mutableStateOf<List<ChatWorkspaceGroup>?>(null) }
-    var drawerSnapshotFailure by remember { mutableStateOf<String?>(null) }
     var pcNewSessionFailure by remember(pcState?.record?.machineId) { mutableStateOf<String?>(null) }
     LaunchedEffect(settingsRevision, chatUi.chatId, chatUi.updatedAtMs, sessionSnapshot.sessions, sessionSnapshot.archivedSessions) {
-        val loaded = withContext(Dispatchers.IO) {
-            runCatching {
-                val groups = engine.chatStore.loadWorkspaceGroups()
-                if (groups.isEmpty()) {
-                    val receipt = engine.chatStore.ensureDefaultWorkspaceGroup(
-                        StateRequestId("default-folder:${UUID.randomUUID()}"),
-                    )
-                    check(receipt.outcome is ChatWriteOutcome.Persisted)
-                }
-                engine.chatStore.loadAll() to engine.chatStore.loadWorkspaceGroups()
-            }
-        }
-        loaded.onSuccess { (records, folders) ->
-            drawerRecords = records
-            drawerFolders = folders
-            drawerSnapshotFailure = null
-        }.onFailure { failure ->
-            drawerSnapshotFailure = failure.message?.substringBefore('\n')?.take(180)
-                ?: "会话和文件夹列表读取失败，请重试"
-        }
+        coordinator.refreshWorkspaces()
     }
-    var providerConnectionTest by remember {
-        mutableStateOf<com.phonedsh.ui.page.ProviderConnectionTestFact?>(null)
-    }
-    var providerSave by remember {
-        mutableStateOf<com.phonedsh.ui.page.ProviderSaveFact?>(null)
-    }
-    var providerModels by remember {
-        mutableStateOf<com.phonedsh.ui.nav.PdshProviderOperationFact?>(null)
-    }
-    var providerCatalog by remember {
-        mutableStateOf<com.phonedsh.ui.page.ProviderCatalogFact?>(null)
-    }
-    var activeProviderTestRequest by remember { mutableStateOf<String?>(null) }
-    var activeProviderSaveRequest by remember { mutableStateOf<String?>(null) }
     val providerProbeScope = rememberCoroutineScope()
     val selectedBot = botPlatform?.context?.botID
     var info by remember(selectedBot) { mutableStateOf(BotInfoModelState.initial(hasDriver = true)) }
@@ -618,6 +921,11 @@ internal fun HostShell(
         mutableStateOf(HostBackChain(nav = initialHostNavState(engine.probeFaceOnLaunch())))
     }
     val nav: PdshNavState = hostBack.nav
+    LaunchedEffect(botStatus) {
+        if (botStatus == BotPlatformStatus.UNAVAILABLE) {
+            hostBack = hostBack.fallbackFromUnavailableBot()
+        }
+    }
 
     fun handleInfo(intent: BotInfoIntent) {
         val id = selectedBot ?: return
@@ -687,12 +995,16 @@ internal fun HostShell(
         hostBack = hostBack.resetTo(route)
     }
 
-    fun openHostDrawer() {
-        hostBack = hostBack.openDrawer()
+    var activeDrawerKind by remember { mutableStateOf(drawerKindForTab(nav.selectedTab)) }
+    var botAppearanceOpen by remember { mutableStateOf(false) }
+
+    fun openHostDrawer(kind: HostDrawerKind = HostDrawerKind.DSH) {
+        activeDrawerKind = kind
+        hostBack = hostBack.openSide(com.phonedsh.ui.nav.PdshRevealSide.LEFT)
     }
 
     fun closeHostDrawer() {
-        hostBack = hostBack.closeDrawer()
+        hostBack = hostBack.closeSide()
     }
 
     fun navigateFromDrawer(route: PdshRoute) {
@@ -702,7 +1014,6 @@ internal fun HostShell(
     fun applyPushState(next: PushBackState) {
         hostBack = hostBack.applyPushState(next)
     }
-    var shellRun by remember { mutableStateOf(ShellRun()) }
     var speechNotice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(nav.current) {
         if (nav.current == PdshRoute.Settings || nav.current == PdshRoute.SettingsMore) {
@@ -721,43 +1032,34 @@ internal fun HostShell(
     LaunchedEffect(workerReady, nav.current == PdshRoute.Automation, chatUi.workerSessionId) {
         if (workerReady && nav.current == PdshRoute.Automation) engine.refreshAutomation()
     }
+    LaunchedEffect(workerReady, nav.current == PdshRoute.Mcp || nav.current is PdshRoute.McpEditor) {
+        if (nav.current == PdshRoute.Mcp || nav.current is PdshRoute.McpEditor) {
+            coordinator.refreshMcp()
+        }
+    }
     val searchBase = remember(settingsRevision) { webSearchSavedBase(WebSearchSettingsStore.active()) }
     val facts: PdshNavFacts = remember(
+        uiState,
         state,
-        // The runtime page's 最近出錯 reads the D14 failure, so a host-state
-        // change must rebuild the facts even when the engine and turn did not.
         hostState,
         handshake,
         turn,
         backgroundRevision,
         permissionRevision,
-        settingsRevision,
         preferences,
         automationFacts,
-        chatUi.chatId,
-        chatUi.title,
-        chatUi.workerSessionId,
-        chatUi.error,
-        chatUi.lastSubmission,
-        chatUi.lastAttachments,
-        chatUi.lastPromptRequestId,
-        chatUi.pendingNodes,
-        chatScreenState.pending,
-        chatScreenState.rows,
-        chatScreenState.queueItems,
+        chatUi,
+        chatScreenState,
         onSpeakText,
-        shellRun,
         speechNotice,
-        providerConnectionTest,
-        providerSave,
-        providerModels,
-        providerCatalog,
         permissionDefaults,
         configurationFacts,
         sessionSnapshot,
         nav,
+        pendingConfigRestart,
     ) {
         val measured = engine.navFacts(state, handshake, turn)
+        val shellRun = uiState.shellRun
         val shellFacts = engine.shellSnapshot(shellRun)
         val actions = mutableMapOf<com.phonedsh.ui.nav.PdshActionKey,
             com.phonedsh.ui.nav.PdshActionAvailability<(com.phonedsh.ui.nav.PdshUiHostCommand) -> Unit>>()
@@ -803,30 +1105,34 @@ internal fun HostShell(
                     request.requestId,
                 )
                 if (execRequest == null) {
-                    shellRun = shellRun.copy(error = "命令请求未通过本机能力校验。")
-                } else if (shellRun.runningExecId == null) {
-                    shellRun = ShellRun(runningExecId = execRequest.execId)
+                    coordinator.updateShellRun { it.copy(error = "命令请求未通过本机能力校验。") }
+                } else if (coordinator.state.value.shellRun.runningExecId == null) {
+                    coordinator.updateShellRun { ShellRun(runningExecId = execRequest.execId) }
                     providerProbeScope.launch {
                         try {
                             engine.runShellRequest(execRequest).collect { event ->
-                                if (shellRun.runningExecId == execRequest.execId) {
-                                    shellRun = shellRun.withExecEvent(event)
+                                coordinator.updateShellRun { live ->
+                                    if (live.runningExecId == execRequest.execId) live.withExecEvent(event) else live
                                 }
                             }
-                            if (shellRun.runningExecId == execRequest.execId) {
-                                shellRun = shellRun.copy(
-                                    error = "执行流结束时没有收到终止事件。",
-                                    runningExecId = null,
-                                )
+                            coordinator.updateShellRun { live ->
+                                if (live.runningExecId == execRequest.execId) {
+                                    live.copy(
+                                        error = "执行流结束时没有收到终止事件。",
+                                        runningExecId = null,
+                                    )
+                                } else live
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
-                            if (shellRun.runningExecId == execRequest.execId) {
-                                shellRun = shellRun.copy(
-                                    error = failure.message?.substringBefore('\n')?.take(180) ?: "执行失败。",
-                                    runningExecId = null,
-                                )
+                            coordinator.updateShellRun { live ->
+                                if (live.runningExecId == execRequest.execId) {
+                                    live.copy(
+                                        error = failure.message?.substringBefore('\n')?.take(180) ?: "执行失败。",
+                                        runningExecId = null,
+                                    )
+                                } else live
                             }
                         }
                     }
@@ -969,19 +1275,25 @@ internal fun HostShell(
                 ) {
                     engine.reloadChatMetadata()
                     engine.refreshSessions()
-                    settingsRevision++
+                    coordinator.bumpSettingsRevision()
                 }
             }
         }
         available(com.phonedsh.ui.nav.PdshActionKey.SESSION_ARCHIVE) { request ->
-            if (request is com.phonedsh.ui.nav.PdshUiHostCommand.SessionArchive) providerProbeScope.launch {
-                val receipt = withContext(Dispatchers.IO) { applyHostSessionCommand(engine.chatStore, request) }
-                if (receipt?.requestId == request.requestId && receipt.sessionId == request.sessionId &&
-                    receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED
-                ) {
-                    engine.reloadChatMetadata()
-                    engine.refreshSessions()
-                    settingsRevision++
+            if (request is com.phonedsh.ui.nav.PdshUiHostCommand.SessionArchive) {
+                if (!canArchiveSession(request.sessionId, chatUi.chatId, chatUi.running)) {
+                    notice = ARCHIVE_RUNNING_SESSION_MESSAGE
+                } else {
+                    providerProbeScope.launch {
+                        val receipt = withContext(Dispatchers.IO) { applyHostSessionCommand(engine.chatStore, request) }
+                        if (receipt?.requestId == request.requestId && receipt.sessionId == request.sessionId &&
+                            receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED
+                        ) {
+                            engine.reloadChatMetadata()
+                            engine.refreshSessions()
+                            coordinator.bumpSettingsRevision()
+                        }
+                    }
                 }
             }
         }
@@ -993,32 +1305,23 @@ internal fun HostShell(
                 ) {
                     engine.reloadChatMetadata()
                     engine.refreshSessions()
-                    settingsRevision++
+                    coordinator.bumpSettingsRevision()
                 } else notice = "恢复会话未确认，会话仍保留在归档列表中。"
             }
         }
         available(com.phonedsh.ui.nav.PdshActionKey.WORKSPACE_FOLDER_CREATE) { request ->
             if (request is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderCreate) providerProbeScope.launch {
-                val receipt = withContext(Dispatchers.IO) { applyHostWorkspaceCommand(engine.chatStore, request) }
-                if (receipt?.requestId == request.requestId && receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED) {
-                    settingsRevision++
-                }
+                coordinator.executeWorkspaceCommand(request)
             }
         }
         available(com.phonedsh.ui.nav.PdshActionKey.WORKSPACE_FOLDER_RENAME) { request ->
             if (request is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderRename) providerProbeScope.launch {
-                val receipt = withContext(Dispatchers.IO) { applyHostWorkspaceCommand(engine.chatStore, request) }
-                if (receipt?.requestId == request.requestId && receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED) {
-                    settingsRevision++
-                }
+                coordinator.executeWorkspaceCommand(request)
             }
         }
         available(com.phonedsh.ui.nav.PdshActionKey.WORKSPACE_FOLDER_DELETE) { request ->
             if (request is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderDelete) providerProbeScope.launch {
-                val receipt = withContext(Dispatchers.IO) { applyHostWorkspaceCommand(engine.chatStore, request) }
-                if (receipt?.requestId == request.requestId && receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED) {
-                    settingsRevision++
-                }
+                coordinator.executeWorkspaceCommand(request)
             }
         }
         available(com.phonedsh.ui.nav.PdshActionKey.OPEN_SETTINGS) { request ->
@@ -1029,85 +1332,17 @@ internal fun HostShell(
         }
         available(com.phonedsh.ui.nav.PdshActionKey.PROVIDER_GET_MODELS) { request ->
             if (request is com.phonedsh.ui.nav.PdshUiHostCommand.ProviderGetModels) {
-                val draft = request.draft
-                val requestId = request.requestId.value
-                providerModels = com.phonedsh.ui.nav.PdshProviderOperationFact(
-                    operation = com.phonedsh.ui.nav.PdshProviderOperation.GET_MODELS,
-                    requestId = request.requestId,
-                    profileId = draft.id.takeIf(String::isNotBlank),
-                    receipt = null,
-                )
-                providerCatalog = com.phonedsh.ui.page.ProviderCatalogFact(
-                    requestId = requestId,
-                    profileId = draft.id.takeIf(String::isNotBlank),
-                    isNew = draft.isNew,
-                    isLoading = true,
-                )
-                providerProbeScope.launch {
-                    val result = getProviderModels(draft, requestId)
-                    val currentModels = providerModels
-                    if (currentModels?.requestId?.value == result.requestId &&
-                        currentModels.profileId == result.profileId
-                    ) providerModels = currentModels.copy(models = result.models, message = result.message)
-                    val current = providerCatalog
-                    if (current?.requestId != result.requestId ||
-                        current.profileId != result.profileId ||
-                        current.isNew != draft.isNew
-                    ) return@launch
-                    providerCatalog = current.copy(
-                        isLoading = false,
-                        models = result.models,
-                        message = result.message,
-                    )
-                }
+                coordinator.fetchProviderModels(request.draft, request.requestId.value)
             }
         }
         available(com.phonedsh.ui.nav.PdshActionKey.PROVIDER_TEST) { request ->
             if (request is com.phonedsh.ui.nav.PdshUiHostCommand.ProviderTest) {
-                val draft = request.draft
-                val requestId = request.requestId.value
-                activeProviderTestRequest = requestId
-                providerConnectionTest = com.phonedsh.ui.page.ProviderConnectionTestFact(
-                    profileId = draft.id, isNew = draft.isNew, isTesting = true,
-                )
-                providerProbeScope.launch {
-                    val result = testProviderConnectionBound(draft, requestId)
-                    if (activeProviderTestRequest != result.requestId || result.profileId != draft.id.takeIf(String::isNotBlank)) {
-                        return@launch
-                    }
-                    providerConnectionTest = com.phonedsh.ui.page.ProviderConnectionTestFact(
-                        profileId = draft.id,
-                        isNew = draft.isNew,
-                        isTesting = false,
-                        succeeded = result.result is ProviderConnectionTestResult.Success,
-                        message = result.result.message,
-                    )
-                }
+                coordinator.testProvider(request.draft, request.requestId.value)
             }
         }
         available(com.phonedsh.ui.nav.PdshActionKey.PROVIDER_SAVE) { request ->
             if (request is com.phonedsh.ui.nav.PdshUiHostCommand.ProviderSave) {
-                val draft = request.draft
-                val requestId = request.requestId.value
-                activeProviderSaveRequest = requestId
-                providerSave = com.phonedsh.ui.page.ProviderSaveFact(
-                    requestId = requestId, profileId = draft.id, isNew = draft.isNew, isSaving = true,
-                )
-                providerProbeScope.launch {
-                    val result = saveProviderDraft(draft, requestId)
-                    if (activeProviderSaveRequest != result.requestId ||
-                        !providerSaveResultMatchesDraft(result, draft)
-                    ) return@launch
-                    if (result.recordWritten) settingsRevision++
-                    providerSave = com.phonedsh.ui.page.ProviderSaveFact(
-                        requestId = result.requestId,
-                        profileId = result.profileId ?: draft.id,
-                        isNew = draft.isNew,
-                        isSaving = false,
-                        succeeded = result.succeeded,
-                        message = result.message,
-                    )
-                }
+                coordinator.saveProvider(request.draft, request.requestId.value)
             }
         }
         available(com.phonedsh.ui.nav.PdshActionKey.NEW_SESSION) { request ->
@@ -1142,6 +1377,10 @@ internal fun HostShell(
             ),
         )
         measured.copy(
+            workspaceFolders = uiState.workspaceFoldersSnapshot(),
+            mcp = uiState.mcp.registry,
+            mcpEditor = uiState.mcp.editorFactsFor((nav.current as? PdshRoute.McpEditor)?.serverId),
+            export = uiState.export.facts,
             configuration = pageConfiguration,
             actionAvailability = com.phonedsh.ui.nav.PdshActionAvailabilities(actions),
             licenses = ANDROID_NATIVE_LICENSE_FACTS,
@@ -1173,16 +1412,18 @@ internal fun HostShell(
                 defaultPermissionFailure = permissionDefaults.failure,
                 defaultPermissionReadOnlyReason = readOnlyReason,
                 defaultPermissionStartupLocked = !permissionDefaults.writable && permissionDefaults.startupLocked,
+                mcpServerCount = uiState.mcp.registry.servers?.size,
+                folderCount = uiState.drawerFolders?.size,
                 archivedSessionCount = if (sessionSnapshot.waiting) null else sessionSnapshot.archivedSessions.size,
             ),
             automation = automationFacts.copy(currentSessionID = chatUi.workerSessionId),
             modelProvider = measured.modelProvider.copy(
-                connectionTest = providerConnectionTest,
-                providerSave = providerSave,
-                catalog = providerCatalog,
+                connectionTest = uiState.providerConnectionTest,
+                providerSave = uiState.providerSave,
+                catalog = uiState.providerCatalog,
             ),
             shell = shellFacts,
-            providerOperations = listOfNotNull(providerModels),
+            providerOperations = listOfNotNull(uiState.providerModels),
         )
     }
     // The one fact in that snapshot that is not an engine reading: whether the
@@ -1258,6 +1499,15 @@ internal fun HostShell(
     // HomeDrawer reports the end of that motion through onClose.
     var drawerMounted by remember { mutableStateOf(false) }
     LaunchedEffect(drawerOpen) { if (drawerOpen) drawerMounted = true }
+    LaunchedEffect(nav.selectedTab, botPlatform == null, botStatus) {
+        activeDrawerKind = drawerKindForTab(nav.selectedTab)
+        if (nav.selectedTab != HomeTab.BOT) {
+            botAppearanceOpen = false
+        } else if (botPlatform == null && botStatus == BotPlatformStatus.UNAVAILABLE) {
+            closeHostDrawer()
+            botAppearanceOpen = false
+        }
+    }
     var webFaceOpened by remember { mutableStateOf(false) }
     // L62: the probe is no longer the home face; it is the host's own surface
     // *at* the home address. Keeping it in the `home` slot (instead of a new
@@ -1274,10 +1524,10 @@ internal fun HostShell(
     // turns the card off — and never on a recomposition alone: reading the
     // Keystore per frame would be a per-frame cost for a value that only a write
     // can change.
-    val providerConfigured = remember(settingsRevision) {
-        ProbeLaunchConfig.active().keyFact().status == ProviderKeyStatus.CONFIGURED
+    val providerConfigured = remember(settingsRevision, tonoAccountFacts.signedIn) {
+        val currentLaunch = ProbeLaunchConfig.active()
+        currentLaunch.deepseekBaseUrl != null && (!currentLaunch.modelProxy || currentLaunch.keyFact().status == com.phonedsh.ui.page.ProviderKeyStatus.CONFIGURED)
     }
-
     // First-run onboarding (BUG-AND-711): the host owns the launch decision so the
     // flow is not drawn once per recomposition. `resumeActive` is the flow's own
     // saved step; `completed` is the durable "already met" bit. A build that
@@ -1378,8 +1628,6 @@ internal fun HostShell(
         val rootChildLayer = remember(backLevel) {
             observingBackLayer(TokenBackLayer.ROOT) { backLevel.consume() }
         }
-        var botDrawerVisible by remember { mutableStateOf(false) }
-        val activityBackDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
         BackCoordinator(
             state = hostBack.pushBack,
             onStateChange = { next -> applyPushState(next) },
@@ -1442,31 +1690,468 @@ internal fun HostShell(
                         onStopClick = { confirmStopMeetingFromChrome = true },
                     )
                 }
-                // PR #60's bottom menu (`NativeShell.tabPages`): it belongs to the
-                // first-level pages only, and leaves while the keyboard is up so the
-                // composer rides the keyboard. The drawer is drawn over it below.
-                val homeTab = if (probeOpen) null else nav.selectedHomeTab()
-                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                val imeVisible = WindowInsets.isImeVisible
-                // §4 rule 4: the bar follows the *selected tab's* contract depth
-                // and leaves while the keyboard is up. `PushBackState` owns both
-                // facts; the host only supplies the measured IME state.
-                val showTabBar = homeTab != null && !meChild && !botDrawerVisible &&
-                    hostBack.withKeyboard(imeVisible).pushBack.tabBarVisible
-                Box(
-                    Modifier
-                        .weight(1f)
-                        // The bar paints the navigation-bar inset itself, so the page
-                        // above it must not pad for it a second time.
-                        .then(if (showTabBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
-                ) {
-                    CompositionLocalProvider(com.phonedsh.ui.page.LocalWebSearchSavedBase provides searchBase) {
+                // Full-screen immersive navigation without a bottom HomeTabBar (BUG-AND-730):
+                // Me lives in the fixed drawer footer, Discover lives on BotChatPage's
+                // top-right leading button, and Bot ⇄ DSH switching lives inside Me.
+                // Bottom safe-area / IME insets are consumed directly by PdshChatScaffold
+                // and each pushed page without bottom-bar mount/unmount jumps.
+                val showBotTab = shouldShowBotTab(botPlatform != null, botStatus)
+                val showBotPlaceholder = shouldShowBotLoadingPlaceholder(
+                    selectedTab = nav.selectedTab,
+                    currentRoute = nav.current,
+                    hasBotPlatform = botPlatform != null,
+                    status = botStatus,
+                )
+                val isAtChatRoot = nav.current == PdshRoute.Chat && !probeOpen && hostBack.meLocalOverlay == null
+                val handleSettingsWrite: (SettingsWrite) -> Unit = { write ->
+                    if (write is SettingsWrite.DefaultPermissionTier) {
+                        providerProbeScope.launch {
+                            val result = runCatching { engine.writeDefaultPermissionTier(write.tier) }
+                            if (result.isSuccess) {
+                                coordinator.bumpSettingsRevision()
+                                notice = null
+                            } else {
+                                notice = "新会话默认权限没有保存：${result.exceptionOrNull()?.message ?: "未确认"}"
+                            }
+                        }
+                    } else {
+                        val change = when (write) {
+                            is SettingsWrite.BackgroundKeepAlive -> ConfirmedPreferenceChange.BackgroundKeepAlive(write.value)
+                            is SettingsWrite.BusyEnter -> ConfirmedPreferenceChange.BusyEnterMode(write.mode)
+                            is SettingsWrite.DefaultPermissionTier -> null
+                        }
+                        if (change == null) {
+                            notice = "本宿主没有保存「${settingsWriteLabel(write)}」的命令，本次没有保存"
+                        } else {
+                            providerProbeScope.launch {
+                                val receipt = engine.writePreferenceConfirmed(
+                                    StateRequestId(UUID.randomUUID().toString()), change,
+                                )
+                                if (receipt.outcome is PreferenceWriteOutcome.Persisted) {
+                                    Log.i(TAG_NAV, "PREF_WRITE ${write.wire}")
+                                    coordinator.bumpSettingsRevision()
+                                } else notice = "保存「${settingsWriteLabel(write)}」失败，本次未确认"
+                            }
+                        }
+                    }
+                }
+                val handlePreferenceWrite: (SettingsPreferenceChoice) -> Unit = { choice ->
+                    val change = engine.confirmedPreferenceChange(choice.rowId, choice.optionId)
+                    if (change == null) {
+                        notice = "本宿主没有保存「${preferenceRowLabel(choice.rowId)}」的命令，本次没有保存"
+                    } else providerProbeScope.launch {
+                        val receipt = engine.writePreferenceConfirmed(
+                            StateRequestId(UUID.randomUUID().toString()), change,
+                        )
+                        if (receipt.outcome is PreferenceWriteOutcome.Persisted) {
+                            Log.i(TAG_NAV, "PREF_WRITE ${choice.rowId}=${choice.optionId}")
+                            coordinator.bumpSettingsRevision()
+                        } else notice = "保存「${preferenceRowLabel(choice.rowId)}」失败，本次未确认"
+                    }
+                }
+                val handleSelectFontFamily: (String, String) -> Unit = { rowId, family ->
+                    val role = when (rowId) {
+                        SettingsScreenState.TEXT_FONT_SIZE_ROW_ID -> FontRole.TEXT
+                        SettingsScreenState.CODE_FONT_SIZE_ROW_ID -> FontRole.CODE
+                        SettingsScreenState.TERMINAL_FONT_SIZE_ROW_ID -> FontRole.TERMINAL
+                        else -> null
+                    }
+                    if (role == null) {
+                        notice = "本宿主无法保存这个字体角色，本次没有保存"
+                    } else providerProbeScope.launch {
+                        val receipt = engine.writePreferenceConfirmed(
+                            StateRequestId(UUID.randomUUID().toString()),
+                            ConfirmedPreferenceChange.FontFamily(role, family),
+                        )
+                        if (receipt.outcome is PreferenceWriteOutcome.Persisted) coordinator.bumpSettingsRevision()
+                        else notice = "字体偏好保存失败，本次未确认"
+                    }
+                }
+                val handleToggleDeveloperTools: (Boolean) -> Unit = { value ->
+                    providerProbeScope.launch {
+                        val receipt = engine.writePreferenceConfirmed(
+                            StateRequestId(UUID.randomUUID().toString()), ConfirmedPreferenceChange.DeveloperTools(value),
+                        )
+                        if (receipt.outcome is PreferenceWriteOutcome.Persisted) {
+                            Log.i(TAG_NAV, "PREF_WRITE ${SettingsScreenState.DEVELOPER_TOOLS_ROW_ID}=$value")
+                            coordinator.bumpSettingsRevision()
+                        } else notice = "保存显示代码工作视图失败，本次未确认"
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    com.phonedsh.ui.nav.PdshRecessedNavContainer(
+                        revealedSide = hostBack.revealedSide,
+                        onRevealedSideChange = { side ->
+                            if (side == com.phonedsh.ui.nav.PdshRevealSide.LEFT) {
+                                activeDrawerKind = drawerKindForTab(nav.selectedTab)
+                            }
+                            hostBack = if (side == com.phonedsh.ui.nav.PdshRevealSide.NONE) {
+                                hostBack.closeSide()
+                            } else {
+                                hostBack.openSide(side)
+                            }
+                        },
+                        gesturesEnabled = isAtChatRoot && !showBotPlaceholder && !botAppearanceOpen,
+                        snapHidden = !isAtChatRoot,
+                        bottomBar = if (showBotTab) {
+                            {
+                                com.phonedsh.ui.nav.WorkspaceModeBottomBar(
+                                    currentIsBot = nav.selectedTab == HomeTab.BOT,
+                                    onSelectBot = {
+                                        activeDrawerKind = HostDrawerKind.BOT
+                                        hostBack = if (hostBack.revealedSide == com.phonedsh.ui.nav.PdshRevealSide.LEFT) {
+                                            hostBack.switchWorkspaceModeFromSidebar(HomeTab.BOT)
+                                        } else {
+                                            hostBack.switchWorkspaceMode(HomeTab.BOT)
+                                        }
+                                    },
+                                    onSelectDsh = {
+                                        activeDrawerKind = HostDrawerKind.DSH
+                                        hostBack = if (hostBack.revealedSide == com.phonedsh.ui.nav.PdshRevealSide.LEFT) {
+                                            hostBack.switchWorkspaceModeFromSidebar(HomeTab.TASKS)
+                                        } else {
+                                            hostBack.switchWorkspaceMode(HomeTab.TASKS)
+                                        }
+                                    },
+                                    languageId = preferences.language.id,
+                                )
+                            }
+                        } else null,
+                        leftUnderContent = { dismissLeft ->
+                            val activeBot = botPlatform
+                            if (nav.selectedTab == HomeTab.BOT && activeBot != null) {
+                                com.phonedsh.ui.bot.page.drawer.BotDrawer(
+                                    entries = activeBot.roster,
+                                    selection = activeBot.context.botID,
+                                    isOpen = hostBack.revealedSide == com.phonedsh.ui.nav.PdshRevealSide.LEFT,
+                                    recessed = true,
+                                    handleBack = false,
+                                    fish = { lifecycle, appearance, crowned, size, paused, modifier ->
+                                        com.phonedsh.ui.bot.fish.BotFishView(
+                                            lifecycle, appearance, crowned, size, paused, modifier,
+                                        )
+                                    },
+                                    onIntent = { intent ->
+                                        when (intent) {
+                                            com.phonedsh.ui.bot.state.BotDrawerIntent.Close -> dismissLeft()
+                                            is com.phonedsh.ui.bot.state.BotDrawerIntent.Appearance -> {
+                                                dismissLeft()
+                                                botAppearanceOpen = true
+                                            }
+                                            else -> {
+                                                engine.handleBotDrawer(intent)
+                                                if (shouldDismissLeftSidebarForBotIntent(intent)) {
+                                                    dismissLeft()
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onClose = dismissLeft,
+                                )
+                            } else {
+                                val drawerFolders = uiState.drawerFolders
+                                val drawerRecords = uiState.drawerRecords
+                                val groupedIds = drawerFolders.orEmpty().map { it.id }.toSet()
+                                val nowMs = System.currentTimeMillis()
+                                val zone = java.time.ZoneId.systemDefault()
+                                val drawerLanguageId = preferences.language.id
+                                fun drawerSession(record: ChatRecord) = HomeDrawerSession(
+                                    id = record.id,
+                                    title = record.title.ifBlank { UiStrings.SESSION_TITLE_NEW },
+                                    relativeTime = com.phonedsh.ui.page.relativeTime(
+                                        record.updatedAtMs,
+                                        nowMs,
+                                        zone,
+                                        languageId = drawerLanguageId,
+                                    ),
+                                    running = record.id == chatUi.chatId && chatUi.running,
+                                )
+                                val drawerFacts = HomeDrawerFacts(
+                                    folders = drawerFolders?.map { folder ->
+                                        HomeDrawerFolder(
+                                            id = folder.id,
+                                            title = folder.name,
+                                            isDefault = folder.id == ChatSessionStore.DEFAULT_WORKSPACE_GROUP_ID,
+                                            sessions = drawerRecords.orEmpty().filter { !it.archived && it.workspaceGroupId == folder.id }
+                                                .sortedByDescending { it.updatedAtMs }
+                                                .map(::drawerSession),
+                                        )
+                                    },
+                                    unassignedSessions = drawerRecords?.filter {
+                                        !it.archived && (it.workspaceGroupId == null || it.workspaceGroupId !in groupedIds)
+                                    }?.sortedByDescending { it.updatedAtMs }
+                                        ?.map(::drawerSession),
+                                    activeSessionId = chatUi.chatId.takeIf(String::isNotBlank),
+                                    languageId = preferences.language?.id,
+                                    engine = when {
+                                        chatScreenState.empty == com.phonedsh.ui.state.ChatEmpty.PROVIDER_SETUP -> HomeDrawerEngineState.CONFIGURATION_REQUIRED
+                                        state is EngineHostState.Running -> HomeDrawerEngineState.READY
+                                        state == EngineHostState.Starting -> HomeDrawerEngineState.STARTING
+                                        state == EngineHostState.Stopped -> if (providerConfigured) HomeDrawerEngineState.STOPPED else HomeDrawerEngineState.CONFIGURATION_REQUIRED
+                                        else -> HomeDrawerEngineState.UNKNOWN
+                                    },
+                                    newSessionBlockedReason = when {
+                                        state !is EngineHostState.Running -> UiStrings.SESSIONS_NEW_BLOCKED_ENGINE
+                                        chatUi.running -> UiStrings.DRAWER_NEW_BLOCKED_TURN
+                                        else -> null
+                                    },
+                                    failure = if (pcDrawerState.selected == PcDrawerBackend.PC) pcNewSessionFailure else uiState.drawerSnapshotFailure,
+                                )
+                                val legacyCollapsed = remember(preferences.collapsedWorkspaceFolders) {
+                                    if (preferences.collapsedWorkspaceFolders == null) {
+                                        runCatching {
+                                            context.getSharedPreferences("phone-dsh-home-drawer", android.content.Context.MODE_PRIVATE)
+                                                .getStringSet(com.phonedsh.ui.nav.HomeDrawerState.COLLAPSED_FOLDERS_KEY, null)?.toSet()
+                                        }.getOrNull()
+                                    } else null
+                                }
+                                LaunchedEffect(preferences.collapsedWorkspaceFolders, legacyCollapsed) {
+                                    if (preferences.collapsedWorkspaceFolders == null && !legacyCollapsed.isNullOrEmpty()) {
+                                        engine.writePreferenceConfirmed(
+                                            StateRequestId(UUID.randomUUID().toString()),
+                                            ConfirmedPreferenceChange.CollapsedWorkspaceFolders(legacyCollapsed),
+                                        )
+                                    }
+                                }
+                                val drawerUiState = rememberHomeDrawerUiState(
+                                    collapsedFolderIds = preferences.collapsedWorkspaceFolders ?: legacyCollapsed.orEmpty(),
+                                    onCollapsedFolderIdsChanged = { ids ->
+                                        val receipt = engine.writePreferenceConfirmed(
+                                            StateRequestId(UUID.randomUUID().toString()),
+                                            ConfirmedPreferenceChange.CollapsedWorkspaceFolders(ids),
+                                        )
+                                        receipt.outcome is PreferenceWriteOutcome.Persisted
+                                    },
+                                )
+                                HomeDrawer(
+                                    facts = drawerFacts,
+                                    isOpen = hostBack.revealedSide == com.phonedsh.ui.nav.PdshRevealSide.LEFT,
+                                    recessed = true,
+                                    state = drawerUiState,
+                                    handleBack = false,
+                                    onClose = dismissLeft,
+                                    onCreateSession = {
+                                        if (pcDrawerState.selected == PcDrawerBackend.PC) {
+                                            when (val result = withContext(Dispatchers.IO) { pcController?.createSession() }) {
+                                                is PcNewSessionOutcome.Created -> {
+                                                    pcNewSessionFailure = null
+                                                    val machineId = pcController?.state?.value?.record?.machineId
+                                                    if (machineId != null) {
+                                                        navigateFromDrawer(PdshRoute.PcSessionHistory(machineId, result.sessionId, "电脑会话"))
+                                                    }
+                                                    true
+                                                }
+                                                is PcNewSessionOutcome.Failed -> {
+                                                    pcNewSessionFailure = result.error.message
+                                                    false
+                                                }
+                                                null -> {
+                                                    pcNewSessionFailure = "电脑连接不可用。"
+                                                    false
+                                                }
+                                            }
+                                        } else {
+                                            val requestId = StateRequestId(UUID.randomUUID().toString())
+                                            val receipt = engine.newChatSessionConfirmed(requestId)
+                                            val created = receipt.confirms(requestId, receipt.sessionId, null)
+                                            if (created) {
+                                                notice = null
+                                                resetTo(PdshRoute.Chat)
+                                                dismissLeft()
+                                                coordinator.bumpSettingsRevision()
+                                            } else {
+                                                coordinator.setDrawerFailure("新会话没有创建成功，列表未改变。请重试。")
+                                            }
+                                            created
+                                        }
+                                    },
+                                    onCreateSessionInFolder = { folderId ->
+                                        val requestId = StateRequestId("ui.drawer.new-session.${UUID.randomUUID()}")
+                                        val receipt = engine.newChatSessionConfirmed(requestId, folderId)
+                                        val created = receipt.confirms(requestId, receipt.sessionId, null)
+                                        if (created) {
+                                            notice = null
+                                            coordinator.setDrawerFailure(null)
+                                            resetTo(PdshRoute.Chat)
+                                            dismissLeft()
+                                            coordinator.bumpSettingsRevision()
+                                        }
+                                        created
+                                    },
+                                    onMutation = { command ->
+                                        val receipt = when (command) {
+                                            is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderCreate,
+                                            is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderRename,
+                                            is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderDelete ->
+                                                coordinator.executeWorkspaceCommand(command)
+                                            is com.phonedsh.ui.nav.PdshUiHostCommand.SessionRename -> {
+                                                val r = withContext(Dispatchers.IO) { applyHostSessionCommand(engine.chatStore, command) }
+                                                if (r?.confirms(command.requestId, command.sessionId, null) == true) {
+                                                    engine.reloadChatMetadata()
+                                                    coordinator.bumpSettingsRevision()
+                                                    coordinator.setDrawerFailure(null)
+                                                }
+                                                r
+                                            }
+                                            else -> null
+                                        }
+                                        receipt
+                                    },
+                                    onRetry = {
+                                        if (pcDrawerState.selected == PcDrawerBackend.PC) {
+                                            pcNewSessionFailure = null
+                                            pcController?.retryPcRoster()
+                                        } else {
+                                            coordinator.refreshWorkspaces()
+                                        }
+                                    },
+                                    onOpenSession = { id ->
+                                        coordinator.setDrawerFailure(null)
+                                        engine.openChatSession(id)
+                                        notice = null
+                                        resetTo(PdshRoute.Chat)
+                                        dismissLeft()
+                                    },
+                                    onArchiveSession = { request: HomeDrawerArchiveRequest ->
+                                        if (!canArchiveSession(request.sessionId, chatUi.chatId, chatUi.running)) {
+                                            HomeDrawerArchiveResult.Failed(
+                                                request.requestId,
+                                                request.sessionId,
+                                                ARCHIVE_RUNNING_SESSION_MESSAGE,
+                                            )
+                                        } else {
+                                            val receipt = withContext(Dispatchers.IO) {
+                                                applyHostSessionCommand(
+                                                    engine.chatStore,
+                                                    com.phonedsh.ui.nav.PdshUiHostCommand.SessionArchive(
+                                                        request.sessionId,
+                                                        StateRequestId(request.requestId),
+                                                    ),
+                                                )
+                                            }
+                                            if (receipt?.requestId?.value == request.requestId &&
+                                                receipt.sessionId == request.sessionId && receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED
+                                            ) {
+                                                engine.reloadChatMetadata()
+                                                engine.refreshSessions()
+                                                coordinator.bumpSettingsRevision()
+                                                HomeDrawerArchiveResult.Archived(request.requestId, request.sessionId)
+                                            } else {
+                                                HomeDrawerArchiveResult.Failed(request.requestId, request.sessionId, "归档未确认，原会话仍保留")
+                                            }
+                                        }
+                                    },
+                                    pcDrawer = pcDrawerState,
+                                    onSelectPcBackend = pcWiring::onSelectBackend,
+                                    onOpenPcPairing = { navigateFromDrawer(PdshRoute.PcPairing) },
+                                    onRetryPc = pcWiring::onRetryRoster,
+                                    onOpenConnectedComputer = { navigateFromDrawer(PdshRoute.ConnectedComputer) },
+                                    onOpenPcSession = { sessionId ->
+                                        val machineId = pcState?.record?.machineId
+                                        if (machineId.isNullOrBlank()) {
+                                            notice = "电脑未配对，无法打开这个会话。"
+                                        } else {
+                                            val title = pcDrawerState.sessions.firstOrNull { it.id == sessionId }
+                                                ?.title?.takeIf { it.isNotBlank() }
+                                                ?: "电脑会话"
+                                            navigateFromDrawer(PdshRoute.PcSessionHistory(machineId, sessionId, title))
+                                        }
+                                    },
+                                )
+                            }
+                        },
+                        rightUnderContent = { dismissRight ->
+                            com.phonedsh.ui.nav.PdshRecessedMePanel(
+                                facts = shownFacts,
+                                onClose = dismissRight,
+                                onNavigate = { route -> hostBack = hostBack.pushFromMe(route) },
+                                onHostAction = { action ->
+                                    if (action == PdshHostAction.RestartRuntime) {
+                                        onStart()
+                                    }
+                                },
+                                onOpenLocalOverlay = { overlay ->
+                                    hostBack = hostBack.openMeLocalOverlay(overlay)
+                                },
+                                onSettingsWrite = handleSettingsWrite,
+                                onPreferenceWrite = handlePreferenceWrite,
+                                onSelectFontFamily = handleSelectFontFamily,
+                                onToggleDeveloperTools = handleToggleDeveloperTools,
+                                connectedComputerValue = pcConnectedValue,
+                                currentWorkspaceIsBot = nav.selectedTab == HomeTab.BOT,
+                                onSelectWorkspaceMode = if (showBotTab) {
+                                    { target ->
+                                        hostBack = hostBack.switchWorkspaceMode(target)
+                                    }
+                                } else null,
+                            )
+                        },
+                        chatContent = {
+                    val showPcWorkspacePlaceholder = shouldShowPcWorkspaceChatPlaceholder(
+                        showBotPlaceholder = showBotPlaceholder,
+                        selectedTab = nav.selectedTab,
+                        currentRoute = nav.current,
+                        pcBackend = pcDrawerState.selected,
+                        probeOpen = probeOpen,
+                    )
+                    if (showBotPlaceholder) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(tokens.colors.page),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(
+                                text = "正在准备智能体…",
+                                style = PdshThemeValues.type.body.copy(color = tokens.colors.textSecondary),
+                            )
+                        }
+                    } else if (showPcWorkspacePlaceholder) {
+                        com.phonedsh.ui.nav.PcWorkspaceChatPlaceholder(
+                            state = pcDrawerState,
+                            peerName = pcState?.record?.name,
+                            onOpenDrawer = { openHostDrawer(HostDrawerKind.DSH) },
+                            onOpenSettings = { hostBack = hostBack.openSide(com.phonedsh.ui.nav.PdshRevealSide.RIGHT) },
+                            onPair = { navigateFromDrawer(PdshRoute.PcPairing) },
+                            onRetry = pcWiring::onRetryRoster,
+                            onSwitchToPhone = { pcWiring.onSelectBackend(PcDrawerBackend.PHONE) },
+                            onCreatePcSession = if (pcController != null && pcState?.presence?.isOnline == true) {
+                                {
+                                    providerProbeScope.launch {
+                                        when (val result = withContext(Dispatchers.IO) { pcController.createSession() }) {
+                                            is PcNewSessionOutcome.Created -> {
+                                                pcNewSessionFailure = null
+                                                val machineId = pcController.state.value.record?.machineId
+                                                if (machineId != null) {
+                                                    navigateFromDrawer(PdshRoute.PcSessionHistory(machineId, result.sessionId, "电脑会话"))
+                                                }
+                                            }
+                                            is PcNewSessionOutcome.Failed -> {
+                                                pcNewSessionFailure = result.error.message
+                                                notice = result.error.message
+                                            }
+                                        }
+                                    }
+                                }
+                            } else null,
+                            onOpenConnectedComputer = if (pcState?.record != null) {
+                                { navigateFromDrawer(PdshRoute.ConnectedComputer) }
+                            } else null,
+                        )
+                    } else CompositionLocalProvider(com.phonedsh.ui.page.LocalWebSearchSavedBase provides searchBase) {
                     PdshNavHost(
                         nav = nav,
                         facts = shownFacts,
                         onOpenMeetingRecording = { showMeetingRecording = true },
                         meetingRecordingSummary = meetingRecordingSummary,
                         onOpenMeetingTranscript = { showMeetingRecording = true },
+                        currentWorkspaceIsBot = nav.selectedTab == HomeTab.BOT,
+                        meRevealed = hostBack.revealedSide == com.phonedsh.ui.nav.PdshRevealSide.RIGHT,
+                        onSelectWorkspaceMode = if (showBotTab) {
+                            { target ->
+                                hostBack = hostBack.switchWorkspaceMode(target)
+                            }
+                        } else null,
                         lostSendsBanner = {
                             val lost by engine.lostSends.collectAsState()
                             LostSendBanner(lost, chatUi.workerSessionId) { rpcId, target ->
@@ -1478,7 +2163,17 @@ internal fun HostShell(
                             }
                         },
                         botDriver = botPlatform?.driver,
-                        onBotDrawerVisibility = { botDrawerVisible = it },
+                        onOpenBotDrawer = { openHostDrawer(HostDrawerKind.BOT) },
+                        botModelProviderPromptProvider = {
+                            val currentLaunch = ProbeLaunchConfig.active()
+                            val keyState = currentLaunch.credentialAccount?.let { ApiKeyStore.activeState(it) }
+                            val signedIn = TonoAccountHost.activeSession()?.hasSession == true || tonoAccountFacts.signedIn
+                            resolveBotModelProviderPrompt(currentLaunch, keyState, signedIn)
+                        },
+                        botModelProviderRefreshKey = Pair(
+                            settingsRevision,
+                            tonoAccountFacts.signedIn,
+                        ),
                         botFish = { lifecycle, appearance, crowned, size, paused, modifier ->
                             com.phonedsh.ui.bot.fish.BotFishView(lifecycle, appearance, crowned, size, paused, modifier)
                         },
@@ -1499,6 +2194,9 @@ internal fun HostShell(
                         onSelectBot = { id ->
                             if (botPlatform?.roster?.any { it.id == id } == true) {
                                 engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(id))
+                                if (hostBack.revealedSide == com.phonedsh.ui.nav.PdshRevealSide.LEFT) {
+                                    closeHostDrawer()
+                                }
                             } else notice = "找不到这个 Bot"
                         },
                         onRescanDeviceConnect = engine::refreshDeviceConnectCard,
@@ -1572,8 +2270,6 @@ internal fun HostShell(
                                 androidAdb.handle(action)
                             } else if (action is PdshHostAction.GmailConnector) {
                                 // The page owns its notices; no host note.
-                                com.phonedsh.probe.connectors.GmailConnectorHost.languageId =
-                                    facts.settings.preferences.language?.id
                                 gmailConnector.handle(action.action)
                             } else if (action is PdshHostAction.MailConnector) {
                                 // The page owns its error line; no host note.
@@ -1581,8 +2277,6 @@ internal fun HostShell(
                             } else if (action is PdshHostAction.TencentDocsConnector) {
                                 tencentDocsConnector.handle(action.action)
                             } else if (action is PdshHostAction.GitHubConnector) {
-                                com.phonedsh.probe.connectors.GmailConnectorHost.languageId =
-                                    facts.settings.preferences.language?.id
                                 githubConnector.handle(action.action)
                             } else if (action.wire.startsWith("tonoAccount.")) {
                                 // The page owns its status line; no host note.
@@ -1617,91 +2311,86 @@ internal fun HostShell(
                                     notice = error ?: "已更新新会话默认权限"
                                 }
                             } else if (action is PdshHostAction.SelectProvider) {
-                                providerProbeScope.launch {
-                                    val store = ProviderConfigStore.active()
-                                    if (store == null) {
-                                        notice = "本宿主没有安装模型服务存储"
-                                    } else {
-                                        when (val outcome = withContext(Dispatchers.IO) { store.select(action.id) }) {
-                                            ProviderWriteOutcome.Saved -> {
-                                                settingsRevision++
-                                                notice = "已选择默认模型服务；下次启动 App 时生效"
-                                            }
-                                            is ProviderWriteOutcome.Rejected -> notice = outcome.reason
-                                            else -> notice = "本机存储不可写，本次未选择"
-                                        }
-                                    }
-                                }
+                                coordinator.selectProvider(action.id) { notice = it }
                             } else if (action is PdshHostAction.GetProviderModels) {
-                                val draft = action.draft
-                                val requestId = action.requestId.ifBlank { UUID.randomUUID().toString() }
-                                providerCatalog = com.phonedsh.ui.page.ProviderCatalogFact(
-                                    requestId = requestId,
-                                    profileId = draft.id.takeIf(String::isNotBlank),
-                                    isNew = draft.isNew,
-                                    isLoading = true,
-                                )
-                                providerProbeScope.launch {
-                                    val result = getProviderModels(draft, requestId)
-                                    val current = providerCatalog
-                                    if (current?.requestId != result.requestId ||
-                                        current.profileId != result.profileId ||
-                                        current.isNew != draft.isNew
-                                    ) return@launch
-                                    providerCatalog = current.copy(
-                                        isLoading = false,
-                                        models = result.models,
-                                        message = result.message,
-                                    )
-                                }
+                                coordinator.fetchProviderModels(action.draft, action.requestId)
                             } else if (action is PdshHostAction.TestProvider) {
-                                if (providerConnectionTest?.isTesting != true) {
-                                    val draft = action.draft
-                                    val requestId = UUID.randomUUID().toString()
-                                    activeProviderTestRequest = requestId
-                                    providerConnectionTest = com.phonedsh.ui.page.ProviderConnectionTestFact(
-                                        profileId = draft.id, isNew = draft.isNew, isTesting = true,
-                                        succeeded = null, message = null,
-                                    )
-                                    providerProbeScope.launch {
-                                        val result = testProviderConnectionBound(draft, requestId)
-                                        if (activeProviderTestRequest != result.requestId ||
-                                            result.profileId != draft.id.takeIf { it.isNotBlank() }
-                                        ) return@launch
-                                        providerConnectionTest = com.phonedsh.ui.page.ProviderConnectionTestFact(
-                                            profileId = draft.id, isNew = draft.isNew, isTesting = false,
-                                            succeeded = result.result is ProviderConnectionTestResult.Success,
-                                            message = result.result.message,
-                                        )
-                                    }
-                                }
+                                coordinator.testProvider(action.draft)
                             } else if (action is PdshHostAction.SaveProvider) {
-                                if (providerSave?.isSaving != true) {
-                                    val draft = action.draft
-                                    val requestId = action.requestId
-                                    activeProviderSaveRequest = requestId
-                                    providerSave = com.phonedsh.ui.page.ProviderSaveFact(
-                                        requestId = requestId,
-                                        profileId = draft.id,
-                                        isNew = draft.isNew,
-                                        isSaving = true,
+                                coordinator.saveProvider(action.draft, action.requestId)
+                            } else if (action is PdshHostAction.DeleteProvider) {
+                                notice = coordinator.deleteProviderProfile(action.id)
+                            } else if (action == PdshHostAction.RefreshMcp) {
+                                coordinator.refreshMcp { err -> notice = err ?: "已刷新 MCP 注册表" }
+                            } else if (action is PdshHostAction.SaveMcpServer) {
+                                coordinator.saveMcpServer(action.draft) { notice = it }
+                            } else if (action is PdshHostAction.DeleteMcpServer) {
+                                coordinator.deleteMcpServer(action.id) { notice = it }
+                            } else if (action is PdshHostAction.WorkspaceCreate) {
+                                providerProbeScope.launch {
+                                    val receipt = coordinator.executeWorkspaceCommand(
+                                        com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderCreate(
+                                            name = action.name,
+                                            requestId = StateRequestId("ui.workspace.create.${UUID.randomUUID()}"),
+                                        ),
                                     )
-                                    providerProbeScope.launch {
-                                        val result = saveProviderDraft(draft, requestId)
-                                        if (activeProviderSaveRequest != result.requestId ||
-                                            !providerSaveResultMatchesDraft(result, draft)
-                                        ) return@launch
-                                        if (result.recordWritten) settingsRevision++
-                                        providerSave = com.phonedsh.ui.page.ProviderSaveFact(
-                                            requestId = result.requestId,
-                                            profileId = result.profileId ?: draft.id,
-                                            isNew = draft.isNew,
-                                            isSaving = false,
-                                            succeeded = result.succeeded,
-                                            message = result.message,
-                                        )
+                                    notice = if (receipt?.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED) {
+                                        "已新建文件夹"
+                                    } else {
+                                        "新建文件夹失败，请检查名称"
                                     }
                                 }
+                            } else if (action is PdshHostAction.WorkspaceDelete) {
+                                providerProbeScope.launch {
+                                    val receipt = coordinator.executeWorkspaceCommand(
+                                        com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderDelete(
+                                            folderId = action.id,
+                                            requestId = StateRequestId("ui.workspace.delete.${UUID.randomUUID()}"),
+                                        ),
+                                    )
+                                    notice = if (receipt?.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED) {
+                                        "已删除文件夹"
+                                    } else {
+                                        "无法删除默认文件夹或删除未确认"
+                                    }
+                                }
+                            } else if (action is PdshHostAction.WorkspaceSwitch) {
+                                notice = if (coordinator.switchWorkspaceFolder(action.id)) {
+                                    "已切换当前文件夹"
+                                } else {
+                                    "未找到该文件夹"
+                                }
+                            } else if (action == PdshHostAction.RefreshWorkspace) {
+                                coordinator.refreshWorkspaces { err -> notice = err ?: "已重新读取：工作文件夹" }
+                            } else if (action == PdshHostAction.RefreshSessionActivity) {
+                                engine.refreshAutomationAndSessions()
+                                notice = "已刷新本会话的定时任务与后台任务"
+                            } else if (action == PdshHostAction.RefreshRuntime) {
+                                coordinator.bumpSettingsRevision()
+                                notice = "已刷新运行状态"
+                            } else if (action == PdshHostAction.RefreshWebSearch) {
+                                coordinator.bumpSettingsRevision()
+                                notice = "已刷新网页搜索配置"
+                            } else if (action == PdshHostAction.RefreshEgress) {
+                                if (engine.usesProductNetworkSettings) {
+                                    engine.editNetworkSettings(com.phonedsh.ui.page.EgressSettingsAction.Reload)
+                                }
+                                coordinator.bumpSettingsRevision()
+                                notice = "已刷新出网白名单"
+                            } else if (action == PdshHostAction.WriteDiagnosticsExport) {
+                                val diagInput = engine.diagnosticsInput(
+                                    engineState = state,
+                                    hostStateValue = hostState,
+                                    turnState = turn,
+                                    mcpServerCount = uiState.mcp.registry.servers?.size,
+                                    workspaceFolderCount = uiState.drawerFolders?.size,
+                                    sessionCount = uiState.drawerRecords?.count { !it.archived },
+                                )
+                                coordinator.writeDiagnostics(context.cacheDir, diagInput) { notice = it }
+                            } else if (action == PdshHostAction.ShareDiagnosticsExport) {
+                                notice = uiState.export.lastWrittenFile?.let { file ->
+                                    shareDiagnosticsReport(context, file)
+                                } ?: "请先写入诊断报告后再分享"
                             } else if (engine.handleAutomationAction(action)) {
                                 notice = null
                             } else {
@@ -1709,109 +2398,26 @@ internal fun HostShell(
                                     action = action,
                                     onStart = onStart,
                                     onStop = onStop,
-                                    onSettingsChanged = { settingsRevision++ },
+                                    onSettingsChanged = {
+                                        engine.restartChatEngine()
+                                        coordinator.bumpSettingsRevision()
+                                    },
                                     expectedWebSearchBase = searchBase,
                                 )
                                 if (feedback != null || action is PdshHostAction.SetWebSearchMode ||
                                     action is PdshHostAction.CommitWebSearchAddress) notice = feedback
                             }
                         },
-                        // Settings writes reach their real stores: ordinary choices
-                        // use PreferenceStore, while the new-session permission tier
-                        // updates the DSH permission namespace and is accepted only
-                        // after a settings/describe readback.
-                        onSettingsWrite = { write ->
-                            if (write is SettingsWrite.DefaultPermissionTier) {
-                                providerProbeScope.launch {
-                                    val result = runCatching { engine.writeDefaultPermissionTier(write.tier) }
-                                    if (result.isSuccess) {
-                                        settingsRevision++
-                                        notice = null
-                                    } else {
-                                        notice = "新会话默认权限没有保存：${result.exceptionOrNull()?.message ?: "未确认"}"
-                                    }
-                                }
-                                return@PdshNavHost
-                            }
-                            val change = when (write) {
-                                is SettingsWrite.BackgroundKeepAlive -> ConfirmedPreferenceChange.BackgroundKeepAlive(write.value)
-                                is SettingsWrite.BusyEnter -> ConfirmedPreferenceChange.BusyEnterMode(write.mode)
-                                is SettingsWrite.DefaultPermissionTier -> null
-                            }
-                            if (change == null) {
-                                notice = "本宿主没有保存「${settingsWriteLabel(write)}」的命令，本次没有保存"
-                            } else {
-                                providerProbeScope.launch {
-                                    val receipt = engine.writePreferenceConfirmed(
-                                        StateRequestId(UUID.randomUUID().toString()), change,
-                                    )
-                                    if (receipt.outcome is PreferenceWriteOutcome.Persisted) {
-                                        Log.i(TAG_NAV, "PREF_WRITE ${write.wire}")
-                                        settingsRevision++
-                                    } else notice = "保存「${settingsWriteLabel(write)}」失败，本次未确认"
-                                }
-                            }
-                        },
-                        // The four generic pickers (语言 / 外观 / 工作步骤展示 / 收起时机 /
-                        // 性能与用量) and the 显示代码工作视图 switch: the row id and the
-                        // option id are the store's own vocabulary.
-                        onPreferenceWrite = { choice ->
-                            val change = engine.confirmedPreferenceChange(choice.rowId, choice.optionId)
-                            if (change == null) {
-                                notice = "本宿主没有保存「${preferenceRowLabel(choice.rowId)}」的命令，本次没有保存"
-                            } else providerProbeScope.launch {
-                                val receipt = engine.writePreferenceConfirmed(
-                                    StateRequestId(UUID.randomUUID().toString()), change,
-                                )
-                                if (receipt.outcome is PreferenceWriteOutcome.Persisted) {
-                                    Log.i(TAG_NAV, "PREF_WRITE ${choice.rowId}=${choice.optionId}")
-                                    settingsRevision++
-                                } else notice = "保存「${preferenceRowLabel(choice.rowId)}」失败，本次未确认"
-                            }
-                        },
-                        onSelectFontFamily = { rowId, family ->
-                            val role = when (rowId) {
-                                SettingsScreenState.TEXT_FONT_SIZE_ROW_ID -> FontRole.TEXT
-                                SettingsScreenState.CODE_FONT_SIZE_ROW_ID -> FontRole.CODE
-                                SettingsScreenState.TERMINAL_FONT_SIZE_ROW_ID -> FontRole.TERMINAL
-                                else -> null
-                            }
-                            if (role == null) {
-                                notice = "本宿主无法保存这个字体角色，本次没有保存"
-                            } else providerProbeScope.launch {
-                                val receipt = engine.writePreferenceConfirmed(
-                                    StateRequestId(UUID.randomUUID().toString()),
-                                    ConfirmedPreferenceChange.FontFamily(role, family),
-                                )
-                                if (receipt.outcome is PreferenceWriteOutcome.Persisted) settingsRevision++
-                                else notice = "字体偏好保存失败，本次未确认"
-                            }
-                        },
-                        onToggleDeveloperTools = { value ->
-                            providerProbeScope.launch {
-                                val receipt = engine.writePreferenceConfirmed(
-                                    StateRequestId(UUID.randomUUID().toString()), ConfirmedPreferenceChange.DeveloperTools(value),
-                                )
-                                if (receipt.outcome is PreferenceWriteOutcome.Persisted) {
-                                    Log.i(TAG_NAV, "PREF_WRITE ${SettingsScreenState.DEVELOPER_TOOLS_ROW_ID}=$value")
-                                    settingsRevision++
-                                } else notice = "保存显示代码工作视图失败，本次未确认"
-                            }
-                        },
-                        // The preference pages' own capability. This host owns a
-                        // preference store, so the chat-appearance page's pickers and
-                        // steppers are live; the session-config page keeps its own
-                        // (still NO) `settingsWritable` fact.
+                        onSettingsWrite = handleSettingsWrite,
+                        onPreferenceWrite = handlePreferenceWrite,
+                        onSelectFontFamily = handleSelectFontFamily,
+                        onToggleDeveloperTools = handleToggleDeveloperTools,
                         preferencesWritable = FactState.YES,
-                        // The two hosted gestures of the phone-permissions page: a real
-                        // system request, and the settings page that can change the
-                        // grant. Both are the Activity's, because a permission prompt
-                        // is an Activity-scoped contract. The page has no app-use
-                        // switch on this host: it is disarmed with a visible reason,
-                        // because there is no capability-enable store or gate behind
-                        // it (see `HostPhonePermissions.kt`).
                         onPhonePermissionRequest = onPhonePermissionRequest,
                         onPhonePermissionSettings = onPhonePermissionSettings,
+                        onPhonePermissionToggle = { capability, enabled ->
+                            coordinator.setPhoneCapabilityEnabled(capability, enabled)
+                        },
                         onPhoneDshApprovalsClear = engine::clearDshApprovals,
                         onPhoneNextStepsUsageClear = engine::clearNextStepsUsage,
                         // PCLink C5: the two PC routes render the controller's
@@ -2044,18 +2650,36 @@ internal fun HostShell(
                         builtInBrowserSummary = browserShellState.summaryLabel,
                     )
                     }
-                }
-                if (showTabBar) {
-                    HomeTabBar(
-                        selection = homeTab,
-                        showBot = botPlatform != null,
-                        onSelect = { tab ->
-                            // A re-tap is a no-op inside `selectTab` (§4 rule 2), and
-                            // the target tab's route stack is the only one this host owns.
-                            closeHostDrawer()
-                            selectHomeTab(tab)
                         },
                     )
+                    val activeMeOverlay = hostBack.meLocalOverlay
+                    if (activeMeOverlay != null && nav.current == PdshRoute.Chat) {
+                        androidx.activity.compose.BackHandler(enabled = true) {
+                            if (!sheetBackHost.dispatch() && !backLevel.consume()) {
+                                hostBack = hostBack.closeMeLocalOverlay()
+                            }
+                        }
+                        com.phonedsh.ui.nav.PdshMeLocalOverlayScreen(
+                            overlay = activeMeOverlay,
+                            facts = shownFacts,
+                            onBack = { hostBack = hostBack.closeMeLocalOverlay() },
+                            backLevel = backLevel,
+                            onNavigate = { route -> hostBack = hostBack.pushFromMeOverlay(route) },
+                            onHostAction = { action ->
+                                if (action == PdshHostAction.RestartRuntime) {
+                                    engine.restartChatEngine()
+                                    notice = null
+                                } else if (action is PdshHostAction.OpenWorkspaceFiles) {
+                                    notice = null
+                                    hostBack = hostBack.pushFromMeOverlay(PdshRoute.Files(action.id.ifBlank { null }))
+                                }
+                            },
+                            onSettingsWrite = handleSettingsWrite,
+                            onPreferenceWrite = handlePreferenceWrite,
+                            onSelectFontFamily = handleSelectFontFamily,
+                            onToggleDeveloperTools = handleToggleDeveloperTools,
+                        )
+                    }
                 }
             }
             if (note != null && statusBarTop > 0.dp) {
@@ -2069,220 +2693,98 @@ internal fun HostShell(
                         .background(tokens.colors.code),
                 )
             }
-            if (drawerOpen || drawerMounted) {
-                val groupedIds = drawerFolders.orEmpty().map { it.id }.toSet()
-                val nowMs = System.currentTimeMillis()
-                val zone = java.time.ZoneId.systemDefault()
-                fun drawerSession(record: ChatRecord) = HomeDrawerSession(
-                    id = record.id,
-                    title = record.title.ifBlank { UiStrings.SESSION_TITLE_NEW },
-                    relativeTime = com.phonedsh.ui.page.relativeTime(record.updatedAtMs, nowMs, zone),
-                    running = record.id == chatUi.chatId && chatUi.running,
-                )
-                val drawerFacts = HomeDrawerFacts(
-                    folders = drawerFolders?.map { folder ->
-                        HomeDrawerFolder(
-                            id = folder.id,
-                            title = folder.name,
-                            isDefault = folder.id == ChatSessionStore.DEFAULT_WORKSPACE_GROUP_ID,
-                            sessions = drawerRecords.orEmpty().filter { !it.archived && it.workspaceGroupId == folder.id }
-                                .sortedByDescending { it.updatedAtMs }
-                                .map(::drawerSession),
-                        )
-                    },
-                    unassignedSessions = drawerRecords?.filter {
-                        !it.archived && (it.workspaceGroupId == null || it.workspaceGroupId !in groupedIds)
-                    }?.sortedByDescending { it.updatedAtMs }
-                        ?.map(::drawerSession),
-                    activeSessionId = chatUi.chatId.takeIf(String::isNotBlank),
-                    languageId = preferences.language?.id,
-                    engine = when {
-                        chatScreenState.empty == com.phonedsh.ui.state.ChatEmpty.PROVIDER_SETUP -> HomeDrawerEngineState.CONFIGURATION_REQUIRED
-                        state is EngineHostState.Running -> HomeDrawerEngineState.READY
-                        state == EngineHostState.Starting -> HomeDrawerEngineState.STARTING
-                        state == EngineHostState.Stopped -> if (providerConfigured) HomeDrawerEngineState.STOPPED else HomeDrawerEngineState.CONFIGURATION_REQUIRED
-                        else -> HomeDrawerEngineState.UNKNOWN
-                    },
-                    // A session switch is not a reason: Android closes the
-                    // drawer as soon as the tap starts, and chatUi.running is
-                    // the real turn fact. Only a stopped engine or a genuinely
-                    // running turn supplies the line; the drawer keeps a fixed
-                    // height for it either way.
-                    newSessionBlockedReason = when {
-                        state !is EngineHostState.Running -> UiStrings.SESSIONS_NEW_BLOCKED_ENGINE
-                        chatUi.running -> UiStrings.DRAWER_NEW_BLOCKED_TURN
-                        else -> null
-                    },
-                    failure = if (pcDrawerState.selected == PcDrawerBackend.PC) pcNewSessionFailure else drawerSnapshotFailure,
-                )
-                val legacyCollapsed = remember(preferences.collapsedWorkspaceFolders) {
-                    if (preferences.collapsedWorkspaceFolders == null) {
-                        runCatching {
-                            context.getSharedPreferences("phone-dsh-home-drawer", android.content.Context.MODE_PRIVATE)
-                                .getStringSet(com.phonedsh.ui.nav.HomeDrawerState.COLLAPSED_FOLDERS_KEY, null)?.toSet()
-                        }.getOrNull()
-                    } else null
-                }
-                LaunchedEffect(preferences.collapsedWorkspaceFolders, legacyCollapsed) {
-                    if (preferences.collapsedWorkspaceFolders == null && !legacyCollapsed.isNullOrEmpty()) {
-                        engine.writePreferenceConfirmed(
-                            StateRequestId(UUID.randomUUID().toString()),
-                            ConfirmedPreferenceChange.CollapsedWorkspaceFolders(legacyCollapsed),
+            val appearanceBot = botPlatform
+            if (botAppearanceOpen && appearanceBot != null) {
+                com.phonedsh.ui.sheet.PdshSheet(
+                    pageId = "botInfo",
+                    chrome = com.phonedsh.ui.sheet.SheetChrome.HomeSheet,
+                    backHost = sheetBackHost,
+                    onDismissRequest = { botAppearanceOpen = false },
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        com.phonedsh.ui.bot.page.appearance.BotAppearancePicker(
+                            appearance = appearanceBot.appearance,
+                            onIntent = { intent ->
+                                engine.updateBotAppearance(appearanceBot.context.botID, intent)
+                            },
+                            fish = { lifecycle, appearance, crowned, size, paused, modifier ->
+                                com.phonedsh.ui.bot.fish.BotFishView(
+                                    lifecycle, appearance, crowned, size, paused, modifier,
+                                )
+                            },
+                            isMainBot = appearanceBot.isMainBot,
                         )
                     }
                 }
-                val drawerUiState = rememberHomeDrawerUiState(
-                    collapsedFolderIds = preferences.collapsedWorkspaceFolders ?: legacyCollapsed.orEmpty(),
-                    onCollapsedFolderIdsChanged = { ids ->
-                        val receipt = engine.writePreferenceConfirmed(
-                            StateRequestId(UUID.randomUUID().toString()),
-                            ConfirmedPreferenceChange.CollapsedWorkspaceFolders(ids),
-                        )
-                        receipt.outcome is PreferenceWriteOutcome.Persisted
+            }
+            if (onboardingOpen) {
+                val mainBotEntry = botPlatform?.roster?.firstOrNull { it.isMainBot }
+                val mainBotId = mainBotEntry?.id ?: botPlatform?.context?.botID ?: "main"
+                val initialBotName = mainBotEntry?.name?.takeIf { it.isNotBlank() }
+                    ?: botPlatform?.context?.botName?.takeIf { it.isNotBlank() }
+                    ?: "大肥鱼"
+                val initialAppearance = mainBotEntry?.appearance
+                    ?: botPlatform?.appearance
+                    ?: com.phonedsh.bot.profile.BotFishAppearance.CLASSIC
+                AndroidOnboardingScreen(
+                    restoringFromResume = onboardingRestoring,
+                    isFirstRun = onboardingIsFirstRun,
+                    initialBotName = initialBotName,
+                    initialAppearance = initialAppearance,
+                    tonoAccount = tonoAccountFacts,
+                    onRequestCode = { phone ->
+                        tonoAccount.handle(PdshHostAction.TonoAccountRequestCode(phone))
                     },
-                )
-                HomeDrawer(
-                    facts = drawerFacts,
-                    isOpen = drawerOpen,
-                    state = drawerUiState,
-                    // One back, one layer: the drawer's dialog forwards the gesture
-                    // to the Activity's [BackCoordinator] and the host starts the
-                    // same close motion. The guard keeps a gesture made in the
-                    // one-frame gap after the overlay closed (session chosen,
-                    // drawer still animating) from reaching the platform default,
-                    // which would exit the app instead of doing nothing.
-                    onBackPressed = {
-                        if (hostBack.pushBack.canConsumeBack || probeOpen) {
-                            activityBackDispatcher?.onBackPressed()
-                        }
+                    onSignIn = { code ->
+                        tonoAccount.handle(PdshHostAction.TonoAccountSignIn(code))
                     },
-                    onClose = { closeHostDrawer(); drawerMounted = false },
-                    onCreateSession = {
-                        if (pcDrawerState.selected == PcDrawerBackend.PC) {
-                            when (val result = withContext(Dispatchers.IO) { pcController?.createSession() }) {
-                                is PcNewSessionOutcome.Created -> {
-                                    pcNewSessionFailure = null
-                                    val machineId = pcController?.state?.value?.record?.machineId
-                                    if (machineId != null) {
-                                        navigateFromDrawer(PdshRoute.PcSessionHistory(machineId, result.sessionId, "电脑会话"))
-                                    }
-                                    true
-                                }
-                                is PcNewSessionOutcome.Failed -> {
-                                    pcNewSessionFailure = result.error.message
-                                    false
-                                }
-                                null -> {
-                                    pcNewSessionFailure = "电脑连接不可用。"
-                                    false
-                                }
-                            }
-                        } else {
-                            val requestId = StateRequestId(UUID.randomUUID().toString())
-                            val receipt = engine.newChatSessionConfirmed(requestId)
-                            val created = receipt.confirms(requestId, receipt.sessionId, null)
-                            if (created) {
-                                notice = null
-                                resetTo(PdshRoute.Chat)
-                                settingsRevision++
-                            } else {
-                                drawerSnapshotFailure = "新会话没有创建成功，列表未改变。请重试。"
-                            }
-                            created
-                        }
+                    onSignOut = {
+                        tonoAccount.handle(PdshHostAction.TonoAccountSignOut)
                     },
-                    onCreateSessionInFolder = { folderId ->
-                        val requestId = StateRequestId("ui.drawer.new-session.${UUID.randomUUID()}")
-                        val receipt = engine.newChatSessionConfirmed(requestId, folderId)
-                        val created = receipt.confirms(requestId, receipt.sessionId, null)
-                        if (created) {
-                            notice = null
-                            drawerSnapshotFailure = null
-                            resetTo(PdshRoute.Chat)
-                            settingsRevision++
-                        }
-                        created
-                    },
-                    onMutation = { command ->
-                        val receipt = withContext(Dispatchers.IO) {
-                            when (command) {
-                                is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderCreate,
-                                is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderRename,
-                                is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderDelete ->
-                                    applyHostWorkspaceCommand(engine.chatStore, command)
-                                is com.phonedsh.ui.nav.PdshUiHostCommand.SessionRename ->
-                                    applyHostSessionCommand(engine.chatStore, command)
-                                else -> null
-                            }
-                        }
-                        val expectedRequestId = when (command) {
-                            is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderCreate -> command.requestId
-                            is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderRename -> command.requestId
-                            is com.phonedsh.ui.nav.PdshUiHostCommand.WorkspaceFolderDelete -> command.requestId
-                            is com.phonedsh.ui.nav.PdshUiHostCommand.SessionRename -> command.requestId
-                            else -> null
-                        }
-                        val expectedSessionId = (command as? com.phonedsh.ui.nav.PdshUiHostCommand.SessionRename)?.sessionId
-                        if (expectedRequestId != null && receipt?.confirms(expectedRequestId, expectedSessionId, null) == true) {
-                            if (command is com.phonedsh.ui.nav.PdshUiHostCommand.SessionRename) {
-                                engine.reloadChatMetadata()
-                            }
-                            settingsRevision++
-                            drawerSnapshotFailure = null
-                        }
-                        receipt
-                    },
-                    onRetry = {
-                        if (pcDrawerState.selected == PcDrawerBackend.PC) {
-                            pcNewSessionFailure = null
-                            pcController?.retryPcRoster()
-                        } else {
-                            settingsRevision++
-                        }
-                    },
-                    onOpenSession = { id ->
-                        engine.openChatSession(id)
-                        notice = null
-                        resetTo(PdshRoute.Chat)
-                    },
-                    onArchiveSession = { request: HomeDrawerArchiveRequest ->
-                        val receipt = withContext(Dispatchers.IO) {
-                            applyHostSessionCommand(
-                                engine.chatStore,
-                                com.phonedsh.ui.nav.PdshUiHostCommand.SessionArchive(
-                                    request.sessionId,
-                                    StateRequestId(request.requestId),
+                    onSaveDeepSeekApiKey = { apiKey, model ->
+                        val chosenModel = model.trim().ifBlank { ProviderDraft.DEFAULT_MODEL }
+                        coordinator.saveProvider(
+                            ProviderDraft(
+                                id = "",
+                                name = "DeepSeek",
+                                endpoint = "https://api.deepseek.com/anthropic",
+                                model = chosenModel,
+                                models = listOf(
+                                    com.phonedsh.ui.page.ProviderModelDraft(
+                                        id = chosenModel,
+                                        imageInput = true,
+                                    ),
                                 ),
+                                apiKey = apiKey.trim(),
+                                isNew = true,
+                            ),
+                        )
+                    },
+                    onSaveBotCustomization = { name, appearance ->
+                        val trimmedName = name.trim()
+                        if (trimmedName.isNotEmpty()) {
+                            engine.updateBotAppearance(
+                                mainBotId,
+                                com.phonedsh.ui.bot.state.BotAppearanceIntent.Rename(trimmedName),
                             )
                         }
-                        val result = if (receipt?.requestId?.value == request.requestId &&
-                            receipt.sessionId == request.sessionId && receipt.outcome == com.phonedsh.ui.nav.PdshActionOutcome.SUCCEEDED
-                        ) {
-                            engine.reloadChatMetadata()
-                            engine.refreshSessions()
-                            settingsRevision++
-                            HomeDrawerArchiveResult.Archived(request.requestId, request.sessionId)
-                        } else HomeDrawerArchiveResult.Failed(request.requestId, request.sessionId, "归档未确认，原会话仍保留")
-                        result
+                        engine.updateBotAppearance(
+                            mainBotId,
+                            com.phonedsh.ui.bot.state.BotAppearanceIntent.SelectColor(appearance.color),
+                        )
+                        engine.updateBotAppearance(
+                            mainBotId,
+                            com.phonedsh.ui.bot.state.BotAppearanceIntent.SelectHairstyle(appearance.hairstyle),
+                        )
                     },
-                    // PCLink C5: the drawer's segment reads/writes the P18 value
-                    // through the controller. Selecting PC while unpaired opens the
-                    // PC empty card, never the phone list.
-                    pcDrawer = pcDrawerState,
-                    onSelectPcBackend = pcWiring::onSelectBackend,
-                    onOpenPcPairing = { navigateFromDrawer(PdshRoute.PcPairing) },
-                    onRetryPc = pcWiring::onRetryRoster,
-                    onOpenConnectedComputer = { navigateFromDrawer(PdshRoute.ConnectedComputer) },
-                    onOpenPcSession = { sessionId ->
-                        val machineId = pcState?.record?.machineId
-                        if (machineId.isNullOrBlank()) {
-                            notice = "电脑未配对，无法打开这个会话。"
-                        } else {
-                            val title = pcDrawerState.sessions.firstOrNull { it.id == sessionId }
-                                ?.title?.takeIf { it.isNotBlank() }
-                                ?: "电脑会话"
-                            navigateFromDrawer(PdshRoute.PcSessionHistory(machineId, sessionId, title))
-                        }
+                    onFinish = {
+                        onboardingOpen = false
+                        onboardingRestoring = false
+                        onboardingIsFirstRun = false
                     },
                 )
             }
@@ -2342,27 +2844,25 @@ internal fun HostShell(
                         tonoAccount.handle(PdshHostAction.TonoAccountSignOut)
                     },
                     onSaveDeepSeekApiKey = { apiKey, model ->
-                        val chosenModel = model.trim().ifBlank { ProviderRecord.DEFAULT_MODEL }
-                        providerProbeScope.launch {
-                            saveProviderDraft(
-                                ProviderDraft(
-                                    id = "",
-                                    name = "DeepSeek",
-                                    endpoint = "https://api.deepseek.com/anthropic",
-                                    model = chosenModel,
-                                    models = listOf(
-                                        com.phonedsh.ui.page.ProviderModelDraft(
-                                            id = chosenModel,
-                                            imageInput = true,
-                                        ),
+                        val chosenModel = model.trim().ifBlank { ProviderDraft.DEFAULT_MODEL }
+                        // #270/#279: the explicit model list (with imageInput) is what
+                        // reaches the Worker; the coordinator owns the save facts.
+                        coordinator.saveProvider(
+                            ProviderDraft(
+                                id = "",
+                                name = "DeepSeek",
+                                endpoint = "https://api.deepseek.com/anthropic",
+                                model = chosenModel,
+                                models = listOf(
+                                    com.phonedsh.ui.page.ProviderModelDraft(
+                                        id = chosenModel,
+                                        imageInput = true,
                                     ),
-                                    apiKey = apiKey.trim(),
-                                    isNew = true,
                                 ),
-                                requestId = "",
-                            )
-                            settingsRevision++
-                        }
+                                apiKey = apiKey.trim(),
+                                isNew = true,
+                            ),
+                        )
                     },
                     onSaveBotCustomization = { name, appearance ->
                         val trimmedName = name.trim()
@@ -2451,8 +2951,8 @@ internal class HostPcLinkWiring(
     }
 
     /** The 手机 | PC segment plus the PC-scope list. */
-    fun drawerState(source: PcWorkspaceState?): PcDrawerUiState =
-        source?.toPcDrawerUiState() ?: PcDrawerUiState()
+    fun drawerState(source: PcWorkspaceState?, languageId: String? = null): PcDrawerUiState =
+        source?.toPcDrawerUiState(languageId = languageId) ?: PcDrawerUiState()
 
     /** 已连接的电脑's trailing value, or `null` when the host has no seam. */
     fun settingsValue(source: PcWorkspaceState?): String? = source?.toPcSettingsValue()
@@ -2665,27 +3165,9 @@ private fun handleHostAction(
             "已重新读取：模型服务"
         }
 
-        is PdshHostAction.SaveProvider -> run {
-            val result = runBlocking { saveProvider(action.draft) }
-            if (result.recordWritten) onSettingsChanged()
-            result.message
-        }
-
-        is PdshHostAction.DeleteProvider -> deleteProvider(action.id, onSettingsChanged)
-
-        // A connectivity test would have to reach the endpoint from this device,
-        // through the same gateway the turn uses; this build has no such probe, so
-        // the gesture gets the fact instead of a fabricated 通过.
-        is PdshHostAction.TestProvider -> "本宿主没有往模型端点发测试请求的命令，本次未测试"
-
         is PdshHostAction.RunShellCommand ->
-            "只读：本宿主列出了本机可执行的加速器，但没有调用 exec 桥的命令，本次未运行"
+            "请使用命令页内置的运行按钮执行本机命令"
 
-        // Design §3 promises a revoke "at any time within this session". Before
-        // this branch the only way was to stop the local engine, which ends the
-        // session the approval belonged to — a revoke that costs the thing it
-        // was revoking for. The answer is the gate's own, never a local guess:
-        // nothing granted means nothing was revoked, and the sentence says so.
         PdshHostAction.RevokeUbuntuApproval -> run {
             val revoked = UbuntuApproval.revoke()
             if (revoked) {
@@ -2695,47 +3177,48 @@ private fun handleHostAction(
             }
         }
 
-        // 工作文件夹's 重试: this host owns exactly one workspace fact (the
-        // materialized tree's existence), so the retry is a real re-read — the
-        // settings revision forces the next facts walk, and nothing is claimed that
-        // was not measured again.
-        PdshHostAction.RefreshWorkspace -> {
-            onSettingsChanged()
-            "已重新读取：工作文件夹"
-        }
-
-        // §1 assigns the MCP save to the host, so the gesture is a handoff. The
-        // registry lives in the Worker (`/dsh/home/mcp.json`) and is edited through
-        // the `phone/mcpUpsert` host tool, which this build does not register: a
-        // second registry in the App would be a document nothing reads.
-        is PdshHostAction.SaveMcpServer ->
-            "本次未保存：本宿主没有改写 MCP 注册表的工具（phone/mcpUpsert）"
-
-        // Every remaining action names a command this build does not carry. The
-        // line is specific instead of a template, and it never says a write landed:
-        // the page keeps whatever it was showing, and the person is told why.
-        // 新会话默认权限 and the settings writes above are the same shape (L74).
-        else -> "本宿主没有「${actionLabel(action)}」这条命令，页面保持只读，本次没有改动"
+        else -> "本宿主暂不支持「${actionLabel(action)}」"
     }
 }
 
-/** A failed result keeps the editor open; `recordWritten` separately tells the host to refresh facts. */
-private suspend fun saveProvider(draft: ProviderDraft): HostProviderSaveResult =
-    saveProviderDraft(draft, requestId = "")
+/**
+ * Pure send-time model provider readiness resolution for Bot chat (BUG-AND-705,
+ * aligned with iOS `BUG-IOS-210` and `BUG-AND-712`'s single source of truth).
+ *
+ * Returns `null` when a usable model credential/route is ready, or one of the
+ * four canonical [com.phonedsh.ui.bot.driver.BotModelProviderPrompt] cards.
+ */
+internal fun resolveBotModelProviderPrompt(
+    launch: ProbeLaunchConfig,
+    keyState: ApiKeyState?,
+    signedIn: Boolean,
+): com.phonedsh.ui.bot.driver.BotModelProviderPrompt? {
+    val base = launch.deepseekBaseUrl
+        ?: return com.phonedsh.ui.bot.driver.BotModelProviderPrompt.MISSING_PROVIDER
+    if (!launch.modelProxy) return null
+    if (keyState is ApiKeyState.Valid) return null
+    if (com.phonedsh.voice.CloudVoiceCredential.isCloudOrigin(base)) {
+        return if (signedIn) null else com.phonedsh.ui.bot.driver.BotModelProviderPrompt.CLOUD_SIGN_IN_OR_PROVIDER
+    }
+    return when (keyState) {
+        is ApiKeyState.Invalid, is ApiKeyState.Unreadable ->
+            com.phonedsh.ui.bot.driver.BotModelProviderPrompt.UNREADABLE_API_KEY
+        ApiKeyState.Absent, null ->
+            com.phonedsh.ui.bot.driver.BotModelProviderPrompt.MISSING_API_KEY
+        is ApiKeyState.Valid -> null
+    }
+}
+
+internal fun hotApplyProviderSaveMessage(pendingTurn: Boolean): String = if (pendingTurn) {
+    "已保存模型服务，将在当前回合结束后自动生效"
+} else {
+    "已保存模型服务，正在自动应用"
+}
 
 internal fun providerSaveResultMatchesDraft(result: HostProviderSaveResult, draft: ProviderDraft): Boolean =
     result.isNew == draft.isNew && (draft.isNew || result.profileId == draft.id.takeIf(String::isNotBlank))
 
-/**
- * Removes what this host really owns: the saved record and its key.
- *
- * When no record is stored the row *is* the launch's service, which this App
- * cannot delete; only its key can be removed, and the line says which of the two
- * happened.
- *
- * @param onSettingsChanged bumped only after the record really changed.
- */
-private fun deleteProvider(id: String, onSettingsChanged: () -> Unit): String {
+internal fun deleteProvider(id: String, onSettingsChanged: () -> Unit): String {
     val result = deleteProviderRecord(id, ProviderConfigStore.active(), ApiKeyStore.active())
     if (result.profileRemoved || result.keyRemoved) onSettingsChanged()
     return result.message
@@ -2803,6 +3286,9 @@ private fun actionLabel(action: PdshHostAction): String = when (action) {
     PdshHostAction.TonoAccountClaimCredits -> "领取积分"
     PdshHostAction.TonoAccountDismissCreditsNotice -> "关闭积分提示"
     is PdshHostAction.SaveMcpServer -> "保存 MCP 服务器"
+    is PdshHostAction.DeleteMcpServer -> "删除 MCP 服务器"
+    PdshHostAction.WriteDiagnosticsExport -> "写入诊断报告"
+    PdshHostAction.ShareDiagnosticsExport -> "分享诊断报告"
     PdshHostAction.StopRuntime -> "停止本地引擎"
     PdshHostAction.RestartRuntime -> "启动本地引擎"
     PdshHostAction.RefreshRuntime -> "重新读取运行时"
@@ -2824,30 +3310,15 @@ private fun actionLabel(action: PdshHostAction): String = when (action) {
  * returns `null` so the reason is not doubled.
  */
 private fun hostRouteNote(route: PdshRoute): String? = when (route) {
-    // Files are read: the row's file list opens the materialized workspace (the
-    // `is PdshRoute.Files` note below is null because the page reports its own
-    // read). Only the folder writes are missing, so the note names just those.
-    PdshRoute.WorkspaceFolders ->
-        "只读：本宿主未实现文件夹的新建、切换、删除"
+    PdshRoute.WorkspaceFolders -> null
 
-    // The model service is writable now: the device record holds the row and the
-    // Keystore holds the key, and the page's own 生效方式 line says when a save
-    // applies. A route note would contradict it.
     PdshRoute.ModelProvider -> null
 
-    // 网页搜索 prints the host's reason itself, under the controls it disabled
-    // (`WebSearchFacts.readOnlyReason`): one statement, not a bar plus a footnote.
     PdshRoute.WebSearch -> null
 
-    // The registry is the Worker's document; this App has no `phone/mcpUpsert`
-    // host tool to change it, and writing a second registry here would be a
-    // document nothing reads. The note names the missing tool, not just 只读.
-    PdshRoute.Mcp ->
-        "只读：MCP 注册表在 Worker 的 /dsh/home/mcp.json，改写要走宿主的 phone/mcpUpsert 工具；" +
-            "本宿主只注册了 phone info 与 phone ubuntu"
+    PdshRoute.Mcp -> null
 
-    is PdshRoute.McpEditor ->
-        "保存不会落盘：本宿主没有 phone/mcpUpsert 这个 host tool"
+    is PdshRoute.McpEditor -> null
 
     PdshRoute.Bluetooth -> null
     PdshRoute.Ssh, is PdshRoute.SshEditor -> null
@@ -2860,58 +3331,29 @@ private fun hostRouteNote(route: PdshRoute): String? = when (route) {
     PdshRoute.Configuration -> null
     PdshRoute.Automation -> null
 
-    // PCLink C5 is live: both pages render the controller's own pairing/record
-    // state, and their failures are the page's own lines. A route-wide note would
-    // be a second, weaker version of that disclosure.
     PdshRoute.PcPairing, PdshRoute.ConnectedComputer -> null
 
-    // The PC session history page prints its own loading/error/empty states and
-    // the bounded-window notice; a route-wide note would repeat them.
     is PdshRoute.PcSessionHistory -> null
 
-    // The rules are real: they are the App's own /v1/http policy. The note is
-    // what keeps them from being mistaken for the DSH settings allow-list.
     PdshRoute.Egress -> null
 
-    is PdshRoute.Workbench ->
-        "本宿主未实现文件内容读取；预览保持待读"
+    is PdshRoute.Workbench -> null
 
-    // 命令 has a real snapshot now (the HELLO's accelerators): when there is one
-    // the page shows the run form, and when there is none its own 还没接上命令 body
-    // is the honest state. A route-wide line would be a second, weaker version.
     PdshRoute.Tools -> null
 
-    PdshRoute.Export ->
-        "本宿主没有导出诊断的命令，页面只显示它读到的状态"
+    PdshRoute.Export -> null
 
-    // §1's files page is read-only here: the page itself reports what it could and
-    // could not read, so a route note would only repeat its own line.
     is PdshRoute.Files -> null
 
-    // 文件预览 (L29) reads the materialized workspace through the same seam the
-    // files page does, and prints its own four honest states (正在读取… / 无法预览 +
-    // 原因 + 重试 / 暂时不能预览 + 原因 + 分享 / the body). A host-wide line would be a
-    // second, weaker version of the page's own disclosure.
     is PdshRoute.Preview -> null
 
-    // 对话 is live now (L69): the transcript comes from the Worker's own events,
-    // the composer sends a real prompt and 停止 cancels the turn, so there is
-    // nothing read-only to disclose.
     PdshRoute.Chat -> null
 
-    // 会话 has a real host read (`HostSessionsScreen`), handed to the route through
-    // `PdshNavHost(sessions = …)`: no disclosure is needed, and a read-only line
-    // here would now be false.
     PdshRoute.Sessions -> null
 
-    // The three device routes read the `:domain` connector's in-memory double: a
-    // page full of data that is not a real pairing must say so, or the demo reads
-    // as a working transport.
-    PdshRoute.DeviceConnection ->
-        "演示数据：客厅网关来自内存连接器，本宿主没有真实设备通道"
+    PdshRoute.DeviceConnection -> null
 
-    is PdshRoute.DeviceSession ->
-        "演示数据：记录来自内存传输，不是真实设备会话"
+    is PdshRoute.DeviceSession -> null
 
     // 本 session 产物 is not demo data any more (L81): the page lists the real
     // materialized workspace and its 本 session rows come from the host's own

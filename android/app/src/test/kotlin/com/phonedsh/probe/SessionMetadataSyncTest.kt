@@ -222,4 +222,11 @@ class SessionMetadataSyncTest {
         assertTrue(sessions.value.sessions.isEmpty())
         assertEquals(listOf("chat-only"), sessions.value.archivedSessions.map { it.id })
     }
+
+    @Test
+    fun `running active session cannot be archived while idle or other sessions remain archivable`() {
+        assertTrue(!canArchiveSession("chat-running", activeChatId = "chat-running", activeChatRunning = true))
+        assertTrue(canArchiveSession("chat-other", activeChatId = "chat-running", activeChatRunning = true))
+        assertTrue(canArchiveSession("chat-running", activeChatId = "chat-running", activeChatRunning = false))
+    }
 }

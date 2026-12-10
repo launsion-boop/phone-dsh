@@ -575,13 +575,11 @@ private fun DemoSheet(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            BasicText(
-                text = UiStrings.FILES_PREVIEW_DONE,
-                style = type.listItem.copy(color = tokens.colors.pageAccent),
-                modifier = Modifier
-                    .testTag(UiPageTags.FILES_DEMO_DONE)
-                    .clickable(role = Role.Button, onClick = onDismiss)
-                    .padding(tokens.spacing.iconText),
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                onClick = onDismiss,
+                a11yLabel = UiStrings.FILES_PREVIEW_DONE,
+                tag = UiPageTags.FILES_DEMO_DONE,
             )
         },
         title = {

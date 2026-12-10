@@ -26,6 +26,7 @@ import com.phonedsh.ui.page.BackgroundFacts
 import com.phonedsh.ui.page.BusyEnterMode
 import com.phonedsh.ui.page.ConfigurationFacts
 import com.phonedsh.ui.page.EgressAllowListFacts
+import com.phonedsh.ui.page.ExportFacts
 import com.phonedsh.ui.page.MCPEditorFacts
 import com.phonedsh.ui.page.MCPRegistryFacts
 import com.phonedsh.ui.page.MCPServerDraft
@@ -160,6 +161,8 @@ public data class PdshNavFacts(
     public val sessionsWaiting: Boolean = true,
     /** Host-reported session scan failure, if present. */
     public val sessionsFailure: String? = null,
+    /** Diagnostics export report snapshot; empty by default until the host writes one. */
+    public val export: ExportFacts = ExportFacts(),
 )
 
 /** Session identity facts kept distinct from route and local draft state. */
@@ -655,6 +658,21 @@ public sealed interface PdshHostAction {
     /** Persist one MCP server draft. */
     public data class SaveMcpServer(public val draft: MCPServerDraft) : PdshHostAction {
         override val wire: String = "mcp.save"
+    }
+
+    /** Remove one saved MCP server by id/name. */
+    public data class DeleteMcpServer(public val id: String) : PdshHostAction {
+        override val wire: String = "mcp.delete"
+    }
+
+    /** Write a fresh token-free diagnostics report to app cache. */
+    public data object WriteDiagnosticsExport : PdshHostAction {
+        override val wire: String = "export.write"
+    }
+
+    /** Share the latest written diagnostics report via Android share sheet. */
+    public data object ShareDiagnosticsExport : PdshHostAction {
+        override val wire: String = "export.share"
     }
 
     /** Stop the local engine after the inline confirmation. */

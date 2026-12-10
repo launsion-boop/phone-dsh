@@ -78,6 +78,7 @@ import com.phonedsh.ui.page.WorkbenchSnapshot
 import com.phonedsh.ui.page.WorkspaceFolder
 import com.phonedsh.ui.page.WorkspaceFoldersSnapshot
 import com.phonedsh.ui.surface.preview.PreviewWorkspace
+import com.phonedsh.voice.CloudVoiceCredential
 import java.time.ZoneId
 
 /**
@@ -167,12 +168,33 @@ internal data class HostFailureReading(
  *   this function takes, and they are still a *read*: the store load, not a
  *   default invented here.
  */
+internal fun resolveProviderSetupRequired(
+    launch: ProbeLaunchConfig,
+    providerKeyStatus: ProviderKeyStatus,
+    tonoSignedIn: Boolean,
+): Boolean? {
+    val base = launch.deepseekBaseUrl ?: return true
+    if (!launch.modelProxy) return false
+    if (tonoSignedIn && CloudVoiceCredential.isCloudOrigin(base)) return false
+    return when (providerKeyStatus) {
+        ProviderKeyStatus.NOT_CONFIGURED -> true
+        ProviderKeyStatus.CONFIGURED, ProviderKeyStatus.INVALID -> false
+        ProviderKeyStatus.UNKNOWN -> null
+    }
+}
+
 internal fun buildNavFacts(
     readings: HostReadings,
     state: EngineState,
     handshake: HandshakeSummary?,
     turn: AppTurnState,
     preferences: Preferences,
+    launch: ProbeLaunchConfig = ProbeLaunchConfig.active(),
+    appliedLaunch: ProbeLaunchConfig = launch,
+    phoneCapabilityEnabled: Set<PhoneCapability> = emptySet(),
+    hiddenPhoneCapabilities: Set<PhoneCapability> = ANDROID_HIDDEN_CAPABILITIES,
+    showShortcuts: Boolean = false,
+    tonoSignedIn: Boolean = TonoAccountHost.activeSession()?.hasSession == true,
 ): PdshNavFacts {
     val running = state is EngineHostState.Running
     // The background window is not a host opinion: it is the conjunction of what
@@ -182,7 +204,7 @@ internal fun buildNavFacts(
     val backgroundWindow = readings.background.window
     val foregroundService = backgroundWindow.state
     val notifications = notificationFact(readings.background.capability)
-    val providerKey = ProbeLaunchConfig.active().keyFact()
+    val providerKeyStatus = launch.keyFact().status
     val engineFact = when (state) {
         EngineHostState.Stopped, is EngineHostState.Failed -> FactState.NO
         is EngineHostState.Running -> FactState.YES
@@ -247,7 +269,8 @@ internal fun buildNavFacts(
         asked = readings.permissionAsks,
         inFlight = readings.permissionInFlight,
     )
-    val phonePermissionSummary = phonePermissions.statuses?.takeIf { it.isNotEmpty() }?.let { statuses ->
+    val visibleStatuses = phonePermissions.statuses?.filterKeys { it !in hiddenPhoneCapabilities }
+    val phonePermissionSummary = visibleStatuses?.takeIf { it.isNotEmpty() }?.let { statuses ->
         val granted = statuses.values.count { it == PhoneCapabilityStatus.Authorized || it is PhoneCapabilityStatus.Limited }
         val available = statuses.values.count { it != PhoneCapabilityStatus.Unavailable }
         com.phonedsh.ui.UiStrings.settingsNativeText(
@@ -265,15 +288,15 @@ internal fun buildNavFacts(
         // [ApiKeyStore]'s Keystore envelope. `writable` is YES only when that record
         // is installed — a host without it has no save command, and saying NO is the
         // difference between "the page is read-only" and "this build cannot save".
-        modelProvider = modelProviderFacts(engineFact),
+        modelProvider = modelProviderFacts(engineFact, appliedLaunch),
         // 网页搜索 is writable: the independent Search/Fetch document and its own key
         // account (`WebSearchSettingsStore`), projected by `webSearchFacts`. 什么时候生效
         // offers the one engine verb that matches this state.
         webSearch = webSearchFacts(
             store = WebSearchSettingsStore.active(),
             officialEnabled = readings.officialWebSearchEnabled,
-            modelConfigured = ProbeLaunchConfig.active().deepseekBaseUrl != null,
-            proxyRequested = ProbeLaunchConfig.active().modelProxy,
+            modelConfigured = launch.deepseekBaseUrl != null,
+            proxyRequested = launch.modelProxy,
             engineStarted = engineFact,
         ),
         mcp = MCPRegistryFacts(),
@@ -345,16 +368,16 @@ internal fun buildNavFacts(
             // device record names it, or — when nothing is saved — the launch's
             // service does. A stored key (even one the service rejected) is a
             // configured provider; the store saying "none" is 未配置.
-            modelProviderName = activeProviderName(ProbeLaunchConfig.active())
-                ?: when (providerKey.status) {
+            modelProviderName = activeProviderName(launch)
+                ?: when (providerKeyStatus) {
                     ProviderKeyStatus.CONFIGURED, ProviderKeyStatus.INVALID -> LOCAL_PROVIDER_NAME
                     ProviderKeyStatus.NOT_CONFIGURED, ProviderKeyStatus.UNKNOWN -> null
                 },
-            providerSetupRequired = when (providerKey.status) {
-                ProviderKeyStatus.NOT_CONFIGURED -> true
-                ProviderKeyStatus.CONFIGURED, ProviderKeyStatus.INVALID -> false
-                ProviderKeyStatus.UNKNOWN -> null
-            },
+            providerSetupRequired = resolveProviderSetupRequired(
+                launch = launch,
+                providerKeyStatus = providerKeyStatus,
+                tonoSignedIn = tonoSignedIn,
+            ),
             phonePermissionSummary = phonePermissionSummary,
             // The five 通用-tab pickers plus the three font sizes are the values
             // this host now stores (`PreferenceStore`): every field is a real read,
@@ -747,11 +770,15 @@ private fun localProviderProfile(launch: ProbeLaunchConfig, engineStarted: FactS
  *
  * @param engineStarted whether the local engine runs, so the page can say whether
  *   a saved change is already in effect.
+ * @param appliedLaunch the launch config currently active in the running engine.
  */
-private fun modelProviderFacts(engineStarted: FactState): ModelProviderFacts {
+private fun modelProviderFacts(
+    engineStarted: FactState,
+    appliedLaunch: ProbeLaunchConfig = ProbeLaunchConfig.active(),
+): ModelProviderFacts {
     val store = ProviderConfigStore.active()
         ?: return ModelProviderFacts(writable = FactState.NO)
-    return modelProviderFactsFrom(store.read(), ProbeLaunchConfig.active(), engineStarted)
+    return modelProviderFactsFrom(store.read(), appliedLaunch, engineStarted)
 }
 
 /** Pure provider facts projection, including persisted-next and process-active identity. */

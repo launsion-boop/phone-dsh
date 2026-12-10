@@ -40,6 +40,7 @@ package com.phonedsh.ui.surface
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -130,7 +131,9 @@ public fun PageBarCapsule(
             // A white pill on a white page is only visible through this shadow,
             // which is why the baseline's halo is wider than the pill.
             .shadow(elevation = elevation, shape = shape)
+            .clip(shape)
             .background(tokens.colors.surface, shape)
+            .border(tokens.stroke.hairline, tokens.colors.borderList, shape)
             .defaultMinSize(minHeight = tokens.geometry.pageHeaderMinHeight)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             // interaction.md §6 rule 5: a bar item has no Material ripple. Its only

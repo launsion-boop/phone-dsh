@@ -262,4 +262,20 @@ class HostSessionsFactsTest {
         assertNull(facts.workspaces)
         assertTrue(facts.sessions.isEmpty())
     }
+
+    @Test
+    fun `stale cas conflict when selecting a session reports non-persisted outcome`() {
+        val store = ChatSessionStore(MemoryDomainStore())
+        store.save(ChatRecord("chat-a", "A", 10L, emptyList(), emptyList()))
+        store.save(ChatRecord("chat-b", "B", 20L, emptyList(), emptyList()))
+        store.selectCurrentSession("chat-a", StateRequestId("select-a"))
+
+        val stale = store.selectCurrentSession(
+            id = "chat-b",
+            requestId = StateRequestId("select-b-stale"),
+            expectedCurrentId = "chat-wrong",
+        )
+        assertEquals(ChatWriteOutcome.Stale, stale.outcome)
+        assertEquals("chat-a", store.currentSessionId())
+    }
 }

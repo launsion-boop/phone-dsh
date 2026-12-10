@@ -131,6 +131,7 @@ class BotPageLayerTest {
 
     private fun openDrawer() {
         compose.onNodeWithTag(BotChatTags.DRAWER_OPEN).performClick()
+        compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
         compose.onNodeWithTag(BotDrawerTags.PANEL).assertIsDisplayed()
     }
@@ -151,7 +152,8 @@ class BotPageLayerTest {
         mountHost()
 
         openDrawer()
-        compose.onNodeWithTag(BotDrawerTags.SCRIM).performClick()
+        compose.onNodeWithTag(PdshRecessedNavTags.PEEK_SHIELD).performClick()
+        compose.mainClock.advanceTimeBy(350)
         compose.waitForIdle()
 
         compose.onNodeWithTag(BotDrawerTags.PANEL).assertDoesNotExist()
@@ -198,7 +200,8 @@ class BotPageLayerTest {
 
         compose.onNodeWithTag(BotChatTags.INFO_OPEN).performClick()
         compose.onNodeWithContentDescription(BotInfoCopy.REFRESH).performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(listOf(BotInfoIntent.Load), infoIntents)
+        // BotInfoPage fires Load once on mount (LaunchedEffect) and once on explicit Refresh.
+        assertEquals(listOf(BotInfoIntent.Load, BotInfoIntent.Load), infoIntents)
         compose.onNodeWithText(BotInfoCopy.DONE).performSemanticsAction(SemanticsActions.OnClick)
 
         openDrawer()

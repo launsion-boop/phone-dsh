@@ -87,13 +87,16 @@ struct PCDrawerStateView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let primaryTitle {
-                Button(primaryTitle, action: primaryAction)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(HomeSpec.primaryButtonInk)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(HomeSpec.primaryButton, in: Capsule())
-                    .buttonStyle(.plain)
+                Button(action: primaryAction) {
+                    Text(primaryTitle)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(HomeSpec.primaryButton, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(20)
@@ -127,28 +130,70 @@ struct PCVersionWarningBar: View {
     }
 }
 
+/// Compact banner strip for PC workspace reconnecting/offline notices in both
+/// `HomeDrawer` (above a cached session list) and `ChatPage` (top status strip).
+/// When `showsRetry` is true (PC is `.offline`, not `.reconnecting`), exposes a
+/// manual「重试」button calling `pcLink.retry()`.
+struct PCOfflineStatusBar: View {
+    let text: String
+    let showsRetry: Bool
+    let retryIdentifier: String
+    let onRetry: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(text)
+                .font(.system(size: 12))
+                .foregroundStyle(HomeSpec.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 7)
+            if showsRetry {
+                Button(action: onRetry) {
+                    Text("重试")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .fixedSize()
+                        .padding(.horizontal, 10)
+                        .frame(minWidth: 44, minHeight: 36)
+                        .background(HomeSpec.surface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(HomeSpec.borderList, lineWidth: 0.5))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(retryIdentifier)
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, showsRetry ? 6 : 12)
+        .padding(.vertical, showsRetry ? 2 : 0)
+        .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
 /// The DSH tab's content while the PC segment has no pairing record. It keeps
 /// the same header geometry so switching segments does not jump, and offers
 /// only the pairing entry (never the phone conversation).
 struct PCWorkspaceChatPlaceholder: View {
     @Environment(\.workspaceModels) private var models
+    @Environment(\.homeInlineTopBar) private var inlineTopBar
     var openDrawer: () -> Void
     var drawerExpanded: Bool = false
+    var onOpenSettings: (() -> Void)? = nil
     @State private var showPairing = false
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
+            PCInlineHeaderShell(inlineTopBar: inlineTopBar) {
                 Button(action: openDrawer) {
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(HomeSpec.primaryButton)
                         .frame(width: 44, height: 44)
-                        .background(HomeSpec.surface, in: Circle())
-                        .homeFloatingShadow()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
                 .accessibilityLabel("会话列表")
+            } title: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("PC 工作区")
                         .font(.system(size: HomeSpec.navTitleSize, weight: .semibold))
@@ -157,11 +202,19 @@ struct PCWorkspaceChatPlaceholder: View {
                         .font(.system(size: HomeSpec.navSubtitleSize))
                         .foregroundStyle(HomeSpec.textSecondary)
                 }
-                Spacer(minLength: 0)
+            } trailing: {
+                if let onOpenSettings {
+                    Button(action: onOpenSettings) {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(HomeSpec.primaryButton)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
+                    .accessibilityLabel(NativeText("设置", "Settings"))
+                    .accessibilityIdentifier("pc.header.settings")
+                }
             }
-            .padding(.horizontal, HomeSpec.chromeInset)
-            .padding(.top, HomeSpec.navTop)
-            .frame(height: HomeSpec.navTop + HomeSpec.navButton)
 
             Spacer(minLength: 0)
             if !models.isPhoneSelected {
@@ -171,10 +224,38 @@ struct PCWorkspaceChatPlaceholder: View {
             }
             Spacer(minLength: 0)
         }
+        .ignoresSafeArea(.container, edges: inlineTopBar != nil ? .top : [])
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(HomeSpec.page)
         .sheet(isPresented: $showPairing) {
             NavigationStack { PCPairingPage() }
+        }
+    }
+
+    private struct PCInlineHeaderShell<Leading: View, Title: View, Trailing: View>: View {
+        @Environment(\.homeShellTopBarMotion) private var motion
+        let inlineTopBar: HomeInlineTopBar?
+        @ViewBuilder let leading: () -> Leading
+        @ViewBuilder let title: () -> Title
+        @ViewBuilder let trailing: () -> Trailing
+
+        var body: some View {
+            let layout = inlineTopBar.map { $0.resolvedLayout(for: motion, cardWidth: $0.windowWidth) }
+            let leadingPad = inlineTopBar?.leadingInset ?? HomeSpec.chromeInset
+            let trailingPad = layout?.effectiveTrailingPad ?? HomeSpec.chromeInset
+            let topPad = inlineTopBar?.topPadding ?? HomeSpec.navTop
+            let bottomPad: CGFloat = inlineTopBar != nil ? 6 : 0
+            HStack(alignment: .center, spacing: 12) {
+                leading()
+                title()
+                Spacer(minLength: 0)
+                trailing()
+            }
+            .padding(.leading, leadingPad)
+            .padding(.trailing, trailingPad)
+            .padding(.top, topPad)
+            .padding(.bottom, bottomPad)
+            .frame(height: topPad + HomeSpec.navButton + bottomPad)
         }
     }
 }

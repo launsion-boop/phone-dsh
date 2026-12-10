@@ -330,6 +330,7 @@ val generateUiTokens = tasks.register("generateUiTokens") {
             "notMainBot" to "NOT_MAIN_BOT",
             "notLastBot" to "NOT_LAST_BOT",
             "lastBot" to "LAST_BOT",
+            "hasSavedProfile" to "HAS_SAVED_PROFILE",
         )
         val stackScopeNames = linkedMapOf("perTab" to "PER_TAB")
         val rootBackNames = linkedMapOf("exit" to "EXIT")
@@ -467,7 +468,7 @@ val generateUiTokens = tasks.register("generateUiTokens") {
         dpFamily("radius", radius, radiusMap)
         dpFamily("stroke", stroke, strokeMap)
 
-        val knownMotionCurves = setOf("linear", "easeOut", "easeInOut")
+        val knownMotionCurves = setOf("linear", "easeOut", "easeInOut", "shellOpen", "shellClose")
         motion.forEach { (key, raw) ->
             val entry = raw as Map<String, Any?>
             val token = nameConst("motion", key)

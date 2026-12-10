@@ -103,6 +103,18 @@ public data class UiColors(
     public val pageWarning: Color,
     /** NativePagePalette danger, distinct from the parity danger role. */
     public val pageDanger: Color,
+    /** `HomeSpec.recessedPage`: recessed 3-layer shell backdrop canvas (#F4F6F9 / #0E1014). */
+    public val recessedPage: Color,
+    /** `HomeSpec.recessedCard`: floating cards inside the recessed under-layer (#FFFFFF / #23262D). */
+    public val recessedCard: Color,
+    /** `HomeSpec.elevatedChat`: elevated main chat surface canvas (#FFFFFF / #1B1D22). */
+    public val elevatedChat: Color,
+    /** `HomeSpec.elevatedEdge`: hairline border around the peeking elevated chat sheet. */
+    public val elevatedEdge: Color,
+    /** `HomeSpec.chatPeekDim`: dimming veil over the peeking chat sheet. */
+    public val chatPeekDim: Color,
+    /** `HomeSpec.underLayerVeil`: parallax veil over the recessed under-layer. */
+    public val underLayerVeil: Color,
 ) {
     /** True only if the background compatibility slot is unresolved. */
     public val backgroundUnmeasured: Boolean get() = background == Color.Unspecified
@@ -184,6 +196,8 @@ public data class UiMotion(
             LINEAR -> androidx.compose.animation.core.LinearEasing
             EASE_OUT -> androidx.compose.animation.core.CubicBezierEasing(0f, 0f, 0.58f, 1f)
             EASE_IN_OUT -> androidx.compose.animation.core.CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+            SHELL_OPEN -> androidx.compose.animation.core.CubicBezierEasing(0.20f, 0.92f, 0.28f, 1f)
+            SHELL_CLOSE -> androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.95f, 0.32f, 1f)
             else -> error("unknown motion curve '$curve' in spec/ui/v1/tokens.json")
         }
 
@@ -201,6 +215,8 @@ public data class UiMotion(
         public const val LINEAR: String = "linear"
         public const val EASE_OUT: String = "easeOut"
         public const val EASE_IN_OUT: String = "easeInOut"
+        public const val SHELL_OPEN: String = "shellOpen"
+        public const val SHELL_CLOSE: String = "shellClose"
         public const val FOREVER: String = "forever"
     }
 }
@@ -403,6 +419,12 @@ public data class UiTokens(
                 sessionSurface = UiTokenData.colorSessionSurface.color(dark),
                 pageWarning = UiTokenData.colorPageWarning.color(dark),
                 pageDanger = UiTokenData.colorPageDanger.color(dark),
+                recessedPage = UiTokenData.colorRecessedPage.color(dark),
+                recessedCard = UiTokenData.colorRecessedCard.color(dark),
+                elevatedChat = UiTokenData.colorElevatedChat.color(dark),
+                elevatedEdge = UiTokenData.colorElevatedEdge.color(dark),
+                chatPeekDim = UiTokenData.colorChatPeekDim.color(dark),
+                underLayerVeil = UiTokenData.colorUnderLayerVeil.color(dark),
             ),
             spacing = UiSpacing(
                 iconText = UiTokenData.spacingIconText.dp(),

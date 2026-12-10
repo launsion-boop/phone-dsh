@@ -570,7 +570,42 @@ final class BotChatModel: ObservableObject {
         }
     }
 
+    /// Shown when the user tries to send while no usable model provider is
+    /// configured. Cleared automatically once a provider becomes ready or the
+    /// user dismisses the prompt.
+    @Published var modelProviderPrompt: BotModelProviderPrompt?
+    /// Checks whether a model provider is configured and ready before sending
+    /// a user message. Injected by `BotProductionHub`; fixture/preview models
+    /// leave it nil so offline captures and unit tests stay unaffected.
+    var modelProviderPromptProvider: (() -> BotModelProviderPrompt?)?
+
+    /// Checks model provider readiness before sending an interactive user
+    /// message. Returns `false` and publishes `modelProviderPrompt` when no
+    /// usable provider is configured; clears any stale prompt and returns
+    /// `true` when ready.
+    @discardableResult
+    func ensureModelProviderReadyForSend() -> Bool {
+        if let prompt = modelProviderPromptProvider?() {
+            modelProviderPrompt = prompt
+            return false
+        }
+        if modelProviderPrompt != nil { modelProviderPrompt = nil }
+        return true
+    }
+
+    func dismissModelProviderPrompt() {
+        modelProviderPrompt = nil
+    }
+
+    /// Re-evaluates an already visible provider prompt after settings or
+    /// account changes. Never flashes a prompt passively before a send attempt.
+    func refreshModelProviderPrompt() {
+        guard modelProviderPrompt != nil else { return }
+        modelProviderPrompt = modelProviderPromptProvider?()
+    }
+
     func send(text: String, files: [URL] = []) {
+        guard ensureModelProviderReadyForSend() else { return }
         send(text: text, files: files, checklist: nil)
     }
 
@@ -589,6 +624,7 @@ final class BotChatModel: ObservableObject {
         guard checklistProgress[row.id]?.sent != true,
               checklistProgress[row.id]?.sending != true,
               !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard ensureModelProviderReadyForSend() else { return }
         checklistProgress[row.id] = BotChecklistProgress(done: done, total: total, sending: true)
         send(text: message, files: [],
              checklist: BotChecklistSend(rowID: row.id, done: done, total: total))
@@ -1597,6 +1633,19 @@ final class BotChatModel: ObservableObject {
     /// channel, so a degraded feed never becomes a transcript row.
     static let feedDegradedNotice = "实时更新中断，正在重连"
 
+    /// The problem notice shown in the bottom activity bubble. When the page is
+    /// already displaying a top runtime status banner (disconnect/recovering,
+    /// stopped or reset-required engine), suppress the duplicate
+    /// `feedDegradedNotice` bubble while keeping distinct one-off errors
+    /// (attachments, history, rejected actions) visible.
+    func bubbleRuntimeNotice(suppressFeedDegraded: Bool) -> String? {
+        guard let notice = runtimeNotice else { return nil }
+        if suppressFeedDegraded && notice == Self.feedDegradedNotice {
+            return nil
+        }
+        return notice
+    }
+
     /// The last failed poll's message, kept for diagnostics (never rendered).
     private(set) var lastFeedError: String?
     private(set) var lastResync: BotFeedResyncReason?
@@ -1819,4 +1868,36 @@ private extension BotUIUserAction {
         default: ""
         }
     }
+}
+
+/// User-facing prompt surfaced when the user tries to send a Bot message while
+/// no usable model provider is configured (matching DSH's 「还差一步：配好模型服务」).
+struct BotModelProviderPrompt: Equatable, Sendable {
+    var title: String
+    var detail: String
+    var actionTitle: String
+
+    static let missingProvider = BotModelProviderPrompt(
+        title: "还差一步：配好模型服务",
+        detail: "先选一个模型服务并填好 API Key，就能开始和 Bot 对话。",
+        actionTitle: "去配置"
+    )
+
+    static let missingAPIKey = BotModelProviderPrompt(
+        title: "还差一步：填写 API Key",
+        detail: "当前选中的模型服务还没有可用的 API Key，配置后即可发送消息。",
+        actionTitle: "去配置"
+    )
+
+    static let cloudSignInOrProvider = BotModelProviderPrompt(
+        title: "还差一步：配好模型服务",
+        detail: "请先登录 Tono 账号，或在模型服务中配置可用提供商与 API Key。",
+        actionTitle: "去配置"
+    )
+
+    static let unreadableAPIKey = BotModelProviderPrompt(
+        title: "无法读取 API Key",
+        detail: "请解锁设备后重试，或在模型服务设置中重新填写密钥。",
+        actionTitle: "去配置"
+    )
 }

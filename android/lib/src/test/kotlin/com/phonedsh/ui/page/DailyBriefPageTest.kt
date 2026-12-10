@@ -24,6 +24,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -228,6 +230,27 @@ class DailyBriefPageTest {
         assertEquals("示例 2" to "https://example.org/atom.xml", added)
         compose.waitForIdle()
         compose.onNodeWithTag(UiPageTags.BRIEF_SOURCE_EDITOR).assertDoesNotExist()
+    }
+
+    @Test
+    fun `add source cancel closes the form without reporting values`() {
+        val state = DailyBriefScreenState.from(DailyBriefFacts(snapshot = measuredSnapshot()))
+        var added: Pair<String, String>? = null
+        show(state, onAddSource = { name, url -> added = name to url })
+
+        scrollTo(UiPageTags.BRIEF_ADD_SOURCE)
+        compose.onNodeWithTag(UiPageTags.BRIEF_ADD_SOURCE).performClick()
+        compose.onNodeWithTag(UiPageTags.BRIEF_SOURCE_URL_FIELD)
+            .performTextReplacement("https://example.org/atom.xml")
+        compose.waitForIdle()
+        // iOS `.cancellationAction` ✕ labelled 取消 (DailyBriefPage.swift).
+        compose.onNodeWithTag(UiPageTags.BRIEF_SOURCE_ADD_CANCEL)
+            .assertContentDescriptionEquals(UiStrings.CANCEL)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag(UiPageTags.BRIEF_SOURCE_EDITOR).fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(null, added)
     }
 
     @Test

@@ -133,6 +133,41 @@ public object HomeMetrics {
     /** Open composer radius. */
     public const val COMPOSER_OPEN_RADIUS_PT: Float = HomeSpecData.COMPOSER_OPEN_RADIUS
 
+    // --------------------------------------------------- recessed-sheet shell
+
+    /** Recessed-sheet shell peek width. */
+    public const val SHELL_PEEK_WIDTH_PT: Float = HomeSpecData.SHELL_PEEK_WIDTH
+
+    /** Recessed-sheet under-layer safe inset. */
+    public const val SHELL_UNDER_SAFE_INSET_PT: Float = HomeSpecData.SHELL_UNDER_SAFE_INSET
+
+    /** Recessed-sheet sidebar max width. */
+    public const val SHELL_SIDEBAR_MAX_WIDTH_PT: Float = HomeSpecData.SHELL_SIDEBAR_MAX_WIDTH
+
+    /** Recessed-sheet settings max width. */
+    public const val SHELL_SETTINGS_MAX_WIDTH_PT: Float = HomeSpecData.SHELL_SETTINGS_MAX_WIDTH
+
+    /** Recessed-sheet minimum sidebar peek width. */
+    public const val SHELL_MIN_SIDEBAR_PEEK_PT: Float = HomeSpecData.SHELL_MIN_SIDEBAR_PEEK
+
+    /** Recessed-sheet minimum settings peek width. */
+    public const val SHELL_MIN_SETTINGS_PEEK_PT: Float = HomeSpecData.SHELL_MIN_SETTINGS_PEEK
+
+    /** Recessed-sheet under-layer edge gap. */
+    public const val SHELL_UNDER_EDGE_GAP_PT: Float = HomeSpecData.SHELL_UNDER_EDGE_GAP
+
+    /** Recessed-sheet elevated chat corner radius. */
+    public const val SHELL_CORNER_RADIUS_PT: Float = HomeSpecData.SHELL_CORNER_RADIUS
+
+    /** Recessed-sheet floating bar width. */
+    public const val SHELL_FLOATING_BAR_WIDTH_PT: Float = HomeSpecData.SHELL_FLOATING_BAR_WIDTH
+
+    /** Recessed-sheet floating bar height. */
+    public const val SHELL_FLOATING_BAR_HEIGHT_PT: Float = HomeSpecData.SHELL_FLOATING_BAR_HEIGHT
+
+    /** Recessed-sheet floating bar scroll inset. */
+    public const val SHELL_FLOATING_BAR_SCROLL_INSET_PT: Float = HomeSpecData.SHELL_FLOATING_BAR_SCROLL_INSET
+
     // ------------------------------------------------------------ dp accessors
 
     public val chromeInset: Dp get() = CHROME_INSET_PT.dp
@@ -157,6 +192,17 @@ public object HomeMetrics {
     public val bubbleRadius: Dp get() = BUBBLE_RADIUS_PT.dp
     public val listCardRadius: Dp get() = LIST_CARD_RADIUS_PT.dp
     public val composerOpenRadius: Dp get() = COMPOSER_OPEN_RADIUS_PT.dp
+    public val shellPeekWidth: Dp get() = SHELL_PEEK_WIDTH_PT.dp
+    public val shellUnderSafeInset: Dp get() = SHELL_UNDER_SAFE_INSET_PT.dp
+    public val shellSidebarMaxWidth: Dp get() = SHELL_SIDEBAR_MAX_WIDTH_PT.dp
+    public val shellSettingsMaxWidth: Dp get() = SHELL_SETTINGS_MAX_WIDTH_PT.dp
+    public val shellMinSidebarPeek: Dp get() = SHELL_MIN_SIDEBAR_PEEK_PT.dp
+    public val shellMinSettingsPeek: Dp get() = SHELL_MIN_SETTINGS_PEEK_PT.dp
+    public val shellUnderEdgeGap: Dp get() = SHELL_UNDER_EDGE_GAP_PT.dp
+    public val shellCornerRadius: Dp get() = SHELL_CORNER_RADIUS_PT.dp
+    public val shellFloatingBarWidth: Dp get() = SHELL_FLOATING_BAR_WIDTH_PT.dp
+    public val shellFloatingBarHeight: Dp get() = SHELL_FLOATING_BAR_HEIGHT_PT.dp
+    public val shellFloatingBarScrollInset: Dp get() = SHELL_FLOATING_BAR_SCROLL_INSET_PT.dp
 
     // ------------------------------------------------------------ type sizes
 

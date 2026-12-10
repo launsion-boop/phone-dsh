@@ -3,11 +3,18 @@
 package com.phonedsh.ui.icon
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.phonedsh.bot.profile.BotFishAppearance
+import com.phonedsh.bot.profile.BotFishColor
+import com.phonedsh.bot.profile.BotFishHairstyle
+import com.phonedsh.ui.bot.page.info.BotInfoPage
+import com.phonedsh.ui.bot.page.info.BotInfoTags
+import com.phonedsh.ui.bot.state.BotInfoModelState
 import com.phonedsh.ui.theme.PdshTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -105,5 +112,33 @@ class HardwareAvatarTest {
         compose.onNodeWithTag("pdsh.hardware.avatar.tono").assertIsDisplayed()
         compose.onNodeWithTag("pdsh.hardware.avatar.espressif").assertIsDisplayed()
         compose.onNodeWithTag("pdsh.hardware.avatar.default_device").assertIsDisplayed()
+    }
+
+    @Test
+    fun `BotInfoPage hides fish appearance picker for hardware bots`() {
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalBotHardwareAvatarResolver provides { id, name ->
+                    if (id == "bot-xiaozhi") HardwareAvatarSpec.forBot(name, "tonolink:PhoneAgent-A1B2") else null
+                },
+            ) {
+                PdshTheme {
+                    BotInfoPage(
+                        state = BotInfoModelState(),
+                        appearance = BotFishAppearance(
+                            color = BotFishColor.entries.first(),
+                            hairstyle = BotFishHairstyle.entries.first(),
+                        ),
+                        isMainBot = false,
+                        onIntent = {},
+                        fish = { _, _, _, _, _, _ -> },
+                        profileName = "小智Link",
+                        botId = "bot-xiaozhi",
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag(BotInfoTags.HEADER_FISH).assertIsDisplayed()
+        compose.onNodeWithTag(BotInfoTags.APPEARANCE).assertDoesNotExist()
     }
 }

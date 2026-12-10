@@ -206,7 +206,7 @@ internal fun projectSubagentHistory(
                 val text = textParts.joinToString("\n")
                 if (text.isNotBlank()) nodes += durableUserNode(chatId, event, text, ordinal)
             } else {
-                chatNodeOf(chatId, "", event, ordinal)?.let(nodes::add)
+                nodes.addAll(chatNodesOf(chatId, "", event, ordinal))
             }
         }
     }
@@ -449,7 +449,7 @@ internal fun ChatUiState.applyChatEvent(chatId: String, event: HostEvent, ordina
             nodes = nodes.filterNot { it.nodeID == turn.nodeID } + turn,
         )
     }
-    val node = if (event.kind == HostEventKind.USER_MESSAGE) {
+    val incoming = if (event.kind == HostEventKind.USER_MESSAGE) {
         val data = event.data ?: return this
         val source = data["source"] as? JsonObject ?: return this
         if ((source["kind"] as? JsonString)?.value != "user") return this
@@ -463,13 +463,22 @@ internal fun ChatUiState.applyChatEvent(chatId: String, event: HostEvent, ordina
             (part["text"] as? JsonString)?.value
         }.joinToString("\n")
         if (text.isBlank()) return this
-        durableUserNode(chatId, event, text, ordinal, turnId)
+        listOf(durableUserNode(chatId, event, text, ordinal, turnId))
     } else {
-        chatNodeOf(chatId, turnToken, event, ordinal) ?: return this
+        chatNodesOf(chatId, turnToken, event, ordinal)
     }
-    if (nodes.any { it.nodeID == node.nodeID }) return this
+    if (incoming.isEmpty()) {
+        return if (event.kind == HostEventKind.ASSISTANT_MESSAGE && reasoningStreaming.isNotEmpty()) {
+            copy(reasoningStreaming = "")
+        } else {
+            this
+        }
+    }
+    val existingIds = nodes.mapTo(HashSet(nodes.size)) { it.nodeID }
+    val fresh = incoming.filter { existingIds.add(it.nodeID) }
+    if (fresh.isEmpty()) return this
     return copy(
-        nodes = nodes + node,
+        nodes = nodes + fresh,
         reasoningStreaming = if (event.kind == HostEventKind.ASSISTANT_MESSAGE) "" else reasoningStreaming,
     )
 }
@@ -642,15 +651,17 @@ private fun bannerId(chatId: String): String = "session/$chatId/banner/send"
 /**
  * Projects one Worker event into the node(s) the screen shows for it.
  *
- * @return the node, or `null` when this event has no row (a turn start, a usage
- *   fold, a completed turn end).
+ * A durable `assistant/message` carrying reasoning produces a settled
+ * `THINKING_PILL` node before its `BUBBLE` node (matching `UiStateProjector`),
+ * and preserves the `THINKING_PILL` even when the assistant text is blank
+ * (for example, reasoning immediately followed by a tool call).
  */
-internal fun chatNodeOf(
+internal fun chatNodesOf(
     chatId: String,
     turnToken: String,
     event: HostEvent,
     ordinal: Int,
-): UiStateNode? {
+): List<UiStateNode> {
     val workerTurn = event.turnId ?: FALLBACK_TURN_ID
     val turnId = if (turnToken.isEmpty()) workerTurn else "$turnToken-$workerTurn"
     val seq = event.seq?.toInt() ?: ordinal
@@ -658,33 +669,84 @@ internal fun chatNodeOf(
     return when (event.kind) {
         HostEventKind.ASSISTANT_MESSAGE -> {
             val text = assistantTextOf(event)
-            if (text.isBlank()) return null
             // The reasoning row is a real Worker payload too. Keep the complete
             // value when it fits the ui-state text bound, and say explicitly
             // when it does not; summary-only rendering loses the source and
             // makes a clipped value look complete.
             val reasoning = assistantReasoningOf(event)
-            UiStateNode(
-                kind = UiStateKind.BUBBLE,
-                nodeID = nodeID("assistant-message"),
-                parentID = "session/$chatId/turn/$turnId",
-                sessionID = chatId,
-                turnID = turnId,
-                seq = seq,
-                text = bounded(text),
-                props = JsonObject(
-                    linkedMapOf(
-                        "role" to JsonString("assistant"),
-                        "truncated" to JsonBool(text.length > TEXT_LIMIT),
-                        "usage" to (event.data?.get("usage")
-                            ?: (event.data?.get("message") as? JsonObject)?.get("usage")
-                            ?: com.phonedsh.agentcore.JsonNull),
-                        "fullReasoning" to JsonString(bounded(reasoning)),
-                        "fullReasoningTruncated" to JsonBool(reasoning.length > TEXT_LIMIT),
+            val result = ArrayList<UiStateNode>(2)
+            if (reasoning.isNotBlank()) {
+                val summary = com.phonedsh.ui.projection.ReasoningSummary.summarize(reasoning)
+                    .ifEmpty { reasoning.trim() }
+                result += UiStateNode(
+                    kind = UiStateKind.THINKING_PILL,
+                    nodeID = nodeID("thinking"),
+                    parentID = "session/$chatId/turn/$turnId",
+                    sessionID = chatId,
+                    turnID = turnId,
+                    seq = seq,
+                    surface = UiStateSurface.THINKING_PILL,
+                    text = bounded(summary),
+                    props = JsonObject(
+                        linkedMapOf(
+                            "streaming" to JsonBool(false),
+                            "collapsed" to JsonBool(true),
+                            "fullReasoning" to JsonString(bounded(reasoning)),
+                            "fullReasoningTruncated" to JsonBool(reasoning.length > TEXT_LIMIT),
+                        ),
                     ),
-                ),
-            )
+                )
+            }
+            if (text.isNotBlank()) {
+                result += UiStateNode(
+                    kind = UiStateKind.BUBBLE,
+                    nodeID = nodeID("assistant-message"),
+                    parentID = "session/$chatId/turn/$turnId",
+                    sessionID = chatId,
+                    turnID = turnId,
+                    seq = seq,
+                    text = bounded(text),
+                    props = JsonObject(
+                        linkedMapOf(
+                            "role" to JsonString("assistant"),
+                            "truncated" to JsonBool(text.length > TEXT_LIMIT),
+                            "usage" to (event.data?.get("usage")
+                                ?: (event.data?.get("message") as? JsonObject)?.get("usage")
+                                ?: com.phonedsh.agentcore.JsonNull),
+                            "fullReasoning" to JsonString(bounded(reasoning)),
+                            "fullReasoningTruncated" to JsonBool(reasoning.length > TEXT_LIMIT),
+                        ),
+                    ),
+                )
+            }
+            result
         }
+
+        else -> listOfNotNull(singleChatNodeOf(chatId, turnId, seq, event))
+    }
+}
+
+/**
+ * Convenience wrapper returning the primary (last) projected node for one event.
+ *
+ * Callers projecting a full timeline must use [chatNodesOf] so an
+ * `assistant/message` with reasoning keeps its `THINKING_PILL` node.
+ */
+internal fun chatNodeOf(
+    chatId: String,
+    turnToken: String,
+    event: HostEvent,
+    ordinal: Int,
+): UiStateNode? = chatNodesOf(chatId, turnToken, event, ordinal).lastOrNull()
+
+private fun singleChatNodeOf(
+    chatId: String,
+    turnId: String,
+    seq: Int,
+    event: HostEvent,
+): UiStateNode? {
+    fun nodeID(slot: String): String = "session/$chatId/turn/$turnId/event/$seq/$slot"
+    return when (event.kind) {
 
         HostEventKind.TOOL_CALL -> {
             val data = event.data ?: return null
