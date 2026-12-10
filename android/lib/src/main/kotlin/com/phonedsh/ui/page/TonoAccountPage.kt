@@ -88,8 +88,8 @@ public data class TonoAccountFacts(
     public val revision: Int = 0,
     /** 云端任务 → 接收其他设备的任务: the stored switch; absent = off. */
     public val cloudTasksEnabled: Boolean = false,
-    /** 云端任务 → 状态, in plain words (the host writes it). */
-    public val cloudTasksStatus: String = "未开启",
+    /** 云端任务 → 状态, in plain words (the host writes it; `null` renders the localized Off label). */
+    public val cloudTasksStatus: String? = null,
     /** A switch change is being applied; the switch is disabled meanwhile. */
     public val cloudTasksBusy: Boolean = false,
     /** 积分 (spec/v1/tono-account.md §10): false hides the section (no wallet yet, 404). */
@@ -317,9 +317,14 @@ public fun TonoAccountPage(
                         Switch(checked = facts.cloudTasksEnabled, onCheckedChange = null, enabled = enabled)
                     }
                     SettingsHairline(Modifier.padding(horizontal = 16.dp))
+                    val cloudTasksStatusText = when (facts.cloudTasksStatus) {
+                        null, "", "未开启" -> native("未开启", "Off")
+                        "已开启" -> native("已开启", "On")
+                        else -> facts.cloudTasksStatus
+                    }
                     InfoRow(
                         title = native("状态", "Status"),
-                        value = facts.cloudTasksStatus,
+                        value = cloudTasksStatusText,
                         modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_STATUS),
                     )
                 }

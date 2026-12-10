@@ -52,10 +52,10 @@ class TonoAccountPageTest {
     }
 
     @Test
-    fun `the cloud task switch is off by default and its status says so`() {
+    fun `the cloud task switch is off by default and its status defaults to localized off`() {
         val defaults = TonoAccountFacts()
         assertEquals(false, defaults.cloudTasksEnabled)
-        assertEquals("未开启", defaults.cloudTasksStatus)
+        assertEquals(null, defaults.cloudTasksStatus)
     }
 
     @Test
@@ -107,12 +107,17 @@ class TonoAccountPageTest {
     }
 
     @Test
-    fun `english mode renders localized CTA buttons when signed out and signed in`() {
+    fun `english mode renders localized CTA buttons and default cloud tasks status when signed out`() {
         show(TonoAccountFacts(available = true, codeSent = true), languageId = "en")
         compose.onNodeWithText("Tono Account").assertExists()
         compose.onNodeWithText("Phone Sign-In").assertExists()
         compose.onNodeWithText("Get Code").assertExists()
         compose.onNodeWithText("Sign In").assertExists()
+        scrollTo("Off")
+        compose.onNodeWithText("Cloud Tasks").assertExists()
+        compose.onNodeWithText("Status").assertExists()
+        compose.onNodeWithText("Off").assertExists()
+        compose.onNodeWithText("未开启").assertDoesNotExist()
     }
 
     @Test
