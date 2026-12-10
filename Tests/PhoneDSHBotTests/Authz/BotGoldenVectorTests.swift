@@ -76,7 +76,7 @@ final class BotGoldenVectorTests: XCTestCase {
     /// PR59's per-connection grant; the Bot ask is an additional layer.
     func testBleNativeMcpEffectsMatchSharedGolden() throws {
         let vector = try JSONDecoder().decode(ToolVector.self, from: BotGoldenFixture.mergedData("tool-effects"))
-        let entries = try XCTUnwrap(vector.nativeMcp)
+        let entries = try XCTUnwrap(vector.nativeMcp).filter { $0.name.hasPrefix("mcp__phone__ble_") }
         XCTAssertEqual(entries.map(\.name).sorted(), [
             "mcp__phone__ble_alert", "mcp__phone__ble_devices", "mcp__phone__ble_link_call",
             "mcp__phone__ble_link_result", "mcp__phone__ble_link_tools", "mcp__phone__ble_read",
@@ -94,6 +94,30 @@ final class BotGoldenVectorTests: XCTestCase {
         XCTAssertFalse(unknown.known)
         XCTAssertEqual(unknown.operation, "tool.unclassified")
         XCTAssertEqual(unknown.policy, .ask)
+    }
+
+    /// Built-in browser tools: only `browser_clear_data` asks (with no standing grant);
+    /// all other 19 browser tools are `policy: .auto` and match the shared golden.
+    func testBrowserNativeMcpEffectsMatchSharedGolden() throws {
+        let vector = try JSONDecoder().decode(ToolVector.self, from: BotGoldenFixture.mergedData("tool-effects"))
+        let entries = try XCTUnwrap(vector.nativeMcp).filter { $0.name.hasPrefix("mcp__phone__browser_") }
+        XCTAssertEqual(entries.count, 20)
+        for call in entries {
+            let actual = BotToolEffectClassifier.effect(
+                for: call.name, arguments: call.args, language: .zh)
+            XCTAssertEqual(actual.policy, call.policy, "policy mismatch for \(call.name)")
+            XCTAssertEqual(actual, call.effect, "browser effect mismatch for \(call.name)")
+            XCTAssertTrue(actual.known)
+            XCTAssertTrue(actual.isMcp)
+            if call.name == "mcp__phone__browser_clear_data" {
+                XCTAssertEqual(actual.policy, .ask)
+                XCTAssertEqual(actual.mutability, .destructive)
+                XCTAssertNil(actual.grantResource)
+                XCTAssertFalse(actual.canUseStandingGrant)
+            } else {
+                XCTAssertEqual(actual.policy, .auto, "\(call.name) must run auto without approval card")
+            }
+        }
     }
 
     func testApprovalPatternsSharedGolden() throws {

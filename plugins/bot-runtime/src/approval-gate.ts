@@ -19,6 +19,7 @@ export interface ApprovalEffect {
   execution: string | null
   known: boolean
   isMcp: boolean
+  grantResource?: string
 }
 
 export interface ApprovalOutcome {
@@ -83,6 +84,18 @@ const BLE_TOOLS = new Set([
   'ble_devices', 'ble_read', 'ble_alert', 'ble_link_tools', 'ble_link_call', 'ble_link_result',
 ])
 const BLE_EXTERNAL_TOOLS = new Set(['ble_alert', 'ble_link_call'])
+// Built-in browser tools (`spec/v1/native-mcp.md`, `tool-effects.phone.json`):
+// only destructive `browser_clear_data` prompts a confirmation card; all other
+// 19 browsing and interaction tools run directly (`policy: 'auto'`).
+const BROWSER_AUTO_TOOLS = new Set([
+  'browser_snapshot', 'browser_screenshot', 'browser_tabs', 'browser_wait_for',
+  'browser_back', 'browser_forward', 'browser_reload', 'browser_scroll',
+  'browser_switch_tab', 'browser_handoff',
+  'browser_navigate', 'browser_new_tab', 'browser_click', 'browser_fill',
+  'browser_select_option', 'browser_press', 'browser_close_tab',
+  'browser_fetch', 'browser_eval',
+])
+const BROWSER_ASK_TOOLS = new Set(['browser_clear_data'])
 
 const SENSITIVE_RE = /(?:^|[\s'"(=,:])((?:~\/|\/)[^\s'"`)\]}>,;]*(?:\.ssh|\.aws|\.gnupg|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.credentials\.yaml)(?:\/[^\s'"`)\]}>,;]*)?)/i
 
@@ -152,6 +165,18 @@ function bleEffect(bare: string, args: Record<string, unknown>): ApprovalEffect 
   return {
     tool: bare, operation, resource, target: resource,
     mutability: external ? 'external-send' : 'read', policy: 'ask', label, detail,
+    ui: false, execution: null, known: true, isMcp: true,
+  }
+}
+
+function browserEffect(bare: string, args: Record<string, unknown>): ApprovalEffect {
+  const scope = clip(args.scope, 24).toLowerCase() === 'cookies' ? 'cookies' : 'all'
+  const resource = `browser:clear_data&scope=${scope}`
+  return {
+    tool: bare, operation: 'browser.clear_data', resource, target: resource,
+    mutability: 'destructive', policy: 'ask',
+    label: '清除内置浏览器数据',
+    detail: '清除内置浏览器保存的 Cookie 或全部站点数据（会退出已登录站点）；每次调用都需要你确认，不记住永久授权。',
     ui: false, execution: null, known: true, isMcp: true,
   }
 }
@@ -303,7 +328,8 @@ export function phoneEffectsForApproval(
   // `stale:always_scope` before its auto-policy can run. `agent/pre-step` then
   // loses its decision materials with no approval card and no visible error.
   if (INTERNAL_READ_TOOLS.has(bare)
-      || UI_TOOLS.has(bare) || AUTO_TOOLS.has(bare)) return []
+      || UI_TOOLS.has(bare) || AUTO_TOOLS.has(bare) || BROWSER_AUTO_TOOLS.has(bare)) return []
+  if (BROWSER_ASK_TOOLS.has(bare)) return [browserEffect(bare, args)]
   if (BLE_TOOLS.has(bare)) return [bleEffect(bare, args)]
   if (bare === 'attach_to_model') return [modelImageEffect(name, args)]
   // DSH's built-in read_image is a model-egress path too: without this gate
@@ -501,10 +527,21 @@ export default function dshbotApprovalGate(ctx: Context, config: ApprovalGateCon
       askAction: exec.name.startsWith('mcp__') ? 'tool-call' : 'run-command',
       callId: exec.callId ?? '',
       argsDigest: argsDigest(args),
-      alwaysScope: effects.length > 0 && effects.every(effect => !effect.known) ? 'session' : 'until',
+      alwaysScope: effects.length > 0 && effects.every(effect => !effect.known)
+        ? 'session'
+        : effects.length > 0 && effects.every(effect =>
+            effect.operation.startsWith('browser.') && (
+              effect.mutability === 'destructive'
+              || effect.operation === 'browser.close_tab'
+              || effect.operation === 'browser.eval'
+              || effect.operation === 'browser.clear_data'
+            )
+          )
+          ? 'none'
+          : 'until',
       pattern: first?.operation ?? 'structural',
       effects,
-      grantSets: effects.map(effect => [effect.resource]),
+      grantSets: effects.map(effect => [effect.grantResource ?? effect.resource]),
       deferConsumption: effects.length > 0 && effects.every(effect => effect.execution !== null),
     }
     const decision = await send(payload, exec.signal)

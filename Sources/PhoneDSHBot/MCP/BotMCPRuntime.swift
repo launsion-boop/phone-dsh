@@ -632,6 +632,7 @@ public actor BotMCPRuntime {
     private static func isHostBuiltinToolName(_ name: String) -> Bool {
         ["bash", "write", "edit", "phone"].contains(name)
             || BotDeviceToolProvider.tools.contains(name)
+            || BotToolEffectClassifier.browserToolNames.contains(name)
     }
 
     /// Registers a team tool surface. New names are routed after normal
@@ -871,6 +872,7 @@ public actor BotMCPRuntime {
                 || ["bash", "write", "edit", "read_image", "phone"].contains(bareName)
                 || (nativeBLEToolsEnabled && Self.nativeBLETools.contains(bareName))
                 || BotDeviceToolProvider.tools.contains(bareName)
+                || BotToolEffectClassifier.browserToolNames.contains(bareName)
                 || handlesTeamTool(bareName) else {
             throw BotMCPError.unknownTool(name)
         }
@@ -966,6 +968,7 @@ public actor BotMCPRuntime {
                 || ["bash", "write", "edit", "phone"].contains(bareName)
                 || (nativeBLEToolsEnabled && Self.nativeBLETools.contains(bareName))
                 || BotDeviceToolProvider.tools.contains(bareName)
+                || BotToolEffectClassifier.browserToolNames.contains(bareName)
                 || handlesTeamTool(bareName) else {
             throw BotMCPError.unknownTool(name)
         }

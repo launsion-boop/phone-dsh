@@ -12,14 +12,22 @@ import PhoneDSHMail
 import PhoneDSHVenus
 import UIKit
 
-/// The app's one native MCP endpoint: `iphone_agent_run` in front of the BLE tools (which fall
-/// through to ADB). Both the Worker's direct `/mcp/native` and the Bot listener's forwarder use this
-/// same instance, so one receipt store and one in-flight task guard serve every caller.
+/// The app's one native MCP endpoint: `mail_*` in front of `browser_*` in front of `iphone_agent_run`
+/// in front of the BLE tools (which fall through to ADB). Both the Worker's direct `/mcp/native` and
+/// the Bot listener's forwarder use this same instance, so one browser runtime, one receipt store and
+/// one in-flight task guard serve every caller.
 @MainActor enum PhoneNativeMCP {
-    /// Mail tools sit in front: they answer only `mail_*` calls (and add their
-    /// descriptors while a mailbox is connected) and pass everything else on.
+    /// Shared Browser MCP server instance so the Bot approval runtime can query
+    /// `activeTabHost(tabId:)` and bind TOCTOU `expectedHost` directly in-process.
+    static let browserServer = BrowserMCPServer(
+        fallback: IPhoneAgentMCPServer(
+            fallback: DeviceMCPServer.shared, executor: IPhoneAgentHost.shared),
+        driver: AppBrowserController.shared)
+    /// Mail tools sit in front of Browser tools, iPhone Agent, and Device MCP:
+    /// they answer only `mail_*` calls (and add their descriptors while a mailbox
+    /// is connected) and pass everything else on.
     private static let chain: any NativeMCPServing = MailMCPServer(
-        fallback: IPhoneAgentMCPServer(fallback: DeviceMCPServer.shared, executor: IPhoneAgentHost.shared),
+        fallback: browserServer,
         store: .shared,
         approver: MailSendApprover())
     #if DEBUG

@@ -7,6 +7,7 @@ import SwiftUI
 
 struct RootView: View {
     @State private var chat = ChatModel.shared
+    @State private var builtInBrowser = AppBrowserController.shared
     @Environment(\.workspaceModels) private var models
 
     var body: some View {
@@ -49,6 +50,36 @@ struct RootView: View {
                 }
             } message: {
                 Text("电脑已经删除这台手机的配对记录。确认后本机记录也会删除；保留记录不会自动恢复连接。")
+            }
+            .overlay(alignment: .bottom) {
+                if !builtInBrowser.isBotChatActive,
+                   let handoff = builtInBrowser.activeHandoff,
+                   !builtInBrowser.isPresented {
+                    BrowserHandoffChatCard(
+                        handoff: handoff,
+                        onOpenBrowser: { builtInBrowser.openBrowserUI() },
+                        onComplete: { builtInBrowser.completeHandoff() },
+                        onCancel: { builtInBrowser.cancelHandoff() }
+                    )
+                    .padding(.horizontal, HomeSpec.contentInset)
+                    .padding(.bottom, 108)
+                    .transition(.opacity)
+                }
+            }
+            .overlay {
+                if builtInBrowser.shouldShowMiniPreview {
+                    BrowserFloatingPiPWindow(controller: builtInBrowser)
+                        .transition(.scale(scale: 0.88).combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.20), value: builtInBrowser.shouldShowMiniPreview)
+            .fullScreenCover(isPresented: Binding(
+                get: { builtInBrowser.isPresented },
+                set: { presented in
+                    if !presented { builtInBrowser.hideBrowserUI() }
+                }
+            )) {
+                BuiltInBrowserSheet(controller: builtInBrowser)
             }
     }
 

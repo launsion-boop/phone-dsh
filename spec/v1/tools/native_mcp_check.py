@@ -196,6 +196,59 @@ def transfer_vector(data):
     absolute(stdout["path"], "saved_status.stdout.path")
 
 
+def browser_url_policy(data):
+    fields(data, {"schemaVersion", "vector", "hostCases", "urlCases", "fetchUrlCases"},
+           {"schemaVersion", "vector", "hostCases", "urlCases", "fetchUrlCases"}, "browser-url-policy")
+    require(data["schemaVersion"] == 1 and data["vector"] == "browser-url-policy",
+            "browser-url-policy: unexpected schemaVersion or vector name")
+    host_cases = data["hostCases"]
+    require(type(host_cases) is list and host_cases, "browser-url-policy.hostCases: expected non-empty array")
+    seen_hosts = set()
+    has_ipv6_blocked = False
+    has_ipv6_allowed = False
+    for case in host_cases:
+        mapping(case, "browser-url-policy.hostCases item")
+        fields(case, {"name", "host", "blocked"}, {"name", "host", "blocked"}, "browser-url-policy host case")
+        require(type(case["name"]) is str and case["name"] and case["name"] not in seen_hosts,
+                "browser-url-policy host case: missing or duplicate name")
+        seen_hosts.add(case["name"])
+        require(type(case["host"]) is str and type(case["blocked"]) is bool,
+                "browser-url-policy host case: invalid host or blocked flag")
+        if ":" in case["host"]:
+            if case["blocked"]:
+                has_ipv6_blocked = True
+            else:
+                has_ipv6_allowed = True
+    require(has_ipv6_blocked and has_ipv6_allowed,
+            "browser-url-policy.hostCases: must cover both blocked and allowed IPv6 literals")
+
+    for section, extra in (("urlCases", {"allowAboutBlank"}), ("fetchUrlCases", set())):
+        cases = data[section]
+        require(type(cases) is list and cases, f"browser-url-policy.{section}: expected non-empty array")
+        seen_names = set()
+        for case in cases:
+            mapping(case, f"browser-url-policy.{section} item")
+            fields(case, {"name", "url", "scheme", "authority", "path", "allowed"} | extra,
+                   {"name", "allowed"} | extra, f"browser-url-policy {section} case")
+            require(type(case["name"]) is str and case["name"] and case["name"] not in seen_names,
+                    f"browser-url-policy {section} case: missing or duplicate name")
+            seen_names.add(case["name"])
+            require(type(case["allowed"]) is bool, f"browser-url-policy {section} case: allowed must be bool")
+            if "allowAboutBlank" in extra:
+                require(type(case["allowAboutBlank"]) is bool,
+                        f"browser-url-policy {section} case: allowAboutBlank must be bool")
+            has_url = "url" in case
+            has_parts = {"scheme", "authority", "path"} <= set(case)
+            require(has_url != has_parts,
+                    f"browser-url-policy {section} case: set either url or scheme+authority+path")
+            if has_url:
+                require(type(case["url"]) is str and case["url"],
+                        f"browser-url-policy {section} case: url must be non-empty string")
+            else:
+                require(all(type(case[k]) is str and case[k] for k in ("scheme", "authority", "path")),
+                        f"browser-url-policy {section} case: scheme/authority/path must be non-empty strings")
+
+
 def validate(root: Path) -> int:
     directory = root / "spec/v1" / VECTOR_DIR
     files = sorted(directory.glob("*.json"))
@@ -210,6 +263,8 @@ def validate(root: Path) -> int:
             ble_vector(data)
         elif path.name == "iphone-agent-volume-policy.json":
             iphone_agent_volume_policy(data)
+        elif path.name == "browser-url-policy.json":
+            browser_url_policy(data)
         else:
             http_vector(data)
     return len(files)

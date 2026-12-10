@@ -23,11 +23,18 @@ public object BotToolNames {
         "bluetooth.scan", "network.browse",
         "ble_devices", "ble_read", "ble_alert", "ble_link_tools", "ble_link_call", "ble_link_result",
     )
+    public val BROWSER_TOOLS: Set<String> = setOf(
+        "browser_navigate", "browser_back", "browser_forward", "browser_reload",
+        "browser_snapshot", "browser_click", "browser_fill", "browser_press",
+        "browser_select_option", "browser_scroll", "browser_wait_for", "browser_fetch",
+        "browser_eval", "browser_screenshot", "browser_tabs", "browser_new_tab",
+        "browser_switch_tab", "browser_close_tab", "browser_clear_data", "browser_handoff",
+    )
     public val TEAM_TOOLS: Set<String> = setOf("SendToAgent", "CreateTeammate")
     public val BOT_TOOLS: Set<String> = setOf("FishAction", "attach_to_model")
 
     public val DEFAULT_KNOWN: Set<String> =
-        (P0 + listOf(VOLATILE_CONTEXT) + HOST_BUILTINS + DEVICE_TOOLS + TEAM_TOOLS + BOT_TOOLS).toSet()
+        (P0 + listOf(VOLATILE_CONTEXT) + HOST_BUILTINS + DEVICE_TOOLS + BROWSER_TOOLS + TEAM_TOOLS + BOT_TOOLS).toSet()
 
     /** `mcp__<server>__Name` -> `Name`, otherwise unchanged. */
     public fun bare(name: String): String =

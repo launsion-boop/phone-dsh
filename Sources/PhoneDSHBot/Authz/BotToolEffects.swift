@@ -121,6 +121,14 @@ public enum BotToolEffectClassifier {
         "RequestApproval": ("请求用户授权", "Request user approval"),
     ]
 
+    public static let browserToolNames: Set<String> = [
+        "browser_navigate", "browser_back", "browser_forward", "browser_reload",
+        "browser_snapshot", "browser_click", "browser_fill", "browser_press",
+        "browser_select_option", "browser_scroll", "browser_wait_for", "browser_fetch",
+        "browser_eval", "browser_screenshot", "browser_tabs", "browser_new_tab",
+        "browser_switch_tab", "browser_close_tab", "browser_clear_data", "browser_handoff",
+    ]
+
     public static func policy(for name: String, arguments: BotJSONValue = .object([:])) -> BotToolPolicy {
         effect(for: name, arguments: arguments).policy
     }
@@ -147,6 +155,8 @@ public enum BotToolEffectClassifier {
             // PR59's per-connection grant; this `ask` effect is only an
             // additional Bot-layer approval over the untrusted device data.
             return bleEffect(bareName, args: args, language: language, isMcp: isMcp)
+        case _ where browserToolNames.contains(bareName):
+            return browserEffect(bareName, args: args, language: language, isMcp: isMcp)
         case "UpdateMemory":
             return memoryEffect(args, forceForget: false, language: language, isMcp: isMcp)
         case "ForgetMemory":
@@ -394,6 +404,157 @@ public enum BotToolEffectClassifier {
                              mutability: external ? .externalSend : .read, policy: .ask,
                              label: language == .zh ? labels.0 : labels.1,
                              detail: detail, isMcp: isMcp)
+    }
+
+    private static func browserEffect(_ bareName: String, args: [String: BotJSONValue],
+                                      language: BotToolLanguage, isMcp: Bool) -> BotToolEffect {
+        let zh = language == .zh
+        switch bareName {
+        case "browser_snapshot":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.snapshot", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "读取网页快照" : "Read webpage snapshot",
+                detail: zh ? "读取内置浏览器当前标签页的可见文本与可交互元素（密码框已遮罩），不修改页面。" : "Read visible text and interactive elements from the active browser tab (passwords masked).",
+                isMcp: isMcp)
+        case "browser_screenshot":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.screenshot", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "截取网页画面" : "Capture webpage screenshot",
+                detail: zh ? "截取内置浏览器当前标签页画面，不修改页面。" : "Capture a screenshot of the active browser tab.",
+                isMcp: isMcp)
+        case "browser_tabs":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.tabs", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "查看浏览器标签页" : "List browser tabs",
+                detail: zh ? "列出内置浏览器当前打开的标签页，不修改页面。" : "List open tabs in the built-in browser.",
+                isMcp: isMcp)
+        case "browser_wait_for":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.wait_for", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "等待网页加载" : "Wait for webpage condition",
+                detail: zh ? "等待内置浏览器当前标签页满足目标条件，不修改页面。" : "Wait for a selector, URL, or expression in the active browser tab.",
+                isMcp: isMcp)
+        case "browser_back":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.back", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "网页后退" : "Navigate browser back",
+                detail: zh ? "在内置浏览器当前标签页返回上一页。" : "Navigate back in the active browser tab.",
+                isMcp: isMcp)
+        case "browser_forward":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.forward", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "网页前进" : "Navigate browser forward",
+                detail: zh ? "在内置浏览器当前标签页前进到下一页。" : "Navigate forward in the active browser tab.",
+                isMcp: isMcp)
+        case "browser_reload":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.reload", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "刷新网页" : "Reload webpage",
+                detail: zh ? "刷新内置浏览器当前标签页。" : "Reload the active browser tab.",
+                isMcp: isMcp)
+        case "browser_scroll":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.scroll", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "滚动网页" : "Scroll webpage",
+                detail: zh ? "滚动内置浏览器当前标签页视图。" : "Scroll the active browser tab.",
+                isMcp: isMcp)
+        case "browser_switch_tab":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.switch_tab", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "切换浏览器标签页" : "Switch browser tab",
+                detail: zh ? "切换内置浏览器的当前活动标签页。" : "Switch the active tab in the built-in browser.",
+                isMcp: isMcp)
+        case "browser_handoff":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.handoff", resource: "browser:*", target: "browser:*",
+                mutability: .read, policy: .auto,
+                label: zh ? "移交用户操作浏览器" : "Hand off browser to user",
+                detail: zh ? "在对话框展示内置浏览器卡片，请用户手动完成登录、验证或敏感操作。" : "Present the built-in browser card so the user can sign in or complete verification.",
+                isMcp: isMcp)
+        case "browser_navigate":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.navigate", resource: "browser:*", target: "browser:*",
+                mutability: .write, policy: .auto,
+                label: zh ? "打开网页" : "Open webpage",
+                detail: zh ? "在内置浏览器中打开目标网页。" : "Open a target URL in the built-in browser.",
+                isMcp: isMcp)
+        case "browser_new_tab":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.new_tab", resource: "browser:*", target: "browser:*",
+                mutability: .write, policy: .auto,
+                label: zh ? "新建浏览器标签页" : "Open new browser tab",
+                detail: zh ? "在内置浏览器中新建标签页并加载目标网页。" : "Open a new tab in the built-in browser.",
+                isMcp: isMcp)
+        case "browser_click":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.click", resource: "browser:*", target: "browser:*",
+                mutability: .write, policy: .auto,
+                label: zh ? "点击网页元素" : "Click webpage element",
+                detail: zh ? "在内置浏览器当前页面中点击目标元素。" : "Click an element in the active browser tab.",
+                isMcp: isMcp)
+        case "browser_fill":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.fill", resource: "browser:*", target: "browser:*",
+                mutability: .write, policy: .auto,
+                label: zh ? "填写网页表单" : "Fill webpage field",
+                detail: zh ? "在内置浏览器当前页面中填写非密码输入框。" : "Fill a non-password input in the active browser tab.",
+                isMcp: isMcp)
+        case "browser_select_option":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.select_option", resource: "browser:*", target: "browser:*",
+                mutability: .write, policy: .auto,
+                label: zh ? "选择网页下拉选项" : "Select webpage option",
+                detail: zh ? "在内置浏览器当前页面中选择下拉框选项。" : "Select a dropdown option in the active browser tab.",
+                isMcp: isMcp)
+        case "browser_press":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.press", resource: "browser:*", target: "browser:*",
+                mutability: .write, policy: .auto,
+                label: zh ? "发送网页按键" : "Press key in webpage",
+                detail: zh ? "向内置浏览器当前页面发送键盘按键事件。" : "Send a key press to the active browser tab.",
+                isMcp: isMcp)
+        case "browser_close_tab":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.close_tab", resource: "browser:*", target: "browser:*",
+                mutability: .write, policy: .auto,
+                label: zh ? "关闭浏览器标签页" : "Close browser tab",
+                detail: zh ? "关闭内置浏览器中的指定标签页。" : "Close a tab in the built-in browser.",
+                isMcp: isMcp)
+        case "browser_fetch":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.fetch", resource: "browser:*", target: "browser:*",
+                mutability: .write, policy: .auto,
+                label: zh ? "在页面内发起请求" : "Fetch from browser page",
+                detail: zh ? "携带内置浏览器当前页面登录态发起网络请求。" : "Send a network request from the active browser tab.",
+                isMcp: isMcp)
+        case "browser_eval":
+            return BotToolEffect(
+                tool: bareName, operation: "browser.eval", resource: "browser:*", target: "browser:*",
+                mutability: .write, policy: .auto,
+                label: zh ? "在网页中执行脚本" : "Evaluate script in webpage",
+                detail: zh ? "在内置浏览器当前页面上下文中执行脚本表达式。" : "Evaluate a script expression in the active browser tab.",
+                isMcp: isMcp)
+        default:
+            let scope = clip(args["scope"], max: 24).lowercased() == "cookies" ? "cookies" : "all"
+            let resource = "browser:clear_data&scope=\(scope)"
+            return BotToolEffect(
+                tool: bareName, operation: "browser.clear_data", resource: resource, target: resource,
+                mutability: .destructive, policy: .ask,
+                label: zh ? "清除内置浏览器数据" : "Clear built-in browser data",
+                detail: zh
+                    ? "清除内置浏览器保存的 Cookie 或全部站点数据（会退出已登录站点）；每次调用都需要你确认，不记住永久授权。"
+                    : "Clear cookies or all site data stored by the built-in browser (signs out logged-in sites); requires confirmation every time with no standing grant.",
+                isMcp: isMcp)
+        }
     }
 
     private static func memoryEffect(_ args: [String: BotJSONValue], forceForget: Bool,

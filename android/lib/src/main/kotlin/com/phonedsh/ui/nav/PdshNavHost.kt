@@ -592,6 +592,8 @@ public fun PdshNavHost(
     onEgressSettings: ((EgressSettingsAction) -> Unit)? = null,
     onBotDrawerVisibility: (Boolean) -> Unit = {},
     lostSendsBanner: (@Composable () -> Unit)? = null,
+    onOpenBuiltInBrowser: (() -> Unit)? = null,
+    builtInBrowserSummary: String? = null,
 ) {
     val route = nav.current
     val botScope = rememberCoroutineScope()
@@ -777,6 +779,8 @@ public fun PdshNavHost(
                 agentPresets = agentPresets,
                 agentPresetActions = agentPresetActions,
                 connectedComputerValue = connectedComputerValue,
+                onOpenBuiltInBrowser = onOpenBuiltInBrowser,
+                builtInBrowserSummary = builtInBrowserSummary,
             )
             PdshRoute.Discover -> com.phonedsh.ui.page.ConnectorsPage(
                 onOpen = { connector ->
@@ -1908,6 +1912,8 @@ private fun SettingsRoute(
     agentPresetActions: AgentPresetActions = AgentPresetActions(),
     /** 已连接的电脑's trailing value; `null` keeps the row's honest 未知. */
     connectedComputerValue: String? = null,
+    onOpenBuiltInBrowser: (() -> Unit)? = null,
+    builtInBrowserSummary: String? = null,
 ) {
     // 新会话默认权限 is the settings sheet's own child page in the baseline, so it
     // is a local page swap here, not a route the stack owns.
@@ -2028,6 +2034,8 @@ private fun SettingsRoute(
             onOpenArchivedSessions = { archivedSessions = true },
             onOpenConnectedComputer = { onNavigate(PdshRoute.ConnectedComputer) },
             connectedComputerValue = connectedComputerValue,
+            onOpenBuiltInBrowser = onOpenBuiltInBrowser,
+            builtInBrowserSummary = builtInBrowserSummary,
             onSelectDefaultPermission = { tier -> onSettingsWrite(SettingsWrite.DefaultPermissionTier(tier)) },
             onToggleDeveloperTools = onToggleDeveloperTools,
             onBack = onBack,

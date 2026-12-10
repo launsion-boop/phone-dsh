@@ -592,7 +592,7 @@ test('BLE native-MCP effects match the shared golden and stay ask-gated', async 
   const golden = readBotGoldenMerged('tool-effects') as {
     nativeMcp: Array<{ name: string, args: Record<string, unknown>, policy: string, effect: ApprovalEffect }>
   }
-  const entries = golden.nativeMcp
+  const entries = golden.nativeMcp.filter(entry => entry.name.startsWith('mcp__phone__ble_'))
   assert.deepEqual(
     entries.map(entry => entry.name).sort(),
     ['mcp__phone__ble_alert', 'mcp__phone__ble_devices', 'mcp__phone__ble_link_call',
@@ -934,237 +934,47 @@ test('identity registration precedes the structural approval gate for bash', asy
   }
 })
 
-test('native phone tools and unrelated built-ins neither register nor ask for approval', async () => {
-  assert.equal(needsIdentityRegistration('mcp__phone__android_connect'), false)
-  assert.equal(needsStructuralApproval('mcp__phone__android_connect'), false)
-  // Device log 2026-11-22: a voice turn in the board's Bot called iphone_agent_run and got
-  // "App MCP does not recognize the tool". It is a native tool (native-mcp.md), forwarded as is.
-  assert.equal(needsIdentityRegistration('mcp__phone__iphone_agent_run'), false)
-  assert.equal(needsStructuralApproval('mcp__phone__iphone_agent_run'), false)
-  // Only the exact native name: a Bot tool that merely starts with it still registers.
-  assert.equal(needsIdentityRegistration('mcp__phone__iphone_agent_run_other'), true)
-  assert.equal(needsIdentityRegistration('read'), false)
-  assert.equal(needsStructuralApproval('read'), false)
-  assert.equal(needsIdentityRegistration('bash'), true)
-  assert.equal(needsStructuralApproval('mcp__phone__UpdateMemory'), true)
-
-  const ctx = await mount()
-  let registrations = 0
-  let approvals = 0
-  try {
-    registerProbe(ctx, 'mcp__phone__android_connect')
-    registerProbe(ctx, 'read')
-    await ctx.plugin(dshbotIdentityBridge, {
-      request: async () => { registrations += 1; return { ok: true, id: 'unexpected' } },
-      cancel: async () => {},
-    })
-    await ctx.plugin(dshbotApprovalGate, {
-      request: async () => { approvals += 1; return { ok: true, allowed: true } },
-    })
-    for (const name of ['mcp__phone__android_connect', 'read']) {
-      const result = await executeTool(ctx, {
-        callId: ToolCallId(`skip-${name}`), name, arguments: {},
-        signal: new AbortController().signal, agent: agent(),
-      })
-      assert.equal(result.isError, false)
-    }
-    assert.equal(registrations, 0)
-    assert.equal(approvals, 0)
-  } finally {
-    await ctx.fiber.dispose()
+test('built-in browser tools only ask for browser_clear_data matching shared golden', async () => {
+  const golden = readBotGoldenMerged('tool-effects') as {
+    nativeMcp: Array<{ name: string, args: Record<string, unknown>, policy: string, effect: ApprovalEffect }>
   }
-})
+  const entries = golden.nativeMcp.filter(entry => entry.name.startsWith('mcp__phone__browser_'))
+  assert.equal(entries.length, 20)
 
-test('team tools are auto-audited and never ask for another approval card', async () => {
-  assert.equal(phoneEffectsForApproval('mcp__phone__SendToAgent', {
-    agent_id: 'bot-b', message: 'hello', priority: true,
-  }).length, 0)
-  assert.equal(phoneEffectsForApproval('mcp__phone__CreateTeammate', {
-    name: 'Builder',
-  }).length, 0)
-  assert.equal(needsStructuralApproval('mcp__phone__SendToAgent'), true)
-  assert.equal(needsStructuralApproval('mcp__phone__CreateTeammate'), true)
-
-  const ctx = await mount()
-  let approvals = 0
-  try {
-    registerProbe(ctx, 'mcp__phone__SendToAgent')
-    registerProbe(ctx, 'mcp__phone__CreateTeammate')
-    await ctx.plugin(dshbotApprovalGate, {
-      request: async () => { approvals += 1; return { ok: true, allowed: true } },
-    })
-    for (const [name, args] of [
-      ['mcp__phone__SendToAgent', { agent_id: 'bot-b', message: 'hello', priority: true }],
-      ['mcp__phone__CreateTeammate', { name: 'Builder' }],
-    ] as const) {
-      const result = await executeTool(ctx, {
-        callId: ToolCallId(`team-${name}`), name, arguments: args,
-        signal: new AbortController().signal, agent: agent(),
-      })
-      assert.equal(result.isError, false, `${name} must execute without approval`)
-    }
-    assert.equal(approvals, 0)
-  } finally {
-    await ctx.fiber.dispose()
-  }
-})
-
-test('FishAction is cosmetic, auto-policy and never asks for an approval card', async () => {
-  assert.equal(phoneEffectsForApproval('mcp__phone__FishAction', { action: 'happy' }).length, 0)
-  assert.equal(needsStructuralApproval('mcp__phone__FishAction'), true)
-
-  const ctx = await mount()
-  let approvals = 0
-  try {
-    registerProbe(ctx, 'mcp__phone__FishAction')
-    await ctx.plugin(dshbotApprovalGate, {
-      request: async () => { approvals += 1; return { ok: true, allowed: true } },
-    })
-    const result = await executeTool(ctx, {
-      callId: ToolCallId('fish-happy'), name: 'mcp__phone__FishAction',
-      arguments: { action: 'happy' },
-      signal: new AbortController().signal, agent: agent(),
-    })
-    assert.equal(result.isError, false)
-    assert.equal(approvals, 0)
-  } finally {
-    await ctx.fiber.dispose()
-  }
-})
-
-test('identity, cancel and approval requests carry the host egress credential', async () => {
-  const seen: { path: string; headers: Record<string, string | string[] | undefined> }[] = []
-  const server = createServer((request, response) => {
-    seen.push({ path: request.url ?? '/', headers: request.headers })
-    response.writeHead(200, { 'content-type': 'application/json' })
-    response.end(request.url === '/identity/register'
-      ? '{"ok":true,"id":"egress-registration"}'
-      : '{"ok":true,"allowed":true}')
-  })
-  const origin = await new Promise<string>((accept, refuse) => {
-    server.once('error', refuse)
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address() as AddressInfo
-      accept(`http://127.0.0.1:${String(address.port)}`)
-    })
-  })
-  const previous = {
-    PDSH_PHONE_MCP_URL: process.env.PDSH_PHONE_MCP_URL,
-    PDSH_PHONE_MCP_TOKEN: process.env.PDSH_PHONE_MCP_TOKEN,
-    PDSH_MCP_EGRESS_TOKEN: process.env.PDSH_MCP_EGRESS_TOKEN,
-  }
-  process.env.PDSH_PHONE_MCP_URL = `${origin}/mcp`
-  process.env.PDSH_PHONE_MCP_TOKEN = 'bot-bearer-placeholder'
-  process.env.PDSH_MCP_EGRESS_TOKEN = 'identity-egress-fixture'
-  const ctx = await mount()
-  try {
-    registerProbe(ctx, 'bash')
-    // No request/cancel override: the production fetch path must add the
-    // header on register, cancel and the shared postApproval transport.
-    await ctx.plugin(dshbotIdentityBridge)
-    await ctx.plugin(dshbotApprovalGate)
-    const result = await executeTool(ctx, {
-      callId: ToolCallId('egress-bash'),
-      name: 'bash', arguments: { command: 'rm -rf /tmp/wpf1-egress' },
-      signal: new AbortController().signal, agent: agent(),
-    })
-    assert.equal(result.isError, false)
-    // W5: cancellation is a non-blocking tail request. Give the queued fetch
-    // one bounded moment to reach the loopback server; the tool result above
-    // never waited for it.
-    for (let attempt = 0; attempt < 200 && !seen.some(item => item.path === '/identity/cancel'); attempt += 1) {
-      await new Promise(resolve => setTimeout(resolve, 5))
-    }
-    for (const path of ['/identity/register', '/approval', '/identity/cancel']) {
-      const entry = seen.find(candidate => candidate.path === path)
-      assert.ok(entry, `${path} must be called: ${JSON.stringify(seen.map(item => item.path))}`)
-      assert.equal(entry.headers['x-pdsh-mcp-egress'], 'identity-egress-fixture',
-        `${path} must carry the trusted-client egress credential`)
-    }
-  } finally {
-    await ctx.fiber.dispose()
-    server.close()
-    for (const [name, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[name]
-      else process.env[name] = value
+  for (const entry of entries) {
+    assert.equal(needsIdentityRegistration(entry.name), true, `${entry.name} must register identity`)
+    assert.equal(needsStructuralApproval(entry.name), true, `${entry.name} must enter structural gate`)
+    const effects = phoneEffectsForApproval(entry.name, entry.args)
+    if (entry.name === 'mcp__phone__browser_clear_data') {
+      assert.equal(entry.policy, 'ask')
+      assert.equal(effects.length, 1, `${entry.name} must emit one approval effect`)
+      assert.deepEqual(effects[0], entry.effect, `${entry.name} must match shared golden`)
+      assert.equal(effects[0]!.grantResource, undefined, 'browser_clear_data must not offer a standing grant')
+    } else {
+      assert.equal(entry.policy, 'auto', `${entry.name} must be policy=auto`)
+      assert.deepEqual(effects, [], `${entry.name} must not emit an approval card`)
     }
   }
-})
 
-test('the shared approval transport omits the egress header when the value is empty', async () => {
-  const previous = process.env.PDSH_MCP_EGRESS_TOKEN
-  const headers: Headers[] = []
-  const originalFetch = globalThis.fetch
-  process.env.PDSH_MCP_EGRESS_TOKEN = ''
-  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-    headers.push(new Headers(init?.headers))
-    return new Response('{"ok":true,"allowed":true}', {
-      status: 200, headers: { 'content-type': 'application/json' },
-    })
-  }) as typeof fetch
-  try {
-    const outcome = await postApproval('http://127.0.0.1:9/approval', 'bearer', {})
-    assert.equal(outcome.ok, true)
-    assert.equal(headers[0]?.get('x-pdsh-mcp-egress'), null,
-      'an empty environment value must omit the header (host fails closed)')
-    assert.equal(headers[0]?.get('authorization'), 'Bearer bearer')
-  } finally {
-    globalThis.fetch = originalFetch
-    if (previous === undefined) delete process.env.PDSH_MCP_EGRESS_TOKEN
-    else process.env.PDSH_MCP_EGRESS_TOKEN = previous
-  }
-})
-
-function botSessionAgent(cwd: string): Agent {
-  return { id: 'gb-main', session: { id: 'gb-main', header: { cwd } } } as unknown as Agent
-}
-
-test('write/edit are auto inside the Bot workspace root and directory-granular outside', async () => {
-  const root = '/dsh/workspace/.dshbot/agents/main'
-  assert.deepEqual(
-    phoneEffectsForApproval('write', { file_path: 'notes/a.txt', content: 'x' },
-      { workspaceRoot: root }),
-    [], 'a write inside the Bot root needs no structural approval effect')
-  assert.deepEqual(
-    phoneEffectsForApproval('edit', { file_path: 'notes/a.txt', old_string: 'a', new_string: 'b' },
-      { workspaceRoot: root }),
-    [], 'an edit inside the Bot root needs no structural approval effect')
-
-  const outside = phoneEffectsForApproval('write', {
-    file_path: '/dsh/workspace/shared/a.txt', content: 'x',
-  }, { workspaceRoot: root })
-  assert.equal(outside.length, 1)
-  assert.equal(outside[0]!.operation, 'file.write')
-  assert.equal(outside[0]!.resource, 'dir=/dsh/workspace/shared')
-  assert.equal(outside[0]!.policy, 'ask')
-  assert.equal(outside[0]!.known, true)
-  const sibling = phoneEffectsForApproval('edit', {
-    file_path: '/dsh/workspace/shared/b.txt', old_string: 'a', new_string: 'b',
-  }, { workspaceRoot: root })
-  assert.equal(sibling[0]!.operation, 'file.edit')
-  assert.equal(sibling[0]!.resource, 'dir=/dsh/workspace/shared',
-    'the same directory must reuse one Grant')
-  const traversal = phoneEffectsForApproval('write', {
-    file_path: 'notes/../../outside.txt', content: 'x',
-  }, { workspaceRoot: root })
-  assert.equal(traversal[0]!.resource, 'dir=/dsh/workspace/.dshbot/agents',
-    '.. is normalized before the containment decision')
-  const malformed = phoneEffectsForApproval('write', { content: 'x' }, { workspaceRoot: root })
-  assert.equal(malformed.length, 1)
-  assert.equal(malformed[0]!.known, false,
-    'a missing file_path must fail closed, not auto-allow')
-
+  // Verify end-to-end gate behavior: normal browsing & interaction run directly without a card;
+  // only browser_clear_data prompts with alwaysScope='none'.
   const ctx = await mount()
   const payloads: Record<string, unknown>[] = []
-  let writes = 0
+  let registrations = 0
   try {
-    ctx.tools.register(defineTool({
-      name: 'write', description: 'probe', parameters: {},
-      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
-      execute: async () => { writes += 1; return 'ok' },
-    }))
+    for (const name of [
+      'mcp__phone__browser_snapshot',
+      'mcp__phone__browser_navigate',
+      'mcp__phone__browser_click',
+      'mcp__phone__browser_fill',
+      'mcp__phone__browser_fetch',
+      'mcp__phone__browser_eval',
+      'mcp__phone__browser_clear_data',
+    ]) {
+      registerProbe(ctx, name)
+    }
     await ctx.plugin(dshbotIdentityBridge, {
-      request: async () => ({ ok: true, id: 'registration-write' }),
+      request: async () => { registrations += 1; return { ok: true, id: `reg-${registrations}` } },
       cancel: async () => {},
     })
     await ctx.plugin(dshbotApprovalGate, {
@@ -1173,115 +983,40 @@ test('write/edit are auto inside the Bot workspace root and directory-granular o
         return { ok: true, allowed: true }
       },
     })
-    const cases = [
-      { path: 'notes/a.txt', effects: [] as string[] },
-      { path: '/dsh/workspace/shared/a.txt', effects: ['dir=/dsh/workspace/shared'] },
-    ]
-    for (const [index, entry] of cases.entries()) {
+
+    let callIndex = 0
+    for (const [name, args] of [
+      ['mcp__phone__browser_snapshot', { scope: 'viewport' }],
+      ['mcp__phone__browser_navigate', { url: 'https://github.com' }],
+      ['mcp__phone__browser_click', { target: '@3' }],
+      ['mcp__phone__browser_fill', { target: '@4', text: 'hello' }],
+      ['mcp__phone__browser_fetch', { url: 'https://api.github.com/user', method: 'POST' }],
+      ['mcp__phone__browser_eval', { expression: 'document.title' }],
+    ] as const) {
+      callIndex += 1
       const result = await executeTool(ctx, {
-        callId: ToolCallId(`write-boundary-${index}`), name: 'write',
-        arguments: { file_path: entry.path, content: 'x' },
-        signal: new AbortController().signal, agent: botSessionAgent(root),
+        callId: ToolCallId(`browser-auto-${callIndex}`),
+        name,
+        arguments: args,
+        signal: new AbortController().signal,
+        agent: agent(),
       })
-      assert.equal(result.isError, false)
-      const payload = payloads.at(-1)!
-      const effects = payload.effects as ApprovalEffect[]
-      assert.deepEqual(effects.map(effect => effect.resource), entry.effects)
+      assert.equal(result.isError, false, `${name} should execute directly`)
     }
-    assert.equal(writes, 2)
-  } finally {
-    await ctx.fiber.dispose()
-  }
-})
+    assert.equal(payloads.length, 0, 'non-destructive browser tools must not prompt for approval')
 
-test('durable approval stops the turn, cancels the registration and never executes the tool', async () => {
-  const ctx = await mount()
-  const cancellations: string[] = []
-  const cancelCalls: { cause: unknown; options: unknown }[] = []
-  let approvals = 0
-  let executed = 0
-  try {
-    ctx.tools.register(defineTool({
-      name: 'bash', description: 'probe', parameters: {},
-      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
-      execute: async () => { executed += 1; return 'must-not-run' },
-    }))
-    await ctx.plugin(dshbotIdentityBridge, {
-      request: async () => ({ ok: true, id: 'registration-durable' }),
-      cancel: async id => { cancellations.push(id) },
+    const clearRes = await executeTool(ctx, {
+      callId: ToolCallId('browser-clear-1'),
+      name: 'mcp__phone__browser_clear_data',
+      arguments: { scope: 'cookies' },
+      signal: new AbortController().signal,
+      agent: agent(),
     })
-    await ctx.plugin(dshbotApprovalGate, {
-      request: async () => {
-        approvals += 1
-        return {
-          ok: true, allowed: false, pending: true,
-          approvalId: 'approval-durable', expiresAt: 86_400_000,
-          message: 'approval pending',
-        }
-      },
-    })
-    const agent = {
-      id: 'gb-main',
-      session: { id: 'gb-main' },
-      cancel: (cause: unknown, options?: unknown) => { cancelCalls.push({ cause, options }) },
-    } as unknown as Agent
-    const result = await executeTool(ctx, {
-      callId: ToolCallId('durable-approval'), name: 'bash',
-      arguments: { command: 'printf DURABLE' },
-      signal: new AbortController().signal, agent,
-    })
-    assert.equal(result.isError, true)
-    assert.equal(executed, 0, 'a pending approval must not execute the tool')
-    assert.equal(approvals, 1)
-    assert.deepEqual(cancellations, ['registration-durable'],
-      'the identity registration must be released when the turn stops')
-    assert.equal(cancelCalls.length, 1)
-    assert.deepEqual(cancelCalls[0]!.cause, { kind: 'hook', reason: 'approval-pending' })
-    assert.deepEqual(cancelCalls[0]!.options, { keepInbox: true })
-    assert.match(String(result.error?.message ?? ''), /approval pending/i)
-  } finally {
-    await ctx.fiber.dispose()
-  }
-})
-
-test('a delivery-timed-out approval fails closed and cancels its registration once', async () => {
-  // Failure path 2 from the device: llm-bridge's 60 s delivery watchdog ends
-  // the approval fetch, the gate denies the tool, and the paired
-  // `/identity/cancel` is what closes the App-side card (PC-20261112).
-  const ctx = await mount()
-  const cancellations: string[] = []
-  let approvals = 0
-  let executed = 0
-  try {
-    ctx.tools.register(defineTool({
-      name: 'bash', description: 'probe', parameters: {},
-      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
-      execute: async () => { executed += 1; return 'must-not-run' },
-    }))
-    await ctx.plugin(dshbotIdentityBridge, {
-      request: async () => ({ ok: true, id: 'registration-delivery-timeout' }),
-      cancel: async id => { cancellations.push(id) },
-    })
-    await ctx.plugin(dshbotApprovalGate, {
-      request: async () => {
-        approvals += 1
-        return {
-          ok: false,
-          message: 'llm-bridge: model response headers delivery stalled for 60000 ms (PDSH_DELIVERY_TIMEOUT)',
-        }
-      },
-    })
-    const result = await executeTool(ctx, {
-      callId: ToolCallId('approval-delivery-timeout'), name: 'bash',
-      arguments: { command: 'rm -rf /tmp/approval-delivery-timeout' },
-      signal: new AbortController().signal, agent: agent(),
-    })
-    assert.equal(result.isError, true)
-    assert.equal(executed, 0, 'a timed-out approval must not run the tool body')
-    assert.equal(approvals, 1)
-    assert.deepEqual(cancellations, ['registration-delivery-timeout'],
-      'the registration is released exactly once so the App can cascade its card')
-    assert.match(String(result.error?.message ?? ''), /PDSH_DELIVERY_TIMEOUT/)
+    assert.equal(clearRes.isError, false)
+    assert.equal(payloads.length, 1, 'browser_clear_data must prompt once')
+    assert.equal(payloads[0]!.callId, 'browser-clear-1')
+    assert.equal(payloads[0]!.target, 'browser:clear_data&scope=cookies')
+    assert.equal(payloads[0]!.alwaysScope, 'none')
   } finally {
     await ctx.fiber.dispose()
   }

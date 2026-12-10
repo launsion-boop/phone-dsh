@@ -30,6 +30,11 @@ export const NATIVE_BLE_TOOLS = new Set([
 // guard. Registering it as a Bot tool was refused by the App as `unknown_tool`, so a voice
 // turn routed to the board's Bot could never operate the phone.
 export const NATIVE_IPHONE_AGENT_TOOL = 'mcp__phone__iphone_agent_run'
+// Built-in browser tools (`spec/v1/native-mcp.md` "Built-in browser tools") are
+// forwarded by the Bot listener (`mcp__phone__browser_*`) and governed by the
+// three-tier Bot approval table (`tool-effects.phone.json`), so they register
+// identity like other Bot-gated phone tools.
+export const NATIVE_BROWSER_TOOL_PREFIX = 'mcp__phone__browser_'
 export const DEFAULT_IDENTITY_TIMEOUT_MS = 5_000
 /**
  * One registration must outlive the interactive 300 s approval card plus
