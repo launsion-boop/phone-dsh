@@ -445,10 +445,17 @@ enum BotActivityEvidence {
                 return nil
             }
         }
-        guard !credentialPatterns.contains(where: {
-            text.range(of: $0, options: .regularExpression) != nil
-        }) else { return nil }
+        guard !containsCredential(text) else { return nil }
         return shortened(text)
+    }
+
+    /// Whether the sentence carries a credential-shaped token. Shared by
+    /// `displayText` and `BotActivityPhrases.cleanedModelText` so a
+    /// `SetStatus` phrase is rejected by exactly the same rule.
+    static func containsCredential(_ text: String) -> Bool {
+        credentialPatterns.contains {
+            text.range(of: $0, options: .regularExpression) != nil
+        }
     }
 
     /// Whether an assembled fallback sentence still fits the short bound.

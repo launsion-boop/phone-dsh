@@ -364,11 +364,20 @@ public class BotApprovalCoordinator(
                         } else {
                             effect.stableGrantResource
                         }
+                        // A standing class decision is keyed by the class
+                        // (`exec:delete`, resource `*`), so the next delete in
+                        // the family matches it. A one-shot stays the exact
+                        // instance.
+                        val storedOperation = if (effectiveScope == BotGrantScope.ONCE) {
+                            effect.operation
+                        } else {
+                            effect.grantOperation
+                        }
                         val grant = grants.add(
                             BotGrant(
                                 botId = request.principal.botId,
                                 tool = effect.tool,
-                                operation = effect.operation,
+                                operation = storedOperation,
                                 resource = storedResource,
                                 scope = effectiveScope,
                                 sessionId = request.principal.sessionId,
@@ -384,6 +393,23 @@ public class BotApprovalCoordinator(
                     ) {
                         if (!grants.consumeOnceAtomically(createdGrantIds)) {
                             throw BotGrantException("invalidGrant", "once grant was already consumed")
+                        }
+                    }
+                    // A standing answer covers the queue, not only the card
+                    // that was tapped: parallel calls of the same class must
+                    // not keep asking after the person already answered for
+                    // the class.
+                    if (decision == BotApprovalDecision.ALWAYS && !request.persistent) {
+                        val classes = request.effects
+                            .mapNotNull { it.actionClass }
+                            .filter { it.isStandable }
+                            .toSet()
+                        if (classes.isNotEmpty()) {
+                            allowQueuedSameClass(
+                                botId = request.principal.botId,
+                                classes = classes,
+                                excluding = approvalId,
+                            )
                         }
                     }
                 } catch (_: Exception) {
@@ -865,6 +891,35 @@ public class BotApprovalCoordinator(
             request.timeout?.cancel()
             request.waitTimeout?.cancel()
             finishDurableExpiry(approvalId, request)
+        }
+    }
+
+    /**
+     * Resolve every other interactive card whose whole effect set belongs to a
+     * class the person just made standing. Durable (task/routine) cards are
+     * deliberately excluded: they park their turn and resume through the
+     * durable decision notice, not through a queued interactive card.
+     */
+    private fun allowQueuedSameClass(
+        botId: String,
+        classes: Set<BotActionClass>,
+        excluding: String,
+    ) {
+        val queued = pending.entries
+            .filter { (key, request) ->
+                key != excluding && !request.persistent &&
+                    request.principal.botId == botId &&
+                    request.effects.isNotEmpty() &&
+                    request.effects.all { effect ->
+                        val cls = effect.actionClass
+                        cls != null && cls in classes
+                    }
+            }
+            .map { it.key }
+            .sorted()
+        for (id in queued) {
+            val request = pending[id] ?: continue
+            resolve(id, BotApprovalDecision.ALLOW_ONCE, request.digest)
         }
     }
 

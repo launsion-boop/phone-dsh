@@ -49,7 +49,9 @@ import com.phonedsh.ui.bot.driver.BotChatDriver
 import com.phonedsh.ui.bot.driver.BotLiveFrame
 import com.phonedsh.ui.bot.driver.BotTurnProcess
 import com.phonedsh.ui.bot.state.BotActivity
+import com.phonedsh.ui.bot.state.BotActivityCategory
 import com.phonedsh.ui.bot.state.BotActivityReducer
+import com.phonedsh.ui.bot.state.BotActivityStatus
 import com.phonedsh.ui.bot.state.BotRuntimePresentation
 import com.phonedsh.ui.bot.state.BotUIHistoryPage
 import com.phonedsh.bot.wake.HeldMessages
@@ -190,6 +192,11 @@ class AppBotChatDriver(
     private val actions = BotUserActionTransaction(store, outbox)
     private var activeTurnId: String? = null
     private var activity: BotActivity? = null
+    private var liveIsReasoning: Boolean = false
+    private var liveIsTextStreaming: Boolean = false
+    private var liveStreamingToolName: String? = null
+    private var liveStreamingToolBytes: Int = 0
+    private var liveStreamPhaseStartedAt: Long? = null
     private val openTurnRecords = mutableListOf<BotSessionLogRecord>()
     // Local rows use a sequence domain far above DSH journal seqs: a live
     // optimistic row must never lose to an unrelated journal record merely
@@ -200,6 +207,7 @@ class AppBotChatDriver(
         LOCAL_SEQ_BASE,
     )
     private val started = AtomicBoolean(false)
+    private val initialLocalHistoryLoaded = AtomicBoolean(false)
     @Volatile
     private var lastReportedMessageAt: Long = 0L
 
@@ -319,6 +327,17 @@ class AppBotChatDriver(
      */
     internal fun isTurnBusy(): Boolean = runtime.isAnyTurnBusy()
 
+    /**
+     * Synchronous in-memory snapshot of the already-projected rows, so a cold
+     * Bot switch can paint Frame 0 without a SQLite scan on the main thread.
+     */
+    override fun cachedRowsSnapshot(): List<com.phonedsh.bot.rows.BotRow> =
+        synchronized(lock) { history.history() }
+
+    /** True once the initial local history pass has completed. */
+    override val initialHistoryLoaded: Boolean
+        get() = initialLocalHistoryLoaded.get()
+
     internal fun startSessionForErasure(): String {
         check(synchronized(lock) { activeTurnId == null }) { "Bot 正在运行，请在本轮结束后重试" }
         return kotlinx.coroutines.runBlocking { startMainSession() }
@@ -329,7 +348,27 @@ class AppBotChatDriver(
 
     internal fun continueAfterErasure(text: String?) = runtime.setPendingContinuation(text)
 
-    internal fun forgetWorkerAfterErasure() = runtime.workerReplaced()
+    internal fun forgetWorkerAfterErasure() {
+        runtime.workerReplaced()
+        // Drop any stale live turn left behind by the dead/parked Worker so
+        // `runningTurnId` and `TOOL_RUNNING` never wedge after park/resume.
+        synchronized(lock) {
+            if (activeTurnId != null || activity != null || liveIsReasoning ||
+                liveIsTextStreaming || liveStreamingToolName != null
+            ) {
+                activeTurnId = null
+                liveIsReasoning = false
+                liveIsTextStreaming = false
+                liveStreamingToolName = null
+                liveStreamingToolBytes = 0
+                liveStreamPhaseStartedAt = null
+                openTurnRecords.clear()
+                activity = null
+                presentationState.value = currentPresentationLocked()
+                bumpLocked()
+            }
+        }
+    }
 
     internal fun invalidateErasedHistory() {
         synchronized(lock) {
@@ -723,10 +762,53 @@ class AppBotChatDriver(
         if (closed.get()) return
         when (frame) {
             BotSessionLiveFrame.StreamStart -> {
+                synchronized(lock) {
+                    liveIsReasoning = false
+                    liveIsTextStreaming = false
+                    liveStreamingToolName = null
+                    liveStreamingToolBytes = 0
+                    liveStreamPhaseStartedAt = null
+                    presentationState.value = currentPresentationLocked()
+                }
                 liveFrames.tryEmit(BotLiveFrame.StreamStart)
             }
             is BotSessionLiveFrame.TextDelta -> {
+                synchronized(lock) {
+                    if (!liveIsTextStreaming || liveIsReasoning || liveStreamingToolName != null) {
+                        liveIsTextStreaming = true
+                        liveIsReasoning = false
+                        liveStreamingToolName = null
+                        liveStreamingToolBytes = 0
+                        if (liveStreamPhaseStartedAt == null) liveStreamPhaseStartedAt = clock()
+                        presentationState.value = currentPresentationLocked()
+                    }
+                }
                 liveFrames.tryEmit(BotLiveFrame.TextDelta(frame.text))
+            }
+            BotSessionLiveFrame.ReasoningStarted -> {
+                synchronized(lock) {
+                    liveIsReasoning = true
+                    liveIsTextStreaming = false
+                    if (liveStreamPhaseStartedAt == null) liveStreamPhaseStartedAt = clock()
+                    presentationState.value = currentPresentationLocked()
+                }
+                liveFrames.tryEmit(BotLiveFrame.ReasoningStarted)
+            }
+            is BotSessionLiveFrame.ToolCallProgress -> {
+                val trimmed = frame.name.trim()
+                if (trimmed.isNotEmpty()) {
+                    synchronized(lock) {
+                        liveIsReasoning = false
+                        liveIsTextStreaming = false
+                        if (liveStreamingToolName != trimmed) {
+                            liveStreamingToolName = trimmed
+                            liveStreamPhaseStartedAt = clock()
+                        }
+                        liveStreamingToolBytes = frame.bytes.coerceAtLeast(0)
+                        presentationState.value = currentPresentationLocked()
+                    }
+                    liveFrames.tryEmit(BotLiveFrame.ToolCallProgress(trimmed, frame.bytes.coerceAtLeast(0)))
+                }
             }
             is BotSessionLiveFrame.Event -> {
                 val event = (frame.event as? JsonObject) ?: return
@@ -751,11 +833,25 @@ class AppBotChatDriver(
                             runtime.mainSessionIdentifier()?.let { onTurnBoundary(it, true) }
                             val turn = (data["turn"] as? JsonNumber)?.asLongOrNull()?.toInt()
                             activeTurnId = turn?.let { "turn-$it" } ?: "turn"
+                            liveIsReasoning = false
+                            liveIsTextStreaming = false
+                            liveStreamingToolName = null
+                            liveStreamingToolBytes = 0
+                            liveStreamPhaseStartedAt = null
                             openTurnRecords.clear()
                             openTurnRecords += record
                             activity = BotActivityReducer.activity(openTurnRecords)
                         }
                         "step/start", "assistant/stream", "assistant/message", "tool/call", "tool/result" -> {
+                            if (type == "step/start" || type == "assistant/message" ||
+                                type == "tool/call" || type == "tool/result"
+                            ) {
+                                liveIsReasoning = false
+                                liveIsTextStreaming = false
+                                liveStreamingToolName = null
+                                liveStreamingToolBytes = 0
+                                liveStreamPhaseStartedAt = null
+                            }
                             if (activeTurnId != null) {
                                 openTurnRecords += record
                                 activity = BotActivityReducer.activity(openTurnRecords)
@@ -764,6 +860,11 @@ class AppBotChatDriver(
                         "turn/end" -> {
                             runtime.mainSessionIdentifier()?.let { onTurnBoundary(it, false) }
                             activeTurnId = null
+                            liveIsReasoning = false
+                            liveIsTextStreaming = false
+                            liveStreamingToolName = null
+                            liveStreamingToolBytes = 0
+                            liveStreamPhaseStartedAt = null
                             openTurnRecords.clear()
                             activity = null
                         }
@@ -998,8 +1099,71 @@ class AppBotChatDriver(
     private fun currentPresentationLocked(): BotRuntimePresentation = BotRuntimePresentation(
         fishState = if (activeTurnId != null) BotFishLifecycle.THINKING else BotFishLifecycle.IDLE,
         runningTurnID = activeTurnId,
-        activity = activity,
+        activity = resolveEffectiveActivityLocked(),
     )
+
+    /**
+     * The durable activity is only recomputed on committed events, so the
+     * between-event phases (reasoning, text streaming, streaming tool
+     * arguments) are layered on top here. A concrete running tool always wins.
+     */
+    private fun resolveEffectiveActivityLocked(): BotActivity? {
+        val base = activity
+        if (base?.status == BotActivityStatus.TOOL_RUNNING) return base
+        val now = clock()
+        val toolName = liveStreamingToolName
+        if (!toolName.isNullOrEmpty()) {
+            val bare = toolName.substringAfterLast("__").lowercase()
+            val kb = liveStreamingToolBytes / 1024
+            val (detail, category) = when {
+                bare == "xiaozhifirmwarebuild" ->
+                    (if (kb > 0) "正在编写固件代码 · $kb KB" else "正在编写固件代码") to
+                        BotActivityCategory.WRITING
+                bare == "xiaozhifirmwareflash" ->
+                    "正在准备写入固件" to BotActivityCategory.RUNNING
+                bare == "write" || bare == "edit" || bare == "str_replace_editor" ->
+                    (if (kb > 0) "正在编写代码 · $kb KB" else "正在编写代码") to
+                        BotActivityCategory.WRITING
+                bare == "bash" ->
+                    "正在准备命令" to BotActivityCategory.RUNNING
+                bare.startsWith("browser_") ->
+                    "正在准备操作浏览器" to BotActivityCategory.BROWSING
+                bare == "web_search" || bare == "web_fetch" ->
+                    "正在准备联网查询" to BotActivityCategory.SEARCHING
+                else ->
+                    "正在准备操作" to BotActivityCategory.WRITING
+            }
+            return BotActivity(
+                status = BotActivityStatus.TOOL_RUNNING,
+                detail = detail,
+                category = category,
+                startedAt = liveStreamPhaseStartedAt ?: base?.startedAt ?: now,
+            )
+        }
+        if (liveIsTextStreaming) {
+            return BotActivity(
+                status = BotActivityStatus.STREAMING,
+                detail = "正在回复",
+                category = BotActivityCategory.REPLYING,
+                startedAt = base?.startedAt ?: now,
+            )
+        }
+        if (liveIsReasoning &&
+            (base == null || base.category == BotActivityCategory.THINKING ||
+                base.category == BotActivityCategory.REVIEWING)
+        ) {
+            return BotActivity(
+                status = BotActivityStatus.THINKING,
+                detail = "正在思考…",
+                category = BotActivityCategory.THINKING,
+                startedAt = liveStreamPhaseStartedAt ?: base?.startedAt ?: now,
+            )
+        }
+        if (base != null && base.detail.isBlank() && activeTurnId != null) {
+            return base.copy(detail = "正在思考…")
+        }
+        return base
+    }
 
     private fun readUiEvents(): List<BotProjectionEvent> {
         synchronized(storeLock) {

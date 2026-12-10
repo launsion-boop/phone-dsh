@@ -3,6 +3,7 @@ package com.phonedsh.ui.bot.driver
 
 import com.phonedsh.agentcore.JsonObject
 import com.phonedsh.bot.rows.BotActionResult
+import com.phonedsh.bot.rows.BotRow
 import com.phonedsh.bot.rows.BotRowBatch
 import com.phonedsh.bot.rows.BotUserAction
 import com.phonedsh.ui.bot.state.BotRuntimePresentation
@@ -22,6 +23,12 @@ public sealed interface BotLiveFrame {
 
     /** One text delta of the model attempt that is streaming now. */
     public data class TextDelta(public val text: String) : BotLiveFrame
+
+    /** The model entered a reasoning/thinking phase before emitting visible text or tool calls. */
+    public data object ReasoningStarted : BotLiveFrame
+
+    /** Streaming tool-call arguments are arriving (`name` + accumulated argument bytes). */
+    public data class ToolCallProgress(public val name: String, public val bytes: Int) : BotLiveFrame
 
     /** One DSH event of the turn, unchanged. */
     public data class Event(public val event: JsonObject) : BotLiveFrame
@@ -74,4 +81,10 @@ public interface BotChatDriver {
 
     /** The durable fish lifecycle, running turn id, activity and one-shot. */
     public fun presentation(): Flow<BotRuntimePresentation>
+
+    /** Synchronous in-memory snapshot of already-projected rows for Frame-0 Bot switching. */
+    public fun cachedRowsSnapshot(): List<BotRow> = emptyList()
+
+    /** True once the driver's initial local SQLite/journal hydration has completed. */
+    public val initialHistoryLoaded: Boolean get() = true
 }

@@ -24,7 +24,9 @@ struct BotActivityBubble: View {
         max(height, value + 16)
     }
     /// The lifecycle's sentence, exactly what `BotHeaderPresence.line` carries.
-    let activity: BotActivity
+    let activity: BotActivity?
+    /// Whether the Bot turn is actively working right now (enables the 800ms gap hold).
+    var turnActive = true
     /// Waiting for the user or reporting a failure: no glint.
     var quiet = false
     /// A failure: danger tint.
@@ -39,6 +41,33 @@ struct BotActivityBubble: View {
     @Environment(\.botPageActive) private var pageActive
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.botActivityPrefersCrossFade) private var crossFadeOverride
+    /// Grok-Bot-parity pacing: 800ms dwell, 800ms gap hold, 2.5s thinking /
+    /// 5s generic quiet window, 220ms exit freeze, 60s timer.
+    @State private var pacer: BotActivityPacer
+    @State private var clockTask: Task<Void, Never>?
+
+    init(
+        activity: BotActivity?,
+        turnActive: Bool = true,
+        quiet: Bool = false,
+        problem: Bool = false,
+        maxWidth: CGFloat = .infinity
+    ) {
+        self.activity = activity
+        self.turnActive = turnActive
+        self.quiet = quiet
+        self.problem = problem
+        self.maxWidth = maxWidth
+        var initial = BotActivityPacer()
+        initial.receive(
+            activity,
+            turnActive: turnActive,
+            urgent: quiet || problem,
+            problem: problem,
+            at: BotActivityLineState.now
+        )
+        _pacer = State(initialValue: initial)
+    }
 
     private var animated: Bool { !reduceMotion && pageActive && !quiet && !problem }
     private var animatesGeometry: Bool {
@@ -49,26 +78,80 @@ struct BotActivityBubble: View {
                 weight: legibilityWeight == .bold ? .semibold : .regular)
     }
 
-    var body: some View {
-        BotActivityText(activity: activity, urgent: quiet || problem) { text, presented in
-            let displayText = BotActivityPhrases.bubbleDisplayText(
-                for: text, category: presented?.category, problem: problem)
-            let showsBubble = problem || !displayText.isEmpty
+    /// The pacer publishes synchronously only when its inputs change; an urgent
+    /// (waiting/problem) presentation must never show a stale queued sentence.
+    private var presentedPacer: BotActivityPacer {
+        guard quiet || problem,
+              let activity,
+              !BotActivityPacer.isSameStep(pacer.shown, activity) else {
+            return pacer
+        }
+        var current = pacer
+        current.receive(activity, turnActive: turnActive, urgent: true, problem: problem,
+                        at: BotActivityLineState.now)
+        return current
+    }
 
-            ZStack(alignment: .leading) {
-                if showsBubble {
-                    bubbleSurface(text: displayText)
-                        .transition(animated ? .opacity : .identity)
-                        .accessibilityHidden(false)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(displayText)
-                        .accessibilityIdentifier("bot.activity.bubble")
-                }
+    var body: some View {
+        let resolved = presentedPacer
+        let displayText = resolved.displayText
+        let showsBubble = resolved.isVisible && (problem || !displayText.isEmpty)
+
+        ZStack(alignment: .leading) {
+            if showsBubble || (resolved.isExiting && !displayText.isEmpty) {
+                bubbleSurface(text: displayText)
+                    .opacity(showsBubble ? 1 : 0)
+                    .accessibilityHidden(!showsBubble)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(displayText)
+                    .accessibilityIdentifier("bot.activity.bubble")
             }
-            .frame(height: Self.bandHeight(forLineHeight: scaledLineHeight))
-            .frame(maxWidth: maxWidth, alignment: .leading)
-            .animation(animated ? .easeOut(duration: 0.22) : nil, value: showsBubble)
-            .animation(animatesGeometry ? .easeOut(duration: 0.22) : nil, value: displayText)
+        }
+        .frame(height: Self.bandHeight(forLineHeight: scaledLineHeight))
+        .frame(maxWidth: maxWidth, alignment: .leading)
+        .animation(animated ? .easeOut(duration: 0.22) : nil, value: showsBubble)
+        .animation(animatesGeometry ? .easeOut(duration: 0.22) : nil, value: displayText)
+        .onAppear { receiveInput() }
+        .onDisappear {
+            clockTask?.cancel()
+            clockTask = nil
+        }
+        .onChange(of: activity) { _, _ in receiveInput() }
+        .onChange(of: turnActive) { _, _ in receiveInput() }
+        .onChange(of: quiet) { _, _ in receiveInput() }
+        .onChange(of: problem) { _, _ in receiveInput() }
+        .onChange(of: pageActive) { _, _ in
+            clockTask?.cancel()
+            clockTask = nil
+            if pageActive { receiveInput() }
+        }
+    }
+
+    private func receiveInput() {
+        pacer.receive(
+            activity,
+            turnActive: turnActive,
+            urgent: quiet || problem,
+            problem: problem,
+            at: BotActivityLineState.now
+        )
+        scheduleClock()
+    }
+
+    /// One task that wakes at the pacer's single earliest deadline, so the
+    /// bubble never runs a per-frame timer and never rotates mid-step.
+    private func scheduleClock() {
+        clockTask?.cancel()
+        clockTask = nil
+        guard pageActive, pacer.nextDeadline != nil else { return }
+        clockTask = Task { @MainActor in
+            while !Task.isCancelled {
+                guard let target = pacer.nextDeadline else { return }
+                let delay = max(0, target - BotActivityLineState.now)
+                try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+                guard !Task.isCancelled else { return }
+                pacer.tick(at: BotActivityLineState.now)
+            }
         }
     }
 

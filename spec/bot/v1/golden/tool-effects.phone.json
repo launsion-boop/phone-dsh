@@ -73,6 +73,27 @@
       }
     },
     {
+      "name": "SetStatus",
+      "args": {
+        "status": "正在查东京周五航班"
+      },
+      "policy": "auto",
+      "effect": {
+        "tool": "SetStatus",
+        "operation": "ui.SetStatus",
+        "resource": "*",
+        "target": "*",
+        "mutability": "read",
+        "policy": "auto",
+        "label": "更新状态提示",
+        "detail": "工具 SetStatus（status=正在查东京周五航班）",
+        "ui": true,
+        "execution": null,
+        "known": true,
+        "isMcp": false
+      }
+    },
+    {
       "name": "ReadMemory",
       "args": {
         "path": "user/profile.md"

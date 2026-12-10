@@ -52,6 +52,13 @@ class RoutineScheduler(
     private val active = LinkedHashMap<String, ActiveRun>()
     private val scheduledNotifications = LinkedHashMap<String, RoutineScheduledNotification>()
     private val earlyApprovalDecisions = HashMap<String, Triple<Boolean, Boolean, Boolean>>()
+    /**
+     * True after at least one full notification reconciliation has queried the
+     * OS pending queue. Periodic ticks skip redundant queries when no routines
+     * exist or nothing changed inside the audit window.
+     */
+    private var notificationsBootReconciled = false
+    private var lastNotificationAuditAt: Long? = null
     private var ticking = false
     private var stopped = false
     private var timer: Thread? = null
@@ -199,7 +206,7 @@ class RoutineScheduler(
         } finally {
             ticking = false
         }
-        syncNotifications()
+        syncNotifications(periodic = true)
     }
 
     /** Cancels the running attempt of one routine (the information page's stop). */
@@ -328,6 +335,15 @@ class RoutineScheduler(
 
     @Synchronized
     fun syncNotifications() {
+        syncNotifications(periodic = false)
+    }
+
+    /**
+     * - `periodic = true` (the 5s tick) may skip a redundant OS query when the
+     *   desired set is unchanged inside [NOTIFICATION_AUDIT_INTERVAL_MS];
+     *   explicit calls, recovery and any desired/scheduled diff reconcile now.
+     */
+    private fun syncNotifications(periodic: Boolean) {
         val notifications = notifications ?: return
         val now = clock()
         val settings = settingsProvider().normalized()
@@ -350,8 +366,24 @@ class RoutineScheduler(
         desired.sortWith(compareBy({ it.fireAt }, { it.identifier }))
         val trimmed = desired.take(MAX_SCHEDULED_NOTIFICATIONS)
         val desiredIds = trimmed.map { it.identifier }.toSet()
+        if (periodic && notificationsBootReconciled) {
+            if (trimmed.isEmpty() && scheduledNotifications.isEmpty()) {
+                return
+            }
+            val lastAudit = lastNotificationAuditAt
+            if (trimmed.size == scheduledNotifications.size &&
+                trimmed.all { scheduledNotifications[it.identifier] == it } &&
+                lastAudit != null &&
+                now >= lastAudit &&
+                (now - lastAudit) < NOTIFICATION_AUDIT_INTERVAL_MS
+            ) {
+                return
+            }
+        }
         val prefix = "routine-due:$botId:"
         val pending = notifications.pendingIdentifiers(prefix).toSet()
+        notificationsBootReconciled = true
+        lastNotificationAuditAt = now
         val existingSignatures = LinkedHashMap(scheduledNotifications)
         val stale = (pending - desiredIds) + scheduledNotifications.keys.filter { it !in desiredIds }
         if (stale.isNotEmpty()) {
@@ -703,5 +735,6 @@ class RoutineScheduler(
         const val DEFAULT_TICK_INTERVAL_MS: Long = 5_000
         const val DEFAULT_RUN_TIMEOUT_MS: Long = 600_000
         const val DEFAULT_CANCEL_GRACE_MS: Long = 5_000
+        const val NOTIFICATION_AUDIT_INTERVAL_MS: Long = 60_000L
     }
 }

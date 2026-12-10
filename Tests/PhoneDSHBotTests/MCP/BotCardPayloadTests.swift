@@ -190,7 +190,10 @@ final class BotCardPayloadTests: XCTestCase {
 
     func testCatalogRegistersExactlyP0AndVolatileContext() {
         XCTAssertEqual(BotToolCatalog.definitions.map(\.name), BotToolCatalog.p0Names)
-        XCTAssertEqual(BotToolCatalog.allDefinitions.count, 23)
+        XCTAssertEqual(BotToolCatalog.allDefinitions.count, 24)
+        XCTAssertTrue(BotToolCatalog.allDefinitions.contains {
+            $0.name == BotToolCatalog.setStatusName
+        })
         XCTAssertTrue(BotToolCatalog.allDefinitions.contains {
             $0.name == BotFeedbackTools.definition.name
         })

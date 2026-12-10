@@ -45,6 +45,16 @@ public actor RoutineScheduler {
     private var ticking = false
     private var active: Set<String> = []
     private var scheduledNotifications: [String: RoutineScheduledNotification] = [:]
+    /// True after at least one full notification reconciliation has queried the
+    /// OS pending queue. Periodic 5s ticks skip redundant queries when no
+    /// routines exist or nothing changed since the last audit window.
+    private var notificationsBootReconciled = false
+    private var lastNotificationAuditAt: Int64?
+    /// Periodic audit interval for detecting out-of-band OS notification purges
+    /// when scheduled routines have not changed. Explicit `syncNotifications()`,
+    /// `recover()`, `applySettingsChange()`, and any diff between `desired` and
+    /// `scheduledNotifications` reconcile immediately.
+    private static let notificationAuditIntervalMs: Int64 = 60_000
     /// Decisions that arrived before the run finished persisting
     /// `waiting-approval`. The park path applies these immediately.
     private var earlyApprovalDecisions: [String: (allowed: Bool, expired: Bool, cancelled: Bool)] = [:]
@@ -161,6 +171,9 @@ public actor RoutineScheduler {
 
     @discardableResult
     public func recover() async throws -> [RoutineRecoveryAction] {
+        if let proactive {
+            _ = await proactive.restoreAccounting()
+        }
         let now = nowProvider()
         let actions = try await machine.recover(botId: botId, now: now, leaseOwner: leaseOwner)
         try await inbox.recover()
@@ -174,6 +187,7 @@ public actor RoutineScheduler {
         }
         await syncNotifications()
         await notifyDemandChanged()
+        markPrepared()
         return actions
     }
 
@@ -229,7 +243,7 @@ public actor RoutineScheduler {
             await execute(claim, startedAt: startedAt)
             active.remove(routine.id)
         }
-        await syncNotifications()
+        await syncNotifications(periodic: true)
         await notifyDemandChanged()
     }
 
@@ -587,6 +601,12 @@ public actor RoutineScheduler {
     /// Safe to call from a tick, after startup recovery, or immediately after
     /// the settings page writes a new value.
     public func syncNotifications() async {
+        await syncNotifications(periodic: false)
+    }
+
+    /// - Parameter periodic: `true` from the 5s tick, which may skip a redundant
+    ///   OS query when nothing changed inside the audit window.
+    private func syncNotifications(periodic: Bool) async {
         guard let notifications else { return }
         let now = nowProvider()
         let settings = settingsProvider().normalized()
@@ -613,8 +633,23 @@ public actor RoutineScheduler {
         desired = Array(desired.prefix(Self.maxScheduledNotifications))
         let desiredIDs = Set(desired.map(\.identifier))
 
+        if periodic && notificationsBootReconciled {
+            if desired.isEmpty && scheduledNotifications.isEmpty {
+                return
+            }
+            if desired.count == scheduledNotifications.count
+                && desired.allSatisfy({ scheduledNotifications[$0.identifier] == $0 }),
+               let lastAudit = lastNotificationAuditAt,
+               now >= lastAudit,
+               (now - lastAudit) < Self.notificationAuditIntervalMs {
+                return
+            }
+        }
+
         let prefix = "routine-due:\(botId):"
         let pending = Set(await notifications.pendingIdentifiers(prefix: prefix))
+        notificationsBootReconciled = true
+        lastNotificationAuditAt = now
         let existingSignatures = scheduledNotifications
         let stale = pending.subtracting(desiredIDs).union(
             scheduledNotifications.keys.filter { !desiredIDs.contains($0) })

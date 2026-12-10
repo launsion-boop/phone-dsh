@@ -38,17 +38,18 @@ public class BotToolCatalog(
 
     /**
      * The order frozen by `mcp-rpc-cases.phone.json` (`tools-list-static-with-native-merge`):
-     * P0, team, FishAction, BotVolatileContext, attach_to_model, RecordFeedback, and for the
-     * static (Worker) list BotDecisionContext.
+     * P0, team, FishAction, SetStatus, BotVolatileContext, attach_to_model, RecordFeedback, and for
+     * the static (Worker) list BotDecisionContext.
      *
      * As in the Swift reference, the static list is `workerDefinitions` and an identified
      * caller gets `allDefinitions(roster:callerBotID:)`, which does not list the internal
-     * BotDecisionContext tool (`tools-list-per-caller-hides-create-teammate` counts 23).
+     * BotDecisionContext tool (`tools-list-per-caller-hides-create-teammate` counts 24).
      * The runtime answers that tool before the per-caller check (decision-context.md §1.7).
      */
     override fun definitions(callerBotId: String?): List<BotMCPToolDefinition> {
         val team = teamDefinitions(callerBotId)
-        val all = p0 + team + fishAction + volatileContext + attachToModel + RECORD_FEEDBACK_DEFINITION
+        val all = p0 + team + fishAction + SET_STATUS_DEFINITION + volatileContext + attachToModel +
+            RECORD_FEEDBACK_DEFINITION
         return if (callerBotId == null) all + DECISION_CONTEXT_DEFINITION else all
     }
 
@@ -85,6 +86,9 @@ public class BotToolCatalog(
         public const val ATTACH_TO_MODEL_NAME: String = "attach_to_model"
         public const val FISH_ACTION_NAME: String = "FishAction"
 
+        /** Grok-Bot-style live activity status tool (`SetStatus`). */
+        public const val SET_STATUS_NAME: String = "SetStatus"
+
         /** G-2 feedback tool (`spec/bot/v2/record-feedback-tool.json`). */
         public const val RECORD_FEEDBACK_NAME: String = "RecordFeedback"
 
@@ -104,9 +108,10 @@ public class BotToolCatalog(
             "show_attachment", "show_document", "show_progress", "show_checklist", "show_link",
         )
 
-        /** §8.1: P0 + BotVolatileContext + the additive vision and G-2 tools. */
+        /** §8.1: P0 + BotVolatileContext + the additive vision, SetStatus and G-2 tools. */
         public fun isRegistered(name: String): Boolean =
             name == VOLATILE_CONTEXT_NAME || name == ATTACH_TO_MODEL_NAME ||
+                name == SET_STATUS_NAME ||
                 name == RECORD_FEEDBACK_NAME || name == DECISION_CONTEXT_NAME ||
                 P0_NAMES.contains(name)
 
@@ -427,6 +432,39 @@ public class BotToolCatalog(
         private fun int(value: Int): JsonNumber = JsonNumber(value.toString())
         private fun boundedInt(min: Int, max: Int): JsonObject =
             obj("type" to JsonString("integer"), "minimum" to int(min), "maximum" to int(max))
+
+        /**
+         * Live activity status tool (`SetStatus`, spec/bot/v1/tool-contracts.md §13).
+         *
+         * The description is byte-identical to the Swift reference
+         * (`BotToolCatalog.setStatusDescription`) so both ends advertise one contract.
+         */
+        public val SET_STATUS_DEFINITION: BotMCPToolDefinition = BotMCPToolDefinition(
+            name = SET_STATUS_NAME,
+            description = "Update the ephemeral live status line shown above the chat composer during " +
+                "multi-step work. Pass one concise user-language progress phrase (about 4-19 Chinese " +
+                "characters or up to 60 Latin characters) naming the current task object and step (for " +
+                "example '正在查东京周五航班' or 'Checking flight prices'). Always emit SetStatus IN PARALLEL " +
+                "in the same assistant turn alongside real tool call(s) that lack an `activity` field or " +
+                "when batching multiple tools into one phase label — never spend a standalone turn on " +
+                "SetStatus before calling tools. Skip SetStatus for single calls that already carry " +
+                "`activity` / `bash.description` / `Task.task_title`, and never call SetStatus alone on " +
+                "quick or tool-free pure-reasoning replies. Never put raw commands, full paths, long URLs, " +
+                "internal IDs, or credentials here; has no side effects.",
+            inputSchema = obj(
+                "type" to JsonString("object"),
+                "properties" to obj(
+                    "status" to obj(
+                        "type" to JsonString("string"),
+                        "minLength" to int(1),
+                        "maxLength" to int(80),
+                        "description" to JsonString("Concise user-language progress phrase for the live status indicator."),
+                    ),
+                ),
+                "required" to strings("status"),
+                "additionalProperties" to JsonBool(false),
+            ),
+        )
 
         /** `BotFeedbackTools.definition`, verbatim from `record-feedback-tool.json`. */
         public val RECORD_FEEDBACK_DEFINITION: BotMCPToolDefinition = BotMCPToolDefinition(

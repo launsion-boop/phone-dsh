@@ -103,7 +103,7 @@ class BotToolCatalogGoldenTest {
     }
 
     @Test
-    fun staticCatalogIsTheFrozenTwentyFourWithTeamTools() {
+    fun staticCatalogIsTheFrozenTwentyFiveWithTeamTools() {
         val names = catalog.definitions(null).map { it.name }
         assertEquals(
             listOf(
@@ -111,7 +111,8 @@ class BotToolCatalogGoldenTest {
                 "show_checklist", "show_link", "UpdateMemory", "ReadMemory", "RecallMemory",
                 "Task", "AwaitTask", "StopSubagent", "UpdateRoutine", "ListRoutines",
                 "RequestApproval", "SendToUser", "SendToAgent", "CreateTeammate", "FishAction",
-                "BotVolatileContext", "attach_to_model", "RecordFeedback", "BotDecisionContext",
+                "SetStatus", "BotVolatileContext", "attach_to_model", "RecordFeedback",
+                "BotDecisionContext",
             ),
             names,
         )

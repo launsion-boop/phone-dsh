@@ -257,11 +257,16 @@ enum BotActivityPhrases {
         return nil
     }
 
-    /// Trim whitespace and sentence-final punctuation, then cap the status
-    /// text at 20 characters including the ellipsis.
+    /// Trim whitespace, strip a leading `"is "` (Grok-Bot `qDt` style) and
+    /// sentence-final punctuation, reject credential-like strings, and cap at
+    /// 28 characters for CJK text or 60 characters for Latin text.
     static func cleanedModelText(_ raw: String?) -> String? {
         guard var text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             return nil
+        }
+        text = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        if let range = text.range(of: #"^is\s+"#, options: [.regularExpression, .caseInsensitive]) {
+            text.removeSubrange(range)
         }
         let punctuation = CharacterSet(charactersIn: "。！？!?；;，,、.…")
         while let scalar = text.unicodeScalars.last, punctuation.contains(scalar) {
@@ -269,7 +274,15 @@ enum BotActivityPhrases {
         }
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        if text.count > 20 { return String(text.prefix(19)) + "…" }
+        if BotActivityEvidence.containsCredential(text) { return nil }
+        if let first = text.first, first.isASCII, first.isLetter {
+            text = first.uppercased() + text.dropFirst()
+        }
+        let hasCJK = text.unicodeScalars.contains {
+            (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value)
+        }
+        let limit = hasCJK ? 28 : 60
+        if text.count > limit { return String(text.prefix(limit - 1)) + "…" }
         return text
     }
 
@@ -319,6 +332,21 @@ enum BotActivityPhrases {
     }
 
     // MARK: - Generic phrases
+
+    /// Bilingual Grok-Bot-aligned thinking & working pools: the pacer reveals
+    /// one of these after its quiet window instead of rotating mid-step.
+    static let chineseThinkingPool = ["正在仔细思考", "正在琢磨", "正在整理思路"]
+    static let englishThinkingPool = ["Thinking it through", "Mulling it over", "Putting it together"]
+    static let chineseWorkingPool = ["正在处理", "正在推进中", "马上就好"]
+    static let englishWorkingPool = [
+        "Working on it", "Making progress", "Getting it done", "Handling it", "Chipping away",
+    ]
+
+    /// Deterministically pick a thinking phrase for a turn from its timestamp seed.
+    static func thinkingPhrase(english: Bool, seed: Int64) -> String {
+        let pool = english ? englishThinkingPool : chineseThinkingPool
+        return pool[Int(abs(seed) % Int64(pool.count))]
+    }
 
     /// Phrases used only when the activity has no model description and no
     /// concrete tool target. Thinking/reviewing/generic/replying each have
@@ -384,7 +412,11 @@ enum BotActivityPhrases {
     static func textWithDurationSuffix(_ base: String, for activity: BotActivity,
                                        now: Int64) -> String {
         let minutes = sustainedMinutes(for: activity, now: now)
-        return minutes > 0 ? "\(base) · \(minutes) 分钟" : base
+        guard minutes > 0 else { return base }
+        let hasCJK = base.unicodeScalars.contains {
+            (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value)
+        }
+        return hasCJK ? "\(base) · \(minutes) 分钟" : "\(base) · \(minutes)m"
     }
 
     /// The drawer keeps one stable line: the activity detail, or the category's
@@ -521,7 +553,10 @@ struct BotActivityLineState: Equatable {
     private mutating func updateDeadline(now: Int64) {
         var deadlines: [Int64] = []
         if let pendingAt, pending != nil {
-            deadlines.append(max(now, pendingAt))
+            // If the minimum dwell already elapsed (or equals `now`), schedule an
+            // immediate next-millisecond wake instead of letting the trailing
+            // `> now` filter drop the deadline and strand `pending` forever.
+            deadlines.append(max(now + 1, pendingAt))
         }
         if let activity {
             if activity.detail.isEmpty {
@@ -585,12 +620,17 @@ extension BotActivityPhrases {
         }
         let tail = String(text[range.lowerBound...])
         let afterDot = text[range.upperBound...]
-        guard afterDot.hasSuffix(" 分钟"),
-              afterDot.dropLast(3).allSatisfy(\.isNumber),
-              !afterDot.dropLast(3).isEmpty else {
-            return (text, nil)
+        if afterDot.hasSuffix(" 分钟"),
+           !afterDot.dropLast(3).isEmpty,
+           afterDot.dropLast(3).allSatisfy(\.isNumber) {
+            return (String(text[..<range.lowerBound]), tail)
         }
-        return (String(text[..<range.lowerBound]), tail)
+        if afterDot.hasSuffix("m"),
+           !afterDot.dropLast(1).isEmpty,
+           afterDot.dropLast(1).allSatisfy(\.isNumber) {
+            return (String(text[..<range.lowerBound]), tail)
+        }
+        return (text, nil)
     }
 
     static func shouldSuppressActivityBubble(text: String,
@@ -616,6 +656,326 @@ extension BotActivityPhrases {
                                   category: BotActivityCategory? = nil,
                                   problem: Bool) -> String {
         shouldSuppressActivityBubble(text: text, category: category, problem: problem) ? "" : text
+    }
+
+    /// Only suppress generic streaming-reply placeholders once assistant text is
+    /// visibly streaming in the transcript. Thinking, waiting, reviewing and
+    /// code-writing phases stay visible so the pacer's quiet window decides when
+    /// they appear instead of hiding them for the whole step.
+    private static let suppressedReplyPlaceholders: Set<String> = [
+        "正在回复", "正在回复…", "正在回复...", "组织语言", "组织语言…", "写回复中", "写回复中…",
+        "正在输入", "正在输入…", "正在输入...",
+        "Replying", "Replying…", "Replying...", "Typing", "Typing…", "Typing...",
+    ]
+
+    /// Resolve the text the pacer may reveal. Error notices (`problem == true`)
+    /// always render verbatim; a generic streaming-reply placeholder resolves to
+    /// `""` because the transcript already shows the streaming answer.
+    static func bubbleDisplayText(for text: String, problem: Bool) -> String {
+        if problem { return text }
+        let body = splitDurationSuffix(text).body
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty, !suppressedReplyPlaceholders.contains(body) else {
+            return ""
+        }
+        return text
+    }
+}
+
+/// Grok-Bot-parity pacing state machine for the live chat activity bubble above
+/// the composer:
+/// - Semantic same-step dedup (same category + base text preserves dwell & 60s timer)
+/// - 800ms minimum dwell + single-slot latest-wins queue
+/// - 800ms gap hold when a concrete step briefly drops to nil or a generic
+///   thinking/working phrase while the turn is still active
+/// - Pre-reveal quiet window: pure thinking 2,500ms, generic working 5,000ms;
+///   concrete tool / SetStatus / reviewing / waiting / problem reveal at 0ms
+/// - 220ms exit freeze so the fade-out keeps the last visible sentence
+/// - No 2.4s mid-step rotation; one earliest wake deadline
+struct BotActivityPacer: Equatable {
+    static let minimumDwellMillis: Int64 = 800
+    static let gapHoldMillis: Int64 = 800
+    static let thinkingQuietMillis: Int64 = 2_500
+    static let genericQuietMillis: Int64 = 5_000
+    static let exitFreezeMillis: Int64 = 220
+    static let minuteMillis: Int64 = 60_000
+
+    private static let genericThinkingBodies: Set<String> = [
+        "", "思考中", "思考中…", "正在思考", "正在思考…", "整理思绪", "整理思绪…",
+        "准备下一步", "准备下一步…",
+        "正在仔细思考", "正在仔细思考…", "正在琢磨", "正在琢磨…", "正在整理思路", "正在整理思路…",
+        "Thinking", "Thinking…", "Thinking it through", "Mulling it over", "Putting it together",
+    ]
+    private static let genericWorkingBodies: Set<String> = [
+        "", "等待响应", "处理中", "处理中…", "正在处理", "正在处理…", "正在推进中", "正在推进中…",
+        "马上就好", "马上就好…",
+        "Working", "Working…", "Working on it", "Making progress", "Getting it done",
+        "Handling it", "Chipping away",
+    ]
+
+    private(set) var shown: BotActivity?
+    /// Formatted display text (including the duration suffix when >= 60s); stays
+    /// frozen during the 220ms exit window so the opacity fade never flashes empty.
+    private(set) var displayText: String = ""
+    /// Whether the bubble should be visible right now (false during the quiet
+    /// window and the exit fade).
+    private(set) var isVisible: Bool = false
+    /// Whether the pacer is holding the last sentence during the 220ms exit fade.
+    private(set) var isExiting: Bool = false
+    /// Single earliest future timestamp at which `tick(at:)` must run.
+    private(set) var nextDeadline: Int64?
+
+    private var turnStartedAt: Int64?
+    private var displayedAt: Int64 = 0
+    private var stepStartedAt: Int64 = 0
+    private var queued: BotActivity?
+    private var gapHoldUntil: Int64?
+    private var pendingGapFallback: BotActivity?
+    private var exitUntil: Int64?
+    private var currentUrgent = false
+    private var currentProblem = false
+
+    mutating func receive(
+        _ rawNext: BotActivity?,
+        turnActive: Bool,
+        urgent: Bool = false,
+        problem: Bool = false,
+        at now: Int64
+    ) {
+        currentUrgent = urgent
+        currentProblem = problem
+        let effectiveNext: BotActivity? = rawNext.flatMap { candidate in
+            if problem || urgent { return candidate }
+            let resolved = Self.baseText(for: candidate)
+            return BotActivityPhrases.bubbleDisplayText(for: resolved, problem: false).isEmpty
+                ? nil : candidate
+        }
+
+        // Urgent (problem or waiting for the user) bypasses dwell, gap hold and
+        // the quiet window.
+        if problem || urgent, let next = effectiveNext {
+            exitUntil = nil
+            isExiting = false
+            gapHoldUntil = nil
+            pendingGapFallback = nil
+            queued = nil
+            if turnStartedAt == nil { turnStartedAt = now }
+            commitShown(next, at: now, preserveTimer: Self.isSameStep(shown, next))
+            recompute(at: now, urgent: true, problem: problem)
+            return
+        }
+
+        if effectiveNext == nil {
+            if turnActive, let current = shown, Self.isConcrete(current), !isExiting {
+                // Brief gap between two concrete steps while the turn is active.
+                queued = nil
+                pendingGapFallback = nil
+                if gapHoldUntil == nil { gapHoldUntil = now + Self.gapHoldMillis }
+                if let holdUntil = gapHoldUntil, now < holdUntil {
+                    recompute(at: now, urgent: false, problem: false)
+                    return
+                }
+            }
+            gapHoldUntil = nil
+            pendingGapFallback = nil
+            queued = nil
+            enterExitOrIdle(at: now, turnActive: turnActive)
+            return
+        }
+
+        guard let next = effectiveNext else { return }
+
+        if isExiting {
+            isExiting = false
+            exitUntil = nil
+        }
+
+        if turnStartedAt == nil {
+            turnStartedAt = next.startedAt > 0 ? min(now, next.startedAt) : now
+        } else if next.startedAt > 0, let existing = turnStartedAt, next.startedAt < existing {
+            turnStartedAt = next.startedAt
+        }
+
+        // Same semantic step: update in place without resetting dwell or the
+        // 60s timer.
+        if Self.isSameStep(shown, next) {
+            gapHoldUntil = nil
+            pendingGapFallback = nil
+            queued = nil
+            shown = next
+            recompute(at: now, urgent: false, problem: false)
+            return
+        }
+
+        // Gap hold: a concrete step replaced by a generic phrase while the turn
+        // is still active keeps the concrete sentence for 800ms.
+        if turnActive, let current = shown, Self.isConcrete(current), !Self.isConcrete(next) {
+            queued = nil
+            pendingGapFallback = next
+            if gapHoldUntil == nil { gapHoldUntil = now + Self.gapHoldMillis }
+            if let holdUntil = gapHoldUntil, now < holdUntil {
+                recompute(at: now, urgent: false, problem: false)
+                return
+            }
+            gapHoldUntil = nil
+            pendingGapFallback = nil
+        } else {
+            gapHoldUntil = nil
+            pendingGapFallback = nil
+        }
+
+        // Commit now when nothing is shown, when the shown step is still inside
+        // its invisible quiet window and a concrete step arrives, or once the
+        // minimum dwell has elapsed.
+        let currentlyQuiet = shown != nil && !isVisible
+        let canCommitNow = shown == nil
+            || (currentlyQuiet && Self.isConcrete(next))
+            || (now - displayedAt >= Self.minimumDwellMillis)
+
+        if canCommitNow {
+            queued = nil
+            commitShown(next, at: now, preserveTimer: false)
+        } else {
+            queued = next
+        }
+        recompute(at: now, urgent: false, problem: false)
+    }
+
+    mutating func tick(at now: Int64) {
+        if let exit = exitUntil, now >= exit {
+            resetToIdle()
+            return
+        }
+        if let holdUntil = gapHoldUntil, now >= holdUntil {
+            gapHoldUntil = nil
+            let fallback = pendingGapFallback
+            pendingGapFallback = nil
+            if let fallback {
+                commitShown(fallback, at: now, preserveTimer: false)
+            } else {
+                enterExitOrIdle(at: now, turnActive: false)
+                return
+            }
+        }
+        if let queued, now - displayedAt >= Self.minimumDwellMillis {
+            self.queued = nil
+            commitShown(queued, at: now, preserveTimer: false)
+        }
+        recompute(at: now, urgent: currentUrgent, problem: currentProblem)
+    }
+
+    private mutating func commitShown(_ next: BotActivity, at now: Int64, preserveTimer: Bool) {
+        shown = next
+        if !preserveTimer {
+            displayedAt = now
+            stepStartedAt = next.startedAt > 0 ? next.startedAt : now
+        }
+    }
+
+    private mutating func enterExitOrIdle(at now: Int64, turnActive: Bool) {
+        if isVisible && !displayText.isEmpty {
+            isExiting = true
+            isVisible = false
+            exitUntil = now + Self.exitFreezeMillis
+            nextDeadline = exitUntil
+        } else if isExiting, let exit = exitUntil, now < exit {
+            isVisible = false
+            nextDeadline = exit
+        } else {
+            resetToIdle(keepTurnStart: turnActive)
+        }
+    }
+
+    private mutating func resetToIdle(keepTurnStart: Bool = false) {
+        shown = nil
+        displayText = ""
+        isVisible = false
+        isExiting = false
+        nextDeadline = nil
+        displayedAt = 0
+        stepStartedAt = 0
+        queued = nil
+        gapHoldUntil = nil
+        pendingGapFallback = nil
+        exitUntil = nil
+        currentUrgent = false
+        currentProblem = false
+        if !keepTurnStart { turnStartedAt = nil }
+    }
+
+    private mutating func recompute(at now: Int64, urgent: Bool, problem: Bool) {
+        guard let current = shown else {
+            if !isExiting {
+                displayText = ""
+                isVisible = false
+                nextDeadline = nil
+            }
+            return
+        }
+
+        let quietMs = (urgent || problem) ? nil : Self.quietWindowMillis(for: current)
+        let origin = turnStartedAt ?? displayedAt
+        let quietUntil = quietMs.map { origin + $0 }
+        let inQuiet = quietUntil.map { now < $0 } ?? false
+
+        if inQuiet {
+            isVisible = false
+            displayText = ""
+        } else {
+            isVisible = true
+            let base = Self.baseText(for: current)
+            let timerActivity = BotActivity(
+                status: current.status,
+                detail: current.detail,
+                category: current.category,
+                startedAt: stepStartedAt
+            )
+            displayText = BotActivityPhrases.textWithDurationSuffix(base, for: timerActivity, now: now)
+        }
+
+        var deadlines: [Int64] = []
+        if let quietUntil, quietUntil > now { deadlines.append(quietUntil) }
+        if let holdUntil = gapHoldUntil, holdUntil > now { deadlines.append(holdUntil) }
+        if queued != nil {
+            // Never let the `> now` filter drop a due queued item to nil, which
+            // would stop the clock loop and leave the previous step on screen.
+            deadlines.append(max(now + 1, displayedAt + Self.minimumDwellMillis))
+        }
+        if !inQuiet, stepStartedAt > 0 {
+            let elapsed = max(0, now - stepStartedAt)
+            let nextMin = (elapsed / Self.minuteMillis) + 1
+            deadlines.append(stepStartedAt + nextMin * Self.minuteMillis)
+        }
+        if let exit = exitUntil, exit > now { deadlines.append(exit) }
+        nextDeadline = deadlines.filter { $0 > now }.min()
+    }
+
+    static func baseText(for activity: BotActivity) -> String {
+        let trimmed = activity.detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        return BotActivityPhrases.primaryPhrase(for: activity.category)
+    }
+
+    static func isSameStep(_ left: BotActivity?, _ right: BotActivity?) -> Bool {
+        guard let left, let right else { return left == nil && right == nil }
+        return left.category == right.category && baseText(for: left) == baseText(for: right)
+    }
+
+    static func quietWindowMillis(for activity: BotActivity) -> Int64? {
+        if activity.status == .toolRunning { return nil }
+        if activity.category == .waiting || activity.category == .reviewing { return nil }
+        let base = baseText(for: activity)
+        if activity.category == .thinking, genericThinkingBodies.contains(base) {
+            return thinkingQuietMillis
+        }
+        if activity.category == .generic, genericWorkingBodies.contains(base) {
+            return genericQuietMillis
+        }
+        return nil
+    }
+
+    static func isConcrete(_ activity: BotActivity) -> Bool {
+        quietWindowMillis(for: activity) == nil && activity.category != .replying
     }
 }
 

@@ -61,8 +61,11 @@ const AUTO_TOOLS = new Set([
   // Team tools are auto-policy but audited by the App: SendToAgent is an
   // external send and CreateTeammate creates a local Bot. Neither asks the
   // user for another approval card. FishAction is cosmetic only; playing a
-  // gesture must never block a turn behind an approval card.
-  'SendToAgent', 'CreateTeammate', 'FishAction',
+  // gesture must never block a turn behind an approval card. SetStatus only
+  // refreshes the ephemeral activity line (`ui.SetStatus`, zero side effects)
+  // and is emitted in parallel with real tools, so a card here would block the
+  // whole turn for a status phrase.
+  'SendToAgent', 'CreateTeammate', 'FishAction', 'SetStatus',
   // Device-app tools are App-owned (`BotMCPRuntime.executeDeviceApp`). Stage is
   // a static check classified `read + auto` (golden tool-effects.phone.json);
   // Install never uses a Worker card: the App raises its own once-only,

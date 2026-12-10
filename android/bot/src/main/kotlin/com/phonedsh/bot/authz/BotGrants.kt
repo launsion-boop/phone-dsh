@@ -268,13 +268,43 @@ public class BotGrantStore(
         }.filter {
             it.scope != BotGrantScope.SESSION || (it.sessionId != null && it.sessionId == sessionId)
         }.filter {
-            (it.tool == "*" || it.tool == effect.tool) &&
-                (it.operation == "*" || it.operation == effect.operation) &&
-                (it.resource == wantedResource || it.resource == wantedGrantScope)
+            matches(it, effect, wantedResource, wantedGrantScope)
         }.sortedWith(
             compareByDescending<BotGrant> { it.decision == BotGrantDecision.DENY }
                 .thenByDescending { specificity(it) },
         ).firstOrNull()
+    }
+
+    /**
+     * Exact instance, stable scope, or standing action class.
+     *
+     * A standing class grant is stored as `operation = <class>` and
+     * `resource = "*"`: the decision covers the class (`exec:delete`), not one
+     * path. It is checked after the exact rules so a specific deny/allow still
+     * wins, and the caller only reaches it when the effect names a class.
+     */
+    private fun matches(
+        grant: BotGrant,
+        effect: BotToolEffect,
+        wantedResource: String,
+        wantedGrantScope: String,
+    ): Boolean {
+        if (grant.tool != "*" && grant.tool != effect.tool) return false
+        if (grant.operation == "*" || grant.operation == effect.operation) {
+            // `resource == "*"` also reads grants written by the earlier
+            // experimental always build; new exact grants never store it.
+            return grant.resource == "*" ||
+                grant.resource == wantedResource ||
+                grant.resource == wantedGrantScope
+        }
+        val actionClass = effect.actionClass
+        if (actionClass != null &&
+            grant.operation == actionClass.wire &&
+            grant.resource == "*"
+        ) {
+            return true
+        }
+        return false
     }
 
     @Synchronized
@@ -403,9 +433,12 @@ public class BotGrantStore(
     }
 
     private fun specificity(grant: BotGrant): Int =
+        // A wildcard resource is the coarsest scope, so an exact deny or a
+        // directory/host grant outranks a class grant when both could match.
         (if (grant.botId == "*") 0 else 100) +
             (if (grant.tool == "*") 0 else 10) +
-            (if (grant.operation == "*") 0 else 5) + 1
+            (if (grant.operation == "*") 0 else 5) +
+            (if (grant.resource == "*") 0 else 5) + 1
 
     private fun newId(): String =
         "grant-" + UUID.randomUUID().toString().replace("-", "").lowercase().take(16)

@@ -147,13 +147,13 @@
         "command": "rm -rf /tmp/c6-approval"
       },
       "decision": "always",
-      "note": "The destructive bash effect cannot use a standing grant, so its card offers alwaysScope none and an always decision resolves to a consumed one-shot.",
+      "note": "Under action-class-v1 (spec/bot/v1/README.md §2.3), destructive rm commands classify as exec:delete and support a standing grant, so always + alwaysScope until resolves to scope until.",
       "expect": {
         "ok": true,
         "allowed": true,
         "pending": false,
         "approvalDecision": "always",
-        "scope": "once"
+        "scope": "until"
       }
     },
     {

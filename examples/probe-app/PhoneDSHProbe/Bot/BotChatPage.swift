@@ -445,6 +445,7 @@ struct BotChatPage: View {
                 if let activity = presence.line {
                     BotActivityBubble(
                         activity: activity,
+                        turnActive: presence.phase == BotHeaderPresence.Phase.working,
                         quiet: presence.lineIsQuiet,
                         problem: presence.lineIsProblem,
                         maxWidth: contentWidth > 0

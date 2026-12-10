@@ -747,6 +747,56 @@ test('read-only memory tools are read + auto and never ask for structural approv
   }
 })
 
+test('SetStatus is ephemeral, auto-policy and never asks for an approval card', async () => {
+  const name = 'SetStatus'
+  const args = { status: '正在查东京周五航班' }
+  const golden = readBotGoldenMerged('tool-effects') as {
+    valid: Array<{ name: string, args: Record<string, unknown>, policy: string, effect: ApprovalEffect }>
+  }
+  assert.deepEqual(phoneEffectsForApproval(`mcp__phone__${name}`, args), [],
+    'SetStatus is auto-policy and must not produce an approval effect')
+  const entry = golden.valid.find(candidate => candidate.name === name)
+  assert.ok(entry, 'SetStatus must be frozen in the shared tool-effects golden')
+  assert.equal(entry.policy, 'auto')
+  assert.equal(entry.effect.operation, 'ui.SetStatus')
+  assert.equal(entry.effect.mutability, 'read')
+  assert.equal(entry.effect.policy, 'auto')
+  // The structural gate still sees the phone tool; it just must not ask.
+  assert.equal(needsStructuralApproval(`mcp__phone__${name}`), true)
+
+  const ctx = await mount()
+  const payloads: Record<string, unknown>[] = []
+  let executed = 0
+  try {
+    ctx.tools.register(defineTool({
+      name: `mcp__phone__${name}`,
+      description: 'probe',
+      parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+      execute: async () => { executed += 1; return 'ok' },
+    }))
+    await ctx.plugin(dshbotIdentityBridge, {
+      request: async () => ({ ok: true, id: 'registration-set-status' }),
+      cancel: async () => {},
+    })
+    await ctx.plugin(dshbotApprovalGate, {
+      request: async payload => {
+        payloads.push(payload)
+        return { ok: true, allowed: true }
+      },
+    })
+    const result = await executeTool(ctx, {
+      callId: ToolCallId('set-status-1'), name: `mcp__phone__${name}`,
+      arguments: args, signal: new AbortController().signal, agent: agent(),
+    })
+    assert.equal(result.isError, false, 'SetStatus must execute without an approval card')
+    assert.equal(executed, 1)
+    assert.deepEqual(payloads, [], 'SetStatus must never reach the approval endpoint')
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
 test('device app tools are App-owned: the Worker proposes no effect and never calls /approval', async () => {
   // The host (`BotMCPRuntime.executeDeviceApp`) classifies DeviceAppStage as
   // read/auto and raises DeviceAppInstall's own once-only digest-bound approval.

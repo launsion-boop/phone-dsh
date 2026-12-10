@@ -63,31 +63,55 @@ public data class BotToolEffect(
      * not create a second approval card.
      */
     public val grantResource: String? = null,
+    /**
+     * The coarser decision class a standing approval may persist (`action-class-v1`).
+     * `null` keeps a standing grant on the exact resource, so the next call asks
+     * again. Set only for families the host can name without trusting the
+     * model's description of the command.
+     */
+    public val actionClass: BotActionClass? = null,
 ) {
     /**
      * Whether a standing approval may cover more than this exact resource.
-     * Unknown tools are never widened. Destructive bash/memory operations stay
-     * exact; only external-send effects (images/network) and effects that
-     * explicitly declare a grantResource get a stable scope.
+     * Unknown tools are never widened. A destructive operation is standable
+     * only when it belongs to a named [actionClass] (`exec:delete`,
+     * `exec:git-reset`); `exec:unknown` is refused by construction. Other
+     * effects keep the earlier rule: external sends and an explicit
+     * [grantResource] (file egress uses its directory) get a stable scope.
      */
     public val canUseStandingGrant: Boolean
         get() {
             if (!known) return false
+            actionClass?.let { return it.isStandable }
             if (grantResource != null) return true
             return mutability == BotToolMutability.EXTERNAL_SEND
         }
 
     /**
-     * The stable scope a standing approval stores. Images opt into the
-     * narrower `model:image`; other external sends use `operation:<id>`.
-     * Destructive and unclassified effects return their exact resource, so a
-     * standing decision never widens them.
+     * The stable scope a standing approval stores. An action class stores the
+     * wildcard `*`: the class, not one path, is the decision. Images opt into
+     * the narrower `model:image`; file/network egress declare their directory
+     * or host; other external sends use `operation:<id>`. Destructive and
+     * unclassified effects return their exact resource, so a standing decision
+     * never widens them.
      */
     public val stableGrantResource: String
         get() {
+            if (actionClass != null && actionClass.isStandable) return "*"
             grantResource?.let { return it }
             if (!canUseStandingGrant) return resource
             return if (operation.isEmpty()) resource else "operation:$operation"
+        }
+
+    /**
+     * The operation a standing grant is stored under. An action class is its
+     * own key (`exec:delete`), so the same decision covers `rm` and
+     * `find -delete`; every other effect keeps its operation id.
+     */
+    public val grantOperation: String
+        get() {
+            if (actionClass != null && actionClass.isStandable) return actionClass.wire
+            return operation
         }
 
     /** The frozen members, including explicit `null` for `execution`. */
@@ -109,6 +133,9 @@ public data class BotToolEffect(
         // The shared tool-effects fixture predates P26: the member is absent
         // for every existing effect and appears only when it has a value.
         grantResource?.let { members["grantResource"] = JsonString(it) }
+        // Only class-scoped effects carry the key; old rows and every other
+        // effect keep their previous bytes.
+        actionClass?.let { members["actionClass"] = JsonString(it.wire) }
         return JsonObject(members)
     }
 
@@ -136,6 +163,7 @@ public data class BotToolEffect(
                 known = BotJson.bool(members["known"]) ?: true,
                 isMcp = BotJson.bool(members["isMcp"]) ?: true,
                 grantResource = BotJson.string(members["grantResource"]),
+                actionClass = BotJson.string(members["actionClass"])?.let(BotActionClass::fromWire),
             )
         }
     }
@@ -172,6 +200,7 @@ public object BotToolEffectClassifier {
         "show_callout" to ("显示提示卡片" to "Show a callout card"),
         "ReportVerification" to ("记录验证结论" to "Record a verification verdict"),
         "FishAction" to ("播放角色动作" to "Play a character action"),
+        "SetStatus" to ("更新状态提示" to "Update status indicator"),
         "RequestApproval" to ("请求用户授权" to "Request user approval"),
     )
 
