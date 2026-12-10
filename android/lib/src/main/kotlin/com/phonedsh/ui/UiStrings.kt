@@ -494,6 +494,8 @@ public object UiStrings {
 
     // MCP list: name, connection, and the measured (or unknown) tool count.
     public const val MCP_TITLE: String = "MCP 服务器"
+    /** Section header of the MCP connector page; `%s` is the connector title. */
+    public const val MCP_CONNECTOR_ACCOUNT_SECTION: String = "%s账号"
     public const val MCP_ADD: String = "添加"
     public const val MCP_SERVERS: String = "服务器"
     public const val MCP_EMPTY: String = "还没有 MCP 服务器"

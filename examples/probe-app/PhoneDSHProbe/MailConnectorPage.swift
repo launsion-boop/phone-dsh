@@ -162,15 +162,14 @@ struct MailConnectorPage: View {
                 Text(connected.isEmpty ? NativeText("连接邮箱", "Connect a mailbox")
                                        : NativeText("再添加一个", "Add another"))
             } footer: {
-                Text(Self.help(provider))
-            }
-
-            if let error = model.errorText {
-                Section {
-                    Text(error)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("mail.\(provider.rawValue).error")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Self.help(provider))
+                    if let error = model.errorText {
+                        Text(error)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("mail.\(provider.rawValue).error")
+                    }
                 }
             }
         }
@@ -181,6 +180,9 @@ struct MailConnectorPage: View {
                             titleVisibility: .visible) {
             Button(NativeText("断开", "Disconnect"), role: .destructive) {
                 if let account = pendingRemoval { model.remove(account) }
+                pendingRemoval = nil
+            }
+            Button(NativeText("取消", "Cancel"), role: .cancel) {
                 pendingRemoval = nil
             }
         } message: {
