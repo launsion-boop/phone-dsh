@@ -204,3 +204,20 @@ Worker 审批门（`approval-gate.ts` `AUTO_TOOLS`）：`DeviceAppStage`、`Devi
 - 共享图标（§13.1，v1.6 第二次）：手机「设备应用」页与 Passport 机身主屏用同一个生成图标——标题首个 Unicode 标量（只把 ASCII a–z 大写），底色 = 应用 `name` 的 FNV-1a-32 mod 8，取自固定的 8 色调色板（不含绿色）。共享向量 `spec/device/v1/golden/device-app-icon.json`，由 `test_device_app_golden.py` 钉住哈希并用参考实现重放；iOS `DeviceAppsPageModelTests` 与设备端 `speaker-touch-demo/passport-mpy/tests/test_home.py` 各自用真实函数跑同一文件。不经 wire 传任何东西；`app.json` 不变。机身主屏（`launcher.py` + 新 `home.py`）改为卡片列表：图标、标题（截断加「…」）、第二行「手机安装 / 自带」，设置改为主屏长按确定进入；这是设备端 UI，不是协议面。
 - 相容性：旧 App 仍打开通用面板（无新页）；新 App ↔ 旧固件：没有这八个工具的设备仍走通用面板；回滚即回到通用面板。
 
+## 11. 作者指南 v5（DeepSeek 真机/仿真调优，无协议/线材变更）
+
+- 触发：基于原厂 8 MB 备份提取的真实冻结 API（`lcd`/`keys`/`ui`/`kit`/`audio`/`battery`/`sandbox`）与历史 VFS 设备应用复盘，并在官方默认推理参数（`deepseek-v4.1-flash-1017`、`reasoning_effort="high"`）下跑 6 场景基线实测，定位到现行指南 v4 的 5 项根因：
+  1. `lcd.text_center` 未写参数签名，模型误传 `(s, cx, y, fg, bg, font)` 将 `font` 错当放大倍数 `scale`，导致番茄钟与万年历整屏渲染崩坏；
+  2. 遗漏板端冻结组件库 `kit`（`sandbox.py` 与 `DeviceAppValidator` 已在 v1.1 放行），导致 6/6 应用 0% 使用 `kit`，且 `K.big_number(scale=2)` 64px 高度约束缺失；
+  3. 缺失 `audio`/`battery` 函数签名与 `lcd.circle`（4 参实心圆）、`lcd.round_rect`（6 参实心圆角）、无 `ui.rgb` 说明，模型盲猜 API 甚至运行期崩溃；
+  4. 缺失 `ui.page` 安全区（`y=24..299`）与底栏提示宽度限制，导致覆盖底栏或文字截断；
+  5. 缺失 MicroPython `time.time()` 仅返整数秒提示（应使用 `time.ticks_ms/ticks_diff`）、首帧先于 `keys.get` 绘制与防闪烁增量重绘规范、以及 2D 三键轴切换范式。
+- 修正：`DeviceAppAuthoringGuide` 升至 v5（保持 `<= 6000` Unicode 标量预算且通过 volatile-context 凭据 lint）；同步更新 `DeviceAppToolsTests`、`DeviceAppListRemoveTests` 版本与关键条款回归断言，并将 `spec/device/v1/device-app.md` §12 过时的 `Authoring guide (v3, was v2)` 描述同步到 v5。无 wire、tool schema、golden、错误码或授权变更；Protocol impact：`P07: none — 仅同步 device-app.md §12 作者指南版本说明文本，无 wire/工具/错误码/golden 变更; P25: none — 不涉及事件信封或持久化存储; P26; P27: none — 不涉及行协议或用户动作投影`。
+
+## 12. 作者指南 v6（真机「赛博鱼缸」闪烁排查与 `lcd.blit`/`blit_mono` 零闪烁规范，无协议/线材变更）
+
+- 触发：Duo + Passport 真机实测 v5 指南生成的「赛博鱼缸」（`cyber_tank`）出现严重闪烁与残影。提取设备数据库内实际生成的 `main.py` 复盘，定位到无帧缓冲直写 SPI LCD 连续动画的 4 项代码根因：（1）先循环全擦 6 条鱼+9 气泡+食物 → 浮点物理计算 → 再循环全画的两阶段长黑窗频闪；（2）单条鱼同区域连续 8 次重叠直写 LCD 引发撕裂闪烁；（3）每帧 81–144 次 SPI 调用且静止食物与未移位坐标每 30ms 强擦重画；（4）鱼身擦除框偏小漏擦左半身、背景网格被啃碎、水草只画不擦。
+- 固件核验：对原厂 8 MB 镜像 `04-factory-0x010000.bin` 的 `_passport` RISC-V 汇编反汇编，确认沙箱已放行的 `lcd.blit(buf, x, y, w, h, swap=True)`、`lcd.blit_mono(buf, x, y, w, h, fg, bg, scale=1)` 与 `lcd.circle(cx, cy, r, c[, fill])`（位置参数，无 `fill=` 关键字）精确签名、边界检查与字节序/位序。
+- 修正：`DeviceAppAuthoringGuide` 升至 v6（5,954 / ≤6,000 Unicode 标量，保持全部 v5/v4/v3 条款与凭据 lint 通过），新增 `lcd.blit` / `lcd.blit_mono` 预烘焙带 ≥2px 底色边距零闪烁精灵范式（明确 MicroPython `array` 不支持 `*` 乘法、须用 `array.array("H", bytearray(w*h*2))` 预分配，以及先 `ui.page` 再画背景、精灵画在 `[2..w-3, 2..h-3]` 内）及 5 条连续动画防闪烁铁律；同步更新 `DeviceAppToolsTests`、`DeviceAppListRemoveTests` 与 `spec/device/v1/device-app.md` §12。DeepSeek 实测 3 动画场景（`cyber_tank`、`breakout`、`woodfish`）均一次通过静态检查与 60 帧仿真，`cyber_tank` 每帧平均 LCD 调用由 99–144 次降至 6.3 次且全程原子 `lcd.blit` 零黑窗零残影。无 wire、tool schema、golden、错误码或授权变更；Protocol impact：`P07: none — 仅同步 device-app.md §12 作者指南版本说明文本; P25: none — 未触及事件信封或持久化存储; P26; P27: none — 未触及行协议或用户动作投影`。
+
+

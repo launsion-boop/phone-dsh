@@ -529,9 +529,12 @@ final class DeviceAppToolsTests: XCTestCase {
     func testGuideFitsBudgetPassesCredentialLintAndHasNoDeviceText() async throws {
         let text = DeviceAppAuthoringGuide.text
         XCTAssertLessThanOrEqual(text.unicodeScalars.count, DeviceAppAuthoringGuide.maxScalars)
-        XCTAssertEqual(DeviceAppAuthoringGuide.version, 4)
+        XCTAssertEqual(DeviceAppAuthoringGuide.version, 6)
         for needle in ["240x320", "GB2312", "back", "audio", "mic", "battery", "f-string", "每次安装", "不可信",
-                       "2 分钟", "允许", "长按确定键", "不要对用户提"] {
+                       "2 分钟", "允许", "长按确定键", "不要对用户提",
+                       "import kit as K", "lcd.text_center(s, y", "time.ticks_ms()",
+                       "audio.tone(", "battery.percent()", "y=24..299", "没有 ui.rgb",
+                       "lcd.blit(", "lcd.blit_mono(", "两阶段", "bytearray(w*h*2)"] {
             XCTAssertTrue(text.contains(needle) || text.contains(needle.replacingOccurrences(of: "f-string", with: "f-string")), needle)
         }
         let producer = BotVolatileContextProducer(provider: GuideProvider(text))
