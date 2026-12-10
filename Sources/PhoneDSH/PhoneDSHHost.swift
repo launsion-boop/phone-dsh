@@ -238,6 +238,13 @@ public actor PhoneDSHHost: PhoneDSHHosting {
     private var remoteHandoff: RemoteHandoffContext?
     private var machineObserver: Task<Void, Never>?
     private var engineObserver: Task<Void, Never>?
+    /// Monotonically increasing engine generation/epoch counter. Incremented on
+    /// every engine observation and teardown so late callbacks from a closed
+    /// stale engine are ignored.
+    private var engineEpoch: UInt64 = 0
+    /// Test-only probe invoked right before `prepareForRebootStrict()` in
+    /// `bootReplacementWorkerOnce`. Internal, not App API.
+    private var prepareForRebootProbeForTesting: (@Sendable () async throws -> Void)?
     /// D7 periodic epoch close. Runs only in `Running`; a held/outstanding
     /// resync skips the tick with a recorded reason (GAP-12).
     private var periodicEpochCloseTask: Task<Void, Never>?
@@ -713,6 +720,37 @@ public actor PhoneDSHHost: PhoneDSHHosting {
     internal func setHandoffBootIntentProbeForTesting(
         _ probe: (@Sendable () async throws -> Void)?) {
         handoffBootIntentProbe = probe
+    }
+
+    /// Installs a probe executed immediately before `prepareForRebootStrict()`
+    /// inside `bootReplacementWorkerOnce`. Internal, not App API.
+    internal func setPrepareForRebootProbeForTesting(
+        _ probe: (@Sendable () async throws -> Void)?) {
+        prepareForRebootProbeForTesting = probe
+    }
+
+    internal func currentEngineEpochForTesting() -> UInt64 {
+        engineEpoch
+    }
+
+    internal func currentChannelEpochForTesting() async -> UInt64 {
+        await runtime?.coordinator.currentEngineEpoch() ?? 0
+    }
+
+    internal func staleEpochRejectedWriteCountForTesting() async -> UInt64 {
+        await runtime?.coordinator.staleEpochRejectedWriteCount() ?? 0
+    }
+
+    internal func activeChannelConnectionCountForTesting() async -> Int {
+        await runtime?.coordinator.activeConnectionCount() ?? 0
+    }
+
+    internal func closeCurrentChannelEpochForTesting() async -> UInt64 {
+        await runtime?.coordinator.closeCurrentEngineEpoch() ?? 0
+    }
+
+    internal func injectEngineEventForTesting(_ event: WebEngineEvent, epoch: UInt64) async {
+        await handle(engineEvent: event, fromEpoch: epoch)
     }
 
     /// Holds one accepted write-direction frame in flight. Internal, not App
@@ -1871,21 +1909,24 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         }
         // Resume and the user-reset runtime branch both boot a fresh Worker;
         // a child journal left open by the parked/failed Worker has no
-        // resident Activation in it. Shut down any still-attached previous
-        // engine first (e.g. after an aborted park that entered Backoff) so
-        // no old Worker can write while inactive VFS paths are pruned and the
-        // overlay is repacked.
+        // resident Activation in it. Fence the current channel epoch and shut
+        // down any still-attached previous engine first (e.g. after an aborted
+        // park that entered Backoff) so no old Worker can write while inactive
+        // VFS paths are pruned and the overlay is repacked.
+        _ = await runtime.coordinator.closeCurrentEngineEpoch()
         if let existing = self.runtime?.engine {
+            invalidateEngineObserver()
             await shutdownEngineBestEffort(existing)
             if var services = self.runtime {
                 services.engine = nil
                 self.runtime = services
             }
         }
+        await runtime.coordinator.prepareForReboot()
         await pruneInactiveVFSPathsIfNeeded(log: runtime.log, authority: runtime.authority)
         beginWorkerIncarnation()
         beginWorkerBootID()
-        await runtime.coordinator.prepareForReboot()
+        _ = await runtime.coordinator.openNextEngineEpoch()
         await runtime.coordinator.beginWorkerBoot(
             expectedBootID: workerBootID,
             retiring: retiredWorkerBootIDs,
@@ -3292,9 +3333,10 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         return result
     }
 
-    /// Runs `configuration.inactiveVFSPathsToPrune` after every Worker connection
-    /// is closed (cold start after WAL recovery, or parked/restart after
-    /// `prepareForReboot()` and before overlay repack).
+    /// Runs `configuration.inactiveVFSPathsToPrune` after the old Worker engine
+    /// and every Worker connection are closed (cold start after WAL recovery, or
+    /// parked/restart after old-engine close + `prepareForReboot()`, before
+    /// overlay repack).
     /// Best-effort: logs and continues if pruning fails so boot is never blocked.
     private func pruneInactiveVFSPathsIfNeeded(log: WorkspaceLog,
                                                authority: FenceAuthority) async {
@@ -3362,8 +3404,7 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         let snapshot = await diagnostics()
         machineObserver?.cancel()
         machineObserver = nil
-        engineObserver?.cancel()
-        engineObserver = nil
+        invalidateEngineObserver()
         stopJournalDurabilityObserver()
         stopMemoryPressureObserver()
         stopEpochCloseStorageObserver()
@@ -4548,8 +4589,7 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         interruptedSessions: [String: [PhoneDSHExpectedTerminalTurn]] = [:]
     ) async throws {
         parking = false
-        engineObserver?.cancel()
-        engineObserver = nil
+        invalidateEngineObserver()
         // A parked host has no live page: remove the WKWebView before the host
         // drops its reference. Otherwise the view stays in the App's anchor
         // hierarchy and its WebContent process survives the next resume.
@@ -4711,8 +4751,7 @@ public actor PhoneDSHHost: PhoneDSHHosting {
                 // record it as the controller's failure detail too.
                 await runtime.machine.escalateFailureToTerminal(reason: message)
             }
-            engineObserver?.cancel()
-            engineObserver = nil
+            invalidateEngineObserver()
             // The failed engine may still own a WKWebView (and its WebContent
             // process). Shut it down before dropping the reference, so a
             // retry cannot leave the old page alive beside the new one. The
@@ -4842,14 +4881,20 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         }
     }
 
-    private func startEngineObserver(_ engine: any WebEngineControlling) {
+    private func invalidateEngineObserver() {
         engineObserver?.cancel()
         engineObserver = nil
+        engineEpoch &+= 1
+    }
+
+    private func startEngineObserver(_ engine: any WebEngineControlling) {
+        invalidateEngineObserver()
+        let observedEpoch = engineEpoch
         guard let source = engine as? PhoneDSHEngineEventSource else { return }
         engineObserver = Task { [weak self] in
             for await event in source.phoneDSHEvents() {
                 guard let self else { return }
-                await self.handle(engineEvent: event)
+                await self.handle(engineEvent: event, fromEpoch: observedEpoch)
             }
         }
     }
@@ -4874,7 +4919,9 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         setState(Self.facadeState(for: record.to))
     }
 
-    private func handle(engineEvent event: WebEngineEvent) async {
+    private func handle(engineEvent event: WebEngineEvent, fromEpoch epoch: UInt64) async {
+        // Drop late callbacks emitted by a closed or superseded engine generation.
+        guard epoch == engineEpoch else { return }
         switch event {
         case .consoleLine(let line):
             if let phase = PhoneDSHBootPhase.parse(line.text) {
@@ -5134,18 +5181,27 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         }
     }
 
+    /// Non-retryable replacement preparation failure (closing the old engine or
+    /// `prepareForReboot()` failed). Never retries blindly into booting a
+    /// replacement Worker while the old engine may still be live.
+    private struct ReplacementPreparationFailure: Error {
+        let underlying: Error
+    }
+
     /// Boots a replacement Worker for the controller's `Recovering` state,
     /// retrying a `.boot`-class failure up to ``maximumBootRetries`` times.
     ///
-    /// Every attempt re-runs ``prepareForReboot()`` (so no connection or HELLO
-    /// from the failed attempt survives), rebuilds the overlay from the current
-    /// materialized tree and boots a fresh page/Worker. The engine's restart
-    /// lever issues a new page `boot_id` on every call; the `bootWorker`
-    /// fallback is the same cold boot the host performs on start, preceded by
-    /// the same channel barrier and overlay rebuild. The retries share one
-    /// HELLO budget (``BootHelloBudget``) and are separated by
-    /// ``bootRetryBackoff``; a workspace-class failure is rethrown immediately
-    /// because the next attempt would fail the same way.
+    /// Every attempt closes the old engine first, runs ``prepareForRebootStrict()``
+    /// (aborting without booting a replacement if teardown or `prepareForReboot`
+    /// fails), prunes inactive VFS paths and rebuilds the overlay while no Worker
+    /// channel can write, and only then boots a fresh page/Worker on the next
+    /// engine epoch. The engine's restart lever issues a new page `boot_id` on
+    /// every call; the `bootWorker` fallback is the same cold boot the host
+    /// performs on start, preceded by the same channel barrier and overlay
+    /// rebuild. The retries share one HELLO budget (``BootHelloBudget``) and are
+    /// separated by ``bootRetryBackoff``; a workspace-class failure or
+    /// replacement preparation failure is rethrown immediately without booting a
+    /// replacement blindly.
     ///
     /// - Returns: the engine's restart report of the successful attempt, when
     ///   the engine reports one.
@@ -5175,6 +5231,10 @@ public actor PhoneDSHHost: PhoneDSHHosting {
                     incarnationCutoffAfterBoot: incarnationCutoffAfterBoot,
                     publishReportImmediately: publishReportImmediately,
                     helloBudget: budget)
+            } catch let prep as ReplacementPreparationFailure {
+                // Closing the old engine or prepareForReboot failed: do not
+                // boot a replacement blindly over a potentially live old Worker.
+                throw prep.underlying
             } catch {
                 lastError = error
                 guard let fault = HostFault.classify(error), fault.isBoot else {
@@ -5192,6 +5252,17 @@ public actor PhoneDSHHost: PhoneDSHHosting {
     }
 
     /// One replacement-Worker boot attempt.
+    ///
+    /// Strict sequence (after caller stopped admission -> drained -> persisted/sealed):
+    /// 1. Advance & fence the channel engine epoch so late writes/HELLO from the
+    ///    closing Worker are rejected immediately.
+    /// 2. Close the old Worker/engine execution context (`terminateWorker()`).
+    /// 3. Run `prepareForRebootStrict()`; if closing the old engine or
+    ///    `prepareForReboot()` fails, throw without running VFS cleanup or
+    ///    booting a replacement engine.
+    /// 4. Prune inactive VFS paths and rebuild the overlay while zero Worker
+    ///    connections exist.
+    /// 5. Open the next channel engine epoch and start the replacement engine.
     private func bootReplacementWorkerOnce(
         _ runtime: RuntimeServices,
         reason: WebEngineRestartReason,
@@ -5203,11 +5274,21 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         if !incarnationCutoffAfterBoot {
             beginWorkerIncarnation()
         }
-        await runtime.coordinator.prepareForReboot()
+        _ = await runtime.coordinator.closeCurrentEngineEpoch()
+        do {
+            try await closeOldEngineBeforeReplacement(runtime)
+            if let probe = prepareForRebootProbeForTesting {
+                try await probe()
+            }
+            try await runtime.coordinator.prepareForRebootStrict()
+        } catch {
+            throw ReplacementPreparationFailure(underlying: error)
+        }
         // Pick up every acknowledged mutation since the last epoch before the
         // page reloads; the overlay route serves this file.
         await pruneInactiveVFSPathsIfNeeded(log: runtime.log, authority: runtime.authority)
         _ = try await runtime.log.overlay(bootID: bootID)
+        _ = await runtime.coordinator.openNextEngineEpoch()
         let report = try await bootEngine(runtime, reason: reason)
         if incarnationCutoffAfterBoot {
             beginWorkerIncarnation()
@@ -5230,6 +5311,14 @@ public actor PhoneDSHHost: PhoneDSHHosting {
         try await verifyLease(hello, runtime: runtime)
         try await sendOpenFrames(hello.connection, runtime: runtime)
         return report
+    }
+
+    /// Closes the live Worker execution context on the current engine before
+    /// `prepareForReboot()` and VFS cleanup run.
+    private func closeOldEngineBeforeReplacement(_ runtime: RuntimeServices) async throws {
+        if let terminator = runtime.engine as? any WebEngineWorkerTerminating {
+            try await terminator.terminateWorker()
+        }
     }
 
     /// Boots the Worker on the current engine, preferring the restart lever.

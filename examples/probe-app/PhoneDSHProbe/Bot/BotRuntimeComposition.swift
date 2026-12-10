@@ -323,6 +323,16 @@ final class BotRuntimeComposition {
     var onStateChange: ((BotRuntimeState) -> Void)?
     /// Called after a successful delete so the UI can drop cached models.
     var onBotDeleted: ((String) -> Void)?
+    /// Called after a successful delete with the pre-deletion `vfsRefusals`
+    /// baseline so the host owner can evaluate per-operation VFS pressure
+    /// without colliding with `onBotDeleted`.
+    var onBotDeletedQuotaReclaim: (@MainActor (String, UInt64?) -> Void)?
+
+    /// Single authoritative view of Bot IDs currently running a turn across
+    /// the roster. Used by the unified busy-turn check before `plannedRestart`.
+    func runningBotIDs() -> Set<String> {
+        Set(rosterModel.entries.filter(\.isRunning).map(\.id))
+    }
 
     // MARK: - Compatibility views (single-Bot callers and the E2E build)
 
@@ -1209,14 +1219,16 @@ final class BotRuntimeComposition {
         }
     }
 
-    /// Enters the composition's actor from the runtime's Sendable failure
-    /// callback. `forceRetry` only starts the scheduler's next attempt; the
-    /// scheduler owns its bounded completion and retries.
     /// Optional hook to restart a stalled Worker incarnation before rebinding.
+    /// The hook must consult the unified busy-turn check and return `false`
+    /// (defer/skip) while main chat or another Bot has an active turn.
     var onTransportStallRestart: (@MainActor (String) async -> Bool)?
     private var lastTransportStallRestartAt: Date?
     private var transportStallRestartInFlight = false
 
+    /// Enters the composition's actor from the runtime's Sendable failure
+    /// callback. `forceRetry` only starts the scheduler's next attempt; the
+    /// scheduler owns its bounded completion and retries.
     private func handleTransportFailure(botID: String) async {
         BotRebindDiagnostics.emit(
             "bot-rebind step=transport-stall bot=\(botID)")
@@ -1228,14 +1240,16 @@ final class BotRuntimeComposition {
             let cooledDown = lastTransportStallRestartAt.map { now.timeIntervalSince($0) >= 30 } ?? true
             if cooledDown && !transportStallRestartInFlight {
                 transportStallRestartInFlight = true
-                lastTransportStallRestartAt = now
                 defer { transportStallRestartInFlight = false }
                 BotRebindDiagnostics.emit(
                     "bot-rebind step=transport-stall-restart event=start bot=\(botID)")
                 let restarted = await restart(botID)
                 BotRebindDiagnostics.emit(
                     "bot-rebind step=transport-stall-restart event=end bot=\(botID) ok=\(restarted ? 1 : 0)")
-                if restarted { return }
+                if restarted {
+                    lastTransportStallRestartAt = now
+                    return
+                }
             }
         }
         await workerRecovery.forceRetry()
@@ -1953,6 +1967,9 @@ final class BotRuntimeComposition {
         let unit = units[botID]
         let sessions = await sessionIDs(for: botID)
         let previousSelection = rosterModel.selectedBotID
+        // Capture pre-deletion VFS refusal baseline so post-delete quota
+        // reclamation evaluates only refusals observed during this operation.
+        let baselineVFSRefusals = await host?.diagnostics().vfsRefusals
         var pendingApprovalIDs: [String] = []
         var archiveReceipt = BotSessionArchiveCascade.Receipt()
 
@@ -2026,6 +2043,7 @@ final class BotRuntimeComposition {
                     !$0.key.hasPrefix(botID + "\u{0}")
                 }
                 self.onBotDeleted?(botID)
+                self.onBotDeletedQuotaReclaim?(botID, baselineVFSRefusals)
                 await self.rosterModel.refresh()
                 if previousSelection == botID {
                     let next = self.rosterModel.mainBotID

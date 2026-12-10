@@ -142,6 +142,19 @@ actor PhoneDSHChannelCoordinator {
     private var hellos: [UUID: HelloPayload] = [:]
     private var connectionCount: UInt64 = 0
     private var helloCount: UInt64 = 0
+    /// Monotonically increasing engine generation/epoch counter. Every
+    /// connection registered while writes are open is stamped with this epoch;
+    /// closing the epoch fences all prior connections so late callbacks, HELLO,
+    /// VFS mutations, barriers, and journal frames from a closed stale engine
+    /// are rejected with `.fenceStale`.
+    private var engineEpoch: UInt64 = 1
+    /// Closed while the host tears down an old engine, runs `prepareForReboot`,
+    /// prunes inactive VFS paths, and repacks the overlay; re-opened right
+    /// before booting the replacement engine on the next epoch.
+    private var epochAcceptingConnections = true
+    private var connectionEpochs: [UUID: UInt64] = [:]
+    private var retiredEpochConnectionIDs: Set<UUID> = []
+    private var staleEpochRejectedWrites: UInt64 = 0
     /// `ERROR VFS_REFUSED` diagnostics observed by this host (channel.md §4.8).
     /// Resource refusals never count as connection errors and never enter Failed.
     private var vfsRefusalCount: UInt64 = 0
@@ -224,7 +237,24 @@ actor PhoneDSHChannelCoordinator {
     // MARK: Registration and HELLO
 
     func register(_ connection: PhoneDSHConnection) {
+        guard !retiredEpochConnectionIDs.contains(connection.id) else {
+            Task { await connection.server.close(code: 1008) }
+            return
+        }
+        if !epochAcceptingConnections {
+            // Engine teardown / VFS cleanup is in progress: stamp this
+            // connection as epoch 0 (stale) and close it so no stray page can
+            // slip writes in between `.remove` and overlay repack.
+            retiredEpochConnectionIDs.insert(connection.id)
+            connectionEpochs[connection.id] = 0
+            staleEpochRejectedWrites &+= 1
+            Task { await connection.server.close(code: 1008) }
+            return
+        }
         connections[connection.id] = connection
+        if connectionEpochs[connection.id] == nil {
+            connectionEpochs[connection.id] = engineEpoch
+        }
         connectionCount &+= 1
         eventBus.send(.channelConnected(connectionCount))
         // During a drain reboot the connection is not publishable until its
@@ -236,6 +266,47 @@ actor PhoneDSHChannelCoordinator {
         resumeChannelWaiters(for: connection)
     }
 
+    /// Advances the engine epoch and closes inbound admission/writes while the
+    /// old engine is torn down, `prepareForReboot` runs, and inactive VFS paths
+    /// are pruned. Any in-flight or late write/HELLO from a prior epoch is
+    /// immediately rejected with `.fenceStale`.
+    @discardableResult
+    func closeCurrentEngineEpoch() -> UInt64 {
+        engineEpoch &+= 1
+        epochAcceptingConnections = false
+        return engineEpoch
+    }
+
+    /// Advances to a fresh engine epoch and re-opens channel acceptance right
+    /// before booting the replacement engine.
+    @discardableResult
+    func openNextEngineEpoch() -> UInt64 {
+        engineEpoch &+= 1
+        epochAcceptingConnections = true
+        return engineEpoch
+    }
+
+    func currentEngineEpoch() -> UInt64 { engineEpoch }
+    func staleEpochRejectedWriteCount() -> UInt64 { staleEpochRejectedWrites }
+    func activeConnectionCount() -> Int { connections.count }
+
+    /// Verifies that `connectionID` belongs to the live `engineEpoch` and that
+    /// epoch writes are open. Throws `PhoneWireError(code: .fenceStale, ...)`
+    /// for any connection belonging to a closed or superseded engine generation.
+    func assertCurrentEngineEpoch(for connectionID: UUID) throws {
+        guard epochAcceptingConnections,
+              !retiredEpochConnectionIDs.contains(connectionID),
+              let connEpoch = connectionEpochs[connectionID],
+              connEpoch == engineEpoch else {
+            staleEpochRejectedWrites &+= 1
+            let observed = connectionEpochs[connectionID] ?? 0
+            throw PhoneWireError(
+                code: .fenceStale,
+                message: "rejecting write from stale engine epoch \(observed) "
+                    + "(current \(engineEpoch), open=\(epochAcceptingConnections))")
+        }
+    }
+
     /// Validates one Worker HELLO against the active drain reboot barrier.
     ///
     /// Throws before the HELLO is recorded, so the caller (ChannelServer) closes
@@ -245,6 +316,28 @@ actor PhoneDSHChannelCoordinator {
     /// satisfy ``waitForHello(after:expecting:timeout:)``.
     func helloReceived(connection: PhoneDSHConnection,
                        payload: HelloPayload) throws {
+        if retiredEpochConnectionIDs.contains(connection.id) || !epochAcceptingConnections {
+            staleEpochRejectedWrites &+= 1
+            reject(connection)
+            throw PhoneWireError(
+                code: .fenceStale,
+                message: "the Worker connection belongs to a closed engine epoch "
+                    + "(current \(engineEpoch))")
+        }
+        if let connEpoch = connectionEpochs[connection.id] {
+            if connEpoch != engineEpoch {
+                staleEpochRejectedWrites &+= 1
+                reject(connection)
+                throw PhoneWireError(
+                    code: .fenceStale,
+                    message: "the Worker connection belongs to stale engine epoch "
+                        + "\(connEpoch) (current \(engineEpoch))")
+            }
+        } else {
+            // `register(_:)` runs in an unstructured Task and may lose the race
+            // to HELLO on a fresh connection; stamp it to the current open epoch.
+            connectionEpochs[connection.id] = engineEpoch
+        }
         if let barrier = rebootBarrier {
             if barrier.retiredConnectionIDs.contains(connection.id) {
                 reject(connection)
@@ -324,6 +417,8 @@ actor PhoneDSHChannelCoordinator {
     private func reject(_ connection: PhoneDSHConnection) {
         connections.removeValue(forKey: connection.id)
         hellos.removeValue(forKey: connection.id)
+        connectionEpochs.removeValue(forKey: connection.id)
+        retiredEpochConnectionIDs.insert(connection.id)
         if latestConnectionID == connection.id { latestConnectionID = nil }
         if latestHelloConnectionID == connection.id { latestHelloConnectionID = nil }
         retireAPIRequests(forConnectionID: connection.id)
@@ -1060,6 +1155,8 @@ actor PhoneDSHChannelCoordinator {
                 rebootBarrier = barrier
             }
             for connection in removed {
+                retiredEpochConnectionIDs.insert(connection.id)
+                connectionEpochs.removeValue(forKey: connection.id)
                 await closeAndWait(
                     connection,
                     code: retiringCurrentIncarnation ? 1008 : 1000)
@@ -1078,6 +1175,22 @@ actor PhoneDSHChannelCoordinator {
         retireAllAPIRequests()
         // A drain waiter cannot outlive the connection it waited on.
         resumeDrainWaiters(drained: drainQuiescent)
+        return closed
+    }
+
+    /// Strict variant of ``prepareForReboot(retiringCurrentIncarnation:)`` used
+    /// after closing an old engine in `bootReplacementWorkerOnce`. Verifies
+    /// that every old connection actually closed and no stray connection
+    /// survived teardown; throws if any connection remains open so the host
+    /// never proceeds blindly to VFS cleanup or replacement boot.
+    @discardableResult
+    func prepareForRebootStrict(retiringCurrentIncarnation: Bool = false) async throws -> Int {
+        let closed = await prepareForReboot(retiringCurrentIncarnation: retiringCurrentIncarnation)
+        if !connections.isEmpty {
+            throw PhoneDSHError.invalidState(
+                "prepareForReboot failed: \(connections.count) Worker connection(s) "
+                    + "remained open after old engine teardown")
+        }
         return closed
     }
 
@@ -1181,6 +1294,7 @@ actor PhoneDSHChannelHandler: ChannelHandling, VFSMutationBatching {
     }
 
     func handleVFSMutation(_ body: VfsMutationBody, seq: UInt64) async throws {
+        try await coordinator.assertCurrentEngineEpoch(for: connection.id)
         await coordinator.inboundWriteStarted()
         do {
             try await delegate.handleVFSMutation(body, seq: seq)
@@ -1192,6 +1306,7 @@ actor PhoneDSHChannelHandler: ChannelHandling, VFSMutationBatching {
     }
 
     func handleVFSMutation(_ body: VfsMutationBody, mseq: UInt64, seq: UInt64) async throws {
+        try await coordinator.assertCurrentEngineEpoch(for: connection.id)
         await coordinator.inboundWriteStarted()
         do {
             try await delegate.handleVFSMutation(body, mseq: mseq, seq: seq)
@@ -1204,6 +1319,7 @@ actor PhoneDSHChannelHandler: ChannelHandling, VFSMutationBatching {
 
     func handleVFSMutationBatch(_ admissions: [VFSMutationAdmission]) async throws {
         guard !admissions.isEmpty else { return }
+        try await coordinator.assertCurrentEngineEpoch(for: connection.id)
         await coordinator.inboundWriteStarted()
         do {
             if let batchDelegate = delegate as? any VFSMutationBatching {
@@ -1223,6 +1339,7 @@ actor PhoneDSHChannelHandler: ChannelHandling, VFSMutationBatching {
     }
 
     func handleVFSBarrier(_ body: VfsBarrierBody) async throws {
+        try await coordinator.assertCurrentEngineEpoch(for: connection.id)
         await coordinator.inboundWriteStarted()
         do {
             try await delegate.handleVFSBarrier(body)
@@ -1242,6 +1359,7 @@ actor PhoneDSHChannelHandler: ChannelHandling, VFSMutationBatching {
     }
 
     func handleJournal(_ body: JournalBody) async throws {
+        try await coordinator.assertCurrentEngineEpoch(for: connection.id)
         await coordinator.inboundWriteStarted()
         do {
             _ = try await stepMachine.observeJournal(body)

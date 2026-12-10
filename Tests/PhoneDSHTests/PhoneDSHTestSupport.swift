@@ -400,6 +400,10 @@ actor MockWorker {
 
     func acknowledgedMseq() -> UInt64 { ackedMseq }
     func highestMseq() -> UInt64 { lastMseq }
+    /// Resets the scripted Worker's next mseq to the host-acknowledged tail,
+    /// mirroring a freshly booted replacement Worker after an unacknowledged
+    /// mutation from a dead incarnation was rejected.
+    func syncMseqToAcked() { lastMseq = ackedMseq }
     func hostErrorText() -> String? { lastHostError }
     func latestMuxID() -> String? { lastMuxIDValue }
     /// Host HELLO channel caps, as seen by the Worker.

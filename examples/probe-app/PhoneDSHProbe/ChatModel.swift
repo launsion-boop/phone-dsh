@@ -1629,9 +1629,11 @@ final class ChatModel {
                 guard let self else { return false }
                 return await self.restartStalledWorkerForBot(botID: botID)
             }
-            launch.composition.onBotDeleted = { [weak self] _ in
+            launch.composition.onBotDeletedQuotaReclaim = { [weak self] _, baselineVFSRefusals in
                 Task { @MainActor [weak self] in
-                    await self?.reclaimDeletedBotQuotaIfPressured()
+                    await self?.reclaimDeletedBotQuotaIfPressured(
+                        baselineVFSRefusals: baselineVFSRefusals
+                    )
                 }
             }
             botLaunch = launch
@@ -1664,6 +1666,13 @@ final class ChatModel {
         guard let host, !parked, !hostLifecycleTransition, !engineRebuildInProgress else {
             return false
         }
+        let busySnapshot = currentBusyTurnSnapshot()
+        guard busySnapshot.allowsTransportStallRestart(for: botID) else {
+            Self.appendDiagnostic(
+                "bot-stall-restart deferred: bot=\(botID) mainBusy=\(busySnapshot.mainChatTurnRunning) busyBots=\(busySnapshot.busyBotIDs.count)"
+            )
+            return false
+        }
         Self.appendDiagnostic("bot-stall-restart start: bot=\(botID)")
         do {
             try await host.plannedRestart(
@@ -1682,6 +1691,9 @@ final class ChatModel {
 
     private var lastVFSQuotaReclaimAt: Date?
     private var vfsQuotaReclaimInFlight = false
+    private var vfsRefusalPressureEvaluator = VFSRefusalPressureEvaluator()
+    private var vfsRefusalReportLimiter = VFSRefusalReportLimiter()
+    private var vfsRefusalRecoveryInFlight = false
 
     /// Enumerates VFS subtrees under `materialized/` that belong to deleted
     /// `agent-*` Bots no longer present in `BotProfileStore`. Never touches
@@ -1738,7 +1750,7 @@ final class ChatModel {
         return paths.sorted()
     }
 
-    private func reclaimDeletedBotQuotaIfPressured() async {
+    private func reclaimDeletedBotQuotaIfPressured(baselineVFSRefusals: UInt64? = nil) async {
         guard let host else { return }
         if parked, let profileStore = botLaunch?.composition.profileStore {
             let orphans = await Self.orphanedBotVFSPaths(
@@ -1753,12 +1765,20 @@ final class ChatModel {
         let d = await host.diagnostics()
         let used = d.budget?.sessionBytesUsed ?? 0
         let limit = d.budget?.table.sessionBytes ?? 0
-        let pressured = d.vfsRefusals > 0 || (limit > 0 && used * 5 >= limit * 4)
+        let pressured = vfsRefusalPressureEvaluator.shouldReclaimAfterOperation(
+            baselineRefusals: baselineVFSRefusals,
+            currentRefusals: d.vfsRefusals,
+            sessionBytesUsed: used,
+            sessionBytesLimit: limit
+        )
         guard pressured else { return }
         await triggerVFSQuotaReclaimRestart(reason: "bot-delete-reclaim-quota")
     }
 
     private func recoverFromSessionQuotaRefusalIfOrphansExist() async {
+        guard !vfsRefusalRecoveryInFlight else { return }
+        vfsRefusalRecoveryInFlight = true
+        defer { vfsRefusalRecoveryInFlight = false }
         guard let profileStore = botLaunch?.composition.profileStore else { return }
         let orphans = await Self.orphanedBotVFSPaths(
             workspaceRoot: workspaceRoot,
@@ -1773,6 +1793,10 @@ final class ChatModel {
 
     private func triggerVFSQuotaReclaimRestart(reason: String) async {
         guard let host, !parked, !vfsQuotaReclaimInFlight else { return }
+        guard currentBusyTurnSnapshot().allowsMaintenanceRestart else {
+            Self.appendDiagnostic("vfs-quota-reclaim restart deferred: active turn in flight (reason=\(reason))")
+            return
+        }
         let now = Date()
         if let last = lastVFSQuotaReclaimAt, now.timeIntervalSince(last) < 60 {
             return
@@ -1996,9 +2020,23 @@ final class ChatModel {
         await parkHost(host)
     }
 
+    /// Single authoritative busy-turn snapshot covering both main DSH chat and
+    /// every active Bot session.
+    func currentBusyTurnSnapshot() -> HostBusyTurnSnapshot {
+        var busyBots = botLaunch?.composition.runningBotIDs() ?? []
+        if busyBots.isEmpty && botTurnsRunning {
+            // Preserve conservative busy state if roster cache lags the boolean.
+            busyBots.insert("__bot__")
+        }
+        return HostBusyTurnSnapshot(
+            mainChatTurnRunning: turnRunning,
+            busyBotIDs: busyBots
+        )
+    }
+
     /// True while a turn (DSH or any Bot) owns the engine; the push callback
     /// uses its own keep-alive for that turn and parks at the deadline.
-    var isTurnInFlight: Bool { turnRunning || botTurnsRunning }
+    var isTurnInFlight: Bool { currentBusyTurnSnapshot().hasAnyBusyTurn }
 
     /// The launch orchestrator owns the lease for exactly one wake.
     func clearWakeLease() {
@@ -2047,6 +2085,8 @@ final class ChatModel {
             statusLine = "Booting the Worker…"
             appendStatus("Booting the host (Worker bundle + image)…")
         }
+        vfsRefusalPressureEvaluator.reset()
+        vfsRefusalReportLimiter.reset()
         observeHost(launch.host)
         do {
             try await ADBMCPServer.shared.setWorkspaceDirectory(materializedWorkspace)
@@ -2521,6 +2561,8 @@ final class ChatModel {
         failedHost = nil
         engineNeedsReset = false
         restoreCachedTranscriptIfAvailable()
+        vfsRefusalPressureEvaluator.reset()
+        vfsRefusalReportLimiter.reset()
         observeHost(launch.host)
         do {
             do {
@@ -4354,17 +4396,23 @@ final class ChatModel {
             for await event in stream {
                 guard let self else { return }
                 switch event {
-                case .stateChanged(let from, let to):
+                case .stateChanged(_, let to):
                     self.hostState = "\(to)"
                     if to == .failed {
                         self.hostDidFail(host)
-                    } else if to == .starting, from == .running || from == .draining {
+                    }
+                case .hostTransition(let record):
+                    // `HostState.backoff` maps to facade `.starting`, which is
+                    // already active during `.recovering`, so `.stateChanged`
+                    // never fires on `.recovering -> .backoff`. Observe the
+                    // controller transition directly instead.
+                    if record.to == .backoff {
                         Task { @MainActor [weak self] in
                             guard let self else { return }
                             guard !self.hostLifecycleTransition else { return }
                             guard UIApplication.shared.applicationState == .active else { return }
                             await self.recoverLiveHostFromBackoffIfNeeded(
-                                host, reason: "state-changed-backoff")
+                                host, reason: "host-transition-backoff")
                         }
                     }
                 case .error(let message):
@@ -4396,9 +4444,14 @@ final class ChatModel {
                         self.appendStatus(payload.text)
                     } else if payload.text.contains("host VFS resource refusal")
                         || payload.text.contains("VfsRefusalError") {
-                        self.appendStatus("vfs-refusal: \(Self.condensed(payload.text))")
-                        Task { @MainActor [weak self] in
-                            await self?.recoverFromSessionQuotaRefusalIfOrphansExist()
+                        switch self.vfsRefusalReportLimiter.evaluate(consoleText: payload.text) {
+                        case .report(let summary):
+                            self.appendStatus("vfs-refusal: \(summary.redactedSummary)")
+                            Task { @MainActor [weak self] in
+                                await self?.recoverFromSessionQuotaRefusalIfOrphansExist()
+                            }
+                        case .suppressed:
+                            break
                         }
                     }
                 case .restarted:
@@ -6606,7 +6659,7 @@ final class ChatModel {
         guard let host, let budget = restartPolicyBudget,
               let startedAt, isStarted, !parked, !hostLifecycleTransition else { return }
         let heap = await host.currentEngineHeapBytes()
-        let atToolBoundary = !turnRunning && !busy
+        let atToolBoundary = currentBusyTurnSnapshot().allowsMaintenanceRestart && !busy
         let evaluation = RestartPolicy.standard.evaluate(
             engineHeapBytes: heap,
             heapBudgetBytes: budget.engineHeapBytes,
