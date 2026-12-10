@@ -96,6 +96,34 @@ of the DeepSeek assistant character, included as project branding. They are
 not covered by the MIT licence of the source code and are not official
 DeepSeek assets.
 
+Fonts: the iOS probe app and the Android library bundle Space Grotesk Bold
+(examples/probe-app/PhoneDSHProbe/Fonts/SpaceGrotesk-Bold.ttf and
+android/lib/src/main/res/font/space_grotesk_bold.ttf), Copyright 2020 The
+Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk),
+licensed under the SIL Open Font License, Version 1.1. The full licence text
+ships next to the font in examples/probe-app/PhoneDSHProbe/Fonts/SpaceGrotesk-OFL.txt.
+
+Hardware brand marks: the hardware avatars draw three brand glyphs, as SVG
+assets (examples/probe-app/PhoneDSHProbe/Assets.xcassets/HardwareAndroidMark,
+HardwareBluetoothMark, HardwareEspressifMark) and as the matching vector path
+data in android/lib/src/main/kotlin/com/phonedsh/ui/icon/HardwareAvatar.kt.
+The path data comes from the Simple Icons project (CC0-1.0,
+https://github.com/simple-icons/simple-icons). The
+marks themselves are used only to identify the hardware they name and remain
+the property of their owners:
+
+  - Android robot: the Android robot is reproduced or modified from work
+    created and shared by Google and used according to the terms described
+    in the Creative Commons 3.0 Attribution License (CC BY 3.0). Android is a
+    trademark of Google LLC.
+  - Bluetooth: the Bluetooth word mark and logos are registered trademarks
+    owned by Bluetooth SIG, Inc.
+  - Espressif: Espressif and the Espressif logo are trademarks of Espressif
+    Systems (Shanghai) Co., Ltd.
+
+Phone DSH is not affiliated with, endorsed by, or sponsored by Google,
+Bluetooth SIG or Espressif Systems.
+
 The Android app's native SSH/SCP accelerator (docs/native-ssh.md) links two
 Maven Central libraries, pinned in android/gradle/libs.versions.toml:
 
