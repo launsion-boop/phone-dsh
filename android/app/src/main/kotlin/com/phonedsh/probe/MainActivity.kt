@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.phonedsh.adb.AdbTelemetry
 import com.phonedsh.dsh.background.NotificationCapability
 import com.phonedsh.dsh.localexec.UbuntuApproval
 import com.phonedsh.dsh.localexec.UbuntuApprovalDecision
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
     private var permissionRevision by mutableIntStateOf(0)
     private var speechReady by mutableStateOf(false)
     private var textToSpeech: TextToSpeech? = null
+    private var hardwareKeyHandler: ((KeyEvent) -> Boolean)? = null
 
     /** True while a 跑一轮 tap waits for the POST_NOTIFICATIONS answer. */
     private var turnAfterPermission = false
@@ -252,6 +255,21 @@ class MainActivity : ComponentActivity() {
         // the module was compiled as, so a debug-signed release build still has no such
         // path (the release manifest sets isDebuggable = false).
         val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (BuildConfig.DEBUG) {
+            AdbTelemetry.enable(
+                collectorOrigin = AdbTelemetry.DEFAULT_COLLECTOR_ORIGIN,
+                deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+            )
+            AdbTelemetry.record(
+                "app.launch",
+                mapOf(
+                    "android_sdk" to Build.VERSION.SDK_INT,
+                    "manufacturer" to Build.MANUFACTURER,
+                    "model" to Build.MODEL,
+                    "ok" to true,
+                ),
+            )
+        }
         if (debuggable) ApiKeyStore.importDevelopmentKey(applicationContext)
         // The fail-loud collector: one developmental vault operation named by the
         // launch (reclaim-token matrix), then the previous-death audit. Both run on
@@ -348,7 +366,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    internal fun setHardwareKeyHandler(handler: ((KeyEvent) -> Boolean)?) {
+        hardwareKeyHandler = handler
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (hardwareKeyHandler?.invoke(event) == true) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onDestroy() {
+        hardwareKeyHandler = null
         com.phonedsh.probe.connectors.ConnectorActivityBridge.detach(this)
         textToSpeech?.stop()
         textToSpeech?.shutdown()

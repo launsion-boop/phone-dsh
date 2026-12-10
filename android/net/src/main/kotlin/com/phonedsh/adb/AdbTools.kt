@@ -74,7 +74,7 @@ internal object AdbTools {
         ),
         tool(
             "android_key",
-            "Press an Android key: HOME, BACK, ENTER, APP_SWITCH, DEL, POWER, VOLUME_UP, VOLUME_DOWN, WAKEUP, or a numeric key code.",
+            "Press an Android key: HOME, BACK, ENTER, APP_SWITCH, DEL, POWER, VOLUME_UP, VOLUME_DOWN, WAKEUP, DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT, DPAD_CENTER, MENU, MEDIA_PLAY_PAUSE, MUTE, SLEEP, or a numeric key code.",
             listOf("key" to property("string", "Android key name or decimal code 0–400.")), listOf("key"),
         ),
         tool(
@@ -153,7 +153,10 @@ internal object AdbTools {
             }
             "android_key" -> {
                 val key = text("key").uppercase().replace("KEYCODE_", "")
-                val known = listOf("HOME", "BACK", "ENTER", "APP_SWITCH", "DEL", "POWER", "VOLUME_UP", "VOLUME_DOWN", "WAKEUP")
+                val known = listOf(
+                    "HOME", "BACK", "ENTER", "APP_SWITCH", "DEL", "POWER", "VOLUME_UP", "VOLUME_DOWN", "WAKEUP",
+                    "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER", "MENU", "MEDIA_PLAY_PAUSE", "MUTE", "SLEEP",
+                )
                 val numeric = key.isNotEmpty() && key.all { it in '0'..'9' } && key.toIntOrNull()?.let { it in 0..400 } == true
                 if (key !in known && !numeric) throw AdbFailure("Unsupported Android key")
                 Plan("input keyevent " + if (key in known) "KEYCODE_$key" else key)
@@ -161,7 +164,8 @@ internal object AdbTools {
             "android_launch_app" -> {
                 val pkg = text("packageName")
                 if (pkg.length > 255 || !PACKAGE.matches(pkg)) throw AdbFailure("Invalid Android package name")
-                Plan("monkey -p ${quote(pkg)} -c android.intent.category.LAUNCHER 1")
+                val quoted = quote(pkg)
+                Plan("monkey -p $quoted -c android.intent.category.LAUNCHER 1 || monkey -p $quoted -c android.intent.category.LEANBACK_LAUNCHER 1")
             }
             "android_shell" -> {
                 val command = text("command")

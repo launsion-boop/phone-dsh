@@ -54,6 +54,7 @@ public interface AdbTransport : AutoCloseable {
 
 /** Plain TCP to `host:port`. */
 public class AdbSocketTransport(private val host: String, private val port: Int) : AdbTransport {
+    internal val endpointLabel: String get() = "$host:$port"
     private val socket = Socket()
     private var input: InputStream? = null
     private var output: OutputStream? = null
@@ -88,7 +89,7 @@ public class AdbSocketTransport(private val host: String, private val port: Int)
     }
 
     private companion object {
-        const val CONNECT_TIMEOUT_MS = 10_000
+        const val CONNECT_TIMEOUT_MS = 5_000
     }
 }
 
@@ -125,7 +126,19 @@ public class AdbClient(
         stdin: ByteArray,
         timeoutMillis: Long,
         outputLimit: Int,
-    ): AdbShellResult = run(transport(endpoint), identity(), command, stdin, timeoutMillis, outputLimit)
+    ): AdbShellResult = runInternal(
+        transport = transport(endpoint),
+        identity = identity(),
+        command = command,
+        stdin = stdin,
+        timeoutMillis = timeoutMillis,
+        outputLimit = outputLimit,
+        endpointLabel = "${endpoint.host}:${endpoint.port}",
+    )
+
+    /** Creates an independent persistent fast-input channel sharing this client's ADB identity. */
+    public fun createInputChannel(): TvAdbInputChannel =
+        TvAdbInputChannel(identity = identity, transportFactory = transport)
 
     public companion object {
         /**
@@ -141,12 +154,43 @@ public class AdbClient(
             stdin: ByteArray = ByteArray(0),
             timeoutMillis: Long,
             outputLimit: Int,
+        ): AdbShellResult = runInternal(
+            transport = transport,
+            identity = identity,
+            command = command,
+            stdin = stdin,
+            timeoutMillis = timeoutMillis,
+            outputLimit = outputLimit,
+            endpointLabel = (transport as? AdbSocketTransport)?.endpointLabel ?: "custom",
+        )
+
+        private suspend fun runInternal(
+            transport: AdbTransport,
+            identity: AdbIdentity,
+            command: String,
+            stdin: ByteArray,
+            timeoutMillis: Long,
+            outputLimit: Int,
+            endpointLabel: String,
         ): AdbShellResult {
             if (command.contains('\u0000') || command.toByteArray(Charsets.UTF_8).size >= 3800 ||
                 stdin.size > 128 * 1024 * 1024 || timeoutMillis !in 100..3_600_000 ||
                 outputLimit !in 1..1_073_741_824
             ) {
                 throw AdbFailure("Invalid ADB command or execution limits")
+            }
+            val startedNs = System.nanoTime()
+            if (AdbTelemetry.isEnabled()) {
+                AdbTelemetry.record(
+                    "adb.client.start",
+                    mapOf(
+                        "endpoint" to endpointLabel,
+                        "command" to AdbTelemetry.preview(command, 200),
+                        "timeout_ms" to timeoutMillis,
+                        "input_bytes" to stdin.size,
+                        "output_limit" to outputLimit,
+                    ),
+                )
             }
             val timedOut = AtomicBoolean(false)
             val handshake = AdbHandshakeState()
@@ -161,24 +205,121 @@ public class AdbClient(
                 }
                 try {
                     withContext(Dispatchers.IO) {
-                        blocking(transport, identity, command, stdin, outputLimit, handshake)
+                        blocking(transport, identity, command, stdin, outputLimit, handshake, endpointLabel, startedNs)
                     }
                 } catch (failure: CancellationException) {
+                    recordClientError(
+                        endpointLabel = endpointLabel,
+                        startedNs = startedNs,
+                        handshake = handshake,
+                        timedOut = timedOut.get(),
+                        cancelled = true,
+                        errorKind = AdbFailureKind.CANCELLED.name,
+                        message = failure.message ?: "cancelled",
+                    )
                     throw failure
                 } catch (failure: IOException) {
                     // A cancellation closed the socket: report the cancellation, not the IO error.
-                    currentCoroutineContext().ensureActive()
-                    if (timedOut.get()) throw timeoutFailure(handshake)
-                    throw AdbFailure(failure.message ?: "ADB connection failed", AdbFailureKind.UNREACHABLE)
+                    try {
+                        currentCoroutineContext().ensureActive()
+                    } catch (cancelled: CancellationException) {
+                        recordClientError(
+                            endpointLabel = endpointLabel,
+                            startedNs = startedNs,
+                            handshake = handshake,
+                            timedOut = timedOut.get(),
+                            cancelled = true,
+                            errorKind = AdbFailureKind.CANCELLED.name,
+                            message = cancelled.message ?: "cancelled",
+                        )
+                        throw cancelled
+                    }
+                    val resolved = if (timedOut.get()) {
+                        timeoutFailure(handshake)
+                    } else {
+                        AdbFailure(failure.message ?: "ADB connection failed", AdbFailureKind.UNREACHABLE)
+                    }
+                    recordClientError(
+                        endpointLabel = endpointLabel,
+                        startedNs = startedNs,
+                        handshake = handshake,
+                        timedOut = timedOut.get(),
+                        cancelled = false,
+                        errorKind = resolved.kind.name,
+                        message = resolved.message ?: "ADB connection failed",
+                    )
+                    throw resolved
                 } catch (failure: AdbFailure) {
-                    currentCoroutineContext().ensureActive()
-                    if (timedOut.get()) throw timeoutFailure(handshake)
-                    throw failure
+                    try {
+                        currentCoroutineContext().ensureActive()
+                    } catch (cancelled: CancellationException) {
+                        recordClientError(
+                            endpointLabel = endpointLabel,
+                            startedNs = startedNs,
+                            handshake = handshake,
+                            timedOut = timedOut.get(),
+                            cancelled = true,
+                            errorKind = AdbFailureKind.CANCELLED.name,
+                            message = cancelled.message ?: "cancelled",
+                        )
+                        throw cancelled
+                    }
+                    val resolved = if (timedOut.get()) timeoutFailure(handshake) else failure
+                    recordClientError(
+                        endpointLabel = endpointLabel,
+                        startedNs = startedNs,
+                        handshake = handshake,
+                        timedOut = timedOut.get(),
+                        cancelled = false,
+                        errorKind = resolved.kind.name,
+                        message = resolved.message ?: "ADB connection failed",
+                    )
+                    throw resolved
                 } finally {
                     guard.cancel()
                     transport.close()
                 }
             }
+        }
+
+        private fun elapsedMs(startedNs: Long): Long = (System.nanoTime() - startedNs) / 1_000_000L
+
+        private fun recordClientError(
+            endpointLabel: String,
+            startedNs: Long,
+            handshake: AdbHandshakeState,
+            timedOut: Boolean,
+            cancelled: Boolean,
+            errorKind: String,
+            message: String,
+        ) {
+            if (!AdbTelemetry.isEnabled()) return
+            AdbTelemetry.record(
+                "adb.client.error",
+                mapOf(
+                    "endpoint" to endpointLabel,
+                    "ok" to false,
+                    "error_kind" to errorKind,
+                    "error" to AdbTelemetry.preview(message, 300),
+                    "cancelled" to cancelled,
+                    "timed_out" to timedOut,
+                    "auth_started" to handshake.authStarted,
+                    "connected" to handshake.connected,
+                    "duration_ms" to elapsedMs(startedNs),
+                ),
+            )
+        }
+
+        private fun previewOutputBytes(bytes: ByteArray): String {
+            if (bytes.isEmpty()) return ""
+            if (bytes.size >= 8 &&
+                bytes[0] == 137.toByte() && bytes[1] == 80.toByte() &&
+                bytes[2] == 78.toByte() && bytes[3] == 71.toByte()
+            ) {
+                return "<binary png ${bytes.size} bytes>"
+            }
+            val sliceLen = minOf(bytes.size, 1024)
+            return AdbTelemetry.preview(String(bytes, 0, sliceLen, Charsets.UTF_8))
         }
 
         /**
@@ -208,8 +349,19 @@ public class AdbClient(
             stdin: ByteArray,
             outputLimit: Int,
             handshake: AdbHandshakeState = AdbHandshakeState(),
+            endpointLabel: String = (transport as? AdbSocketTransport)?.endpointLabel ?: "custom",
+            startedNs: Long = System.nanoTime(),
         ): AdbShellResult {
             transport.start()
+            if (AdbTelemetry.isEnabled()) {
+                AdbTelemetry.record(
+                    "adb.client.tcp_connected",
+                    mapOf(
+                        "endpoint" to endpointLabel,
+                        "duration_ms" to elapsedMs(startedNs),
+                    ),
+                )
+            }
             transport.write(
                 AdbPacket(AdbPacket.CONNECT, 0x01000000, 4096, "host::features=shell_v2;\u0000".toByteArray()).encoded(),
             )
@@ -234,6 +386,19 @@ public class AdbClient(
                         throw AdbFailure("Unsupported ADB packet limit", AdbFailureKind.PROTOCOL_VIOLATION)
                     }
                     handshake.connected = true
+                    if (AdbTelemetry.isEnabled()) {
+                        AdbTelemetry.record(
+                            "adb.client.cnxn",
+                            mapOf(
+                                "endpoint" to endpointLabel,
+                                "banner" to AdbTelemetry.preview(banner, 200),
+                                "features" to features,
+                                "maxdata" to packet.arg1,
+                                "auth_steps" to authStep,
+                                "duration_ms" to elapsedMs(startedNs),
+                            ),
+                        )
+                    }
                     break
                 }
                 if (packet.command == AdbPacket.TLS) {
@@ -244,10 +409,23 @@ public class AdbClient(
                 if (packet.command != AdbPacket.AUTH || packet.arg0 != 1L || authStep >= 2) {
                     throw AdbFailure(ADB_AUTHORIZATION_PENDING_MESSAGE, AdbFailureKind.UNAUTHORIZED)
                 }
-                val data = if (authStep == 0) identity.sign(packet.payload) else identity.publicKey()
-                transport.write(AdbPacket(AdbPacket.AUTH, if (authStep == 0) 2L else 3L, 0L, data).encoded())
+                val isSignature = authStep == 0
+                val data = if (isSignature) identity.sign(packet.payload) else identity.publicKey()
+                transport.write(AdbPacket(AdbPacket.AUTH, if (isSignature) 2L else 3L, 0L, data).encoded())
                 authStep += 1
                 handshake.authStarted = true
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "adb.client.auth",
+                        mapOf(
+                            "endpoint" to endpointLabel,
+                            "auth_step" to authStep,
+                            "auth_type" to if (isSignature) "signature" else "publickey",
+                            "token_bytes" to packet.payload.size,
+                            "duration_ms" to elapsedMs(startedNs),
+                        ),
+                    )
+                }
             }
             transport.write(
                 AdbPacket(AdbPacket.OPEN, 1, 0, ("shell,v2,raw:$command\u0000").toByteArray(Charsets.UTF_8)).encoded(),
@@ -257,6 +435,16 @@ public class AdbClient(
                 throw AdbFailure("Android refused the shell service")
             }
             val remote = opened.arg0
+            if (AdbTelemetry.isEnabled()) {
+                AdbTelemetry.record(
+                    "adb.client.open_ok",
+                    mapOf(
+                        "endpoint" to endpointLabel,
+                        "remote_id" to remote,
+                        "duration_ms" to elapsedMs(startedNs),
+                    ),
+                )
+            }
             // One unacknowledged WRTE at a time. Keep consuming output while
             // uploading: pm can reject an APK before consuming all its bytes.
             var inputOffset = 0
@@ -292,6 +480,21 @@ public class AdbClient(
                         val result = decoder.finish()
                         if (result.exitCode == 0 && inputOffset != stdin.size) {
                             throw AdbFailure("Android exited before receiving the entire input")
+                        }
+                        if (AdbTelemetry.isEnabled()) {
+                            AdbTelemetry.record(
+                                "adb.client.done",
+                                mapOf(
+                                    "endpoint" to endpointLabel,
+                                    "ok" to true,
+                                    "exit_code" to result.exitCode,
+                                    "stdout_bytes" to result.stdout.size,
+                                    "stderr_bytes" to result.stderr.size,
+                                    "stdout_preview" to previewOutputBytes(result.stdout),
+                                    "stderr_preview" to previewOutputBytes(result.stderr),
+                                    "duration_ms" to elapsedMs(startedNs),
+                                ),
+                            )
                         }
                         return result
                     }

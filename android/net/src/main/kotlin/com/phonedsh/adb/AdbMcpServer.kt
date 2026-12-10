@@ -22,6 +22,7 @@
 package com.phonedsh.adb
 
 import com.phonedsh.agentcore.JsonArray
+import com.phonedsh.agentcore.JsonBool
 import com.phonedsh.agentcore.JsonNull
 import com.phonedsh.agentcore.JsonNumber
 import com.phonedsh.agentcore.JsonObject
@@ -80,9 +81,32 @@ public class AdbMcpServer(
     public suspend fun configure(configuration: AdbConfiguration) {
         mutex.withLock {
             if (active != null) {
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "adb.mcp.configure",
+                        mapOf(
+                            "ok" to false,
+                            "busy" to true,
+                            "enabled" to configuration.enabled,
+                            "host" to configuration.host,
+                            "port" to configuration.port,
+                        ),
+                    )
+                }
                 throw AdbFailure("Wait for the current Android operation or cancel it before changing the connection")
             }
             settings.save(configuration)
+            if (AdbTelemetry.isEnabled()) {
+                AdbTelemetry.record(
+                    "adb.mcp.configure",
+                    mapOf(
+                        "ok" to true,
+                        "enabled" to configuration.enabled,
+                        "host" to configuration.host,
+                        "port" to configuration.port,
+                    ),
+                )
+            }
         }
     }
 
@@ -110,34 +134,96 @@ public class AdbMcpServer(
         configuration: AdbConfiguration,
         timeoutMillis: Long = 30_000,
     ): String {
+        val startedNs = System.nanoTime()
+        val targetLabel = "${configuration.host.trim()}:${configuration.port}"
         // The start() wrapper turns failures into a JSON result, so remember the
         // typed kind on the way out instead of losing it in the message text.
         var failureKind: AdbFailureKind? = null
-        val outer = mutex.withLock {
-            if (active != null) throw AdbFailure("An Android operation is already running", AdbFailureKind.BUSY)
-            val endpoint = configuration.endpoint()
-            start(JsonString("native-connection-check"), finish = { it }) {
-                try {
-                    val result = executor.shell(endpoint, STATUS_COMMAND, ByteArray(0), timeoutMillis, 65_536)
-                    if (result.exitCode != 0) throw AdbFailure(String(result.stderr, Charsets.UTF_8))
-                    JsonString(String(result.stdout, Charsets.UTF_8))
-                } catch (failure: CancellationException) {
-                    throw failure
-                } catch (failure: Exception) {
-                    failureKind = (failure as? AdbFailure)?.kind
-                    obj("error" to JsonString(failure.message ?: "ADB connection failed"))
+        val outer = try {
+            mutex.withLock {
+                if (active != null) throw AdbFailure("An Android operation is already running", AdbFailureKind.BUSY)
+                val endpoint = configuration.endpoint()
+                start(JsonString("native-connection-check"), finish = { it }) {
+                    try {
+                        val result = executor.shell(endpoint, STATUS_COMMAND, ByteArray(0), timeoutMillis, 65_536)
+                        if (result.exitCode != 0) throw AdbFailure(String(result.stderr, Charsets.UTF_8))
+                        JsonString(String(result.stdout, Charsets.UTF_8))
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        failureKind = (failure as? AdbFailure)?.kind
+                        obj("error" to JsonString(failure.message ?: "ADB connection failed"))
+                    }
                 }
             }
+        } catch (failure: AdbFailure) {
+            if (AdbTelemetry.isEnabled()) {
+                AdbTelemetry.record(
+                    "adb.mcp.check_connection",
+                    mapOf(
+                        "endpoint" to targetLabel,
+                        "timeout_ms" to timeoutMillis,
+                        "ok" to false,
+                        "error_kind" to failure.kind.name,
+                        "error" to AdbTelemetry.preview(failure.message ?: "ADB connection failed", 200),
+                        "duration_ms" to (System.nanoTime() - startedNs) / 1_000_000L,
+                    ),
+                )
+            }
+            throw failure
         }
         return when (val result = outer.await()) {
-            is JsonString -> result.value
-            is JsonObject -> throw AdbFailure(
-                (result["error"] as? JsonString)?.value
+            is JsonString -> {
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "adb.mcp.check_connection",
+                        mapOf(
+                            "endpoint" to targetLabel,
+                            "timeout_ms" to timeoutMillis,
+                            "ok" to true,
+                            "output_preview" to AdbTelemetry.preview(result.value, 200),
+                            "duration_ms" to (System.nanoTime() - startedNs) / 1_000_000L,
+                        ),
+                    )
+                }
+                result.value
+            }
+            is JsonObject -> {
+                val message = (result["error"] as? JsonString)?.value
                     ?: ((result["content"] as? JsonArray)?.values?.firstOrNull() as? JsonObject)
-                        ?.let { (it["text"] as? JsonString)?.value } ?: "ADB connection failed",
-                failureKind ?: AdbFailureKind.DEVICE,
-            )
-            else -> throw AdbFailure("ADB connection failed")
+                        ?.let { (it["text"] as? JsonString)?.value } ?: "ADB connection failed"
+                val kind = failureKind ?: AdbFailureKind.DEVICE
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "adb.mcp.check_connection",
+                        mapOf(
+                            "endpoint" to targetLabel,
+                            "timeout_ms" to timeoutMillis,
+                            "ok" to false,
+                            "error_kind" to kind.name,
+                            "error" to AdbTelemetry.preview(message, 200),
+                            "duration_ms" to (System.nanoTime() - startedNs) / 1_000_000L,
+                        ),
+                    )
+                }
+                throw AdbFailure(message, kind)
+            }
+            else -> {
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "adb.mcp.check_connection",
+                        mapOf(
+                            "endpoint" to targetLabel,
+                            "timeout_ms" to timeoutMillis,
+                            "ok" to false,
+                            "error_kind" to AdbFailureKind.DEVICE.name,
+                            "error" to "ADB connection failed",
+                            "duration_ms" to (System.nanoTime() - startedNs) / 1_000_000L,
+                        ),
+                    )
+                }
+                throw AdbFailure("ADB connection failed")
+            }
         }
     }
 
@@ -171,10 +257,20 @@ public class AdbMcpServer(
         return when (method) {
             "initialize" -> {
                 val requested = (params["protocolVersion"] as? JsonString)?.value ?: ""
+                val negotiated = if (requested in SUPPORTED_VERSIONS) requested else "2025-03-26"
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "adb.mcp.initialize",
+                        mapOf(
+                            "requested_version" to requested,
+                            "negotiated_version" to negotiated,
+                        ),
+                    )
+                }
                 response(
                     id,
                     obj(
-                        "protocolVersion" to JsonString(if (requested in SUPPORTED_VERSIONS) requested else "2025-03-26"),
+                        "protocolVersion" to JsonString(negotiated),
                         "capabilities" to obj("tools" to obj()),
                         "serverInfo" to obj("name" to JsonString("phone-dsh-android"), "version" to JsonString("1.0.0")),
                         "instructions" to JsonString(INSTRUCTIONS),
@@ -182,25 +278,61 @@ public class AdbMcpServer(
                 )
             }
             "ping" -> response(id, obj())
-            "tools/list" -> response(id, obj("tools" to JsonArray(AdbTools.descriptors)))
+            "tools/list" -> {
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "adb.mcp.tools_list",
+                        mapOf("count" to AdbTools.descriptors.size),
+                    )
+                }
+                response(id, obj("tools" to JsonArray(AdbTools.descriptors)))
+            }
             "tools/call" -> callTool(request, id, params)
             else -> rpcError(id, -32601, "Method not found")
         }
     }
 
     private suspend fun callTool(request: NativeMcpRequest, id: JsonValue, params: Map<String, JsonValue>): NativeMcpResponse {
+        val startedNs = System.nanoTime()
         val name = (params["name"] as? JsonString)?.value ?: return rpcError(id, -32602, "Tool name required")
         val arguments = params["arguments"] ?: obj()
+        val argKeys = (arguments as? JsonObject)?.members?.keys?.sorted().orEmpty()
         val plan: AdbTools.Plan
         val endpoint: AdbEndpoint
         try {
             plan = AdbTools.plan(name, arguments)
             endpoint = (plan.connection ?: settings.load()).endpoint()
         } catch (failure: AdbFailure) {
+            if (AdbTelemetry.isEnabled()) {
+                AdbTelemetry.record(
+                    "adb.mcp.call.done",
+                    mapOf(
+                        "tool" to name,
+                        "arg_keys" to argKeys,
+                        "ok" to false,
+                        "is_error" to true,
+                        "result_preview" to AdbTelemetry.preview(failure.message ?: "Invalid Android tool call", 200),
+                        "duration_ms" to (System.nanoTime() - startedNs) / 1_000_000L,
+                    ),
+                )
+            }
             return response(id, AdbTools.textResult(failure.message ?: "Invalid Android tool call", error = true))
         }
         // A retry of the same journaled tool call must never tap/type twice.
         val key = request.header(IDEMPOTENCY_HEADER)
+        val endpointLabel = "${endpoint.host}:${endpoint.port}"
+        if (AdbTelemetry.isEnabled()) {
+            AdbTelemetry.record(
+                "adb.mcp.call.start",
+                mapOf(
+                    "tool" to name,
+                    "arg_keys" to argKeys,
+                    "endpoint" to endpointLabel,
+                    "has_idem_key" to (key != null),
+                    "timeout_ms" to plan.timeoutMillis,
+                ),
+            )
+        }
         val fingerprint = MessageDigest.getInstance("SHA-256").digest(
             canonical(
                 obj(
@@ -222,7 +354,20 @@ public class AdbMcpServer(
                     )
                 }
                 if (saved != null) {
-                    if (!saved.fingerprint.contentEquals(fingerprint)) return rpcError(id, -32602, "Idempotency key conflict")
+                    val conflict = !saved.fingerprint.contentEquals(fingerprint)
+                    if (AdbTelemetry.isEnabled()) {
+                        AdbTelemetry.record(
+                            "adb.mcp.call.idempotency_hit",
+                            mapOf(
+                                "tool" to name,
+                                "endpoint" to endpointLabel,
+                                "source" to "disk",
+                                "conflict" to conflict,
+                                "has_result" to (saved.result != null),
+                            ),
+                        )
+                    }
+                    if (conflict) return rpcError(id, -32602, "Idempotency key conflict")
                     return response(
                         id,
                         saved.result ?: AdbTools.textResult(
@@ -235,7 +380,20 @@ public class AdbMcpServer(
             }
             if (key != null) {
                 receipts[key]?.let { receipt ->
-                    if (!receipt.fingerprint.contentEquals(fingerprint)) return rpcError(id, -32602, "Idempotency key conflict")
+                    val conflict = !receipt.fingerprint.contentEquals(fingerprint)
+                    if (AdbTelemetry.isEnabled()) {
+                        AdbTelemetry.record(
+                            "adb.mcp.call.idempotency_hit",
+                            mapOf(
+                                "tool" to name,
+                                "endpoint" to endpointLabel,
+                                "source" to "memory",
+                                "conflict" to conflict,
+                                "has_result" to (receipt.result != null),
+                            ),
+                        )
+                    }
+                    if (conflict) return rpcError(id, -32602, "Idempotency key conflict")
                     return response(
                         id,
                         receipt.result ?: AdbTools.textResult(
@@ -247,6 +405,15 @@ public class AdbMcpServer(
                 }
             }
             if (active != null) {
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "adb.mcp.call.busy",
+                        mapOf(
+                            "tool" to name,
+                            "endpoint" to endpointLabel,
+                        ),
+                    )
+                }
                 return response(
                     id,
                     AdbTools.textResult("An Android operation is already running; wait for it before the next action.", error = true),
@@ -285,7 +452,35 @@ public class AdbMcpServer(
                 }
             }
         }
-        return response(id, outer.await())
+        val callResult = outer.await()
+        if (AdbTelemetry.isEnabled()) {
+            val isError = ((callResult as? JsonObject)?.get("isError") as? JsonBool)?.value == true
+            AdbTelemetry.record(
+                "adb.mcp.call.done",
+                mapOf(
+                    "tool" to name,
+                    "endpoint" to endpointLabel,
+                    "ok" to !isError,
+                    "is_error" to isError,
+                    "result_preview" to previewToolResult(callResult),
+                    "duration_ms" to (System.nanoTime() - startedNs) / 1_000_000L,
+                ),
+            )
+        }
+        return response(id, callResult)
+    }
+
+    private fun previewToolResult(result: JsonValue): String {
+        val first = ((result as? JsonObject)?.get("content") as? JsonArray)?.values?.firstOrNull() as? JsonObject
+            ?: return ""
+        val type = (first["type"] as? JsonString)?.value
+        if (type == "image") {
+            val mime = (first["mimeType"] as? JsonString)?.value ?: "image/png"
+            val dataLen = (first["data"] as? JsonString)?.value?.length ?: 0
+            return "<image $mime base64_len=$dataLen>"
+        }
+        val text = (first["text"] as? JsonString)?.value ?: return ""
+        return AdbTelemetry.preview(text, 300)
     }
 
     /** Called under [mutex]; returns the result the caller sees. */

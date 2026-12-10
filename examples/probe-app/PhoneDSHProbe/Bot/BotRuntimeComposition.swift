@@ -413,13 +413,30 @@ final class BotRuntimeComposition {
         let baseMemory = await runtime.memory(for: selectedCandidate)
         let language = Locale.preferredLanguages.first?.hasPrefix("zh") == true ? "zh" : "en"
         let mainBotID = roster.mainBotID
-        let volatile = BotDomainVolatileContextProvider(
-            memory: baseMemory, routines: machine,
-            personaAsync: DeviceAppWiring.decoratePersona { botId, _, _ in
+        let basePersona: @Sendable (String, String, BotSessionKind) async throws -> String =
+            DeviceAppWiring.decoratePersona { botId, _, _ in
                 let profile = try? await profileStore.profile(id: botId)
                 let name = profile?.name ?? (botId == mainBotID ? "大肥鱼" : botId)
                 return "你的名字是\(name)。用户问起名字时如实回答。"
+            }
+        #if canImport(UIKit) && canImport(PhoneDSHADB)
+        let personaAsync = AndroidTVGuide.decorate(
+            persona: basePersona,
+            isAndroidTVBot: { botId in
+                await MainActor.run { DeviceBotRegistry.shared.isAndroidTVBot(botId) }
             },
+            endpoint: {
+                let config = ADBSettings.shared.load()
+                guard config.enabled, !config.host.isEmpty else { return nil }
+                return "\(config.host):\(config.port)"
+            }
+        )
+        #else
+        let personaAsync = basePersona
+        #endif
+        let volatile = BotDomainVolatileContextProvider(
+            memory: baseMemory, routines: machine,
+            personaAsync: personaAsync,
             memoryForBot: { botID in await runtime.memory(for: botID) },
             teammates: { callerBotID in
                 let roster = (try? await profileStore.roster())

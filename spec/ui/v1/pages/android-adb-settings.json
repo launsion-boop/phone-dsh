@@ -7,16 +7,17 @@
   "sectionNote": null,
   "title": {
     "text": "Android ADB",
-    "provenance": "AndroidADBSettingsPage.swift:109",
+    "provenance": "AndroidADBSettingsPage.swift:119",
     "anchor": ".navigationTitle(\"Android ADB\")"
   },
   "source": {
     "file": "AndroidADBSettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/AndroidADBSettingsPage.swift",
-    "lines": 345,
-    "structLine": 5,
+    "lines": 583,
+    "structLine": 6,
     "renderedFrom": [
-      "body"
+      "body",
+      "candidateRow"
     ],
     "sectionOrder": "declaration order inside the page struct"
   },
@@ -47,8 +48,8 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:27",
-          "anchor": "Button(NativeText(\"扫描局域网\", \"Scan local network\")) { scan() }",
+          "provenance": "AndroidADBSettingsPage.swift:33",
+          "anchor": "Button(NativeText(\"扫描局域网\", \"Scan local network\")) { scan(trigger: \"button\") }",
           "extraction": "syntax"
         },
         {
@@ -62,13 +63,13 @@
           "destination": null,
           "writes": false,
           "condition": "scanning",
-          "provenance": "AndroidADBSettingsPage.swift:30",
+          "provenance": "AndroidADBSettingsPage.swift:36",
           "anchor": "Text(NativeText(\"正在查找局域网里的电视…\", \"Looking for TVs on your local network…\"))",
           "extraction": "syntax"
         },
         {
-          "id": "尚未发现电视-确认电视和这台-iphone-连接同一-wi-fi-并在电视上开启网络调试-也可以手动添加地址",
-          "label": "尚未发现电视。确认电视和这台 iPhone 连接同一 Wi-Fi，并在电视上开启网络调试；也可以手动添加地址。",
+          "id": "尚未发现电视",
+          "label": "尚未发现电视",
           "labelExpr": null,
           "kind": "text",
           "value": null,
@@ -76,152 +77,57 @@
           "clickable": false,
           "destination": null,
           "writes": false,
-          "condition": "!scanning && candidates.isEmpty",
-          "provenance": "AndroidADBSettingsPage.swift:34",
-          "anchor": "Text(NativeText(\"尚未发现电视。确认电视和这台 iPhone 连接同一 Wi-Fi，并在电视上开启网络调试；也可以手动添加地址。\", \"No T",
+          "condition": "!scanning && primaryCandidates.isEmpty",
+          "provenance": "AndroidADBSettingsPage.swift:42",
+          "anchor": "? NativeText(\"尚未发现电视\", \"No TVs discovered\")",
           "extraction": "syntax"
         },
         {
-          "id": "text-39",
+          "id": "dynamic-48",
           "label": null,
-          "labelExpr": "candidate.displayName",
-          "kind": "text",
+          "labelExpr": "candidateRow(candidate)",
+          "kind": "dynamic",
           "value": null,
           "valueExpr": null,
           "clickable": false,
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:39",
-          "anchor": "Text(candidate.displayName).font(.headline)",
+          "provenance": "AndroidADBSettingsPage.swift:48",
+          "anchor": "candidateRow(candidate)",
           "extraction": "manual",
-          "collection": "sortedCandidates"
+          "templateLabels": [
+            "{candidate.host}:{candidate.port}",
+            "已绑定 Bot",
+            "Bot bound",
+            "{candidate.host}:{candidate.port}",
+            "正在连接…",
+            "Connecting…"
+          ],
+          "collection": "primaryCandidates"
         },
         {
-          "id": "text-43",
-          "label": null,
-          "labelExpr": "verbatim: \"\\(candidate.host):\\(candidate.port) · \\(tvKindLabel(candidate.kind)) · \\(tvControlLabel(candidate))\"",
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:43",
-          "anchor": "Text(verbatim: \"\\(candidate.host):\\(candidate.port) · \\(tvKindLabel(candidate.ki",
-          "extraction": "manual",
-          "collection": "sortedCandidates"
-        },
-        {
-          "id": "正在连接",
-          "label": "正在连接…",
+          "id": "其他设备-othercandidates-count",
+          "label": "其他设备（{otherCandidates.count}）",
           "labelExpr": null,
-          "kind": "text",
+          "kind": "custom",
           "value": null,
           "valueExpr": null,
           "clickable": false,
           "destination": null,
           "writes": false,
-          "condition": "case .probing = phase",
-          "provenance": "AndroidADBSettingsPage.swift:47",
-          "anchor": "Text(NativeText(\"正在连接…\", \"Connecting…\")).font(.footnote)",
-          "extraction": "syntax",
-          "collection": "sortedCandidates"
-        },
-        {
-          "id": "请在电视上点-允许-已等待-tvelapsedseconds-elapsed-秒",
-          "label": "请在电视上点“允许”…（已等待 {tvElapsedSeconds(elapsed)} 秒）",
-          "labelExpr": null,
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": "case .awaitingAuthorization(let elapsed) = phase",
-          "provenance": "AndroidADBSettingsPage.swift:49",
-          "anchor": "Text(NativeText(\"请在电视上点“允许”…（已等待 \\(tvElapsedSeconds(elapsed)) 秒）\", \"Tap “Allow” ",
-          "extraction": "manual",
-          "dynamicLabel": true,
-          "collection": "sortedCandidates"
-        },
-        {
-          "id": "已连接-model",
-          "label": "已连接：{model}",
-          "labelExpr": null,
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": "case .connected(let model) = phase",
-          "provenance": "AndroidADBSettingsPage.swift:52",
-          "anchor": "Text(NativeText(\"已连接：\\(model)\", \"Connected: \\(model)\")).font(.footnote)",
-          "extraction": "manual",
-          "dynamicLabel": true,
-          "collection": "sortedCandidates"
-        },
-        {
-          "id": "text-54",
-          "label": null,
-          "labelExpr": "message",
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": "case .failed(_, let message) = phase",
-          "provenance": "AndroidADBSettingsPage.swift:54",
-          "anchor": "Text(message).font(.footnote).foregroundStyle(.red)",
-          "extraction": "manual",
-          "collection": "sortedCandidates"
-        },
-        {
-          "id": "连接",
-          "label": "连接",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": false,
-          "condition": null,
+          "condition": "!otherCandidates.isEmpty",
           "provenance": "AndroidADBSettingsPage.swift:58",
-          "anchor": "Button(NativeText(\"连接\", \"Connect\")) { connect(candidate) }",
-          "extraction": "syntax",
-          "collection": "sortedCandidates"
-        },
-        {
-          "id": "取消",
-          "label": "取消",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": "isConnectionInProgress(candidate)",
-          "provenance": "AndroidADBSettingsPage.swift:61",
-          "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) { cancelConnection() }",
-          "extraction": "syntax",
-          "collection": "sortedCandidates"
+          "anchor": "\"其他设备（\\(otherCandidates.count)）\",",
+          "extraction": "manual",
+          "template": "DisclosureGroup",
+          "dynamicLabel": true
         }
       ],
       "provenance": "AndroidADBSettingsPage.swift:67",
       "anchor": "Text(NativeText(\"发现的电视\", \"Discovered TVs\"))",
       "extraction": "syntax",
-      "hasHeader": true,
-      "footer": {
-        "text": "只扫描这台 iPhone 当前 Wi-Fi 的局域网。开放端口只说明“像电视”，不代表已授权；连接后需要在电视上确认调试授权，等待授权时请保持此页打开。手动添加仍在下方可用。",
-        "labelExpr": null,
-        "provenance": "AndroidADBSettingsPage.swift:69",
-        "anchor": "Text(NativeText(\"只扫描这台 iPhone 当前 Wi-Fi 的局域网。开放端口只说明“像电视”，不代表已授权；连接后需要在电视上确认调试授权，"
-      }
+      "hasHeader": true
     },
     {
       "id": "手动添加-高级",
@@ -244,8 +150,8 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:72",
-          "anchor": "Toggle(\"允许控制 Android\", isOn: $enabled)",
+          "provenance": "AndroidADBSettingsPage.swift:70",
+          "anchor": "Toggle(NativeText(\"允许控制 Android\", \"Allow Android control\"), isOn: $enabled)",
           "extraction": "syntax"
         },
         {
@@ -259,8 +165,8 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:73",
-          "anchor": "TextField(\"Android IP 地址或主机名\", text: $host)",
+          "provenance": "AndroidADBSettingsPage.swift:71",
+          "anchor": "TextField(NativeText(\"Android IP 地址或主机名\", \"Android IP address or hostname\"), tex",
           "extraction": "syntax"
         },
         {
@@ -274,28 +180,13 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:75",
-          "anchor": "TextField(\"ADB 端口\", text: $port).keyboardType(.numberPad)",
+          "provenance": "AndroidADBSettingsPage.swift:73",
+          "anchor": "TextField(NativeText(\"ADB 端口\", \"ADB port\"), text: $port).keyboardType(.numberPad",
           "extraction": "syntax"
         },
         {
-          "id": "保存",
-          "label": "保存",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:78",
-          "anchor": "Button(\"保存\") { save() }.disabled(busy || connectingID != nil)",
-          "extraction": "syntax"
-        },
-        {
-          "id": "测试连接",
-          "label": "测试连接",
+          "id": "test-connection",
+          "label": "Test connection",
           "labelExpr": null,
           "kind": "action",
           "value": null,
@@ -304,8 +195,8 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:79",
-          "anchor": "Button(busy ? \"正在连接…\" : \"测试连接\") { check() }",
+          "provenance": "AndroidADBSettingsPage.swift:74",
+          "anchor": "Button(busy ? NativeText(\"正在连接…\", \"Connecting…\") : NativeText(\"测试连接\", \"Test conn",
           "extraction": "syntax"
         },
         {
@@ -319,21 +210,15 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:81",
-          "anchor": "Button(\"停止当前 Android 操作\", role: .cancel) {",
+          "provenance": "AndroidADBSettingsPage.swift:76",
+          "anchor": "Button(NativeText(\"停止当前 Android 操作\", \"Stop Android operation\"), role: .cancel) {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "AndroidADBSettingsPage.swift:88",
+      "provenance": "AndroidADBSettingsPage.swift:83",
       "anchor": "Text(NativeText(\"手动添加（高级）\", \"Manual setup (advanced)\"))",
       "extraction": "syntax",
-      "hasHeader": true,
-      "footer": {
-        "text": "可直接告诉模型“连接 Android 地址和端口”，由模型启用控制并保存连接，无需手动填写。保存后立即生效。模型可控制屏幕、查询和管理应用、安装或卸载 APK、读取日志和执行 Android shell。首次连接请解锁 Android，并允许这台 iPhone 的调试密钥。",
-        "labelExpr": null,
-        "provenance": "AndroidADBSettingsPage.swift:90",
-        "anchor": "Text(\"可直接告诉模型“连接 Android 地址和端口”，由模型启用控制并保存连接，无需手动填写。保存后立即生效。模型可控制屏幕、查询和管理应用、安装或卸"
-      }
+      "hasHeader": true
     },
     {
       "id": "连接状态",
@@ -346,7 +231,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-94",
+          "id": "text-87",
           "label": null,
           "labelExpr": "status",
           "kind": "text",
@@ -356,148 +241,58 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:94",
+          "provenance": "AndroidADBSettingsPage.swift:87",
           "anchor": "Text(status).foregroundStyle(failed ? .red : .primary).textSelection(.enabled)",
           "extraction": "manual"
         }
       ],
-      "provenance": "AndroidADBSettingsPage.swift:93",
-      "anchor": "Section(\"连接状态\") {",
+      "provenance": "AndroidADBSettingsPage.swift:86",
+      "anchor": "Section(NativeText(\"连接状态\", \"Connection status\")) {",
       "extraction": "syntax"
     },
     {
-      "id": "连接准备",
-      "title": "连接准备",
+      "id": "电视遥控",
+      "title": "电视遥控",
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
       "titleSource": "literal",
-      "condition": null,
+      "condition": "(enabled && !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || !DeviceBotRegistry.shared.allAndroidTVBotIDs().isEmpty",
       "collection": null,
       "rows": [
         {
-          "id": "两台手机连接同一局域网-在-android-上开启开发者选项和-usb-调试",
-          "label": "两台手机连接同一局域网，在 Android 上开启开发者选项和 USB 调试。",
+          "id": "打开当前电视对话",
+          "label": "打开当前电视对话",
           "labelExpr": null,
-          "kind": "text",
+          "kind": "action",
           "value": null,
           "valueExpr": null,
-          "clickable": false,
+          "clickable": true,
           "destination": null,
-          "writes": false,
+          "writes": true,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:98",
-          "anchor": "Text(\"两台手机连接同一局域网，在 Android 上开启开发者选项和 USB 调试。\")",
+          "provenance": "AndroidADBSettingsPage.swift:93",
+          "anchor": "Button(NativeText(\"打开当前电视对话\", \"Open active Android TV chat\")) {",
           "extraction": "syntax"
         },
         {
-          "id": "当前支持-tcp-ip-adb-首次可用电脑通过-usb-执行-adb-tcpip-5555-再填入-android-的-ip-地址-部分设备可直接开启网络-adb-设备重启后可能需要重新开启",
-          "label": "当前支持 TCP/IP ADB。首次可用电脑通过 USB 执行 adb tcpip 5555，再填入 Android 的 IP 地址。部分设备可直接开启网络 ADB；设备重启后可能需要重新开启。",
+          "id": "电视遥控",
+          "label": "电视遥控",
           "labelExpr": null,
-          "kind": "text",
+          "kind": "action",
           "value": null,
           "valueExpr": null,
-          "clickable": false,
+          "clickable": true,
           "destination": null,
-          "writes": false,
+          "writes": true,
           "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:99",
-          "anchor": "Text(\"当前支持 TCP/IP ADB。首次可用电脑通过 USB 执行 adb tcpip 5555，再填入 Android 的 IP 地址。部分设备可直接",
-          "extraction": "syntax"
-        },
-        {
-          "id": "android-11-无线调试-里的六位配对码和-tls-端口暂不支持-这里填写-tcp-ip-adb-端口-通常为-5555",
-          "label": "Android 11+「无线调试」里的六位配对码和 TLS 端口暂不支持。这里填写 TCP/IP ADB 端口，通常为 5555。",
-          "labelExpr": null,
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:100",
-          "anchor": "Text(\"Android 11+「无线调试」里的六位配对码和 TLS 端口暂不支持。这里填写 TCP/IP ADB 端口，通常为 5555。\")",
-          "extraction": "syntax"
-        },
-        {
-          "id": "文本输入支持可打印-ascii-中文等-unicode-输入需要-android-输入法支持-当前会明确报错",
-          "label": "文本输入支持可打印 ASCII。中文等 Unicode 输入需要 Android 输入法支持，当前会明确报错。",
-          "labelExpr": null,
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:101",
-          "anchor": "Text(\"文本输入支持可打印 ASCII。中文等 Unicode 输入需要 Android 输入法支持，当前会明确报错。\")",
+          "provenance": "AndroidADBSettingsPage.swift:109",
+          "anchor": "NativeText(\"电视遥控\", \"TV Remote\"),",
           "extraction": "syntax"
         }
       ],
-      "provenance": "AndroidADBSettingsPage.swift:97",
-      "anchor": "Section(\"连接准备\") {",
-      "extraction": "syntax"
-    },
-    {
-      "id": "应用与-apk",
-      "title": "应用与 APK",
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "literal",
-      "condition": null,
-      "collection": null,
-      "rows": [
-        {
-          "id": "可以说-列出-android-上的第三方应用-查看某个应用的版本和权限-安装工作区里的-apk-卸载指定包名的应用",
-          "label": "可以说：列出 Android 上的第三方应用；查看某个应用的版本和权限；安装工作区里的 APK；卸载指定包名的应用。",
-          "labelExpr": null,
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:104",
-          "anchor": "Text(\"可以说：列出 Android 上的第三方应用；查看某个应用的版本和权限；安装工作区里的 APK；卸载指定包名的应用。\")",
-          "extraction": "syntax"
-        },
-        {
-          "id": "支持工作区或-android-本机上的单个-apk-工作区安装上限-128-mib-暂不支持-aab-xapk-apks-和拆分-apk-组合",
-          "label": "支持工作区或 Android 本机上的单个 APK。工作区安装上限 128 MiB；暂不支持 AAB、XAPK、APKS 和拆分 APK 组合。",
-          "labelExpr": null,
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:105",
-          "anchor": "Text(\"支持工作区或 Android 本机上的单个 APK。工作区安装上限 128 MiB；暂不支持 AAB、XAPK、APKS 和拆分 APK 组合。\")",
-          "extraction": "syntax"
-        },
-        {
-          "id": "卸载应用和删除下载的-apk-文件是两种操作-应用管理默认作用于-android-当前用户-清除应用数据会删除登录状态和本地数据",
-          "label": "卸载应用和删除下载的 APK 文件是两种操作。应用管理默认作用于 Android 当前用户；清除应用数据会删除登录状态和本地数据。",
-          "labelExpr": null,
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "AndroidADBSettingsPage.swift:106",
-          "anchor": "Text(\"卸载应用和删除下载的 APK 文件是两种操作。应用管理默认作用于 Android 当前用户；清除应用数据会删除登录状态和本地数据。\")",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "AndroidADBSettingsPage.swift:103",
-      "anchor": "Section(\"应用与 APK\") {",
+      "provenance": "AndroidADBSettingsPage.swift:92",
+      "anchor": "Section(NativeText(\"电视遥控\", \"TV Remote\")) {",
       "extraction": "syntax"
     }
   ],
@@ -508,42 +303,12 @@
       "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
-      "semantic": "{ scan()",
+      "semantic": "{ scan(trigger: \"button\")",
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:27",
-      "anchor": "Button(NativeText(\"扫描局域网\", \"Scan local network\")) { scan() }",
-      "extraction": "syntax",
-      "labelAlternatives": []
-    },
-    {
-      "id": "连接",
-      "label": "连接",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ connect(candidate)",
-      "writes": false,
-      "destination": null,
-      "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:58",
-      "anchor": "Button(NativeText(\"连接\", \"Connect\")) { connect(candidate) }",
-      "extraction": "syntax",
-      "labelAlternatives": []
-    },
-    {
-      "id": "取消",
-      "label": "取消",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ cancelConnection()",
-      "writes": true,
-      "destination": null,
-      "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:61",
-      "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) { cancelConnection() }",
+      "provenance": "AndroidADBSettingsPage.swift:33",
+      "anchor": "Button(NativeText(\"扫描局域网\", \"Scan local network\")) { scan(trigger: \"button\") }",
       "extraction": "syntax",
       "labelAlternatives": []
     },
@@ -557,28 +322,13 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:72",
-      "anchor": "Toggle(\"允许控制 Android\", isOn: $enabled)",
+      "provenance": "AndroidADBSettingsPage.swift:70",
+      "anchor": "Toggle(NativeText(\"允许控制 Android\", \"Allow Android control\"), isOn: $enabled)",
       "extraction": "syntax"
     },
     {
-      "id": "保存",
-      "label": "保存",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ save()",
-      "writes": true,
-      "destination": null,
-      "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:78",
-      "anchor": "Button(\"保存\") { save() }.disabled(busy || connectingID != nil)",
-      "extraction": "syntax",
-      "labelAlternatives": []
-    },
-    {
-      "id": "测试连接",
-      "label": "测试连接",
+      "id": "test-connection",
+      "label": "Test connection",
       "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
@@ -586,11 +336,13 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:79",
-      "anchor": "Button(busy ? \"正在连接…\" : \"测试连接\") { check() }",
+      "provenance": "AndroidADBSettingsPage.swift:74",
+      "anchor": "Button(busy ? NativeText(\"正在连接…\", \"Connecting…\") : NativeText(\"测试连接\", \"Test conn",
       "extraction": "syntax",
       "labelAlternatives": [
-        "正在连接…"
+        "正在连接…",
+        "Connecting…",
+        "测试连接"
       ]
     },
     {
@@ -603,10 +355,82 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:81",
-      "anchor": "Button(\"停止当前 Android 操作\", role: .cancel) {",
+      "provenance": "AndroidADBSettingsPage.swift:76",
+      "anchor": "Button(NativeText(\"停止当前 Android 操作\", \"Stop Android operation\"), role: .cancel) {",
       "extraction": "syntax",
       "labelAlternatives": []
+    },
+    {
+      "id": "打开当前电视对话",
+      "label": "打开当前电视对话",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ let parsedPort = UInt16(port.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 5555 let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines) Task { await openTVBot( targetHost: trimmedHost.isEmpty ? nil : trimmedHost, targetPort: parsedPort, autoDismiss: true ) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "AndroidADBSettingsPage.swift:93",
+      "anchor": "Button(NativeText(\"打开当前电视对话\", \"Open active Android TV chat\")) {",
+      "extraction": "syntax",
+      "labelAlternatives": []
+    },
+    {
+      "id": "电视遥控",
+      "label": "电视遥控",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ showTVMotionController = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "AndroidADBSettingsPage.swift:109",
+      "anchor": "NativeText(\"电视遥控\", \"TV Remote\"),",
+      "extraction": "syntax",
+      "labelAlternatives": []
+    },
+    {
+      "id": "button-123",
+      "label": null,
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "toolbar",
+      "semantic": "{ save()",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "AndroidADBSettingsPage.swift:123",
+      "anchor": "Button { save() } label: {",
+      "extraction": "manual"
+    },
+    {
+      "id": "connect",
+      "label": "Connect",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ connect(candidate)",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "AndroidADBSettingsPage.swift:191",
+      "anchor": "Button(isAlreadyBound ? NativeText(\"重新连接\", \"Reconnect\") : NativeText(\"连接\", \"Conn",
+      "extraction": "syntax"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ cancelConnection()",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "AndroidADBSettingsPage.swift:196",
+      "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) { cancelConnection() }",
+      "extraction": "syntax"
     }
   ],
   "presentations": [],
@@ -617,9 +441,9 @@
       "empty": [],
       "data": [
         {
-          "renders": "发现的电视 | 手动添加（高级） | 连接状态 | 连接准备 | 应用与 APK",
+          "renders": "发现的电视 | 手动添加（高级） | 连接状态 | 电视遥控",
           "when": null,
-          "provenance": "AndroidADBSettingsPage.swift:5",
+          "provenance": "AndroidADBSettingsPage.swift:6",
           "anchor": "struct AndroidADBSettingsPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -630,26 +454,38 @@
         {
           "renders": "正在查找局域网里的电视…",
           "when": "scanning",
-          "provenance": "AndroidADBSettingsPage.swift:30",
+          "provenance": "AndroidADBSettingsPage.swift:36",
           "anchor": "Text(NativeText(\"正在查找局域网里的电视…\", \"Looking for TVs on your local network…\"))"
         },
         {
           "renders": "正在连接…",
+          "when": null,
+          "provenance": "AndroidADBSettingsPage.swift:74",
+          "anchor": "Button(busy ? NativeText(\"正在连接…\", \"Connecting…\") : NativeText(\"测试连接\", \"Test conn"
+        },
+        {
+          "renders": "正在连接…",
           "when": "case .probing = phase",
-          "provenance": "AndroidADBSettingsPage.swift:47",
+          "provenance": "AndroidADBSettingsPage.swift:180",
           "anchor": "Text(NativeText(\"正在连接…\", \"Connecting…\")).font(.footnote)"
         },
         {
           "renders": "请在电视上点“允许”…（已等待 \\(tvElapsedSeconds(elapsed)) 秒）",
           "when": "case .awaitingAuthorization(let elapsed) = phase",
-          "provenance": "AndroidADBSettingsPage.swift:49",
+          "provenance": "AndroidADBSettingsPage.swift:182",
           "anchor": "Text(NativeText(\"请在电视上点“允许”…（已等待 \\(tvElapsedSeconds(elapsed)) 秒）\", \"Tap “Allow” "
         },
         {
-          "renders": "正在连接…",
+          "renders": "正在连接…请留意电视/Android 上的调试授权提示。",
           "when": null,
-          "provenance": "AndroidADBSettingsPage.swift:79",
-          "anchor": "Button(busy ? \"正在连接…\" : \"测试连接\") { check() }"
+          "provenance": "AndroidADBSettingsPage.swift:469",
+          "anchor": "busy = true; failed = false; status = NativeText(\"正在连接…请留意电视/Android 上的调试授权提示。\","
+        },
+        {
+          "renders": "Bot 运行时尚未就绪，请先回到主聊天页等待初始化完成。",
+          "when": "DEBUG ADBTelemetry.record(\"adb.ui.manual_check\", fields: [ \"stage\": \"done\", \"ok\": false, \"error\": ADBTelemetry.preview(error.localizedDescription), ]) #endif status = friendlyManualError(error) failed = true } } } private func openTVBot( targetHost: String? = nil, targetPort: UInt16? = nil, connectedModel: String? = nil, detailSummary: String? = nil, autoDismiss: Bool = false ) async",
+          "provenance": "AndroidADBSettingsPage.swift:560",
+          "anchor": "fallback = NativeText(\"Bot 运行时尚未就绪，请先回到主聊天页等待初始化完成。\", \"Bot runtime is not ready "
         }
       ]
     },
@@ -663,7 +499,7 @@
       "data": 1,
       "failure": 0,
       "unknown": 0,
-      "loading": 4
+      "loading": 6
     }
   },
   "subpages": [],
@@ -671,9 +507,9 @@
   "extraction": {
     "tool": "extract_ios_pages.py",
     "mode": "syntax",
-    "sectionKeywordsInPage": 5,
+    "sectionKeywordsInPage": 4,
     "regionsExtracted": 0,
-    "sectionsExtracted": 5,
+    "sectionsExtracted": 4,
     "warnings": []
   }
 }

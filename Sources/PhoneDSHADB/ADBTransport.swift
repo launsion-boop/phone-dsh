@@ -10,14 +10,19 @@ protocol ADBTransport: Sendable {
 }
 
 final class ADBTCPTransport: ADBTransport, @unchecked Sendable {
+    private static let connectTimeoutSeconds: TimeInterval = 5
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "phone-dsh.adb")
     private let lock = NSLock()
     private var startup: CheckedContinuation<Void, Error>?
+    private var connectTimeoutWorkItem: DispatchWorkItem?
     private var taskCancelled = false
 
     init(host: String, port: UInt16) {
-        connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        let params = NWParameters(tls: nil, tcp: tcp)
+        connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: params)
     }
 
     func start() async throws {
@@ -25,7 +30,16 @@ final class ADBTCPTransport: ADBTransport, @unchecked Sendable {
         do {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { continuation in
-                    lock.withLock { startup = continuation }
+                    let timeoutWork = DispatchWorkItem { [weak self] in
+                        guard let self else { return }
+                        self.connection.cancel()
+                        self.finishStart(ADBFailure("ADB connection timed out", kind: .unreachable))
+                    }
+                    lock.withLock {
+                        startup = continuation
+                        connectTimeoutWorkItem = timeoutWork
+                    }
+                    queue.asyncAfter(deadline: .now() + Self.connectTimeoutSeconds, execute: timeoutWork)
                     connection.stateUpdateHandler = { [weak self] state in
                         switch state {
                         case .ready: self?.finishStart(nil)
@@ -44,7 +58,14 @@ final class ADBTCPTransport: ADBTransport, @unchecked Sendable {
     }
 
     private func finishStart(_ error: Error?) {
-        let pending = lock.withLock { let value = startup; startup = nil; return value }
+        let (pending, timeoutWork) = lock.withLock {
+            let value = startup
+            startup = nil
+            let work = connectTimeoutWorkItem
+            connectTimeoutWorkItem = nil
+            return (value, work)
+        }
+        timeoutWork?.cancel()
         if let error { pending?.resume(throwing: error) } else { pending?.resume() }
     }
 

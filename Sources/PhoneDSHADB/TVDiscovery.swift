@@ -105,12 +105,12 @@ public struct TVDiscoveryConfig: Sendable {
 
     public static let `default` = TVDiscoveryConfig()
 
-    public init(ports: [UInt16] = [5555, 6095, 6091, 8009, 7000, 6466, 6467, 8060],
+    public init(ports: [UInt16] = [5555, 4555, 6095, 6091, 8009, 7000, 6466, 6467, 8060],
                 concurrency: Int = 64,
-                connectTimeout: Duration = .milliseconds(400),
-                overallTimeout: Duration = .seconds(8),
+                connectTimeout: Duration = .milliseconds(1200),
+                overallTimeout: Duration = .seconds(12),
                 bonjourTypes: [String] = [
-                    "_androidtvremote2._tcp", "_googlecast._tcp", "_airplay._tcp", "_roku-rcp._tcp",
+                    "_adb._tcp", "_androidtvremote2._tcp", "_googlecast._tcp", "_airplay._tcp", "_roku-rcp._tcp",
                 ],
                 bonjourDuration: Duration = .seconds(5)) {
         self.ports = ports
@@ -162,7 +162,11 @@ public enum TVCandidateMerge {
 
         var candidates: [TVCandidate] = []
         for bucket in buckets.values {
-            let hasADB = bucket.ports.contains(tvADBPort)
+            let adbBonjourHit = bucket.hits.first {
+                tvNormalizedServiceType($0.service) == "_adb._tcp" && $0.port > 0
+            }
+            let liveADBPort: UInt16? = tvADBPorts.first { bucket.ports.contains($0) } ?? adbBonjourHit?.port
+            let hasADB = liveADBPort != nil
             let hasXiaomiService = !bucket.ports.isDisjoint(with: tvXiaomiServicePorts)
             let hasMediaService = !bucket.ports.isDisjoint(with: tvMediaServicePorts)
             let kinds = Set(bucket.hits.compactMap { serviceKind($0.service) })
@@ -201,15 +205,19 @@ public enum TVCandidateMerge {
                 evidence.insert(.remembered(serial))
             }
 
+            let fallbackName = (hasADB || kind == .androidTV)
+                ? "TV · \(bucket.host)"
+                : "局域网设备 · \(bucket.host)"
             let displayName = preferredBonjourName(bucket.hits)
                 ?? preferredRememberedName(bucket.remembered)
-                ?? "TV · \(bucket.host)"
+                ?? fallbackName
 
             // A remembered device keeps the port it was actually connected to,
-            // so a saved :5556 target survives an automatic scan. A live 5555
-            // hit overrides it; a live-only host (e.g. only 8009 answered)
-            // still proposes 5555 because that is the endpoint ADB will dial.
-            let port = hasADB ? tvADBPort : (bucket.remembered.first?.port ?? tvADBPort)
+            // so a saved :5556 target survives an automatic scan. A live ADB
+            // hit (port 5555/4555 or `_adb._tcp` Bonjour) overrides it; a
+            // live-only host (e.g. only 8009 answered) still proposes 5555
+            // because that is the default endpoint ADB will dial.
+            let port = liveADBPort ?? bucket.remembered.first?.port ?? tvADBPort
 
             candidates.append(TVCandidate(id: "\(bucket.host):\(port)",
                                           host: bucket.host,
@@ -341,6 +349,18 @@ public actor TVDiscoveryEngine {
         // the engine clamps it and skips DNS-SD entirely when no room is left.
         let bonjourDuration = tvClampedBonjourDuration(config)
         let collector = TVDiscoveryCollector(pendingSources: bonjourDuration == nil ? 1 : 2)
+        #if DEBUG
+        let clock = ContinuousClock()
+        let started = clock.now
+        ADBTelemetry.record("adb.discovery.start", fields: [
+            "host_count": hosts.count,
+            "ports": ports.map(Int.init),
+            "remembered_count": remembered.count,
+            "bonjour_types": config.bonjourTypes,
+            "bonjour_enabled": bonjourDuration != nil,
+            "overall_timeout_ms": ADBTelemetry.durationMs(tvNonNegative(config.overallTimeout)),
+        ])
+        #endif
 
         let portsTask = Task.detached {
             await tvProbePorts(hosts: hosts, ports: ports, concurrency: config.concurrency,
@@ -382,9 +402,20 @@ public actor TVDiscoveryEngine {
         portsTask.cancel()
         bonjourTask?.cancel()
 
-        return TVCandidateMerge.merge(hosts: hosts, openPorts: partial.openPorts,
-                                      bonjour: partial.bonjour, remembered: remembered,
-                                      config: config)
+        let candidates = TVCandidateMerge.merge(hosts: hosts, openPorts: partial.openPorts,
+                                                bonjour: partial.bonjour, remembered: remembered,
+                                                config: config)
+        #if DEBUG
+        ADBTelemetry.record("adb.discovery.done", fields: [
+            "candidate_count": candidates.count,
+            "open_port_hosts": partial.openPorts.count,
+            "bonjour_hit_count": partial.bonjour.count,
+            "cancelled": Task.isCancelled,
+            "duration_ms": ADBTelemetry.durationMs(clock.now - started),
+            "candidates": candidates.prefix(10).map { "\($0.host):\($0.port)[\($0.kind.rawValue),s=\($0.score)]" },
+        ])
+        #endif
+        return candidates
     }
 }
 
@@ -425,6 +456,12 @@ private func tvProbePorts(hosts: [String], ports: [UInt16], concurrency: Int,
             running -= 1
             if result.2 {
                 collector.addPort(host: result.0, port: result.1)
+                #if DEBUG
+                ADBTelemetry.record("adb.discovery.port_hit", fields: [
+                    "host": result.0,
+                    "port": Int(result.1),
+                ])
+                #endif
             }
         }
     }
@@ -467,13 +504,29 @@ private final class TVDiscoveryCollector: @unchecked Sendable {
     }
 
     func addBonjour(_ hits: [TVBonjourHit]) {
+        #if DEBUG
+        var added: [TVBonjourHit] = []
+        #endif
         lock.lock()
         if !finished {
             for hit in hits where seenBonjour.insert(hit).inserted {
                 bonjour.append(hit)
+                #if DEBUG
+                added.append(hit)
+                #endif
             }
         }
         lock.unlock()
+        #if DEBUG
+        for hit in added {
+            ADBTelemetry.record("adb.discovery.bonjour_hit", fields: [
+                "service": hit.service,
+                "name": ADBTelemetry.preview(hit.name, maxChars: 120),
+                "host": hit.host,
+                "port": Int(hit.port),
+            ])
+        }
+        #endif
     }
 
     func sourceFinished() {
@@ -924,6 +977,7 @@ private func tvIPv4String(_ value: UInt32) -> String {
 // MARK: - Shared defaults and helpers
 
 private let tvADBPort: UInt16 = 5555
+private let tvADBPorts: [UInt16] = [5555, 4555]
 private let tvXiaomiServicePorts: Set<UInt16> = [6095, 6091]
 private let tvMediaServicePorts: Set<UInt16> = [8009, 7000, 6466, 6467, 8060]
 

@@ -31,7 +31,7 @@ enum ADBTools {
               "durationMs": property("integer", "Gesture duration 1–10000 ms; default 300.")], required: ["x", "y", "endX", "endY"]),
         tool("android_input_text", "Type printable ASCII text into the focused Android field. Unicode requires a device IME and is rejected, not silently lost.",
              ["text": property("string", "Printable ASCII text, at most 1000 characters. Literal %s is unsupported by Android input.")], required: ["text"]),
-        tool("android_key", "Press an Android key: HOME, BACK, ENTER, APP_SWITCH, DEL, POWER, VOLUME_UP, VOLUME_DOWN, WAKEUP, or a numeric key code.",
+        tool("android_key", "Press an Android key: HOME, BACK, ENTER, APP_SWITCH, DEL, POWER, VOLUME_UP, VOLUME_DOWN, WAKEUP, DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT, DPAD_CENTER, MENU, MEDIA_PLAY_PAUSE, MUTE, SLEEP, or a numeric key code.",
              ["key": property("string", "Android key name or decimal code 0–400.")], required: ["key"]),
         tool("android_launch_app", "Open the launcher activity of an installed Android package.",
              ["packageName": property("string", "Application package ID, e.g. com.android.settings.")], required: ["packageName"]),
@@ -111,7 +111,10 @@ enum ADBTools {
             return Plan(command: "input text " + quote(value.replacingOccurrences(of: " ", with: "%s")))
         case "android_key":
             let key = try text("key").uppercased().replacingOccurrences(of: "KEYCODE_", with: "")
-            let known = ["HOME", "BACK", "ENTER", "APP_SWITCH", "DEL", "POWER", "VOLUME_UP", "VOLUME_DOWN", "WAKEUP"]
+            let known = [
+                "HOME", "BACK", "ENTER", "APP_SWITCH", "DEL", "POWER", "VOLUME_UP", "VOLUME_DOWN", "WAKEUP",
+                "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER", "MENU", "MEDIA_PLAY_PAUSE", "MUTE", "SLEEP",
+            ]
             guard known.contains(key) || (key.allSatisfy(\.isNumber) && Int(key).map { (0...400).contains($0) } == true) else {
                 throw ADBFailure("Unsupported Android key")
             }
@@ -121,7 +124,8 @@ enum ADBTools {
             guard package.count <= 255, package.range(of: "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$", options: .regularExpression) != nil else {
                 throw ADBFailure("Invalid Android package name")
             }
-            return Plan(command: "monkey -p \(quote(package)) -c android.intent.category.LAUNCHER 1")
+            let quoted = quote(package)
+            return Plan(command: "monkey -p \(quoted) -c android.intent.category.LAUNCHER 1 || monkey -p \(quoted) -c android.intent.category.LEANBACK_LAUNCHER 1")
         case "android_shell":
             let command = try text("command")
             guard command.utf8.count < 3800 else { throw ADBFailure("Android command is too long") }

@@ -131,9 +131,7 @@ class AndroidADBSettingsPageTest {
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_DISCOVERED_SECTION).assertExists()
         compose.onNodeWithText("发现的电视").assertExists()
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_SCAN_EMPTY).assertExists()
-        compose.onNodeWithText(
-            "尚未发现电视。确认电视和这台手机连接同一 Wi-Fi，并在电视上开启网络调试；也可以手动添加地址。",
-        ).assertExists()
+        compose.onNodeWithText("尚未发现电视").assertExists()
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_SCAN).assertIsEnabled().performClick()
         assertEquals("the button refreshes on demand", 2, scanned)
     }
@@ -160,7 +158,7 @@ class AndroidADBSettingsPageTest {
     }
 
     @Test
-    fun scanningRendersProgressAndDisablesBothDiscoveryVerbs() {
+    fun scanningRendersProgressDisablesRescanAndAllowsConnectingStreamedCandidate() {
         show(
             AndroidAdbFacts(
                 available = true,
@@ -172,17 +170,47 @@ class AndroidADBSettingsPageTest {
         compose.onNodeWithText("正在查找局域网里的电视…").assertExists()
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_SCAN).assertIsNotEnabled()
         scrollTo(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + livingRoom.id)
-        compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + livingRoom.id).assertIsNotEnabled()
+        compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + livingRoom.id).assertIsEnabled().performClick()
+        assertEquals(listOf(livingRoom), connected)
     }
 
     @Test
-    fun candidatesRenderTheirEvidenceAndConnectSendsTheCandidate() {
-        show(AndroidAdbFacts(available = true, candidates = listOf(livingRoom, castBox)))
+    fun blankHostDisablesManualCheckUntilHostEntered() {
+        show(AndroidAdbFacts(available = true, enabled = true, host = "", port = 5555))
+        scrollTo(UiPageTags.ANDROID_ADB_CHECK)
+        compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CHECK).assertIsNotEnabled()
+        scrollTo(UiPageTags.ANDROID_ADB_HOST)
+        compose.onNodeWithTag(UiPageTags.ANDROID_ADB_HOST).performTextReplacement("192.0.2.9")
+        scrollTo(UiPageTags.ANDROID_ADB_CHECK)
+        compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CHECK).assertIsEnabled()
+    }
+
+    @Test
+    fun candidatesRenderTheirEvidenceAndCollapseUnlikelyDevicesByDefault() {
+        val debugOffTv = AndroidAdbCandidate(
+            id = "192.0.2.8:5555",
+            host = "192.0.2.8",
+            port = 5555,
+            displayName = "卧室小米电视",
+            kind = AndroidAdbCandidateKind.ANDROID_TV,
+            controllable = false,
+        )
+        show(AndroidAdbFacts(available = true, candidates = listOf(livingRoom, debugOffTv, castBox)))
         scrollTo(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + livingRoom.id)
         compose.onNodeWithText("客厅电视").assertExists()
-        compose.onNodeWithText("192.0.2.9:5555 · Android TV · 可尝试连接").assertExists()
+        compose.onNodeWithText("192.0.2.9:5555").assertExists()
+        // Android TV without ADB 5555 stays visible in primary list without redundant tags.
+        scrollTo(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + debugOffTv.id)
+        compose.onNodeWithText("卧室小米电视").assertExists()
+        compose.onNodeWithText("192.0.2.8:5555").assertExists()
+        // Non-ADB, non-Android-TV candidate is collapsed by default.
+        compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + castBox.id).assertDoesNotExist()
+        scrollTo(UiPageTags.ANDROID_ADB_OTHER_TOGGLE)
+        compose.onNodeWithText("其他设备（1）").assertExists()
+        compose.onNodeWithTag(UiPageTags.ANDROID_ADB_OTHER_TOGGLE).performClick()
         scrollTo(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + castBox.id)
-        compose.onNodeWithText("192.0.2.5:5555 · Google Cast · 可能不是电视").assertExists()
+        compose.onNodeWithText("TV · 192.0.2.5").assertExists()
+        compose.onNodeWithText("192.0.2.5:5555").assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + castBox.id).performClick()
         assertEquals(listOf(castBox), connected)
     }

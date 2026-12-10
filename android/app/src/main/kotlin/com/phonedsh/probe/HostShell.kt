@@ -1204,6 +1204,21 @@ internal fun HostShell(
     LaunchedEffect(nav.current) {
         if (nav.current == PdshRoute.AndroidAdb) androidAdb.refresh()
     }
+    var showTvMotionController by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = showTvMotionController) {
+        showTvMotionController = false
+    }
+    LaunchedEffect(androidAdb) {
+        androidAdb.connectedEvents.collect { event ->
+            val botId = withContext(Dispatchers.IO) {
+                engine.appBotRuntime?.ensureAndSelectAndroidTvBot(event.deviceId, event.label)
+            }
+            if (botId != null) {
+                notice = null
+                hostBack = hostBack.resetTo(PdshRoute.Chat, HomeTab.BOT)
+            }
+        }
+    }
     // The drawer's open state is the contract's DRAWER overlay (`interaction.md`
     // §1 rule 9), so the system back and the close button consume the same layer.
     val drawerOpen = hostBack.drawerOpen
@@ -1445,6 +1460,30 @@ internal fun HostShell(
                             resetTo(PdshRoute.Chat)
                         },
                         onEgressSettings = if (engine.usesProductNetworkSettings) engine::editNetworkSettings else null,
+                        onOpenTvBot = if ((androidAdbFacts.enabled && androidAdbFacts.host.isNotBlank()) ||
+                            engine.appBotRuntime?.hasAndroidTvBots() == true
+                        ) {
+                            {
+                                providerProbeScope.launch {
+                                    val host = androidAdbFacts.host.trim()
+                                    val deviceId = if (host.isEmpty()) null else if (androidAdbFacts.port == 5555) host else "$host:${androidAdbFacts.port}"
+                                    val botId = withContext(Dispatchers.IO) {
+                                        engine.appBotRuntime?.ensureAndSelectAndroidTvBot(deviceId, host.ifEmpty { null })
+                                    }
+                                    if (botId != null) {
+                                        notice = null
+                                        hostBack = hostBack.resetTo(PdshRoute.Chat, HomeTab.BOT)
+                                    } else {
+                                        notice = "Bot 运行时尚未就绪，请返回聊天页等待初始化完成。"
+                                    }
+                                }
+                            }
+                        } else null,
+                        onOpenTvMotionController = if ((androidAdbFacts.enabled && androidAdbFacts.host.isNotBlank()) ||
+                            engine.appBotRuntime?.hasAndroidTvBots() == true
+                        ) {
+                            { showTvMotionController = true }
+                        } else null,
                         onHostAction = { action ->
                             // L72: one action is a navigation edge, not a handoff —
                             // `OpenWorkspaceFiles` is the documented "this folder
@@ -2197,6 +2236,15 @@ internal fun HostShell(
             if (browserShellState.isPresented) {
                 com.phonedsh.probe.browser.BuiltInBrowserOverlay(
                     host = browserHost,
+                    languageId = preferences.language?.id,
+                )
+            }
+            if (showTvMotionController) {
+                TvMotionControllerOverlay(
+                    adbClient = androidAdb.adbClient,
+                    initialHost = androidAdbFacts.host,
+                    initialPort = androidAdbFacts.port,
+                    onDismiss = { showTvMotionController = false },
                     languageId = preferences.language?.id,
                 )
             }

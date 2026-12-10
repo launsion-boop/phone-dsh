@@ -172,6 +172,12 @@ class AdbMcpServerTest {
         }
         assertThrows(AdbFailure::class.java) { AdbTools.plan("android_launch_app", obj("packageName" to JsonString("x;reboot"))) }
         assertThrows(AdbFailure::class.java) { AdbTools.plan("android_key", obj("key" to JsonString("HOME;id"))) }
+        for (tvKey in listOf("DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER", "MENU", "MEDIA_PLAY_PAUSE", "MUTE", "SLEEP")) {
+            assertEquals("input keyevent KEYCODE_$tvKey", AdbTools.plan("android_key", obj("key" to JsonString(tvKey))).command)
+        }
+        val launchPlan = AdbTools.plan("android_launch_app", obj("packageName" to JsonString("com.example.tvapp")))
+        assertTrue(launchPlan.command.contains("android.intent.category.LAUNCHER"))
+        assertTrue(launchPlan.command.contains("android.intent.category.LEANBACK_LAUNCHER"))
         assertThrows(AdbFailure::class.java) {
             AdbTools.plan("android_shell", obj("command" to JsonString("id"), "timeoutMs" to num(120001)))
         }

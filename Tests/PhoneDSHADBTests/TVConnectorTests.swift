@@ -41,14 +41,19 @@ private final class TVFixedShellExecutor: ADBCommandExecuting, @unchecked Sendab
     private let result: ADBShellResult
     private let lock = NSLock()
     private var recorded: [String] = []
+    private var recordedTimeouts: [TimeInterval] = []
 
     init(result: ADBShellResult) { self.result = result }
 
     var commands: [String] { lock.withLock { recorded } }
+    var timeouts: [TimeInterval] { lock.withLock { recordedTimeouts } }
 
     func shell(endpoint: ADBEndpoint, command: String, timeout: TimeInterval,
                outputLimit: Int) async throws -> ADBShellResult {
-        lock.withLock { recorded.append(command) }
+        lock.withLock {
+            recorded.append(command)
+            recordedTimeouts.append(timeout)
+        }
         return result
     }
 }
@@ -174,6 +179,24 @@ final class TVConnectorTests: XCTestCase {
         } catch {
             XCTFail("unexpected error: \(error)")
         }
+    }
+
+    func testConnectorKeepsSingleConnectionOpenForFullAuthorizeTimeout() async throws {
+        let (directory, _, _) = try makeIsolatedDirectory()
+        let stdout = "TV-SERIAL-0002\nMiTV-ASTP0\n9\nPhysical size: 1920x1080\n"
+        let executor = TVFixedShellExecutor(
+            result: ADBShellResult(stdout: Data(stdout.utf8), stderr: Data(), exitCode: 0))
+        let checker = ADBShellTVChecker(executor: executor)
+        let connector = TVConnector(checker: checker, directory: directory,
+                                    authorizeTimeout: .seconds(90),
+                                    retryInterval: .seconds(2))
+
+        let phases = await collectPhases(connector.connect(host: "192.0.2.75", port: 5555))
+
+        XCTAssertEqual(phases.last, .connected("MiTV-ASTP0"))
+        XCTAssertEqual(executor.timeouts.count, 1)
+        XCTAssertGreaterThanOrEqual(executor.timeouts[0], 85,
+                                    "must hold one TCP connection open across the authorization wait instead of tearing it down every 4s")
     }
 
     // MARK: Helpers

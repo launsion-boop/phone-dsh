@@ -42,16 +42,12 @@ listener and no background polling; on iOS it merges three sources:
 
 | Source | Contribution |
 | --- | --- |
-| Bonjour catalog | `_androidtvremote2._tcp`, `_googlecast._tcp`, `_airplay._tcp` and `_roku-rcp._tcp` advertisements, resolved within the same pass |
-| Unicast port probes | TCP 5555, 6095, 6091, 8009, 7000, 6466, 6467 and 8060, at most 64 concurrent, 400 ms per connection |
-| Remembered devices | TVs connected before, from the local device list, offered even when this pass observes nothing |
+| Bonjour / mDNS catalog | `_androidtvremote2._tcp`, `_adb._tcp`, `_googlecast._tcp`, `_airplay._tcp` and `_roku-rcp._tcp` advertisements, resolved within the same pass |
+| Unicast port probes | TCP 5555, 4555, 6095, 6091, 8009, 7000, 6466, 6467 and 8060 |
+| Remembered devices | TVs connected before, from the local device list (`TVDeviceDirectory` / `TvDeviceDirectory`), offered even when this pass observes nothing |
 
-**Platform difference (this version).** The Bonjour catalog and the remembered
-device list above are **iOS-only**. The Android host runs the same bounded port
-scan but has no DNS-SD catalog and keeps no remembered list or last endpoint; it
-still saves the one manual target through the existing ADB settings. A TV that
-only advertises Bonjour is therefore not listed on Android, and an Android scan
-starts from port evidence only.
+Both iOS and Android merge bounded mDNS/Bonjour service browsing, unicast port
+probes and the remembered TV directory (`phone-dsh.tv.devices`, `phone-dsh.tv.last-endpoint`).
 
 On iOS, probes cover every up, non-loopback IPv4 subnet reported by `getifaddrs`;
 on Android, only the current Wi-Fi network's `wlan*` interface, with the socket
@@ -126,8 +122,8 @@ The existing official DSH MCP client mounts the native endpoint under `phone`:
 | `android_tap` | Tap screenshot pixel coordinates |
 | `android_swipe` | Swipe or long press; duration 1–10000 ms |
 | `android_input_text` | Printable ASCII into the focused field |
-| `android_key` | Home, Back, Enter, app switch, volume and numeric keys |
-| `android_launch_app` | Launch an installed package |
+| `android_key` | Home, Back, Enter, app switch, D-Pad (`DPAD_*`), `MENU`, `MEDIA_PLAY_PAUSE`, `MUTE`, `SLEEP`, volume and numeric keys |
+| `android_launch_app` | Launch an installed package (`LAUNCHER` with `LEANBACK_LAUNCHER` fallback on Android TV) |
 | `android_ui_dump` | Accessible UI hierarchy and bounds |
 | `android_shell` | Shell command as Android's ADB shell user, up to 120 s |
 | `android_list_packages` | Installed packages, APK paths and installer; filter by name, system/third-party, enabled state and user |

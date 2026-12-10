@@ -535,6 +535,10 @@ public fun PdshNavHost(
     onGitHubAgentDeleteToken: () -> Boolean = { false },
     /** Persists the explicit write opt-in. */
     onGitHubAgentAllowWrites: (Boolean) -> Unit = {},
+    /** Opens the active Android TV Device Bot chat from Android ADB settings. */
+    onOpenTvBot: (() -> Unit)? = null,
+    /** Opens the full-screen TV remote & 6-axis motion controller overlay. */
+    onOpenTvMotionController: (() -> Unit)? = null,
     /**
      * The host's Bot chat driver. The Bot tab and [PdshRoute.Bot] are shown only
      * when this is non-null (`HomeTab.visibleTabs`); `:app` does not supply one
@@ -846,6 +850,8 @@ public fun PdshNavHost(
                 onScan = { onHostAction(PdshHostAction.AndroidAdbScan) },
                 onConnect = { onHostAction(PdshHostAction.AndroidAdbConnect(it)) },
                 onCancelConnection = { onHostAction(PdshHostAction.AndroidAdbCancelConnect) },
+                onOpenTvBot = onOpenTvBot,
+                onOpenTvMotionController = onOpenTvMotionController,
             )
             PdshRoute.GmailConnector -> com.phonedsh.ui.page.GmailConnectorPage(
                 facts = facts.gmail,

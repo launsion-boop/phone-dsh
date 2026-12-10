@@ -133,6 +133,7 @@ public object UiPageTags {
     public const val ANDROID_ADB_CONNECT_PREFIX: String = "pdsh.androidadb.connect."
     public const val ANDROID_ADB_CANCEL_CONNECT_PREFIX: String = "pdsh.androidadb.cancelconnect."
     public const val ANDROID_ADB_PHASE_PREFIX: String = "pdsh.androidadb.phase."
+    public const val ANDROID_ADB_OTHER_TOGGLE: String = "pdsh.androidadb.other.toggle"
 
     // TonoAccountPage
     public const val TONO_ACCOUNT_ROOT: String = "pdsh.tonoaccount.root"
