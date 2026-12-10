@@ -23,6 +23,10 @@ final class NotificationObserverBag: @unchecked Sendable {
         self.center = center
     }
 
+    deinit {
+        removeAll()
+    }
+
     /// Observes each name and calls `handler` once per notification.
     func observe(_ names: [Notification.Name],
                  handler: @escaping @Sendable () -> Void) {

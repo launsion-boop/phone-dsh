@@ -136,16 +136,28 @@ public actor LoopbackServer {
     private let channelHandlerFactory: (@Sendable (any ChannelOutbound) -> any ChannelHandling)?
     private let websocketHandler: (@Sendable (WebSocketConnection) async -> Void)?
     private let ackCoalescingInterval: TimeInterval
+    private let nativeMCPLongCallTiming: NativeMCPLongCallTiming
     /// Optional per-request timing sink. The host points it at
     /// `boot-timings.log`; tests collect the lines in memory. `nil` disables
     /// both the slow-request and the in-flight reporters.
     private let requestDiagnostics: LoopbackRequestDiagnostics?
-    private let forwarder = URLSessionForwarder()
+    private var forwarder: URLSessionForwarder?
 
     private var listener: LoopbackListener?
     private var endpointValue: LoopbackEndpoint?
     private var generatedToken = false
     private var connections: [UUID: ConnectionChannel] = [:]
+
+    deinit {
+        forwarder?.invalidateAndCancel()
+    }
+
+    private func activeForwarder() -> URLSessionForwarder {
+        if let forwarder { return forwarder }
+        let created = URLSessionForwarder()
+        forwarder = created
+        return created
+    }
 
     public init(configuration: LoopbackConfiguration = LoopbackConfiguration(),
                 routes: LoopbackRoutes = LoopbackRoutes(),
@@ -154,7 +166,8 @@ public actor LoopbackServer {
                 channelHandlerFactory: (@Sendable (any ChannelOutbound) -> any ChannelHandling)? = nil,
                 websocketHandler: (@Sendable (WebSocketConnection) async -> Void)? = nil,
                 ackCoalescingInterval: TimeInterval = 0.002,
-                requestDiagnostics: LoopbackRequestDiagnostics? = nil) {
+                requestDiagnostics: LoopbackRequestDiagnostics? = nil,
+                nativeMCPLongCallTiming: NativeMCPLongCallTiming = .standard) {
         self.configuration = configuration
         self.routes = routes
         self.routing = routing
@@ -163,6 +176,7 @@ public actor LoopbackServer {
         self.websocketHandler = websocketHandler
         self.ackCoalescingInterval = ackCoalescingInterval
         self.requestDiagnostics = requestDiagnostics
+        self.nativeMCPLongCallTiming = nativeMCPLongCallTiming
     }
 
     /// The running endpoint, or nil before ``start()``.
@@ -230,6 +244,8 @@ public actor LoopbackServer {
         listener?.stop()
         listener = nil
         endpointValue = nil
+        forwarder?.invalidateAndCancel()
+        forwarder = nil
         await routes.nativeMCP?.cancelPendingOperations()
         for connection in connections.values { await connection.cancel() }
         connections.removeAll()
@@ -242,6 +258,12 @@ public actor LoopbackServer {
     // MARK: - Connection handling
 
     private func accept(_ connection: NWConnection) async {
+        // A connection handed off by the listener queue right as `stop()` ran
+        // must not outlive the stopped server or leak into `connections`.
+        guard listener != nil else {
+            connection.cancel()
+            return
+        }
         let channel = ConnectionChannel(connection: connection)
         let id = UUID()
         connections[id] = channel
@@ -269,6 +291,38 @@ public actor LoopbackServer {
                                                              path: request.path)
                 var responseStatus = 0
                 defer { observation?.finish(status: responseStatus) }
+                if routing == nil,
+                   request.path == "/mcp/native",
+                   let nativeMCP = routes.nativeMCP,
+                   NativeMCPStreaming.shouldStreamLongCall(
+                       httpMethod: request.method,
+                       body: request.body,
+                       accept: request.header("accept")
+                   ) {
+                    if let failure = authenticateFailure(request) {
+                        responseStatus = try await writer.write(failure, keepAlive: request.keepAlive,
+                                                                headRequest: request.method == "HEAD")
+                        if !request.keepAlive { break }
+                        continue
+                    }
+                    if await routes.admission() != .open {
+                        let closed = LoopbackReply.json(503, code: "unavailable",
+                                                        message: "phone tool admission is closed")
+                        responseStatus = try await writer.write(closed, keepAlive: request.keepAlive,
+                                                                headRequest: request.method == "HEAD")
+                        if !request.keepAlive { break }
+                        continue
+                    }
+                    let outcome = try await serveNativeMCPLongCall(
+                        request,
+                        nativeMCP: nativeMCP,
+                        channel: channel,
+                        writer: writer
+                    )
+                    responseStatus = outcome.status
+                    if outcome.closeConnection { break }
+                    continue
+                }
                 let reply = await route(request)
                 if case .upgrade = reply {
                     responseStatus = try await writer.write(reply, keepAlive: true)
@@ -339,16 +393,21 @@ public actor LoopbackServer {
 
     private var originString: String { endpointValue?.baseURL.absoluteString ?? "" }
 
-    private func route(_ request: HTTPRequest) async -> LoopbackReply {
+    private enum AuthResult {
+        case authenticated(String)
+        case rejected(LoopbackReply)
+    }
+
+    private func authenticate(_ request: HTTPRequest) -> AuthResult {
         // 1. Origin: a request that carries one must carry exactly our origin.
         if let origin = request.header("origin"), origin != originString {
-            return .json(403, code: "forbidden", message: "origin mismatch")
+            return .rejected(.json(403, code: "forbidden", message: "origin mismatch"))
         }
         // 2. Token: Bearer header or `?token=` (page, scripts, archives, WS).
         //    D22 adds the page cookie as an alternative on the page, static
         //    assets and `/api/*`; every other route keeps the old rule.
         guard let token = endpointValue?.token else {
-            return .json(503, code: "unavailable", message: "the loopback server is stopping")
+            return .rejected(.json(503, code: "unavailable", message: "the loopback server is stopping"))
         }
         let path = request.path
         // wal.md §8: the content-addressed routes authenticate with the
@@ -367,11 +426,171 @@ public actor LoopbackServer {
         let candidates = [Self.bearerToken(request.header("authorization")),
                           queryToken, cookieToken].compactMap { $0 }
         guard candidates.isEmpty == false else {
-            return .json(401, code: "unauthorized", message: "missing token")
+            return .rejected(.json(401, code: "unauthorized", message: "missing token"))
         }
         guard candidates.contains(where: { LoopbackToken.constantTimeEquals($0, token) }) else {
-            return .json(403, code: "forbidden", message: "wrong token")
+            return .rejected(.json(403, code: "forbidden", message: "wrong token"))
         }
+        return .authenticated(token)
+    }
+
+    private func authenticateFailure(_ request: HTTPRequest) -> LoopbackReply? {
+        if case .rejected(let reply) = authenticate(request) { return reply }
+        return nil
+    }
+
+    /// Serves a single `/mcp/native` `tools/call` whose `Accept` explicitly lists
+    /// `text/event-stream` (GAP-36, aligned with `spec/bot/v1/mcp-endpoint.md §2`).
+    /// Replies ready within `streamAfter` stay synchronous `application/json`;
+    /// slower calls switch to `text/event-stream` with periodic `: keepalive`
+    /// comments and immediate cancellation on client disconnect.
+    private func serveNativeMCPLongCall(
+        _ request: HTTPRequest,
+        nativeMCP: any NativeMCPServing,
+        channel: ConnectionChannel,
+        writer: HTTPResponseWriter
+    ) async throws -> (status: Int, closeConnection: Bool) {
+        let loopbackRequest = LoopbackRequest(
+            method: request.method,
+            path: request.path,
+            headers: request.headers,
+            body: request.body
+        )
+        let replyBox = NativeMCPReplyBox()
+        // Tool execution stays detached from HTTP peer disconnect per mcp-endpoint.md §2
+        // (its receipt remains authoritative); `LoopbackServer.stop()` invokes
+        // `nativeMCP.cancelPendingOperations()`.
+        Task {
+            let response = await nativeMCP.handle(loopbackRequest)
+            await replyBox.resolve(response)
+        }
+
+        // Phase 1: fast completion within `streamAfter` stays buffered JSON + keep-alive.
+        let fastResponse: NativeMCPResponse?
+        if nativeMCPLongCallTiming.streamAfter > .zero {
+            let streamAfter = nativeMCPLongCallTiming.streamAfter
+            fastResponse = await withTaskGroup(of: NativeMCPResponse?.self) { group in
+                group.addTask { await replyBox.wait() }
+                group.addTask {
+                    try? await Task.sleep(for: streamAfter)
+                    return nil
+                }
+                let first = await group.next() ?? nil
+                group.cancelAll()
+                return first
+            }
+        } else {
+            fastResponse = await replyBox.current()
+        }
+
+        if let fastResponse {
+            let status = try await writer.write(
+                .full(status: fastResponse.status,
+                      headers: ["Content-Type": "application/json"],
+                      body: fastResponse.body),
+                keepAlive: request.keepAlive,
+                headRequest: request.method == "HEAD"
+            )
+            return (status: status, closeConnection: !request.keepAlive)
+        }
+
+        // Phase 2: switch to SSE streaming (`Connection: close`, no `Content-Length`).
+        let sseHead = Data(
+            "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Type: text/event-stream\r\n\r\n"
+                .utf8
+        )
+        do {
+            try await channel.send(sseHead)
+        } catch {
+            return (status: 200, closeConnection: true)
+        }
+
+        let keepaliveInterval = nativeMCPLongCallTiming.keepaliveInterval > .zero
+            ? nativeMCPLongCallTiming.keepaliveInterval
+            : .milliseconds(1)
+
+        enum SSELoopEvent: Sendable {
+            case reply(NativeMCPResponse)
+            case keepaliveTick
+            case peerClosed
+            case cancelled
+        }
+
+        await withTaskGroup(of: SSELoopEvent.self) { group in
+            group.addTask {
+                if let response = await replyBox.wait() {
+                    return .reply(response)
+                }
+                return .cancelled
+            }
+            group.addTask {
+                // `ConnectionChannel.receive()` may yield empty `Data()` on non-EOF;
+                // only `nil` or a transport error signals peer disconnect.
+                while !Task.isCancelled {
+                    do {
+                        guard let chunk = try await channel.receive() else {
+                            return .peerClosed
+                        }
+                        _ = chunk
+                    } catch {
+                        return .peerClosed
+                    }
+                }
+                return .cancelled
+            }
+            group.addTask {
+                do {
+                    try await Task.sleep(for: keepaliveInterval)
+                    return .keepaliveTick
+                } catch {
+                    return .cancelled
+                }
+            }
+
+            while let event = await group.next() {
+                switch event {
+                case .reply(let response):
+                    group.cancelAll()
+                    let frame = NativeMCPStreaming.eventFrame(for: response.body)
+                    _ = try? await channel.send(frame)
+                    await channel.cancel()
+                    return
+                case .keepaliveTick:
+                    do {
+                        try await channel.send(NativeMCPStreaming.keepaliveBytes)
+                    } catch {
+                        group.cancelAll()
+                        await channel.cancel()
+                        return
+                    }
+                    group.addTask {
+                        do {
+                            try await Task.sleep(for: keepaliveInterval)
+                            return .keepaliveTick
+                        } catch {
+                            return .cancelled
+                        }
+                    }
+                case .peerClosed, .cancelled:
+                    group.cancelAll()
+                    await channel.cancel()
+                    return
+                }
+            }
+        }
+
+        return (status: 200, closeConnection: true)
+    }
+
+    private func route(_ request: HTTPRequest) async -> LoopbackReply {
+        let token: String
+        switch authenticate(request) {
+        case .authenticated(let value):
+            token = value
+        case .rejected(let reply):
+            return reply
+        }
+        let path = request.path
 
         if let routing {
             let loopbackRequest = LoopbackRequest(method: request.method,
@@ -639,8 +858,8 @@ public actor LoopbackServer {
                    "cookie", "cookie2", "referer",
                    "x-pdsh-target-url", "x-pdsh-target-method"])
         headers["Authorization"] = "Bearer \(bridgeToken)"
-        return .egress(forwarder.forward(method: request.method, url: url,
-                                         headers: headers, body: request.body),
+        return .egress(activeForwarder().forward(method: request.method, url: url,
+                                                 headers: headers, body: request.body),
                        target: url.absoluteString)
     }
 
@@ -655,8 +874,8 @@ public actor LoopbackServer {
             request.headers,
             drop: ["origin", "host", "authorization", "content-length",
                    "cookie", "cookie2", "referer"])
-        return .egress(forwarder.forward(method: request.method, url: url,
-                                         headers: headers, body: request.body),
+        return .egress(activeForwarder().forward(method: request.method, url: url,
+                                                 headers: headers, body: request.body),
                        target: url.absoluteString)
     }
 
@@ -741,5 +960,47 @@ public actor LoopbackServer {
             ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9"))
                 || ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "f"))
         }
+    }
+}
+
+/// Cancellation-aware single-value box bridging an in-flight `NativeMCPServing.handle`
+/// call to both the fast JSON phase and the SSE streaming loop without leaking tasks.
+private actor NativeMCPReplyBox {
+    private var response: NativeMCPResponse?
+    private var waiters: [UUID: CheckedContinuation<NativeMCPResponse?, Never>] = [:]
+
+    func current() -> NativeMCPResponse? { response }
+
+    func resolve(_ value: NativeMCPResponse) {
+        guard response == nil else { return }
+        response = value
+        let pending = waiters
+        waiters.removeAll()
+        for continuation in pending.values {
+            continuation.resume(returning: value)
+        }
+    }
+
+    func wait() async -> NativeMCPResponse? {
+        if let response { return response }
+        if Task.isCancelled { return nil }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if let response {
+                    continuation.resume(returning: response)
+                } else if Task.isCancelled {
+                    continuation.resume(returning: nil)
+                } else {
+                    waiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        waiters.removeValue(forKey: id)?.resume(returning: nil)
     }
 }

@@ -486,6 +486,7 @@ public final class PDSHPageSchemeHandler: NSObject, WKURLSchemeHandler {
                                        limit: min(Self.chunkBytes, max(end - start + 1, 0)))
             guard !isStopped(id) else {
                 try? handle.close()
+                clearRegistration(id)
                 return
             }
             var headers: [String: String] = [
@@ -531,6 +532,7 @@ public final class PDSHPageSchemeHandler: NSObject, WKURLSchemeHandler {
             }
             guard deliverIfRunning(id, { task.didReceive(response) }) else {
                 try? handle.close()
+                clearRegistration(id)
                 return
             }
             var sent = 0
@@ -543,6 +545,7 @@ public final class PDSHPageSchemeHandler: NSObject, WKURLSchemeHandler {
                 if chunk.isEmpty { break }
                 guard deliverIfRunning(id, { task.didReceive(chunk) }) else {
                     try? handle.close()
+                    clearRegistration(id)
                     return
                 }
                 sent += chunk.count

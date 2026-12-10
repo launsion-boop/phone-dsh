@@ -42,6 +42,8 @@ import WebKit
 /// entry point is idempotent.
 @WebEngineUIActor
 final class WebEngineFormAccessorySuppressor: NSObject {
+    private static var dynamicSubclasses: [ObjectIdentifier: AnyClass] = [:]
+
     private weak var webView: WKWebView?
     private weak var adaptedResponder: UIResponder?
     private var adaptedOriginalClass: AnyClass?
@@ -56,6 +58,10 @@ final class WebEngineFormAccessorySuppressor: NSObject {
             name: UIResponder.keyboardWillShowNotification,
             object: nil)
         refresh()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     /// Installs the accessory suppression again if WebKit replaced its content
@@ -142,18 +148,35 @@ final class WebEngineFormAccessorySuppressor: NSObject {
         }
         restoreResponder()
         guard let originalClass = object_getClass(responder) else { return }
+        guard let subclass = Self.cachedSubclass(for: originalClass) else { return }
+        _ = object_setClass(responder, subclass)
+        adaptedResponder = responder
+        adaptedOriginalClass = originalClass
+        adaptedSubclass = subclass
+    }
 
+    /// Reuses one registered dynamic subclass per original responder class so
+    /// repeated WebContent restarts and navigations never leak ObjC runtime
+    /// class pairs or block IMPs.
+    private static func cachedSubclass(for originalClass: AnyClass) -> AnyClass? {
+        if dynamicSubclasses.values.contains(where: { $0 === originalClass }) {
+            return originalClass
+        }
+        let key = ObjectIdentifier(originalClass)
+        if let existing = dynamicSubclasses[key] {
+            return existing
+        }
         let name = "PhoneDSHFormAccessory_"
             + UUID().uuidString.replacingOccurrences(of: "-", with: "_")
         guard let subclass = objc_allocateClassPair(originalClass, name, 0) else {
-            return
+            return nil
         }
         let selector = #selector(getter: UIResponder.inputAccessoryView)
         guard let method = class_getInstanceMethod(originalClass, selector)
                 ?? class_getInstanceMethod(UIResponder.self, selector),
               let types = method_getTypeEncoding(method) else {
             objc_disposeClassPair(subclass)
-            return
+            return nil
         }
         // The block is copied by the runtime into the method IMP; it is not a
         // captured closure and the dynamic subclass therefore has no ivars.
@@ -161,13 +184,11 @@ final class WebEngineFormAccessorySuppressor: NSObject {
         guard class_addMethod(subclass, selector,
                               imp_implementationWithBlock(implementation), types) else {
             objc_disposeClassPair(subclass)
-            return
+            return nil
         }
         objc_registerClassPair(subclass)
-        _ = object_setClass(responder, subclass)
-        adaptedResponder = responder
-        adaptedOriginalClass = originalClass
-        adaptedSubclass = subclass
+        dynamicSubclasses[key] = subclass
+        return subclass
     }
 
     private func restoreResponder() {

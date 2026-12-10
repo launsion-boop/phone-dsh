@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!--
+  DEBUG-only overlay of `android/app/src/main/res/xml/network_security_config.xml`.
+
+  The main configuration already enables cleartext HTTP so loopback (127.0.0.1)
+  and local LAN devices/services work through the gateway (PC-20261204; the XML
+  format cannot express RFC 1918 ranges, so `NetworkAccessSettings.permits`
+  enforces the HTTPS-only-for-public-hosts rule). A debug install additionally
+  talks to the local issue-report/telemetry collector, which also speaks plain
+  HTTP, so this file keeps the base cleartext permission explicit per variant.
+
+  Release builds never include `src/debug/` resources and keep using the main
+  configuration unchanged.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

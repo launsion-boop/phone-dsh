@@ -4931,11 +4931,26 @@ public actor PhoneDSHHost: PhoneDSHHosting {
                                                   text: line.text)))
         case .terminated(let count):
             terminations = max(terminations, count)
+            #if DEBUG
+            DebugTelemetryBridge.record("worker.process_terminated", fields: [
+                "termination_count": count,
+                "parking": parking,
+                "foreground": isForeground,
+                "ok": false,
+            ])
+            #endif
             eventBus.send(.webContentTerminated(count))
             if !parking { await recoverAfterTermination(count) }
         case .restarted(let report):
             publishRestart(report)
-        case .bootReady, .loaded:
+        case .bootReady:
+            #if DEBUG
+            DebugTelemetryBridge.record("worker.boot_ready", fields: [
+                "terminations": terminations,
+                "ok": true,
+            ])
+            #endif
+        case .loaded:
             break
         }
     }
@@ -4948,6 +4963,12 @@ public actor PhoneDSHHost: PhoneDSHHosting {
     /// copy and passes through unchanged.
     private func publishRestart(_ report: WebEngineRestartReport) {
         guard publishedRestartBootIDs.insert(report.bootID).inserted else { return }
+        #if DEBUG
+        DebugTelemetryBridge.record("worker.restarted", fields: [
+            "boot_id": report.bootID,
+            "reason": String(describing: report.reason),
+        ])
+        #endif
         eventBus.send(.restarted(report))
     }
 

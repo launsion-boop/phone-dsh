@@ -50,7 +50,16 @@ final class LoopbackListener: @unchecked Sendable {
         if alreadyRunning { throw LoopbackError.alreadyRunning }
         let onConnection = self.onConnection
         return try await withCheckedThrowingContinuation { continuation in
-            withLock { startup = continuation }
+            let cancelledBeforeStart: Bool = withLock {
+                guard self.listener === listener else { return true }
+                startup = continuation
+                return false
+            }
+            if cancelledBeforeStart {
+                listener.cancel()
+                continuation.resume(throwing: LoopbackError.notRunning)
+                return
+            }
             listener.stateUpdateHandler = { [weak self] state in
                 self?.stateChanged(state, listener: listener)
             }
@@ -133,12 +142,27 @@ enum HTTPTransportError: Error, Equatable {
 
 /// A TCP connection wrapped for `async` use. One reader task and any number of
 /// senders may use it; Network.framework keeps sends ordered.
+///
+/// Reads are serialized behind one in-flight `NWConnection.receive` so callers
+/// (including streaming response writers watching for peer disconnect) can
+/// observe EOF without stealing bytes from a pipelined keep-alive request or
+/// queueing duplicate receives.
 actor ConnectionChannel {
+    private static let maxReadAheadBytes = 64 * 1024
+
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "phone-dsh.phone.loopback.connection")
+    private var didStart = false
     private var isReady = false
     private var isClosed = false
-    private var startWaiters: [CheckedContinuation<Void, Error>] = []
+    private var startWaiters: [UUID: CheckedContinuation<Void, Error>] = [:]
+
+    private var readBuffer = Data()
+    private var readEOF = false
+    private var readError: Error?
+    private var readInFlight = false
+    private var readWaiter: (id: UUID, continuation: CheckedContinuation<Data?, Error>)?
+    private var peerCloseWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
 
     init(connection: NWConnection) {
         self.connection = connection
@@ -147,14 +171,39 @@ actor ConnectionChannel {
     func start() async throws {
         if isReady { return }
         if isClosed { throw HTTPTransportError.eof }
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            startWaiters.append(continuation)
-            connection.stateUpdateHandler = { [weak self] state in
-                guard let self else { return }
-                Task { await self.stateChanged(state) }
+        try Task.checkCancellation()
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if isReady {
+                    continuation.resume()
+                    return
+                }
+                if isClosed {
+                    continuation.resume(throwing: HTTPTransportError.eof)
+                    return
+                }
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                startWaiters[id] = continuation
+                if !didStart {
+                    didStart = true
+                    connection.stateUpdateHandler = { [weak self] state in
+                        guard let self else { return }
+                        Task { await self.stateChanged(state) }
+                    }
+                    connection.start(queue: queue)
+                }
             }
-            connection.start(queue: queue)
+        } onCancel: {
+            Task { await self.cancelStartWaiter(id) }
         }
+    }
+
+    private func cancelStartWaiter(_ id: UUID) {
+        startWaiters.removeValue(forKey: id)?.resume(throwing: CancellationError())
     }
 
     private func stateChanged(_ state: NWConnection.State) {
@@ -164,10 +213,17 @@ actor ConnectionChannel {
             resumeStartWaiters(with: nil)
         case .failed(let error):
             isClosed = true
-            resumeStartWaiters(with: HTTPTransportError.connectionFailed("\(error)"))
+            let transportError = HTTPTransportError.connectionFailed("\(error)")
+            if readError == nil { readError = transportError }
+            resumeStartWaiters(with: transportError)
+            resumeReadWaiterIfNeeded()
+            resumePeerCloseWaiters()
         case .cancelled:
             isClosed = true
+            readEOF = true
             resumeStartWaiters(with: HTTPTransportError.eof)
+            resumeReadWaiterIfNeeded()
+            resumePeerCloseWaiters()
         default:
             break
         }
@@ -176,7 +232,7 @@ actor ConnectionChannel {
     private func resumeStartWaiters(with error: Error?) {
         let waiters = startWaiters
         startWaiters.removeAll()
-        for waiter in waiters {
+        for waiter in waiters.values {
             if let error {
                 waiter.resume(throwing: error)
             } else {
@@ -187,26 +243,147 @@ actor ConnectionChannel {
 
     /// Reads bytes; `nil` means the peer closed the connection.
     func receive(maximumLength: Int = 64 * 1024) async throws -> Data? {
-        if isClosed { return nil }
-        let connection = self.connection
-        return try await withCheckedThrowingContinuation { continuation in
-            connection.receive(minimumIncompleteLength: 1,
-                               maximumLength: maximumLength) { data, _, isComplete, error in
-                if let error {
-                    continuation.resume(throwing: HTTPTransportError.ioError("\(error)"))
-                } else if let data, !data.isEmpty {
-                    continuation.resume(returning: data)
-                } else if isComplete {
+        if !readBuffer.isEmpty {
+            let chunk = takeReadBuffer(maximumLength: maximumLength)
+            return chunk
+        }
+        if let error = readError {
+            readError = nil
+            throw error
+        }
+        if readEOF || isClosed { return nil }
+        try Task.checkCancellation()
+        let id = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if !readBuffer.isEmpty {
+                    continuation.resume(returning: takeReadBuffer(maximumLength: maximumLength))
+                    return
+                }
+                if let error = readError {
+                    readError = nil
+                    continuation.resume(throwing: error)
+                    return
+                }
+                if readEOF || isClosed {
                     continuation.resume(returning: nil)
-                } else {
-                    continuation.resume(returning: Data())
+                    return
+                }
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                readWaiter = (id: id, continuation: continuation)
+                ensureReadInFlight(maximumLength: maximumLength)
+            }
+        } onCancel: {
+            Task { await self.cancelReadWaiter(id) }
+        }
+    }
+
+    /// Suspends until the peer closes the connection (EOF/error) or the calling
+    /// task is cancelled. Any inbound bytes received while watching (such as a
+    /// pipelined keep-alive HTTP request) are buffered for the next `receive()`.
+    func waitForPeerClose() async {
+        if readEOF || readError != nil || isClosed || Task.isCancelled { return }
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if readEOF || readError != nil || isClosed || Task.isCancelled {
+                    continuation.resume()
+                    return
+                }
+                peerCloseWaiters[id] = continuation
+                if readBuffer.count < Self.maxReadAheadBytes {
+                    ensureReadInFlight(maximumLength: Self.maxReadAheadBytes)
                 }
             }
+        } onCancel: {
+            Task { await self.cancelPeerCloseWaiter(id) }
+        }
+    }
+
+    private func cancelReadWaiter(_ id: UUID) {
+        guard let waiter = readWaiter, waiter.id == id else { return }
+        readWaiter = nil
+        waiter.continuation.resume(throwing: CancellationError())
+    }
+
+    private func cancelPeerCloseWaiter(_ id: UUID) {
+        peerCloseWaiters.removeValue(forKey: id)?.resume()
+    }
+
+    private func takeReadBuffer(maximumLength: Int) -> Data {
+        let limit = max(1, maximumLength)
+        if readBuffer.count <= limit {
+            let chunk = readBuffer
+            readBuffer = Data()
+            return chunk
+        }
+        let chunk = Data(readBuffer.prefix(limit))
+        readBuffer.removeFirst(limit)
+        return chunk
+    }
+
+    private func ensureReadInFlight(maximumLength: Int) {
+        guard !readInFlight, !readEOF, !isClosed, readError == nil else { return }
+        readInFlight = true
+        let connection = self.connection
+        let limit = max(1, maximumLength)
+        connection.receive(minimumIncompleteLength: 1,
+                           maximumLength: limit) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            Task { await self.handleReceive(data: data, isComplete: isComplete, error: error) }
+        }
+    }
+
+    private func handleReceive(data: Data?, isComplete: Bool, error: NWError?) {
+        readInFlight = false
+        if let data, !data.isEmpty {
+            readBuffer.append(data)
+        }
+        if let error {
+            readError = HTTPTransportError.ioError("\(error)")
+        } else if isComplete {
+            readEOF = true
+        }
+        resumeReadWaiterIfNeeded()
+        if readEOF || readError != nil || isClosed {
+            resumePeerCloseWaiters()
+        } else if !peerCloseWaiters.isEmpty, readBuffer.count < Self.maxReadAheadBytes {
+            ensureReadInFlight(maximumLength: Self.maxReadAheadBytes)
+        } else if readWaiter != nil {
+            // Empty non-EOF read: re-arm so the waiting reader does not stall.
+            ensureReadInFlight(maximumLength: Self.maxReadAheadBytes)
+        }
+    }
+
+    private func resumeReadWaiterIfNeeded() {
+        guard let waiter = readWaiter else { return }
+        if !readBuffer.isEmpty {
+            readWaiter = nil
+            waiter.continuation.resume(returning: takeReadBuffer(maximumLength: Self.maxReadAheadBytes))
+        } else if let error = readError {
+            readWaiter = nil
+            readError = nil
+            waiter.continuation.resume(throwing: error)
+        } else if readEOF || isClosed {
+            readWaiter = nil
+            waiter.continuation.resume(returning: nil)
+        }
+    }
+
+    private func resumePeerCloseWaiters() {
+        let waiters = peerCloseWaiters
+        peerCloseWaiters.removeAll()
+        for waiter in waiters.values {
+            waiter.resume()
         }
     }
 
     func send(_ data: Data) async throws {
         guard !isClosed else { throw HTTPTransportError.eof }
+        try Task.checkCancellation()
         let connection = self.connection
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             connection.send(content: data, completion: .contentProcessed { error in
@@ -222,7 +399,11 @@ actor ConnectionChannel {
     func cancel() {
         guard !isClosed else { return }
         isClosed = true
+        readEOF = true
         connection.cancel()
+        resumeStartWaiters(with: HTTPTransportError.eof)
+        resumeReadWaiterIfNeeded()
+        resumePeerCloseWaiters()
     }
 }
 
@@ -523,66 +704,9 @@ struct HTTPResponseWriter {
             return 200
 
         case .egress(let stream, let target):
-            var iterator = stream.makeAsyncIterator()
-            let first: HTTPEgressChunk?
-            do {
-                first = try await iterator.next()
-            } catch {
-                return try await writeEgressFailure(HTTPEgressFailure(error: error, target: target),
-                                                   target: target, keepAlive: keepAlive)
-            }
-            guard let first, let status = first.status else {
-                return try await writeEgressFailure(.noResponse, target: target, keepAlive: keepAlive)
-            }
-            let bodyless = Self.isBodyless(status) || headRequest
-            var headers = sanitized(first.headers)
-            // Egress responses are served from the authenticated loopback
-            // origin. A browser processes their cookie/connection-control
-            // headers against that origin, so an upstream `Set-Cookie`,
-            // `Set-Cookie2`, `Clear-Site-Data` or `Alt-Svc` could overwrite
-            // the launch cookie, clear site data or register an alternative
-            // service for the control routes. The Python shim filters headers
-            // only after WebKit has applied them; this writer is the boundary
-            // that prevents the side effect.
-            headers = headers.filter {
-                !Self.droppedEgressResponseHeaders.contains($0.key.lowercased())
-            }
-            // Redirect policy belongs to the upstream egress implementation.
-            // Never reinterpret its Location at this authenticated origin:
-            // browser clients could follow it into /v1/exec or other control
-            // routes, carrying the launch cookie/bearer and a 307/308 body.
-            if (300..<400).contains(status) {
-                headers = headers.filter { $0.key.lowercased() != "location" }
-            }
-            headers["Cache-Control"] = "no-store"
-            if !bodyless { headers["Transfer-Encoding"] = "chunked" }
-            headers["Connection"] = keepAlive ? "keep-alive" : "close"
-            try await channel.send(head(status: status, headers: headers))
-            // A 204/205/304 cannot carry a body, and a HEAD response must not
-            // either. Returning here also keeps the terminating `0` chunk off a
-            // null-body status, which is what WebKit rejects.
-            guard !bodyless else { return status }
-            if !first.body.isEmpty { try await sendChunk(first.body) }
-            if !first.isFinal {
-                do {
-                    while let chunk = try await iterator.next() {
-                        if !chunk.body.isEmpty { try await sendChunk(chunk.body) }
-                        if chunk.isFinal { break }
-                    }
-                } catch {
-                    // The status line and headers are already on the wire, so a
-                    // second response would corrupt the stream. Dropping the
-                    // connection before the terminating chunk is the only
-                    // honest signal left; record the cause for the run log so
-                    // the truncation is attributable.
-                    LoopbackEgressDiagnostics.record(HTTPEgressFailure(error: error,
-                                                                       target: target),
-                                                     target: target)
-                    throw error
-                }
-            }
-            try await channel.send(Data("0\r\n\r\n".utf8))
-            return status
+            return try await writeEgress(stream, target: target,
+                                         keepAlive: keepAlive,
+                                         headRequest: headRequest)
 
         case .upgrade(var headers):
             headers = sanitized(headers)
@@ -592,6 +716,110 @@ struct HTTPResponseWriter {
             try await channel.send(head(status: 101, headers: headers))
             return 101
         }
+    }
+
+    private func writeEgress(_ stream: AsyncThrowingStream<HTTPEgressChunk, Error>,
+                             target: String?,
+                             keepAlive: Bool,
+                             headRequest: Bool) async throws -> Int {
+        enum EgressOutcome: Sendable {
+            case completed(Int)
+            case peerClosed
+        }
+        let channel = self.channel
+        return try await withThrowingTaskGroup(of: EgressOutcome.self) { group in
+            group.addTask {
+                await channel.waitForPeerClose()
+                return .peerClosed
+            }
+            group.addTask {
+                let status = try await self.streamEgressBody(
+                    stream, target: target, keepAlive: keepAlive, headRequest: headRequest)
+                return .completed(status)
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else {
+                throw CancellationError()
+            }
+            switch first {
+            case .completed(let status):
+                return status
+            case .peerClosed:
+                group.cancelAll()
+                throw CancellationError()
+            }
+        }
+    }
+
+    private func streamEgressBody(_ stream: AsyncThrowingStream<HTTPEgressChunk, Error>,
+                                  target: String?,
+                                  keepAlive: Bool,
+                                  headRequest: Bool) async throws -> Int {
+        var iterator = stream.makeAsyncIterator()
+        let first: HTTPEgressChunk?
+        do {
+            first = try await iterator.next()
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            return try await writeEgressFailure(HTTPEgressFailure(error: error, target: target),
+                                                target: target, keepAlive: keepAlive)
+        }
+        if Task.isCancelled { throw CancellationError() }
+        guard let first, let status = first.status else {
+            return try await writeEgressFailure(.noResponse, target: target, keepAlive: keepAlive)
+        }
+        let bodyless = Self.isBodyless(status) || headRequest
+        var headers = sanitized(first.headers)
+        // Egress responses are served from the authenticated loopback
+        // origin. A browser processes their cookie/connection-control
+        // headers against that origin, so an upstream `Set-Cookie`,
+        // `Set-Cookie2`, `Clear-Site-Data` or `Alt-Svc` could overwrite
+        // the launch cookie, clear site data or register an alternative
+        // service for the control routes. The Python shim filters headers
+        // only after WebKit has applied them; this writer is the boundary
+        // that prevents the side effect.
+        headers = headers.filter {
+            !Self.droppedEgressResponseHeaders.contains($0.key.lowercased())
+        }
+        // Redirect policy belongs to the upstream egress implementation.
+        // Never reinterpret its Location at this authenticated origin:
+        // browser clients could follow it into /v1/exec or other control
+        // routes, carrying the launch cookie/bearer and a 307/308 body.
+        if (300..<400).contains(status) {
+            headers = headers.filter { $0.key.lowercased() != "location" }
+        }
+        headers["Cache-Control"] = "no-store"
+        if !bodyless { headers["Transfer-Encoding"] = "chunked" }
+        headers["Connection"] = keepAlive ? "keep-alive" : "close"
+        try await channel.send(head(status: status, headers: headers))
+        // A 204/205/304 cannot carry a body, and a HEAD response must not
+        // either. Returning here also keeps the terminating `0` chunk off a
+        // null-body status, which is what WebKit rejects.
+        guard !bodyless else { return status }
+        if !first.body.isEmpty { try await sendChunk(first.body) }
+        if !first.isFinal {
+            do {
+                while let chunk = try await iterator.next() {
+                    if Task.isCancelled { throw CancellationError() }
+                    if !chunk.body.isEmpty { try await sendChunk(chunk.body) }
+                    if chunk.isFinal { break }
+                }
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                // The status line and headers are already on the wire, so a
+                // second response would corrupt the stream. Dropping the
+                // connection before the terminating chunk is the only
+                // honest signal left; record the cause for the run log so
+                // the truncation is attributable.
+                LoopbackEgressDiagnostics.record(HTTPEgressFailure(error: error,
+                                                                   target: target),
+                                                 target: target)
+                throw error
+            }
+        }
+        if Task.isCancelled { throw CancellationError() }
+        try await channel.send(Data("0\r\n\r\n".utf8))
+        return status
     }
 
     private func sendChunk(_ data: Data) async throws {

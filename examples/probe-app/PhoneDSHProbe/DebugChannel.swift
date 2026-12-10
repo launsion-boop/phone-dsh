@@ -140,7 +140,7 @@ final class DebugChannel {
     private func route(_ request: DebugChannelRequest) async -> (Int, Data) {
         let args = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
         switch (request.method, request.path) {
-        case ("GET", "/info"): return (200, Self.json(info()))
+        case ("GET", "/info"): return (200, Self.json(await info()))
         case ("GET", "/bots"): return (200, Self.json(await bots()))
         case ("GET", "/devices"): return (200, Self.json(["devices": devices()]))
         case ("GET", "/logs"): return (200, Self.json(logs(name: request.query["name"] ?? "voice", lines: Int(request.query["lines"] ?? "") ?? 100)))
@@ -165,14 +165,26 @@ final class DebugChannel {
 
     // MARK: Read endpoints
 
-    private func info() -> [String: Any] {
+    private func info() async -> [String: Any] {
         let bundle = Bundle.main
+        // Whether the shell's Bot page is attached to the current main Bot, which
+        // is what makes a chat turn visible at all. Read from the composition, so
+        // a report says "the Bot was not bound" instead of only "no answer".
+        let mainAttached: Bool
+        if let composition = ChatModel.shared.botRuntime,
+           let mainID = composition.rosterModel.mainBotID ?? composition.rosterModel.bots.first?.id,
+           case .ready = BotProductionHub.shared.admissionTarget(for: mainID) {
+            mainAttached = true
+        } else {
+            mainAttached = false
+        }
         var out: [String: Any] = [
             "bundle_id": bundle.bundleIdentifier ?? "",
             "version": bundle.infoDictionary?["CFBundleShortVersionString"] ?? "",
             "build": bundle.infoDictionary?["CFBundleVersion"] ?? "",
             "debug": true, "app_state": UIApplication.shared.applicationState.rawValue,
             "bot_runtime": ChatModel.shared.botRuntime != nil,
+            "main_attached": mainAttached,
         ]
         if let url = bundle.url(forResource: "probe-bundle", withExtension: "json", subdirectory: "worker"),
            let data = try? Data(contentsOf: url), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -424,8 +436,14 @@ final class DebugChannel {
                     model.decide(row: row, decision: mode == "deny" ? .deny : .allowOnce)
                 } else { state = "awaiting_approval"; break }
             }
-            if running { sawActivity = true; quiet = 0 } else if sawActivity { quiet += 1 }
-            if !running, quiet >= 4, Self.answer(model, before: run.before) != nil { state = "done"; break }
+            let hasAnswer = Self.answer(model, before: run.before) != nil
+            if running {
+                sawActivity = true
+                quiet = 0
+            } else if sawActivity || hasAnswer {
+                quiet += 1
+            }
+            if !running, quiet >= 4, hasAnswer { state = "done"; break }
             try? await Task.sleep(for: .milliseconds(500))
         }
         var calls: [[String: Any]] = []

@@ -935,6 +935,16 @@ public actor ModelGateway {
             }
         }
         guard hostAllowed else {
+            #if DEBUG
+            DebugTelemetryBridge.record("gateway.http.deny", fields: [
+                "host": url.host ?? "",
+                "method": method,
+                "path": DebugTelemetryBridge.preview(url.path, maxChars: 120),
+                "reason": "host_not_allowed",
+                "is_model": isConfiguredModelWrite,
+                "ok": false,
+            ])
+            #endif
             downstream.finish(throwing: ModelGatewayError.hostNotAllowed(url.host ?? ""))
             return
         }
@@ -995,6 +1005,13 @@ public actor ModelGateway {
         }
 
         let requestID = UUID().uuidString
+        #if DEBUG
+        let debugStartedAt = Date()
+        let debugShouldLog = !(admittedByMCPGrant && (url.host == "127.0.0.1" || url.host == "localhost"))
+        var debugFirstByteAt: Date?
+        var debugLastStatus: Int?
+        var debugResponseBytes = 0
+        #endif
         var attemptNumber = 0
         let maximumAttempts = max(1, configuration.backoff.maximumAttempts)
         let requestMayRetry = webProvider == nil && Self.isReplaySafeRequest(
@@ -1187,6 +1204,10 @@ public actor ModelGateway {
                         }
                     }
                     if !downstream.isCancelled {
+                        #if DEBUG
+                        debugLastStatus = status
+                        if debugFirstByteAt == nil { debugFirstByteAt = Date() }
+                        #endif
                         downstream.yield(GatewayResponseChunk(status: status,
                                                               headers: responseHeaders,
                                                               body: Data(),
@@ -1202,6 +1223,9 @@ public actor ModelGateway {
                     }
                 case .data(let data):
                     metricsStore.addResponseBytes(data.count)
+                    #if DEBUG
+                    debugResponseBytes += data.count
+                    #endif
                     if headForwarded, !downstream.isCancelled {
                         switch sensitiveMode {
                         case .ordinary:
@@ -1337,6 +1361,23 @@ public actor ModelGateway {
                     }
                     continue
                 }
+                #if DEBUG
+                if debugShouldLog {
+                    let durationMs = Int((Date().timeIntervalSince(debugStartedAt) * 1000.0).rounded())
+                    let failure = Self.transportFailure(attemptFailure)
+                    DebugTelemetryBridge.record("gateway.http.error", fields: [
+                        "host": url.host ?? "",
+                        "method": method,
+                        "path": DebugTelemetryBridge.preview(url.path, maxChars: 120),
+                        "is_model": isConfiguredModelWrite || requestMayRetry,
+                        "is_mcp": admittedByMCPGrant,
+                        "attempts": attemptNumber,
+                        "duration_ms": durationMs,
+                        "error": DebugTelemetryBridge.preview(failure.localizedDescription, maxChars: 180),
+                        "ok": false,
+                    ])
+                }
+                #endif
                 downstream.finish(throwing: Self.transportFailure(attemptFailure))
                 return
             }
@@ -1364,6 +1405,28 @@ public actor ModelGateway {
             case .ordinary, .suppressed:
                 break
             }
+            #if DEBUG
+            if debugShouldLog {
+                let now = Date()
+                let durationMs = Int((now.timeIntervalSince(debugStartedAt) * 1000.0).rounded())
+                let ttftMs = debugFirstByteAt.map { Int(($0.timeIntervalSince(debugStartedAt) * 1000.0).rounded()) }
+                let status = debugLastStatus ?? 0
+                var fields: [String: Any] = [
+                    "host": url.host ?? "",
+                    "method": method,
+                    "path": DebugTelemetryBridge.preview(url.path, maxChars: 120),
+                    "status": status,
+                    "is_model": isConfiguredModelWrite || requestMayRetry,
+                    "is_mcp": admittedByMCPGrant,
+                    "attempts": attemptNumber,
+                    "duration_ms": durationMs,
+                    "resp_bytes": debugResponseBytes,
+                    "ok": (200...399).contains(status),
+                ]
+                if let ttftMs { fields["ttft_ms"] = ttftMs }
+                DebugTelemetryBridge.record("gateway.http.done", fields: fields)
+            }
+            #endif
             downstream.yield(GatewayResponseChunk(isFinal: true))
             downstream.finish()
             return

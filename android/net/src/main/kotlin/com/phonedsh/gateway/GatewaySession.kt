@@ -19,6 +19,7 @@
 package com.phonedsh.gateway
 
 import com.phonedsh.account.TonoCloudCreditsSignal
+import com.phonedsh.adb.AdbTelemetry
 
 import java.nio.charset.StandardCharsets
 
@@ -118,6 +119,92 @@ class GatewaySession(
     private val approveWrite: ((String, GatewayUrl, (() -> Boolean)?) -> GatewayFailure?)? = null,
 ) {
     fun exchange(request: GatewayRequest): GatewayOutcome {
+        if (!AdbTelemetry.isEnabled()) return executeExchange(request)
+        val startedNs = System.nanoTime()
+        val outcome = executeExchange(request)
+        recordExchangeTelemetry(request, outcome, (System.nanoTime() - startedNs) / 1_000_000L)
+        return outcome
+    }
+
+    /**
+     * DEBUG-only telemetry (DEV-01): zero cost when [AdbTelemetry] is disabled, which
+     * is the case in Release builds and in every unit test that does not enable it.
+     */
+    private fun recordExchangeTelemetry(request: GatewayRequest, outcome: GatewayOutcome, durationMs: Long) {
+        val parsed = GatewayUrls.parse(outcome.outboundUrl.ifEmpty { request.url })
+        val host = parsed?.host ?: ""
+        val path = parsed?.path ?: ""
+        val method = request.method.trim().uppercase()
+        val isLoopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
+        if (isLoopback && outcome.dispatch == GatewayDispatch.ALLOW) return
+        when {
+            outcome.dispatch == GatewayDispatch.DENY && outcome.upstreamContacts == 0 -> {
+                AdbTelemetry.record(
+                    "gateway.http.deny",
+                    mapOf(
+                        "host" to host,
+                        "method" to method,
+                        "path" to path,
+                        "reason" to (outcome.denyReason ?: outcome.failure?.code?.wire ?: "denied"),
+                        "is_model" to false,
+                        "duration_ms" to durationMs,
+                        "ok" to false,
+                    ),
+                )
+            }
+            outcome.dispatch == GatewayDispatch.DENY && outcome.responseStatus == null -> {
+                AdbTelemetry.record(
+                    "gateway.http.error",
+                    mapOf(
+                        "host" to host,
+                        "method" to method,
+                        "path" to path,
+                        "reason" to (outcome.denyReason ?: outcome.failure?.code?.wire ?: "transport_failure"),
+                        "is_model" to false,
+                        "attempts" to outcome.upstreamContacts,
+                        "duration_ms" to durationMs,
+                        "ok" to false,
+                    ),
+                )
+            }
+            outcome.dispatch == GatewayDispatch.DENY -> {
+                AdbTelemetry.record(
+                    "gateway.http.deny",
+                    mapOf(
+                        "host" to host,
+                        "method" to method,
+                        "path" to path,
+                        "status" to outcome.responseStatus,
+                        "reason" to (outcome.denyReason ?: "redirect_refused"),
+                        "is_model" to false,
+                        "attempts" to outcome.upstreamContacts,
+                        "duration_ms" to durationMs,
+                        "ok" to false,
+                    ),
+                )
+            }
+            else -> {
+                val status = outcome.responseStatus ?: 0
+                AdbTelemetry.record(
+                    "gateway.http.done",
+                    mapOf(
+                        "host" to host,
+                        "method" to method,
+                        "path" to path,
+                        "status" to status,
+                        "is_model" to false,
+                        "is_mcp" to (parsed != null && egress.admitsMcpGrant(parsed)),
+                        "duration_ms" to durationMs,
+                        "resp_bytes" to outcome.responseBody.size,
+                        "attempts" to outcome.upstreamContacts,
+                        "ok" to (status in 200..399),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun executeExchange(request: GatewayRequest): GatewayOutcome {
         val method = request.method.trim().uppercase()
         if (method.isEmpty()) {
             return preflightDeny(GatewayFailure.invalidRequest("empty method"))

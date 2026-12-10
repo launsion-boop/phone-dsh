@@ -132,16 +132,21 @@ extension WebEngine {
         -> WebEnginePageVisibility {
         let deadline = Date().addingTimeInterval(max(0.1, timeout))
         var snapshot = await samplePageVisibilityOnUI(timeout: min(1, timeout))
-        while !snapshot.isVisible && Date() < deadline {
+        while !snapshot.isVisible && Date() < deadline && !Task.isCancelled {
 #if canImport(AppKit)
             // The XCTest process has no `NSApplication.run`; dispatching the
             // queued AppKit events is what makes the ordered window visible to
             // the window server and the page un-hidden to WebKit.
             WebEngineAppKitEventPump.pump(for: 0.05)
 #endif
+            guard !Task.isCancelled else { break }
             snapshot = await samplePageVisibilityOnUI(timeout: min(1, timeout))
-            if !snapshot.isVisible {
-                try? await Task.sleep(nanoseconds: 20_000_000)
+            if !snapshot.isVisible && !Task.isCancelled {
+                do {
+                    try await Task.sleep(nanoseconds: 20_000_000)
+                } catch {
+                    break
+                }
             }
         }
         return snapshot

@@ -146,8 +146,13 @@ tool, to the same server instance (`PhoneNativeMCP.server`), so both paths share
 store and one in-flight guard.
 A UI task routinely runs longer than a minute; over the Bot listener a call still running after
 5 s is answered as an SSE stream with keepalives ([mcp-endpoint.md](../bot/v1/mcp-endpoint.md)
-§2), so the 60 s idle limits on the way do not fail it. `/mcp/native` still answers JSON only
-(GAP-36).
+§2), so the 60 s idle limits on the way do not fail it. The iOS host's `/mcp/native` route applies
+the same rule to one non-batch JSON-RPC `tools/call` whose `Accept` explicitly lists
+`text/event-stream`: unanswered after 5 s it switches to `text/event-stream` with a
+`: keepalive` comment every 15 s and answers the eventual result as one `event: message` frame,
+and a client disconnect cancels the HTTP peer without cancelling the tool execution (the receipt
+stays authoritative). The Android host still answers `/mcp/native` with one buffered JSON body,
+so GAP-36 stays open for it. Neither end lengthens the 60 s idle limits.
 
 Status: implemented by `Sources/PhoneDSHVenus/IPhoneAgentMCPServer.swift`, verified by
 `IPhoneAgentMCPTests`; the Android host does not serve it.
@@ -238,9 +243,9 @@ Isolation and security boundaries:
 - `browser_handoff` surfaces an interactive handoff card in the active chat (`打开浏览器`,
   `已完成`, `取消`) and blocks until the user completes or cancels (or timeout/MCP
   `notifications/cancelled` arrives), returning `{status: "completed"|"cancelled"|"timeout",
-  tabId, url, title}`. Long waits over the Bot listener rely on Bot MCP SSE keepalives
-  ([mcp-endpoint.md](../bot/v1/mcp-endpoint.md) §2); direct `/mcp/native` buffered calls remain
-  subject to GAP-36.
+  tabId, url, title}`. Long waits over the Bot listener and over the iOS `/mcp/native` route rely
+  on MCP SSE keepalives ([mcp-endpoint.md](../bot/v1/mcp-endpoint.md) §2); the Android
+  `/mcp/native` buffered route remains subject to GAP-36.
 - Operations are serialized inside the browser server; cancellation via `notifications/cancelled`
   aborts the active browser request cleanly.
 

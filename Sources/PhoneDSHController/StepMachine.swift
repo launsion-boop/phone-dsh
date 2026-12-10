@@ -1041,6 +1041,11 @@ public actor StepMachine {
                         snapshotURL(sessionID: sessionID, stepKey: stepID))
                 }
             }
+            let sessionDir = stepsDirectory.appendingPathComponent(sessionID, isDirectory: true)
+            if let contents = try? FileManager.default.contentsOfDirectory(atPath: sessionDir.path),
+               contents.isEmpty {
+                try? FileManager.default.removeItem(at: sessionDir)
+            }
         }
 
         // Keep every in-memory alias of a pruned step in sync with the files.
@@ -1086,8 +1091,12 @@ public actor StepMachine {
             kept.append(String(line))
         }
         guard changed else { return }
-        let rewritten = kept.isEmpty ? "" : kept.joined(separator: "\n") + "\n"
-        try ControllerFileStore.writeAtomic(Data(rewritten.utf8), to: url)
+        if kept.isEmpty {
+            try ControllerFileStore.removeIfExists(url)
+        } else {
+            let rewritten = kept.joined(separator: "\n") + "\n"
+            try ControllerFileStore.writeAtomic(Data(rewritten.utf8), to: url)
+        }
         dirtyLogSessions.remove(sessionID)
     }
 

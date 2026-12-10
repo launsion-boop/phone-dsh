@@ -18,6 +18,8 @@ import PhoneDSHBLE
 import BackgroundTasks
 #endif
 #if DEBUG
+import PhoneDSHADB
+import PhoneDSHAgentCore
 import PhoneDSHVenus
 #endif
 
@@ -38,6 +40,21 @@ struct PhoneDSHProbeApp: App {
         #if DEBUG
         DebugEngineQuarantine.runIfRequested()   // DEBUG recovery: moves chat-host aside, then exits
         DebugChannel.shared.install()            // DEBUG developer control channel (spec/dev/debug-channel.md)
+        // The host modules' DEBUG telemetry bridge (P05/P06): one sink, installed
+        // once at launch. `ADBTelemetry` keeps the 80-event ring the in-app issue
+        // reporter attaches to a report; Release compiles neither this closure nor
+        // the `record` call sites, so it is zero code and zero network traffic.
+        DebugTelemetryBridge.install { event, fields in
+            ADBTelemetry.record(event, fields: fields)
+        }
+        ADBTelemetry.record("app.launch", fields: [:])
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            ADBTelemetry.record("app.memory_warning", fields: ["ok": false])
+        }
         #endif
         // P09 main-thread bound: start the hang evidence first, before any
         // scene work. The monitor writes through the same off-main status log

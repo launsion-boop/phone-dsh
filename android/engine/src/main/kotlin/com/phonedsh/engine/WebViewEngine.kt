@@ -62,6 +62,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewFeature
+import com.phonedsh.adb.AdbTelemetry
 import com.phonedsh.loopback.ChannelCloseCause
 import com.phonedsh.loopback.LaunchCookie
 import com.phonedsh.loopback.LoopbackChannelHandler
@@ -942,6 +943,16 @@ class WebViewEngine(
             }
             logger.error("renderer gone: $cause; destroying and rebuilding the WebView")
             channelTelemetry.noteError("renderer gone")
+            if (AdbTelemetry.isEnabled()) {
+                AdbTelemetry.record(
+                    "worker.process_terminated",
+                    mapOf(
+                        "did_crash" to crashed,
+                        "recoveries" to recoveriesThisRun,
+                        "ok" to false,
+                    ),
+                )
+            }
             if (beginRendererRecovery()) {
                 // Rebuild on the next main-loop turn: the callback returns first, so
                 // Chromium finishes tearing the dead renderer host down before a new
@@ -1042,6 +1053,16 @@ class WebViewEngine(
                 destroyWebView(rendererGone = false)
             } else {
                 logger.info("recovered: ${EngineLogText.describe(lifecycle.snapshot())}; the page reloads and reopens the channel")
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "worker.restarted",
+                        mapOf(
+                            "recoveries" to recoveriesThisRun,
+                            "reason" to "renderer_gone",
+                            "ok" to true,
+                        ),
+                    )
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1098,6 +1119,17 @@ class WebViewEngine(
                         "${EngineLogText.describe(lifecycle.snapshot())} after " +
                         "${reopenLane.attempts} reload attempt(s)",
                 )
+                if (AdbTelemetry.isEnabled()) {
+                    AdbTelemetry.record(
+                        "worker.restarted",
+                        mapOf(
+                            "recoveries" to recoveriesThisRun,
+                            "reload_attempts" to reopenLane.attempts,
+                            "reason" to "channel_reopen",
+                            "ok" to true,
+                        ),
+                    )
+                }
                 return
             }
         }
@@ -1108,6 +1140,24 @@ class WebViewEngine(
             logger.info(
                 "recovered: the restarted worker opened a new ordered channel; " +
                     "${EngineLogText.describe(lifecycle.snapshot())}",
+            )
+            if (AdbTelemetry.isEnabled()) {
+                AdbTelemetry.record(
+                    "worker.restarted",
+                    mapOf(
+                        "recoveries" to recoveriesThisRun,
+                        "reason" to "worker_restart",
+                        "ok" to true,
+                    ),
+                )
+            }
+        } else if (AdbTelemetry.isEnabled()) {
+            AdbTelemetry.record(
+                "worker.boot_ready",
+                mapOf(
+                    "recoveries" to recoveriesThisRun,
+                    "ok" to true,
+                ),
             )
         }
     }
