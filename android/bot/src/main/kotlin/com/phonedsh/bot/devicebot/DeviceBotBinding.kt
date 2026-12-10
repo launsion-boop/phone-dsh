@@ -11,6 +11,7 @@ import java.util.Locale
  */
 public object DeviceBotKey {
     public const val LEGACY_TONOLINK_PREFIX: String = "tonolink:"
+    public const val METALIO_PREFIX: String = "metalio:"
 
     /** Link device: lowercase `device_id` as listed by `tools/list`, no prefix, no `:`. */
     public fun link(deviceId: String): String? {
@@ -39,6 +40,53 @@ public object DeviceBotKey {
     /** `xiaozhi-firmware-v1` §4: `xiaozhi:` + canonical lowercase `aa:bb:cc:dd:ee:ff`. */
     public fun xiaozhi(mac: String): String? =
         if (isCanonicalMac(mac)) "xiaozhi:$mac" else null
+
+    /** `metalio-elf-app-v1` §2: legacy constant key for a single Metalio E-Ink 4 Plus. */
+    public const val METALIO: String = "metalio:eink4plus"
+
+    /** Per-device Metalio E-Ink 4 Plus key: `metalio:` + normalized device identifier. */
+    public fun metalio(deviceId: String): String? {
+        val normalized = normalizeScopedDeviceId(deviceId) ?: return null
+        return METALIO_PREFIX + normalized
+    }
+
+    /** True for the legacy [METALIO] key or any scoped `metalio:<id>` key. */
+    public fun isMetalioKey(key: String): Boolean =
+        key == METALIO || (key.startsWith(METALIO_PREFIX) && key.length > METALIO_PREFIX.length)
+
+    /** Returns the normalized device id suffix after `metalio:` when [inKey] is not the legacy [METALIO] constant. */
+    public fun metalioDeviceId(inKey: String): String? {
+        if (inKey == METALIO || !inKey.startsWith(METALIO_PREFIX)) return null
+        val suffix = inKey.substring(METALIO_PREFIX.length)
+        return suffix.ifEmpty { null }
+    }
+
+    /** Lowercase ASCII key segment: trim, map other characters to `-`, collapse and trim dashes. */
+    private fun normalizeScopedDeviceId(raw: String): String? {
+        val lowered = raw.trim().lowercase(Locale.ROOT)
+        if (lowered.isEmpty()) return null
+        val sb = StringBuilder(lowered.length)
+        var lastWasDash = false
+        for (ch in lowered) {
+            val allowed = (ch in 'a'..'z') || (ch in '0'..'9') || ch == '.' || ch == '_' || ch == '-'
+            if (allowed) {
+                if (ch == '-') {
+                    if (!lastWasDash && sb.isNotEmpty()) {
+                        sb.append('-')
+                        lastWasDash = true
+                    }
+                } else {
+                    sb.append(ch)
+                    lastWasDash = false
+                }
+            } else if (!lastWasDash && sb.isNotEmpty()) {
+                sb.append('-')
+                lastWasDash = true
+            }
+        }
+        val trimmed = sb.toString().trim('-')
+        return trimmed.ifEmpty { null }
+    }
 
     /** Lowercase `aa:bb:cc:dd:ee:ff`, six hex pairs separated by `:`. */
     public fun isCanonicalMac(value: String): Boolean {
@@ -85,6 +133,13 @@ public object DeviceBotText {
     public const val BOARD_NAME: String = "小智Link"
     public const val BOARD_DESCRIPTION: String =
         "负责通过小智 Link 协助操作这台 iPhone 与调节板子灯效；对板子说「你好小智」时会唤醒这个设备助手。"
+
+    /** `metalio-elf-app-v1` §2: raw name passed through [name]. */
+    public const val METALIO_RAW_NAME: String = "Metalio 墨水屏"
+
+    /** `metalio-elf-app-v1` §2: fixed description; no device-supplied text enters it. */
+    public const val METALIO_DESCRIPTION: String =
+        "管理一台 Metalio E-Ink 4 Plus（ESP32-S31，4.7 寸墨水屏）：可以通过对话编写 C 语言原生应用、在手机本地编译（RISC-V ilp32f）并无线安装、查看或删除应用。安装和删除前都会先问你确认。"
 
     private val KNOWN_HARDWARE_PREFIXES: List<String> = listOf(
         "xiaozhi link",
@@ -136,6 +191,18 @@ public object DeviceBotText {
     public fun boardName(bleName: String): String {
         val suffix = hardwareSuffix(bleName)
         return if (suffix != null) "$BOARD_NAME-$suffix" else BOARD_NAME
+    }
+
+    /** Hardware-suffixed Bot name for a Metalio E-Ink 4 Plus (e.g. `"Metalio 墨水屏-2CC6"`). */
+    public fun metalioName(deviceLabel: String?): String {
+        val raw = deviceLabel?.trim().orEmpty()
+        if (raw.isEmpty() || raw.equals(METALIO_RAW_NAME, ignoreCase = true)) return METALIO_RAW_NAME
+        val suffix = hardwareSuffix(raw)
+        return if (suffix != null && !suffix.equals(METALIO_RAW_NAME, ignoreCase = true)) {
+            "$METALIO_RAW_NAME-$suffix"
+        } else {
+            METALIO_RAW_NAME
+        }
     }
 
     private fun stripKnownHardwarePrefix(cleaned: String): String? {

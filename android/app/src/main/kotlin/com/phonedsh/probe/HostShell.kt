@@ -1628,6 +1628,14 @@ internal fun HostShell(
         val rootChildLayer = remember(backLevel) {
             observingBackLayer(TokenBackLayer.ROOT) { backLevel.consume() }
         }
+        // Metalio open-device LAN pairing (#280): a full-screen overlay owned by
+        // this host, so its own back handler sits beside the drawer/stack layers
+        // #262 introduced instead of a page route.
+        var metalioConnectOpen by remember { mutableStateOf(false) }
+        val activeMetalioController = engine.metalioController
+        androidx.activity.compose.BackHandler(enabled = metalioConnectOpen) {
+            metalioConnectOpen = false
+        }
         BackCoordinator(
             state = hostBack.pushBack,
             onStateChange = { next -> applyPushState(next) },
@@ -2212,6 +2220,17 @@ internal fun HostShell(
                         onBotDrawerIntent = engine::handleBotDrawer,
                         botIsMainBot = botPlatform?.isMainBot ?: true,
                         botDescription = botPlatform?.description.orEmpty(),
+                        metalioDiscoverRow = activeMetalioController?.let { controller ->
+                            {
+                                val metalioState by controller.state.collectAsState()
+                                com.phonedsh.probe.metalio.MetalioDiscoverRow(
+                                    state = metalioState,
+                                    languageId = preferences.language?.id,
+                                    onClick = { metalioConnectOpen = true },
+                                    includeSection = true,
+                                )
+                            }
+                        },
                         // §2 rule 9 / §4 rule 5: the same chain the SHEET layer
                         // above dispatches to, so a page-owned or route-presented
                         // sheet is the layer this host's back closes first.
@@ -2910,6 +2929,21 @@ internal fun HostShell(
                     controller = meetingRecordingController,
                     onDismiss = { showMeetingRecording = false },
                     languageId = meetingLanguageId,
+                )
+            }
+            if (metalioConnectOpen && activeMetalioController != null) {
+                com.phonedsh.probe.metalio.MetalioConnectHost(
+                    controller = activeMetalioController,
+                    languageId = preferences.language?.id,
+                    onBack = { metalioConnectOpen = false },
+                    onOpenBotChat = { host, title ->
+                        val opened = engine.ensureAndSelectMetalioBot(host = host, label = title)
+                        if (opened) {
+                            metalioConnectOpen = false
+                            selectHomeTab(HomeTab.BOT)
+                        }
+                        opened
+                    },
                 )
             }
         }

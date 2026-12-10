@@ -17,6 +17,7 @@ import Observation
 
     public func start() {
         stop()
+        expiryTask?.cancel(); expiryTask = nil
         candidates = []; candidateKeys = [:]
         let browser = NetServiceBrowser()
         browser.delegate = self
@@ -39,8 +40,12 @@ import Observation
 
     public func stop() {
         scanTask?.cancel(); scanTask = nil
+        browser?.delegate = nil
         browser?.stop(); browser = nil
-        for service in services.values { service.stop() }
+        for service in services.values {
+            service.delegate = nil
+            service.stop()
+        }
         services.removeAll()
         scanning = false
         status = candidates.isEmpty ? "未发现设备，可重新扫描或手动添加" : "选择设备并确认地址与凭证"

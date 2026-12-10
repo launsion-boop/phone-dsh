@@ -80,6 +80,10 @@ const AUTO_TOOLS = new Set([
   // App-owned read-only host tool that renders a native `device_connect` card;
   // it never pairs or creates a Bot on its own and needs no Worker approval card.
   'DiscoverDevices',
+  // metalio-elf-app-v1 tools are App-owned (`MetalioAppToolHost`): connect/build/list
+  // are host-classified auto effects; Install and Remove each raise the App's own once-only card.
+  'MetalioConnect', 'MetalioAppBuild', 'MetalioAppList',
+  'MetalioAppInstall', 'MetalioAppRemove',
 ])
 // PR59's native-MCP "BLE tools" (`spec/v1/native-mcp.md`), forwarded by the
 // Bot server as `mcp__phone__ble_*`. PR59's per-connection grant is the real

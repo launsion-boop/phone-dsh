@@ -269,6 +269,7 @@ public actor BotMCPRuntime {
     private var deviceApp: DeviceAppToolHost?
     private var xiaozhiFirmware: XiaozhiFirmwareToolHost?
     private var deviceDiscovery: (any BotDeviceDiscoveryHost)?
+    private var metalioApp: MetalioAppToolHost?
     private var toolCatalogProvider: (@Sendable (String?) async -> [BotMCPToolDefinition]?)?
     private var registrations: [String: BotAttribution] = [:]
     private var registrationArguments: [String: BotJSONValue] = [:]
@@ -625,7 +626,7 @@ public actor BotMCPRuntime {
     func handlesTeamTool(_ name: String) -> Bool {
         guard !Self.isHostBuiltinToolName(name) else { return false }
         return teamToolHandlers.contains { $0.handles(name) } || handlesDeviceAppTool(name)
-            || handlesXiaozhiTool(name) || handlesDeviceDiscoveryTool(name)
+            || handlesXiaozhiTool(name) || handlesDeviceDiscoveryTool(name) || handlesMetalioTool(name)
     }
 
     /// Names the host/Worker already owns outside the Bot catalog (shell, VFS,
@@ -672,6 +673,7 @@ public actor BotMCPRuntime {
             if deviceApp != nil { all += DeviceAppToolDefinitions.all }
             if xiaozhiFirmware != nil { all += XiaozhiFirmwareToolDefinitions.all }
             if deviceDiscovery != nil { all += BotDeviceDiscoveryToolDefinitions.all }
+            if metalioApp != nil { all += MetalioAppToolDefinitions.all }
             return all
         }
         var base = BotToolCatalog.workerDefinitions
@@ -681,6 +683,11 @@ public actor BotMCPRuntime {
         }
         if deviceDiscovery != nil {
             base += BotDeviceDiscoveryToolDefinitions.all
+        }
+        // metalio-elf-app-v1 §2/§4: a Bot bound to `metalio:` lists only the five
+        // Metalio ELF app tools; DeviceApp and Xiaozhi tools are hidden from it.
+        if let metalioApp, await metalioApp.isBound(botID: callerBotID) {
+            return base + MetalioAppToolDefinitions.all
         }
         // xiaozhi-firmware-v1 §4/§6: a Bot bound to a `xiaozhi:` key lists only the four firmware
         // tools (and only while the app installed the host); the device-app tools are not
@@ -719,6 +726,14 @@ public actor BotMCPRuntime {
 
     private func handlesDeviceDiscoveryTool(_ name: String) -> Bool {
         deviceDiscovery != nil && BotDeviceDiscoveryToolNames.handles(name)
+    }
+
+    /// Installs the Metalio ELF app host tools (P26, metalio-elf-app-v1; DEBUG app builds
+    /// with a staged LLVM WASI riscv32 compiler). `nil` removes them.
+    public func setMetalioAppTools(_ host: MetalioAppToolHost?) { metalioApp = host }
+
+    private func handlesMetalioTool(_ name: String) -> Bool {
+        metalioApp != nil && MetalioAppToolNames.handles(name)
     }
 
     /// Resolves the caller Bot from the App-minted MCP session identity. This
@@ -1479,7 +1494,7 @@ public actor BotMCPRuntime {
         let decisionTool = bareName == BotDecisionTool.name
         let teamHandler = catalogTool ? nil : teamToolHandler(for: bareName)
         guard catalogTool || teamHandler != nil || decisionTool || handlesDeviceAppTool(bareName)
-                || handlesXiaozhiTool(bareName) || handlesDeviceDiscoveryTool(bareName) else {
+                || handlesXiaozhiTool(bareName) || handlesDeviceDiscoveryTool(bareName) || handlesMetalioTool(bareName) else {
             return .failure("unknown_tool", "未知工具：\(name)")
         }
         let scope = scopedRuntimeID(context.runtimeId)
@@ -1531,6 +1546,9 @@ public actor BotMCPRuntime {
                 if let xiaozhiFirmware, await xiaozhiFirmware.isBound(botID: call.principal.botId) {
                     return .failure("permission_denied", "这个 Bot 绑定的是小智设备，不能使用设备应用工具")
                 }
+                if let metalioApp, await metalioApp.isBound(botID: call.principal.botId) {
+                    return .failure("permission_denied", "这个 Bot 绑定的是 Metalio 墨水屏，不能使用 MicroPython 设备应用工具")
+                }
                 return await executeDeviceApp(bareName, arguments: arguments, call: call, host: deviceApp)
             }
             if handlesXiaozhiTool(bareName), let xiaozhiFirmware {
@@ -1538,6 +1556,9 @@ public actor BotMCPRuntime {
             }
             if handlesDeviceDiscoveryTool(bareName), let deviceDiscovery {
                 return try await executeDeviceDiscovery(arguments: arguments, call: call, host: deviceDiscovery)
+            }
+            if handlesMetalioTool(bareName), let metalioApp {
+                return await executeMetalio(bareName, arguments: arguments, call: call, host: metalioApp)
             }
             let effect = BotToolEffectClassifier.effect(for: bareName, arguments: arguments)
             if let reason = await authorize(call: call, effect: effect) {
@@ -1725,6 +1746,46 @@ public actor BotMCPRuntime {
         return .success(
             .object(["ok": .bool(true), "card": card]),
             text: BotDeviceConnectCardBuilder.presentedText)
+    }
+
+    private func executeMetalio(_ name: String, arguments: BotJSONValue,
+                                call: BotResolvedToolCall,
+                                host: MetalioAppToolHost) async -> BotMCPCallResult {
+        if name == MetalioAppToolNames.install || name == MetalioAppToolNames.remove {
+            let authority = turnAuthority(for: call)
+            let persistence = approvalPersistence(for: call)
+            let approvals = self.approvals
+            if name == MetalioAppToolNames.install {
+                return await host.install(
+                    arguments: arguments, principal: call.principal, authority: authority
+                ) { effect in
+                    await approvals.request(
+                        call: call, effects: [effect], action: MetalioAppToolNames.install,
+                        detail: effect.detail, command: "", alwaysScope: "none",
+                        persistence: persistence, origin: "structural")
+                }
+            }
+            return await host.remove(
+                arguments: arguments, principal: call.principal, authority: authority
+            ) { effect in
+                await approvals.request(
+                    call: call, effects: [effect], action: MetalioAppToolNames.remove,
+                    detail: effect.detail, command: "", alwaysScope: "none",
+                    persistence: persistence, origin: "structural")
+            }
+        }
+        let effect = BotToolEffectClassifier.effect(for: name, arguments: arguments)
+        if let reason = await authorize(call: call, effect: effect) {
+            return .failure("permission_denied", reason)
+        }
+        switch name {
+        case MetalioAppToolNames.connect:
+            return await host.connect(arguments: arguments, principal: call.principal)
+        case MetalioAppToolNames.build:
+            return await host.build(arguments: arguments, principal: call.principal)
+        default:
+            return await host.list(arguments: arguments, principal: call.principal)
+        }
     }
 
     // MARK: - G-2 decision material (host side)

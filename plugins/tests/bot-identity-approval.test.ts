@@ -765,6 +765,12 @@ test('device app tools are App-owned: the Worker proposes no effect and never ca
     ['XiaozhiFirmwareFlash', { elfSha256: '1'.repeat(64) }],
     // Device discovery (`DiscoverDevices`, tool-contracts.md §12) is App-owned read/auto.
     ['DiscoverDevices', { query: 'living room tv', categories: ['tv'] }],
+    // metalio-elf-app-v1: connect/build/list are host auto effects; Install/Remove raise the App's own card.
+    ['MetalioConnect', { host: '192.168.4.1' }],
+    ['MetalioAppBuild', {}],
+    ['MetalioAppList', {}],
+    ['MetalioAppInstall', { elfSha256: '2'.repeat(64), appId: 'demo_app', name: 'Demo App' }],
+    ['MetalioAppRemove', { name: 'Demo App' }],
   ]
   for (const [name, args] of cases) {
     assert.deepEqual(phoneEffectsForApproval(`mcp__phone__${name}`, args), [])
@@ -775,7 +781,8 @@ test('device app tools are App-owned: the Worker proposes no effect and never ca
   for (const near of ['DeviceAppStageX', 'DeviceAppInstallAll', 'deviceappstage', 'DeviceApp', 'XDeviceAppInstall',
     'DeviceAppListX', 'DeviceAppRemoveAll', 'deviceappremove', 'XDeviceAppList',
     'XiaozhiFirmwareFlashAll', 'xiaozhifirmwareflash', 'XiaozhiFirmware', 'XXiaozhiSourceExport',
-    'DiscoverDevicesAll', 'discoverdevices', 'XDiscoverDevices']) {
+    'DiscoverDevicesAll', 'discoverdevices', 'XDiscoverDevices',
+    'MetalioConnectAll', 'metalioconnect', 'MetalioApp', 'XMetalioAppRemove']) {
     for (const full of [near, `mcp__phone__${near}`]) {
       const effects = phoneEffectsForApproval(full, {})
       assert.equal(effects.length, 1, full)

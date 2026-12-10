@@ -522,6 +522,22 @@ public object BotToolEffectClassifier {
                     isMcp = isMcp,
                 )
             }
+            com.phonedsh.bot.metalio.MetalioAppToolNames.CONNECT ->
+                com.phonedsh.bot.metalio.MetalioAppToolEffects.connectEffect(host = clip(args["host"], 64), isMcp = isMcp)
+            com.phonedsh.bot.metalio.MetalioAppToolNames.BUILD ->
+                com.phonedsh.bot.metalio.MetalioAppToolEffects.buildEffect(isMcp = isMcp)
+            com.phonedsh.bot.metalio.MetalioAppToolNames.LIST ->
+                com.phonedsh.bot.metalio.MetalioAppToolEffects.listEffect(isMcp = isMcp)
+            com.phonedsh.bot.metalio.MetalioAppToolNames.INSTALL ->
+                com.phonedsh.bot.metalio.MetalioAppToolEffects.classifierInstallEffect(
+                    elfSha256 = clip(args["elfSha256"], 64),
+                    isMcp = isMcp,
+                )
+            com.phonedsh.bot.metalio.MetalioAppToolNames.REMOVE ->
+                com.phonedsh.bot.metalio.MetalioAppToolEffects.classifierRemoveEffect(
+                    name = clip(args["name"], 72),
+                    isMcp = isMcp,
+                )
             "UpdateRoutine" -> {
                 val title = clip(args["title"], 80)
                 val action = args["action"]?.let { clip(it, 40) } ?: "update"

@@ -329,6 +329,18 @@ PATH_PROJECTIONS['P07']['authority'].extend([
     'spec/device/v1/golden/open-device-lan-pair.json',
 ])
 PATH_PROJECTIONS['P07']['evidence'].append('spec/device/v1/tools/check_open_device_vectors.py')
+PATH_PROJECTIONS['P07']['evidence'].extend([
+    'Tests/PhoneDSHLANTests/OpenDeviceGoldenTests.swift',
+    'android/app/src/test/kotlin/com/phonedsh/probe/opendevice/OpenDeviceGoldenTest.kt',
+])
+PATH_PROJECTIONS['P07']['ends']['Swift'].extend([
+    'examples/probe-app/PhoneDSHProbe/MetalioOpenDeviceClient.swift',
+    'examples/probe-app/PhoneDSHProbe/MetalioTransferClient.swift',
+])
+PATH_PROJECTIONS['P07']['ends']['Kotlin'] = [
+    'android/app/src/main/kotlin/com/phonedsh/probe/opendevice',
+    'android/app/src/main/kotlin/com/phonedsh/probe/metalio',
+]
 PATH_PROJECTIONS['P18']['authority'].extend([
     'spec/device/v1/metalio-elf-app.md',
     'docs/protocol-changes/PC-20261210-metalio-open-device-lan-pair.md',

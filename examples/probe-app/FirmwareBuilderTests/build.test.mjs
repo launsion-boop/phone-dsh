@@ -7,7 +7,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
-import { loadBundle, runJob, loadLink, linkFirmware } from "../FirmwareBuilder/core.js"
+import { loadBundle, runJob, loadLink, linkFirmware, maybeGunzip } from "../FirmwareBuilder/core.js"
 import { MemFS } from "../FirmwareBuilder/wasi-mem.js"
 import { elf2image } from "../FirmwareBuilder/elf2image.js"
 import { sha256, hex } from "../FirmwareBuilder/sha256.js"
@@ -31,13 +31,23 @@ test("elf2image rejects input that is not a 32-bit little-endian ELF", () => {
 test("pack builds the reference firmware byte for byte", { skip: have ? false : "artifact pack not staged", timeout: 1_800_000 }, async () => {
   const manifest = JSON.parse(readFileSync(new URL("manifest.json", pack), "utf8"))
   for (const [name, f] of Object.entries(manifest.files)) assert.equal(nodeSha(readFileSync(new URL(name, pack))), f.sha256, `${name} sha256`)
-  const wasm = n => manifest.files[n] ? WebAssembly.compile(ab(n)) : undefined
-  const [cc1, cc1plus, as, ar, ld] = await Promise.all(["cc1.wasm", "cc1plus.wasm", "as.wasm", "ar.wasm", "ld.wasm"].map(wasm))
-  const { fs, jobs } = loadBundle(ab("project.bin")); const objs = new Map()
-  for (const j of jobs) { const { r, obj } = runJob(fs, j, cc1, as, cc1plus); assert.ok(obj, `compile ${r.src}: ${r.err || r.trap}`); objs.set(j.n, obj) }
-  const linkFs = new MemFS(), plan = loadLink(ab("sdk.bin"), linkFs); const { out, elf } = linkFirmware(linkFs, plan, objs, ar, ld)
+  const load = async n => maybeGunzip(ab(n))
+  const isLLVM = Boolean(manifest.files["llvm.wasm"] || manifest.files["llvm.wasm.gz"])
+  const projectFile = manifest.files["project.bin.gz"] ? "project.bin.gz" : "project.bin"
+  const sdkFile = manifest.files["sdk.bin.gz"] ? "sdk.bin.gz" : "sdk.bin"
+  let cc1, cc1plus, as, ar, ld, llvm
+  if (isLLVM) {
+    llvm = await WebAssembly.compile(await load(manifest.files["llvm.wasm.gz"] ? "llvm.wasm.gz" : "llvm.wasm"))
+    ld = llvm
+  } else {
+    const wasm = async n => manifest.files[n] ? WebAssembly.compile(await load(n)) : undefined
+    ;[cc1, cc1plus, as, ar, ld] = await Promise.all(["cc1.wasm", "cc1plus.wasm", "as.wasm", "ar.wasm", "ld.wasm"].map(wasm))
+  }
+  const { fs, jobs } = loadBundle(await load(projectFile)); const objs = new Map()
+  for (const j of jobs) { const { r, obj } = runJob(fs, j, cc1, as, cc1plus, llvm); assert.ok(obj, `compile ${r.src}: ${r.err || r.trap}`); objs.set(j.n, obj) }
+  const linkFs = new MemFS(), plan = loadLink(await load(sdkFile), linkFs); const { out, elf } = linkFirmware(linkFs, plan, objs, ar, ld)
   assert.equal(out.ldExit, 0, out.ldErr)
   const elfSha = sha256(elf); assert.equal(hex(elfSha), manifest.reference.elf_sha256)
-  const r = elf2image(elf, elfSha, { chip: plan.chip || "esp32s3" }); r.image.set(sha256(r.image.subarray(0, r.bodyLength)), r.bodyLength)
+  const r = elf2image(elf, elfSha, { chip: plan.chip || "esp32s3", ...(plan.elf2image || {}) }); r.image.set(sha256(r.image.subarray(0, r.bodyLength)), r.bodyLength)
   assert.equal(hex(sha256(r.image)), manifest.reference.image_sha256)
 })

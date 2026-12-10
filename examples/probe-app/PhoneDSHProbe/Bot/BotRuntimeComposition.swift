@@ -440,9 +440,19 @@ final class BotRuntimeComposition {
         #else
         let personaAsync = basePersona
         #endif
+        #if os(iOS) && canImport(ProbeKit) && DEBUG
+        let personaWithMetalio = MetalioAuthoringGuide.decorate(
+            persona: personaAsync,
+            isMetalioBot: { botId in
+                await MainActor.run { DeviceBotRegistry.shared.isMetalioBot(botId) }
+            }
+        )
+        #else
+        let personaWithMetalio = personaAsync
+        #endif
         let volatile = BotDomainVolatileContextProvider(
             memory: baseMemory, routines: machine,
-            personaAsync: personaAsync,
+            personaAsync: personaWithMetalio,
             memoryForBot: { botID in await runtime.memory(for: botID) },
             teammates: { callerBotID in
                 let roster = (try? await profileStore.roster())

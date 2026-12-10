@@ -13,9 +13,18 @@ python3 - "$tmp" <<'PY'
 import hashlib, json, os, sys
 root = sys.argv[1]
 manifest = json.load(open(os.path.join(root, "manifest.json")))
-required = ["as.wasm", "ar.wasm", "ld.wasm", "sdk.bin", "project.bin"]
-if not ({"cc1.wasm", "cc1plus.wasm"} & set(manifest["files"])): sys.exit("manifest.json lists no compiler (cc1.wasm / cc1plus.wasm)")
-required = sorted(set(required) | set(manifest["files"]))
+files = set(manifest["files"])
+is_llvm = bool({"llvm.wasm", "llvm.wasm.gz"} & files)
+if is_llvm:
+    required = []
+    for base in ("llvm.wasm", "sdk.bin", "project.bin"):
+        if base + ".gz" in files: required.append(base + ".gz")
+        elif base in files: required.append(base)
+        else: sys.exit(f"manifest.json is missing {base}[.gz]")
+else:
+    required = ["as.wasm", "ar.wasm", "ld.wasm", "sdk.bin", "project.bin"]
+    if not ({"cc1.wasm", "cc1plus.wasm"} & files): sys.exit("manifest.json lists no compiler (cc1.wasm / cc1plus.wasm)")
+required = sorted(set(required) | files)
 for name in required:
     entry = manifest["files"].get(name)
     if entry is None: sys.exit(f"manifest.json does not list {name}")
@@ -26,6 +35,6 @@ print(f"pack ok: {manifest.get('project')} ({manifest.get('target')}), {sum(mani
 open(os.path.join(root, ".files"), "w").write("\n".join(required + ["manifest.json"]) + "\n")
 PY
 # Replace the previous pack completely so a C3 pack never inherits an S3 cc1.wasm (or the reverse).
-find "$dest" -maxdepth 1 -type f \( -name '*.wasm' -o -name '*.bin' -o -name manifest.json \) -delete
+find "$dest" -maxdepth 1 -type f \( -name '*.wasm' -o -name '*.wasm.gz' -o -name '*.bin' -o -name '*.bin.gz' -o -name manifest.json \) -delete
 while read -r name; do cp "$tmp/$name" "$dest/$name"; done < "$tmp/.files"
 echo "staged into $dest"

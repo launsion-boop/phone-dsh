@@ -14,6 +14,7 @@ import com.phonedsh.ui.nav.PdshHostAction
 import com.phonedsh.ui.page.LanCandidateFact
 import com.phonedsh.ui.page.LanDiscoveryFacts
 import com.phonedsh.ui.page.LanScanStatus
+import com.phonedsh.ui.page.MCPServerDraft
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.Inet4Address
@@ -83,6 +84,45 @@ internal class AndroidLanDiscovery(private val context: Context) : LanScanDriver
             is PdshHostAction.LanScan -> if (action.start) start() else stop()
             else -> return
         }
+    }
+
+    /** Read-only view of enrolled/pinned LAN MCP endpoints (discovery never enrolls or connects). */
+    fun pinnedEndpoints(pinStore: AndroidLanPinStore? = AndroidLanPinStore.active()): List<LanPinnedEndpoint> =
+        pinStore?.allEntries().orEmpty()
+
+    /** Whether [url] already has an enrolled SPKI pin in [pinStore]. */
+    fun isPinned(url: String, pinStore: AndroidLanPinStore? = AndroidLanPinStore.active()): Boolean =
+        pinStore?.entry(url) != null
+
+    /**
+     * Builds an [MCPServerDraft] for `MCPEditor` from a discovered candidate
+     * without connecting to the device or enrolling a pin automatically.
+     */
+    fun mcpDraftForCandidate(
+        candidate: LanCandidateFact,
+        existingServerId: String = "",
+        pinStore: AndroidLanPinStore? = AndroidLanPinStore.active(),
+    ): MCPServerDraft? {
+        if (pinStore != null) {
+            return pinStore.toMcpServerDraft(candidate, existingServerId = existingServerId)
+        }
+        val endpoint = LanCanonicalizer.parseEndpoint(candidate.url) ?: return null
+        return MCPServerDraft(
+            id = existingServerId,
+            name = candidate.name.trim().ifEmpty { endpoint.host },
+            url = endpoint.canonicalUrl,
+            enabled = true,
+        )
+    }
+
+    /** Creates a TLS 1.2+ pin-enforcing configuration for a canonical LAN MCP [url]. */
+    fun tlsConfigFor(
+        url: String,
+        pinStore: AndroidLanPinStore? = AndroidLanPinStore.active(),
+    ): AndroidLanTlsConfig? {
+        val store = pinStore ?: return null
+        val endpoint = LanCanonicalizer.parseEndpoint(url) ?: return null
+        return AndroidLanTlsConfig.create(endpoint.host, endpoint.port, store)
     }
 
     private fun start() {
@@ -207,6 +247,7 @@ internal class AndroidLanDiscovery(private val context: Context) : LanScanDriver
             // A legacy-unicast answer echoes our query ID (RFC 6762 §6.7).
             if (legacyUnicast && message.id != queryId) continue
             val received = SystemClock.elapsedRealtime()
+            AndroidMdnsHostResolver.recordValidatedPacket(buffer, packet.length, subnets, received)
             if (!browser.accept(message, received)) continue
             val candidates = browser.candidates(received).map { LanCandidateFact(it.id, it.name, it.url) }
             publish(gen) { it.copy(candidates = candidates) }

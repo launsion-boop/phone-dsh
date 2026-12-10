@@ -42,6 +42,27 @@ public enum DeviceBotKey {
         isCanonicalMAC(mac) ? "xiaozhi:" + mac : nil
     }
 
+    /// metalio-elf-app-v1 §2: legacy constant key and per-device prefix for Metalio E-Ink 4 Plus.
+    public static let metalio = "metalio:eink4plus"
+    public static let metalioPrefix = "metalio:"
+
+    /// Per-device key for a Metalio E-Ink 4 Plus (`metalio:<normalized-id>`).
+    public static func metalio(deviceID: String) -> String? {
+        normalizeDeviceID(deviceID).map { metalioPrefix + $0 }
+    }
+
+    /// True for both the legacy `metalio:eink4plus` key and per-device `metalio:<id>` keys.
+    public static func isMetalioKey(_ key: String) -> Bool {
+        key == Self.metalio || key.hasPrefix(metalioPrefix)
+    }
+
+    /// Returns the device ID suffix after `metalio:`; `nil` for legacy `metalio:eink4plus` or unrelated keys.
+    public static func metalioDeviceID(inKey key: String) -> String? {
+        guard key != Self.metalio, key.hasPrefix(metalioPrefix) else { return nil }
+        let suffix = String(key.dropFirst(metalioPrefix.count))
+        return suffix.isEmpty ? nil : suffix
+    }
+
     /// Legacy constant key for a single LAN ADB Android TV / device.
     public static let androidTV = "adb:tv"
     public static let androidTVPrefix = "adb:tv:"
@@ -248,6 +269,13 @@ public enum DeviceBotText {
         return "管理一台小智设备（\(mac)）：可以导出和修改固件源码、在这台 iPhone 上编译，并通过 Wi-Fi 刷入新固件。刷入前会先问你。"
     }
 
+    /// metalio-elf-app-v1 §2: raw name passed through `name(_:rosterNames:)`.
+    public static let metalioRawName = "Metalio 墨水屏"
+
+    /// metalio-elf-app-v1 §2: fixed description; no device-supplied text enters it.
+    public static let metalioDescription =
+        "管理一台 Metalio E-Ink 4 Plus（ESP32-S31，4.7 寸墨水屏）：可以通过对话编写 C 语言原生应用、在手机本地编译（RISC-V ilp32f）并无线安装、查看或删除应用。安装和删除前都会先问你确认。"
+
     /// Android TV / LAN ADB Device Bot: raw name passed through `name(_:rosterNames:)`.
     public static let androidTVRawName = "Android 电视"
 
@@ -264,10 +292,12 @@ public enum DeviceBotText {
         guard !cleaned.isEmpty else { return nil }
         let lower = cleaned.lowercased()
 
+        // Canonical MAC -> last two octets uppercased (e.g. "EEFF").
         if DeviceBotKey.isCanonicalMAC(lower) {
             return lower.suffix(5).replacingOccurrences(of: ":", with: "").uppercased()
         }
 
+        // Known product/BLE prefixes whose suffix follows `-`, `_`, or space.
         let strippedPrefixes = [
             "phoneagent",
             "tonolink",
@@ -290,6 +320,8 @@ public enum DeviceBotText {
             if lower.hasPrefix(prefix) {
                 let afterPrefix = cleaned.dropFirst(prefix.count)
                 if let first = afterPrefix.first, first == "-" || first == "_" || first == " " || first == ":" {
+                    // For prefixed hardware names like PhoneAgent-7356 or TonoLink_9A02,
+                    // take the segment after the last `-` or `_` when present, otherwise after separator.
                     let remainder = trimSuffixPunctuation(String(afterPrefix))
                     if let lastSep = remainder.lastIndex(where: { $0 == "-" || $0 == "_" }) {
                         let tail = trimSuffixPunctuation(String(remainder[remainder.index(after: lastSep)...]))
@@ -320,6 +352,17 @@ public enum DeviceBotText {
             return androidTVRawName
         }
         return "\(androidTVRawName)-\(suffix)"
+    }
+
+    /// Dedicated Metalio E-Ink 4 Plus Bot name with optional suffix (e.g. `Metalio 墨水屏-2CC6`),
+    /// falling back to `Metalio 墨水屏` when no usable label is available.
+    public static func metalioName(deviceLabel: String?) -> String {
+        guard let deviceLabel,
+              let suffix = hardwareSuffix(from: deviceLabel),
+              suffix.caseInsensitiveCompare(metalioRawName) != .orderedSame else {
+            return metalioRawName
+        }
+        return "\(metalioRawName)-\(suffix)"
     }
 
     private static func sanitizeSuffixText(_ raw: String) -> String {
@@ -458,5 +501,17 @@ public enum DeviceBotBinding {
             $0.hasPrefix(DeviceBotKey.androidTVPrefix) && $0 != key
         }
         return hasOtherSpecific ? nil : DeviceBotKey.androidTV
+    }
+
+    public static func metalioLegacyAlias(forKey key: String, bindings: [String: String]) -> String? {
+        guard key.hasPrefix(DeviceBotKey.metalioPrefix),
+              key != DeviceBotKey.metalio,
+              key.count > DeviceBotKey.metalioPrefix.count else {
+            return nil
+        }
+        let hasOtherSpecific = bindings.keys.contains {
+            $0.hasPrefix(DeviceBotKey.metalioPrefix) && $0 != DeviceBotKey.metalio && $0 != key
+        }
+        return hasOtherSpecific ? nil : DeviceBotKey.metalio
     }
 }

@@ -55,8 +55,10 @@ final class BotGoldenVectorTests: XCTestCase {
         // + DeviceAppList, DeviceAppRemove and two invalid-argument DeviceAppRemove vectors
         // (device-app-v1.5 overlay) + XiaozhiSourceExport, XiaozhiFirmwareBuild,
         // XiaozhiFirmwareStatus and XiaozhiFirmwareFlash (xiaozhi-firmware-v1)
-        // + DiscoverDevices (device-hub discovery overlay) = 40.
-        XCTAssertEqual(vector.valid.count + vector.invalid.count, 40)
+        // + DiscoverDevices (device-hub discovery overlay) and MetalioConnect,
+        // MetalioAppBuild, MetalioAppList, MetalioAppInstall and MetalioAppRemove
+        // (metalio-elf-app-v1) = 45.
+        XCTAssertEqual(vector.valid.count + vector.invalid.count, 45)
         for call in vector.valid + vector.invalid {
             let actual = BotToolEffectClassifier.effect(for: call.name, arguments: call.args, language: .zh)
             XCTAssertEqual(BotToolEffectClassifier.policy(for: call.name, arguments: call.args),

@@ -238,6 +238,8 @@ class AppBotRuntime internal constructor(
     private val storeLock: Any = Any(),
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val onDomainChanged: (String) -> Unit = {},
+    internal val deviceBotRegistry: com.phonedsh.probe.blelink.AndroidDeviceBotRegistry? = null,
+    internal val metalioController: com.phonedsh.probe.metalio.MetalioTransferController? = null,
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
@@ -424,12 +426,13 @@ class AppBotRuntime internal constructor(
             nativeAdmission: () -> Boolean = { true },
             routineAvailable: () -> Boolean = { false },
             materializedSessions: Path? = null,
+            materializedWorkspace: Path? = null,
             erasureWriter: com.phonedsh.log.ClosedSessionRewrite? = null,
             acquireErasurePark: (() -> AutoCloseable)? = null,
             targetModel: () -> com.phonedsh.bot.session.BotModelSelection? = { null },
             onAllTurnsIdle: () -> Unit = {},
         ): AppBotRuntime? = runCatching {
-            build(context, transport, logger, clock, nativeMcp, nativeAdmission, routineAvailable, materializedSessions, erasureWriter, acquireErasurePark, targetModel, onAllTurnsIdle)
+            build(context, transport, logger, clock, nativeMcp, nativeAdmission, routineAvailable, materializedSessions, materializedWorkspace, erasureWriter, acquireErasurePark, targetModel, onAllTurnsIdle)
         }.onFailure { error ->
             Log.w(
                 ListenerAppBotMcpServer.TAG,
@@ -446,6 +449,7 @@ class AppBotRuntime internal constructor(
             nativeAdmission: () -> Boolean,
             routineAvailable: () -> Boolean,
             materializedSessions: Path?,
+            materializedWorkspace: Path?,
             erasureWriter: com.phonedsh.log.ClosedSessionRewrite?,
             acquireErasurePark: (() -> AutoCloseable)?,
             targetModel: () -> com.phonedsh.bot.session.BotModelSelection?,
@@ -552,7 +556,36 @@ class AppBotRuntime internal constructor(
             val events = AppBotMCPEventSink(store, clock)
             val userMessages = AppBotUserMessagePort(store, events, clock)
             var rosterRef: AppBotRosterController? = null
-            val decoratedPersona = com.phonedsh.bot.devicebot.AndroidTvGuide.decorate(
+            val deviceBotStorage = com.phonedsh.probe.blelink.SharedPreferencesDeviceBotMapStorage(
+                context.applicationContext.getSharedPreferences("phone-dsh-device-bots", Context.MODE_PRIVATE),
+            )
+            val deviceBotStore = com.phonedsh.bot.devicebot.DeviceBotMapStore(deviceBotStorage)
+            val deviceBotCreatedMap = ConcurrentHashMap<String, String>()
+            val deviceBotRegistry = com.phonedsh.probe.blelink.AndroidDeviceBotRegistry(
+                store = deviceBotStore,
+                host = object : com.phonedsh.bot.devicebot.DeviceBotHost {
+                    override suspend fun roster(): List<com.phonedsh.bot.devicebot.DeviceBotRosterEntry> =
+                        rosterRef?.deviceBotRoster().orEmpty()
+
+                    override suspend fun createdBots(): Map<String, String> =
+                        deviceBotCreatedMap.toMap()
+
+                    override suspend fun createDeviceBot(
+                        name: String,
+                        description: String,
+                        key: String,
+                        creationId: String,
+                    ): String {
+                        deviceBotCreatedMap[creationId]?.let { return it }
+                        val controller = rosterRef ?: error("Bot roster not initialized")
+                        val id = controller.createDeviceBot(name = name, description = description)
+                        deviceBotCreatedMap[creationId] = id
+                        return id
+                    }
+                },
+                nowMillis = clock,
+            )
+            val tvPersona = com.phonedsh.bot.devicebot.AndroidTvGuide.decorate(
                 persona = { id, _, _ ->
                     val profile = profileStore.read().bots.firstOrNull { it.id == id }
                     val name = profile?.name ?: AppBotRoster.DEFAULT_BOT_NAME
@@ -569,6 +602,10 @@ class AppBotRuntime internal constructor(
                     val facts = com.phonedsh.probe.AndroidAdbHost.get(context).facts.value
                     if (facts.enabled && facts.host.isNotBlank()) "${facts.host}:${facts.port}" else null
                 },
+            )
+            val decoratedPersona = com.phonedsh.bot.metalio.MetalioAuthoringGuide.decorate(
+                persona = tvPersona,
+                isMetalioBot = { id -> deviceBotRegistry.isMetalioBot(id) },
             )
             val volatile = BotVolatileContextProducer(
                 BotDomainVolatileContextProvider(
@@ -596,6 +633,19 @@ class AppBotRuntime internal constructor(
             )
             val discoveryHost = AndroidDeviceDiscoveryHost(context)
             toolRuntime.setDeviceDiscoveryTools(discoveryHost)
+            val metalioController = com.phonedsh.probe.metalio.MetalioTransferController(
+                context = context,
+                firmwareBuilder = com.phonedsh.probe.metalio.AndroidFirmwareBuilder(context),
+            ).also { controller ->
+                if (com.phonedsh.probe.BuildConfig.DEBUG) {
+                    toolRuntime.setMetalioAppTools(
+                        com.phonedsh.probe.metalio.MetalioAppWiring.makeHost(
+                            deviceBotRegistry = deviceBotRegistry,
+                            controller = controller,
+                        ),
+                    )
+                }
+            }
             val mcpHandler = BotMCPHandler(
                 catalog = catalog,
                 tools = toolRuntime,
@@ -630,6 +680,12 @@ class AppBotRuntime internal constructor(
             val listener = BotMcpListener(httpHandler)
             val mcpServer = ListenerAppBotMcpServer(listener, logger)
             var notifyMessageActivity: (String, Long) -> Unit = { _, _ -> }
+            val metalioSdkMaterializer = com.phonedsh.probe.metalio.MetalioSdkWorkspaceMaterializer(
+                transport = transport,
+                materializedWorkspace = materializedWorkspace,
+                headersProvider = { metalioController.firmwareBuilder.readMetalioSdkHeaders() },
+                logger = logger,
+            )
             val rosterController = AppBotRosterController(profileStore, clock, preferences) { selectedId ->
                 AppBotChatDriver(
                     store = store,
@@ -655,6 +711,11 @@ class AppBotRuntime internal constructor(
                         if (starting) toolRuntime.beginTurn(id) else toolRuntime.endTurn(id)
                     },
                     onAllTurnsIdle = onAllTurnsIdle,
+                    prepareBotWorkspace = { targetBotId, ensureSession ->
+                        if (deviceBotRegistry.metalioKey(targetBotId) != null) {
+                            metalioSdkMaterializer.ensureMaterialized(targetBotId, ensureSession)
+                        }
+                    },
                 )
             }
             rosterRef = rosterController
@@ -706,6 +767,8 @@ class AppBotRuntime internal constructor(
                 storeLock = storeLock,
                 clock = clock,
                 onDomainChanged = { changedBotId -> rosterController.domainChanged(changedBotId) },
+                deviceBotRegistry = deviceBotRegistry,
+                metalioController = metalioController,
             )
         }
 

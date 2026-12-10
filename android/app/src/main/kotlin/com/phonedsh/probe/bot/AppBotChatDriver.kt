@@ -144,6 +144,7 @@ class AppBotChatDriver(
     private val targetModel: () -> com.phonedsh.bot.session.BotModelSelection? = { null },
     private val onMessageActivity: (Long) -> Unit = {},
     private val onAllTurnsIdle: () -> Unit = {},
+    private val prepareBotWorkspace: (suspend (botId: String, ensureSession: () -> String) -> Unit)? = null,
 ) : BotChatDriver, BotDraftImporter, AutoCloseable {
     override suspend fun importDraft(messageID: String, files: List<BotDraftAttachment>) =
         withContext(Dispatchers.IO) {
@@ -690,6 +691,9 @@ class AppBotChatDriver(
         scope.launch {
             try {
                 val text = action.text.orEmpty()
+                prepareBotWorkspace?.let { prep ->
+                    runCatching { prep(botId, runtime::startMainSession) }
+                }
                 runtime.sendUserMessage(
                     text = text,
                     requestId = "user-action:${action.nonce}",

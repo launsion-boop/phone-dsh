@@ -1678,6 +1678,7 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                 context = getApplication(),
                 transport = DshBotSessionTransport(host.channel, ::logTurn),
                 materializedSessions = walPaths.materializedHome.resolve("sessions"),
+                materializedWorkspace = walPaths.materializedWorkspace,
                 erasureWriter = com.phonedsh.log.ClosedSessionRewrite(workspaceLog),
                 acquireErasurePark = { kotlinx.coroutines.runBlocking {
                     host.acquireErasurePark { appForeground && !userStoppedEngine }
@@ -1722,6 +1723,15 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         }.getOrNull()
     }
     internal val appBotRuntime: AppBotRuntime? by appBotRuntimeDelegate
+    internal val metalioController: com.phonedsh.probe.metalio.MetalioTransferController?
+        get() = appBotRuntime?.metalioController
+
+    internal suspend fun ensureAndSelectMetalioBot(host: String, label: String? = null): Boolean {
+        val registry = appBotRuntime?.deviceBotRegistry ?: return false
+        val botId = registry.ensureMetalioBot(host = host, label = label) ?: return false
+        handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(botId))
+        return true
+    }
 
     /**
      * Foreground lifecycle hooks. The listener binds and probes a socket, so

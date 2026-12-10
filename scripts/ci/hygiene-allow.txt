@@ -171,3 +171,18 @@ spec/v1/golden/gateway/fail-003\.json:.*https://:443
 ^cdimage\.ubuntu\.com$
 ^static\.rust-lang\.org$
 ^packages\.termux\.dev$
+
+# Open-device LAN pairing & Metalio mDNS unit test fixtures (PR #253):
+# narrowly scoped to the six Android LAN/open-device/Metalio test files for
+# RFC 6762 synthetic `.local` mDNS hostnames (including the shared SAS golden
+# vector `metalio-000001.local`) and `lan-names-v2` negative-validation vectors
+# (punycode A-label `xn--bcher-kva.local`, IPv6 loopback `::1`, hex/decimal IPv4
+# loopback `0x7f000001` / `2130706433`). No production files are covered.
+^android/app/src/test/kotlin/com/phonedsh/probe/(AndroidLanPinStoreTest|AndroidMdnsHostResolverTest|metalio/(MetalioOpenDeviceClientTest|MetalioTransferControllerTest)|opendevice/(OpenDeviceLanClientTest|OpenDeviceMetaTest))\.kt:.*(?i:(lamp|kitchen|sensor|evil|other|other-device|other-metalio|spoofed|xn--bcher-kva|metalio-000001|metalio-a1b2c3|pdsh-a1b2c3|pdsh-device01)\.local)
+^android/app/src/test/kotlin/com/phonedsh/probe/AndroidLanPinStoreTest\.kt:.*https://\[::1\]/mcp
+^android/bot/src/test/kotlin/com/phonedsh/bot/metalio/MetalioAppToolsTest\.kt:.*(?i:(metalio-000001|metalio-a1b2c3|xn--bcher-kva)\.local)
+^android/bot/src/test/kotlin/com/phonedsh/bot/metalio/MetalioAppToolsTest\.kt:.*https://(\[::1\]:8443|0x7f000001|2130706433)/mcp
+# Synthetic RFC 6762 UI placeholder/example in the Metalio manual LAN address sheet & UI test (PR #253).
+^android/lib/src/main/kotlin/com/phonedsh/ui/page/MetalioConnect(Page|Sheets)\.kt:.*metalio-000001\.local
+^android/lib/src/test/kotlin/com/phonedsh/ui/page/MetalioConnectPageTest\.kt:.*(metalio-000001|metalio-a1b2c3)\.local
+^examples/probe-app/PhoneDSHProbe/MetalioConnectPage\.swift:.*metalio-000001\.local

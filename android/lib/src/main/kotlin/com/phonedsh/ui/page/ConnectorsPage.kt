@@ -280,6 +280,8 @@ public fun ConnectorsPage(
     languageId: String? = null,
     /** Connectors with a saved account; their pill reads 已连接. */
     connected: Set<DiscoverConnector> = emptySet(),
+    /** Optional host-provided Metalio hardware discovery section. */
+    metalioDiscoverRow: (@Composable () -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     var selected by rememberSaveable { mutableStateOf<DiscoverConnector?>(null) }
@@ -299,6 +301,11 @@ public fun ConnectorsPage(
             contentPadding = PaddingValues(top = 16.dp, bottom = ConnectorsMetrics.listBottom),
             verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
         ) {
+            if (metalioDiscoverRow != null) {
+                item(key = "metalio_hardware") {
+                    metalioDiscoverRow()
+                }
+            }
             item(key = "connectors") {
                 Column {
                     SettingsSectionLabel(title = UiStrings.settingsNativeText(languageId, "连接器", "Connectors"))

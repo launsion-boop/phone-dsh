@@ -11,13 +11,20 @@ let running = false
 window.fwbStart = async opts => {
   if (running) { send({ type: "error", message: "a build is already running" }); return }
   running = true
-  const W = Math.max(1, Math.min(4, Number(opts && opts.workers) || 3)), project = (opts && opts.project) || "artifacts/project.bin"
+  let W = Math.max(1, Math.min(4, Number(opts && opts.workers) || 3))
   const report = { workers: W, results: [] }
   try {
+    const manifest = await fetch("artifacts/manifest.json").then(r => r.json())
+    const files = manifest.files || {}
+    const project = (opts && opts.project) || (files["project.bin.gz"] ? "artifacts/project.bin.gz" : "artifacts/project.bin")
+    const sdk = files["sdk.bin.gz"] ? "artifacts/sdk.bin.gz" : "artifacts/sdk.bin"
+    const llvm = files["llvm.wasm.gz"] ? "artifacts/llvm.wasm.gz" : (files["llvm.wasm"] ? "artifacts/llvm.wasm" : undefined)
+    if (manifest.max_workers) W = Math.min(W, Math.max(1, Number(manifest.max_workers)))
+    report.workers = W
     // opts.overrides = {path relative to manifest.sources_root: base64}; absent = the pack's reference build.
     const overrides = opts && opts.overrides && Object.keys(opts.overrides).length ? opts.overrides : undefined
     let sourcesRoot
-    if (overrides) { const m = await fetch("artifacts/manifest.json").then(r => r.json()); sourcesRoot = m.sources_root
+    if (overrides) { sourcesRoot = manifest.sources_root
       send({ type: "log", message: `${Object.keys(overrides).length} source override(s)` }) }
     const T0 = performance.now(); const objs = new Map(); let queue = null, total = 0
     await new Promise((res, rej) => { let live = 0
@@ -30,7 +37,7 @@ window.fwbStart = async opts => {
             if (!data.obj) return rej(new Error(`compile failed: ${data.r.src}: ${data.r.err || data.r.trap || "exit " + data.r.cc1Exit}`))
             objs.set(data.r.n, data.obj); send({ type: "progress", stage: "compile", done: objs.size, total }); next() }
           else if (data.type === "fatal") rej(new Error(data.msg)) }
-        w.postMessage({ cmd: "init", project, overrides, sourcesRoot }) } })
+        w.postMessage({ cmd: "init", project, llvm, overrides, sourcesRoot }) } })
     report.compileMs = Math.round(performance.now() - T0); report.cc1PeakMiB = Math.max(...report.results.map(r => r.cc1PeakMiB))
     send({ type: "log", message: `compiled ${objs.size} sources in ${report.compileMs} ms` }); send({ type: "progress", stage: "link", done: 0, total: 1 })
     const T1 = performance.now()
@@ -39,10 +46,33 @@ window.fwbStart = async opts => {
       w.onmessage = ({ data }) => { if (data.type === "log") send({ type: "log", message: data.msg })
         else if (data.type === "linked") { report.link = data.out; w.terminate(); data.image ? res(data.image) : rej(new Error("link failed: " + (data.out.ldErr || data.out.trap || "exit " + data.out.ldExit))) }
         else if (data.type === "fatal") rej(new Error(data.msg)) }
-      const list = [...objs]; w.postMessage({ cmd: "link", objs: list }, list.map(x => x[1])) })
+      const list = [...objs]; w.postMessage({ cmd: "link", sdk, llvm, objs: list }, list.map(x => x[1])) })
     report.linkMs = Math.round(performance.now() - T1); report.totalMs = Math.round(performance.now() - T0); delete report.results
     send({ type: "done", report, imageBase64: b64(image) })
   } catch (e) { send({ type: "error", message: String(e && e.message || e), report }) } finally { running = false }
+}
+window.fwbBuildMetalioApp = async opts => {
+  if (running) { send({ type: "error", message: "a build is already running" }); return }
+  running = true
+  try {
+    const manifest = await fetch("artifacts/manifest.json").then(r => r.json())
+    const files = manifest.files || {}
+    const llvm = files["llvm.wasm.gz"] ? "artifacts/llvm.wasm.gz" : (files["llvm.wasm"] ? "artifacts/llvm.wasm" : undefined)
+    if (!llvm) throw new Error("staged pack has no llvm.wasm")
+    send({ type: "progress", stage: "compile", done: 0, total: 1 })
+    const res = await new Promise((res, rej) => {
+      const w = new Worker("builder-worker.js", { type: "module" })
+      w.onerror = e => rej(new Error("metalio worker: " + (e.message || "failed to start")))
+      w.onmessage = ({ data }) => {
+        if (data.type === "metalio") { w.terminate(); res(data) }
+        else if (data.type === "fatal") { w.terminate(); rej(new Error(data.msg)) }
+      }
+      w.postMessage({ cmd: "metalio", llvm, source: opts && opts.source, iconPbm: opts && opts.iconPbm })
+    })
+    if (!res.ok) throw new Error(res.error || "Metalio ELF app build failed")
+    const report = { target: "esp32s31", abiVersion: 1, elfSha256: res.elfSha256, bytes: res.bytes, compileMs: res.compileMs, linkMs: res.linkMs, totalMs: res.totalMs }
+    send({ type: "done", report, imageBase64: b64(res.elf), iconBase64: b64(res.iconXzic) })
+  } catch (e) { send({ type: "error", message: String(e && e.message || e) }) } finally { running = false }
 }
 send({ type: "loaded" })
 </script>

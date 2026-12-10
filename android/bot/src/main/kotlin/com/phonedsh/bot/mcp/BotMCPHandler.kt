@@ -83,6 +83,13 @@ public class BotMCPHandler(
                     tools += definition.toJson()
                 }
             }
+            if (this.tools.hasMetalioApp() &&
+                (callerBotId == null || this.tools.isMetalioBound(callerBotId))
+            ) {
+                for (definition in com.phonedsh.bot.metalio.MetalioAppToolDefinitions.all) {
+                    tools += definition.toJson()
+                }
+            }
             val names = tools.mapNotNull {
                 ((it as? JsonObject)?.members?.get("name") as? JsonString)?.value
             }.toMutableSet()
@@ -128,7 +135,8 @@ public class BotMCPHandler(
         val botTool = tools.isRegistered(bare)
         val teamTool = !botTool && tools.handlesTeam(bare)
         val deviceDiscoveryTool = !botTool && !teamTool && tools.handlesDeviceDiscovery(bare)
-        if (!botTool && !teamTool && !deviceDiscoveryTool) {
+        val metalioTool = !botTool && !teamTool && tools.handlesMetalio(bare)
+        if (!botTool && !teamTool && !deviceDiscoveryTool && !metalioTool) {
             val forwarded = try {
                 forwardNative(BotMCPProtocol.METHOD_TOOLS_CALL, params, id, headers)
             } catch (error: CancellationException) {

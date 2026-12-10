@@ -46,6 +46,7 @@ public class BotMCPToolRuntime(
     private val now: () -> Long = { System.currentTimeMillis() },
     @Volatile
     private var deviceDiscovery: com.phonedsh.bot.devicebot.BotDeviceDiscoveryHost? = null,
+    private var metalioApp: com.phonedsh.bot.metalio.MetalioAppToolHost? = null,
 ) {
     public companion object {
         public const val ASK_USER_TEXT: String = BotMCPCards.ASK_USER_TEXT
@@ -149,6 +150,18 @@ public class BotMCPToolRuntime(
     public fun handlesDeviceDiscovery(name: String): Boolean =
         deviceDiscovery != null && com.phonedsh.bot.devicebot.BotDeviceDiscoveryToolNames.handles(name)
 
+    public fun setMetalioAppTools(host: com.phonedsh.bot.metalio.MetalioAppToolHost?) {
+        metalioApp = host
+    }
+
+    public fun hasMetalioApp(): Boolean = metalioApp != null
+
+    public fun handlesMetalio(name: String): Boolean =
+        metalioApp != null && com.phonedsh.bot.metalio.MetalioAppToolNames.handles(name)
+
+    public suspend fun isMetalioBound(botId: String): Boolean =
+        metalioApp?.isBound(botId) == true
+
     public suspend fun execute(
         name: String,
         arguments: JsonValue,
@@ -156,7 +169,8 @@ public class BotMCPToolRuntime(
     ): BotMCPCallResult {
         val bare = bareToolName(name)
         val isDeviceDiscovery = handlesDeviceDiscovery(bare)
-        if (!isRegistered(bare) && !handlesTeam(bare) && !isDeviceDiscovery) {
+        val isMetalio = handlesMetalio(bare)
+        if (!isRegistered(bare) && !handlesTeam(bare) && !isDeviceDiscovery && !isMetalio) {
             return BotMCPCallResult.failure(
                 "unknown_tool",
                 BotMCPProtocol.unknownToolMessage(bare),
@@ -185,6 +199,11 @@ public class BotMCPToolRuntime(
                 val host = deviceDiscovery
                     ?: return BotMCPCallResult.failure("unknown_tool", BotMCPProtocol.unknownToolMessage(bare))
                 return executeDeviceDiscovery(arguments, context, host)
+            }
+            if (isMetalio) {
+                val host = metalioApp
+                    ?: return BotMCPCallResult.failure("unknown_tool", BotMCPProtocol.unknownToolMessage(bare))
+                return executeMetalio(bare, arguments, context, host)
             }
             val available = catalogProvider.definitions(context.principal.botId)
             if (available.none { it.name == bare }) {
@@ -1173,6 +1192,75 @@ public class BotMCPToolRuntime(
 
     private fun recordString(record: JsonValue, key: String): String? =
         textOrNull((record as? JsonObject)?.members?.get(key))
+
+    private suspend fun executeMetalio(
+        name: String,
+        arguments: JsonValue,
+        context: BotToolCallContext,
+        host: com.phonedsh.bot.metalio.MetalioAppToolHost,
+    ): BotMCPCallResult {
+        val principal = com.phonedsh.bot.gateway.BotGatewayPrincipal(
+            botId = context.principal.botId,
+            sessionId = context.principal.sessionId,
+            kind = com.phonedsh.bot.session.BotSessionKind.fromWire(context.principal.kind.wire)
+                ?: com.phonedsh.bot.session.BotSessionKind.CHAT,
+            capabilities = context.principal.capabilities.toList(),
+            expiresAt = context.principal.expiresAt,
+            incarnation = runtimeId,
+        )
+        val authority = com.phonedsh.bot.wake.BotTurnAuthority(
+            rpcId = context.callId,
+            turnId = null,
+            sessionId = context.sessionId,
+            origin = when {
+                context.principal.kind == BotMCPPrincipalKind.ROUTINE -> com.phonedsh.bot.wake.BotTurnOriginKind.ROUTINE
+                context.principal.kind == BotMCPPrincipalKind.TASK -> com.phonedsh.bot.wake.BotTurnOriginKind.TASK
+                context.isUserTurn -> com.phonedsh.bot.wake.BotTurnOriginKind.USER
+                else -> com.phonedsh.bot.wake.BotTurnOriginKind.UNKNOWN
+            },
+            isUserTurn = context.isUserTurn,
+        )
+        if (name == com.phonedsh.bot.metalio.MetalioAppToolNames.INSTALL ||
+            name == com.phonedsh.bot.metalio.MetalioAppToolNames.REMOVE
+        ) {
+            val requestApproval: suspend (com.phonedsh.bot.authz.BotToolEffect) -> com.phonedsh.bot.authz.BotApprovalOutcome =
+                { effect ->
+                    val fallback = approvals.requestStructuralApproval(
+                        context = context,
+                        tool = name,
+                        detail = effect.detail,
+                        resource = effect.resource,
+                        alwaysScope = "none",
+                    )
+                    com.phonedsh.bot.authz.BotApprovalOutcome(
+                        ok = fallback.allowed || fallback.pending,
+                        allowed = fallback.allowed,
+                        pending = fallback.pending,
+                        approvalId = fallback.approvalId,
+                        message = fallback.message,
+                    )
+                }
+            return if (name == com.phonedsh.bot.metalio.MetalioAppToolNames.INSTALL) {
+                host.install(arguments, principal, authority, requestApproval)
+            } else {
+                host.remove(arguments, principal, authority, requestApproval)
+            }
+        }
+        val grant = grants.authorize(context, name, arguments)
+        if (!grant.allowed) {
+            return BotMCPCallResult.failure(
+                "permission_denied",
+                grant.reason ?: "这个工具在当前会话里不被允许",
+            )
+        }
+        return when (name) {
+            com.phonedsh.bot.metalio.MetalioAppToolNames.CONNECT ->
+                host.connect(arguments, principal)
+            com.phonedsh.bot.metalio.MetalioAppToolNames.BUILD ->
+                host.build(arguments, principal)
+            else -> host.list(arguments, principal)
+        }
+    }
 
     private val MEMORY_ACTIONS = setOf("write", "append", "replace", "move", "delete", "restore")
 }
