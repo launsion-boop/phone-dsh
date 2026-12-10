@@ -1187,6 +1187,8 @@ public fun SettingsPage(
     onOpenBuiltInBrowser: (() -> Unit)? = null,
     /** Live tab/handoff summary for the built-in Agent Web Browser row. */
     builtInBrowserSummary: String? = null,
+    /** Opens XiaozhiFirmwarePage (`SettingsPage.swift:180`); `null` leaves the row read-only. */
+    onOpenXiaozhiFirmware: (() -> Unit)? = null,
 ) {
     // The old tab enum is retained as the deep-link vocabulary used by the host.
     // A non-General incoming tab is still rendered as the requested pushed page.
@@ -1299,6 +1301,7 @@ public fun SettingsPage(
                 onOpenConnectedComputer = onOpenConnectedComputer,
                 onOpenBuiltInBrowser = onOpenBuiltInBrowser,
                 builtInBrowserSummary = builtInBrowserSummary,
+                onOpenXiaozhiFirmware = onOpenXiaozhiFirmware,
                 onNavigate = { destination ->
                     when (destination) {
                         SettingsDestination.PERMISSION_DEFAULTS -> page = SettingsIndexPage.PERMISSION_DEFAULTS
@@ -1379,6 +1382,7 @@ private fun SettingsIndexList(
     onOpenConnectedComputer: (() -> Unit)?,
     onOpenBuiltInBrowser: (() -> Unit)?,
     builtInBrowserSummary: String?,
+    onOpenXiaozhiFirmware: (() -> Unit)? = null,
     onNavigate: (SettingsDestination) -> Unit,
     onSelectPreference: ((SettingsPreferenceChoice) -> Unit)?,
     onOpenAgentPresets: (() -> Unit)?,
@@ -1492,6 +1496,9 @@ private fun SettingsIndexList(
             SettingsIndexEntry("githubAgent", native("GitHub Agent", "GitHub agent"), com.phonedsh.ui.icon.PdshIcon.CODE, callback = { onNavigate(SettingsDestination.GITHUB_AGENT) }),
             SettingsIndexEntry("bluetooth", native("蓝牙设备", "Bluetooth devices"), com.phonedsh.ui.icon.PdshIcon.NETWORK, callback = { onNavigate(SettingsDestination.BLUETOOTH) }),
             SettingsIndexEntry("androidAdb", native("Android ADB", "Android ADB"), com.phonedsh.ui.icon.PdshIcon.DEVICE, callback = { onNavigate(SettingsDestination.ANDROID_ADB) }),
+            SettingsIndexEntry("xiaozhiFirmware", native("小智固件（仅 DEBUG）", "Xiaozhi firmware (DEBUG)"), com.phonedsh.ui.icon.PdshIcon.NETWORK,
+                value = if (onOpenXiaozhiFirmware == null) UiStrings.UNAVAILABLE else null,
+                enabled = onOpenXiaozhiFirmware != null, callback = onOpenXiaozhiFirmware),
         )),
         SettingsIndexSection("conversation", native(UiStrings.SETTINGS_SECTION_CONVERSATION, UiStrings.SETTINGS_SECTION_CONVERSATION_EN), listOf(
             SettingsIndexEntry.menu("appearance", native("外观", UiStrings.SETTINGS_ROW_APPEARANCE_EN), com.phonedsh.ui.icon.PdshIcon.GEAR, appearance,

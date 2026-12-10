@@ -569,14 +569,13 @@ struct XiaozhiFirmwarePage: View {
     var body: some View {
         List {
             Section {
-                Text(NativeText("把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台 iPhone。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台 iPhone 上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
-                                "Point the OTA URL of a board running the xiaozhi firmware (78/xiaozhi-esp32) at this iPhone. The board's update check goes through the phone, which forwards it to the official server. A Bot can then export and edit the sources, build on this iPhone, and flash over Wi-Fi after you approve. DEBUG builds only."))
+                Text(NativeText("把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台手机。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台手机上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
+                                "Point the OTA URL of a board running the xiaozhi firmware (78/xiaozhi-esp32) at this phone. The board's update check goes through the phone, which forwards it to the official server. A Bot can then export and edit the sources, build on this phone, and flash over Wi-Fi after you approve. DEBUG builds only."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             relaySection
             TimelineView(.periodic(from: .now, by: 1)) { _ in devicesSection }
             packSection
-            if !model.trustNote.isEmpty { Section { Text(model.trustNote).font(.callout) } }
         }
         .navigationTitle(NativeText("小智固件", "Xiaozhi firmware"))
     }
@@ -644,7 +643,7 @@ struct XiaozhiFirmwarePage: View {
     }
 
     private var packSection: some View {
-        Section(NativeText("固件源码与构建", "Sources and build")) {
+        Section {
             switch model.editableSources() {
             case .success(let value):
                 LabeledContent(NativeText("可编辑文件", "Editable files"), value: "\(value.files.count)")
@@ -665,6 +664,10 @@ struct XiaozhiFirmwarePage: View {
                 if let error = job.error { Text(error.message).font(.footnote).foregroundStyle(.red) }
             }
             NavigationLink(NativeText("固件构建页", "Firmware builder page")) { FirmwareBuilderPage() }
+        } header: {
+            Text(NativeText("固件源码与构建", "Sources and build"))
+        } footer: {
+            if !model.trustNote.isEmpty { Text(model.trustNote).font(.callout) }
         }
     }
 }
