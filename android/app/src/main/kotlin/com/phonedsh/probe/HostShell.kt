@@ -1587,6 +1587,17 @@ internal fun HostShell(
         if (shouldLaunch) onboardingOpen = true
     }
 
+    // 重新体验新手引导 owns no state of its own: it drops the saved resume step and
+    // reopens the same flow the launch path shows, so the pages that offer it stay
+    // honest about what the host can actually do.
+    val onboardingScope = rememberCoroutineScope()
+    val handleReplayOnboarding: () -> Unit = {
+        onboardingScope.launch(Dispatchers.IO) { OnboardingStore.clearResume(context) }
+        onboardingRestoring = false
+        onboardingIsFirstRun = false
+        onboardingOpen = true
+    }
+
     // The host's own voice. A page owns its controls, so this host cannot render
     // a button disabled; what it can do is state the truth on every route that
     // has no write command, and state the outcome of every gesture it cannot
@@ -2192,6 +2203,7 @@ internal fun HostShell(
                         facts = shownFacts,
                         onOpenMeetingRecording = { showMeetingRecording = true },
                         meetingRecordingSummary = meetingRecordingSummary,
+                        onReplayOnboarding = handleReplayOnboarding,
                         onOpenMeetingTranscript = { showMeetingRecording = true },
                         currentWorkspaceIsBot = nav.selectedTab == HomeTab.BOT,
                         meRevealed = hostBack.revealedSide == com.phonedsh.ui.nav.PdshRevealSide.RIGHT,

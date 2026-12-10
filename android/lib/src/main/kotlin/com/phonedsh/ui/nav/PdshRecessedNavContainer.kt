@@ -27,9 +27,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -158,6 +162,16 @@ public object PdshRecessedNavMetrics {
     public const val VELOCITY_PROJECTION_SEC: Float = 0.14f
     public val DRAG_SLOP: Dp get() = UiTokenData.drawer.dragMinimumDistancePt.dp
     public const val HORIZONTAL_LOCK_RATIO: Float = 1.15f
+
+    /**
+     * Band above the IME that belongs to the composer: a horizontal drag that starts
+     * there (text-selection handles, cursor drag inside the focused field) must never
+     * open the left/right drawer.
+     */
+    public val COMPOSER_GUARD_BAND: Dp = 180.dp
+
+    /** Width of the gradient edge shadow drawn under the peeking chat strip. */
+    public val EDGE_SHADOW_WIDTH: Dp = 14.dp
 
     private val lightTokens: UiTokens by lazy { UiTokens.resolve(dark = false) }
     private val darkTokens: UiTokens by lazy { UiTokens.resolve(dark = true) }
@@ -362,8 +376,15 @@ public fun PdshRecessedNavContainer(
         }
 
         val elevatedChatShape = remember { RoundedCornerShape(PdshRecessedNavMetrics.CHAT_CORNER_RADIUS) }
-        val maxShadowPx = with(density) { 18.dp.toPx() }
         val grabBarColor = tokens.colors.textPrimary.copy(alpha = 0.24f)
+        // The IME + a 180dp band above it is the composer: a drag that starts there
+        // belongs to the focused text field (selection handles, cursor drag), never
+        // to the shell drawer swipe. Measured once per layout, read from the
+        // gesture coroutine through `rememberUpdatedState`.
+        val containerHeightPx = with(density) { maxHeight.toPx() }
+        val composerGuardBandPx = with(density) { PdshRecessedNavMetrics.COMPOSER_GUARD_BAND.toPx() }
+        val latestContainerHeightPx by rememberUpdatedState(containerHeightPx)
+        val latestImeBottomPx by rememberUpdatedState(WindowInsets.ime.getBottom(density))
 
         fun readEffectiveOffsetPx(): Float = if (latestSnapHidden) 0f else offsetPx
         fun readProgress(): Float {
@@ -411,9 +432,20 @@ public fun PdshRecessedNavContainer(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (!latestGesturesEnabled || latestSnapHidden) return@awaitEachGesture
+                    val startSide = latestRevealedSide
+                    if (startSide == PdshRevealSide.NONE) {
+                        // When the IME is visible, ignore drags starting in the composer band
+                        // above the keyboard so dragging text-selection handles inside the
+                        // focused input box never opens the left/right drawers.
+                        val imeBottom = latestImeBottomPx
+                        if (imeBottom > 0 &&
+                            down.position.y >= latestContainerHeightPx - imeBottom - composerGuardBandPx
+                        ) {
+                            return@awaitEachGesture
+                        }
+                    }
                     val tracker = VelocityTracker()
                     tracker.addPosition(down.uptimeMillis, down.position)
-                    val startSide = latestRevealedSide
                     val baseOffset = offsetPx
                     var totalDx = 0f
                     var totalDy = 0f
@@ -579,10 +611,44 @@ public fun PdshRecessedNavContainer(
                 LocalUiTokens provides chatTokens,
                 com.phonedsh.ui.bot.fish.LocalBotFishPaused provides isSettledRevealed,
             ) {
+                // Lightweight gradient edge shadow painted directly in drawBehind (zero full-screen
+                // 3D HWUI shadowElevation tessellation on a 1080×2400 CHAT_LAYER at 120Hz), so the
+                // peeking strip keeps its depth cue while the sheet translates.
+                val edgeShadowColor = if (darkTheme) {
+                    Color.Black.copy(alpha = 0.28f)
+                } else {
+                    Color.Black.copy(alpha = 0.12f)
+                }
+                val edgeShadowWidthPx = with(density) { PdshRecessedNavMetrics.EDGE_SHADOW_WIDTH.toPx() }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2f)
+                        .drawBehind {
+                            val off = readEffectiveOffsetPx()
+                            if (off > 0.5f) {
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(Color.Transparent, edgeShadowColor),
+                                        startX = off - edgeShadowWidthPx,
+                                        endX = off,
+                                    ),
+                                    topLeft = Offset(off - edgeShadowWidthPx, 0f),
+                                    size = Size(edgeShadowWidthPx, size.height),
+                                )
+                            } else if (off < -0.5f) {
+                                val rightEdge = size.width + off
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(edgeShadowColor, Color.Transparent),
+                                        startX = rightEdge,
+                                        endX = rightEdge + edgeShadowWidthPx,
+                                    ),
+                                    topLeft = Offset(rightEdge, 0f),
+                                    size = Size(edgeShadowWidthPx, size.height),
+                                )
+                            }
+                        }
                         .graphicsLayer {
                             val off = readEffectiveOffsetPx()
                             val elevated = abs(off) > 0.5f
@@ -590,10 +656,8 @@ public fun PdshRecessedNavContainer(
                             if (elevated) {
                                 shape = elevatedChatShape
                                 clip = true
-                                shadowElevation = maxShadowPx
                             } else {
                                 clip = false
-                                shadowElevation = 0f
                             }
                         }
                         .testTag(PdshRecessedNavTags.CHAT_LAYER),

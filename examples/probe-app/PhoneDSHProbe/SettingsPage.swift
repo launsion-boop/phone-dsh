@@ -71,6 +71,7 @@ enum SettingsSubpageRoute: Hashable {
     case network
     case generalDisplay
     case about
+    case meetingRecording
     #if DEBUG
     case developerFirmware
     #endif
@@ -102,6 +103,10 @@ struct SettingsPage: View {
     @State private var deepLink: NativeSettingsTab?
 
     @State private var showSchedules = false
+    /// Settings-level replay of the first-run onboarding, so a person who skipped or
+    /// rushed it can walk through it again without reinstalling (the flow is the same
+    /// `OnboardingTestFlowView` the host shows on launch).
+    @State private var showReplayOnboarding = false
     @State private var account: TonoAccountState = .signedOut(notice: nil)
     @State private var meetingStore = MeetingRecordingStore.shared
 
@@ -208,6 +213,9 @@ struct SettingsPage: View {
             NavigationStack { NativeAutomationPage() }
                 .homeSheetChrome()
         }
+        .fullScreenCover(isPresented: $showReplayOnboarding) {
+            OnboardingTestFlowView(restoringFromResume: false, isFirstRun: false)
+        }
         .navigationDestination(for: SettingsSubpageRoute.self) { route in
             subpageDestination(route)
                 .toolbar(.visible, for: .navigationBar)
@@ -288,12 +296,9 @@ struct SettingsPage: View {
                                  value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
             }
             .accessibilityIdentifier("settings.row.schedules")
-            NavigationLink { MeetingRecordingHubView() } label: {
-                SettingsRowLabel(title: NativeText("会议录音与纪要", "Meeting recording"),
-                                 icon: "waveform.and.mic",
-                                 value: meetingRecordingValue)
-            }
-            .accessibilityIdentifier("settings.row.meetingRecording")
+            routeLink(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
+                      value: meetingRecordingValue, route: .meetingRecording)
+                .accessibilityIdentifier("settings.row.meetingRecording")
             routeLink(NativeText("文件夹", "Folders"), icon: "folder",
                       value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)",
                       route: .folders)
@@ -327,6 +332,11 @@ struct SettingsPage: View {
             routeLink(NativeText("关于 DSH Bot", "About DSH Bot"), icon: "info.circle",
                       value: appVersionText, route: .about)
                 .accessibilityIdentifier("settings.row.about")
+            Button { showReplayOnboarding = true } label: {
+                SettingsRowLabel(title: NativeText("重新体验新手引导", "Replay onboarding"),
+                                 icon: "sparkles")
+            }
+            .accessibilityIdentifier("settings.row.replayOnboarding")
         }
         .listRowBackground(cardColor)
 
@@ -445,7 +455,8 @@ struct SettingsPage: View {
         case .permissionDefaults: PermissionDefaultsPage()
         case .network: EgressAllowListPage()
         case .generalDisplay: GeneralDisplaySettingsPage()
-        case .about: AboutHubSettingsPage()
+        case .about: AboutHubSettingsPage(onReplayOnboarding: { showReplayOnboarding = true })
+        case .meetingRecording: MeetingRecordingHubView()
         #if DEBUG
         case .developerFirmware: DeveloperFirmwareSettingsPage()
         #endif
@@ -635,6 +646,9 @@ private struct EngineRuntimeSettingsPage: View {
 
 /// 关于 DSH Bot: About details, version number, and open-source licenses.
 private struct AboutHubSettingsPage: View {
+    /// Replays the first-run onboarding from 通用与关于 › 关于 DSH Bot.
+    var onReplayOnboarding: (() -> Void)?
+
     private var versionString: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
     }
@@ -652,6 +666,13 @@ private struct AboutHubSettingsPage: View {
                 NavigationLink { LicensesPage() } label: {
                     SettingsRowLabel(title: NativeText("开源许可", "Open-source licenses"),
                                      icon: "doc.text")
+                }
+                if let onReplayOnboarding {
+                    Button { onReplayOnboarding() } label: {
+                        SettingsRowLabel(title: NativeText("重新体验新手引导", "Replay onboarding"),
+                                         icon: "sparkles")
+                    }
+                    .accessibilityIdentifier("settings.row.replayOnboarding.about")
                 }
             }
         }

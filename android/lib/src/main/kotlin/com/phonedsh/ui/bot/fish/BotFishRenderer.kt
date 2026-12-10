@@ -66,12 +66,27 @@ public class BotFishRenderer(private val assets: AssetManager) {
     private val slicePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-    private val sourceCache = LruCache<String, Bitmap>(64)
-    private val tintCache = LruCache<String, Bitmap>(24)
-    private val layerCache = LruCache<String, Bitmap>(64)
-    private val baseCache = LruCache<String, ImageBitmap>(24)
-    private val faceCache = LruCache<String, ImageBitmap>(16)
-    private val sliceCache = LruCache<String, ImageBitmap>(24)
+    // Byte-budgeted caches (in KiB). Keep GPU-uploaded layer caches compact so foreground
+    // Skia OpenGL `GrResourceCache` stays bounded across long sessions, while `sourceCache`
+    // holds the active 512×512 (1 MiB) PNGs without mid-blink re-decode thrash.
+    private val sourceCache = bitmapByteLruCache(8 * 1024)
+    private val tintCache = bitmapByteLruCache(2 * 1024)
+    private val layerCache = bitmapByteLruCache(2 * 1024)
+    private val baseCache = imageBitmapByteLruCache(2 * 1024)
+    private val faceCache = imageBitmapByteLruCache(2 * 1024)
+    private val sliceCache = imageBitmapByteLruCache(2 * 1024)
+
+    /** Releases transient raster caches under OS memory pressure (`onTrimMemory`). */
+    public fun trimMemory() {
+        synchronized(renderLock) {
+            sourceCache.evictAll()
+            tintCache.evictAll()
+            layerCache.evictAll()
+            sliceCache.evictAll()
+            faceCache.trimToSize(faceCache.maxSize() / 2)
+            baseCache.trimToSize(baseCache.maxSize() / 2)
+        }
+    }
 
     private val facePainter = BotFishFacePainter(this)
     private val layerRect = RectF()
@@ -560,6 +575,18 @@ public class BotFishRenderer(private val assets: AssetManager) {
     }
 
     private companion object {
+        fun bitmapByteLruCache(maxKiB: Int): LruCache<String, Bitmap> =
+            object : LruCache<String, Bitmap>(maxKiB) {
+                override fun sizeOf(key: String, value: Bitmap): Int =
+                    (value.allocationByteCount / 1024).coerceAtLeast(1)
+            }
+
+        fun imageBitmapByteLruCache(maxKiB: Int): LruCache<String, ImageBitmap> =
+            object : LruCache<String, ImageBitmap>(maxKiB) {
+                override fun sizeOf(key: String, value: ImageBitmap): Int =
+                    (value.asAndroidBitmap().allocationByteCount / 1024).coerceAtLeast(1)
+            }
+
         val SIZE_BUCKETS = intArrayOf(
             32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048,
         )
