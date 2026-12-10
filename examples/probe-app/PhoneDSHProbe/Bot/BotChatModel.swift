@@ -235,7 +235,7 @@ final class BotChatModel: ObservableObject {
     var visibleRows: [BotUIRow] {
         // A dismissed question is not hidden: it settles into its one-line
         // 「已关闭」 summary like every other handled interactive card.
-        rows.filter { BotUIRendering.isRenderable($0) && !Self.isNotice($0) }
+        BotUIRendering.visibleRows(rows.filter { BotUIRendering.isRenderable($0) && !Self.isNotice($0) })
     }
 
     /// Error and denial notices never enter the Bot transcript: a failure is

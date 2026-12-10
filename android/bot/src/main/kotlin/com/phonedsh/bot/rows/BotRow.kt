@@ -59,11 +59,12 @@ public enum class BotWidgetCardType(public val wire: String) {
     INFO("info"),
     PAYLOAD("payload"),
     LIBRARY("library"),
+    DEVICE_CONNECT("device_connect"),
     ;
 
-    /** The five card types frozen as `p1` (protocol-visible, not phone P0 renderable). */
+    /** The five card types frozen as `p1` (protocol-visible, not phone P0 renderable) and phone-only additive cards. */
     public val isPhoneP0: Boolean
-        get() = this !in P1_CARD_TYPES
+        get() = this !in P1_CARD_TYPES && this != DEVICE_CONNECT
 
     public companion object {
         public val P1_CARD_TYPES: Set<BotWidgetCardType> =

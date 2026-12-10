@@ -17,7 +17,8 @@
     "CCR-1: event-envelope.schema.json is durable-only; ephemeral events use event-envelope.ephemeral.schema.json, carry no commitSeq and are never stored.",
     "CCR-2: authz.grant_snapshot is a durable type whose data is frozen by authz-grant-snapshot.schema.json; the vector is produced by the Swift BotGrantSnapshot encoder.",
     "memory.document_written and memory.document_deleted are phoneDSH durable memory-document types already present in BotEventEnvelopeCodec.durableEventTypes; the enum repair records them. Their data shapes are owned by the bot/v2 memory document contract, not by this envelope.",
-    "phoneDSH P25 additive durable event type: feedback.recorded. It is written with ignorable:true, origin.kind=local source=card-bridge (UI) or mcp (chat tool), principal.kind=chat; no origin/principal enum value is added. Its data is frozen by spec/bot/v2/feedback.schema.json and the G-2 contract. Unknown-type readers ignore it."
+    "phoneDSH P25 additive durable event type: feedback.recorded. It is written with ignorable:true, origin.kind=local source=card-bridge (UI) or mcp (chat tool), principal.kind=chat; no origin/principal enum value is added. Its data is frozen by spec/bot/v2/feedback.schema.json and the G-2 contract. Unknown-type readers ignore it.",
+    "phoneDSH P25 additive durable event type: device_connect.refresh. Written with ignorable:true, origin.kind=local source=card-bridge, principal.kind=chat when the user taps Rescan on a device_connect card; updates the card row in place via id/cardKey on replay without burning an LLM turn."
   ],
   "validCases": [
     {
@@ -659,6 +660,57 @@
             "record://event/7"
           ],
           "accepted": true
+        }
+      },
+      "validation": {
+        "valid": true,
+        "errors": []
+      }
+    },
+    {
+      "name": "device-connect-refresh",
+      "event": {
+        "schemaVersion": 1,
+        "type": "device_connect.refresh",
+        "eventId": "device_connect.refresh:main:dc-refresh-1",
+        "commitSeq": 10,
+        "time": 1760000015000,
+        "origin": {
+          "kind": "local",
+          "source": "card-bridge"
+        },
+        "traceId": "device-connect-refresh:dc-refresh-1",
+        "principal": {
+          "botId": "main",
+          "sessionId": "gb-main",
+          "kind": "chat",
+          "capabilities": []
+        },
+        "causationId": null,
+        "correlationId": "card-dc-1",
+        "ignorable": true,
+        "data": {
+          "id": "card-dc-1",
+          "cardKey": "card-dc-1",
+          "cardType": "device_connect",
+          "title": "发现附近设备",
+          "fallbackText": "发现附近设备：卧室电视。",
+          "scannedCategories": [
+            "tv",
+            "ble"
+          ],
+          "connected": [],
+          "candidates": [
+            {
+              "id": "tv:192.168.1.22:5555",
+              "name": "卧室电视",
+              "category": "tv",
+              "transport": "adb",
+              "address": "192.168.1.22",
+              "port": 5555,
+              "connectable": true
+            }
+          ]
         }
       },
       "validation": {

@@ -130,6 +130,10 @@ public fun BotChatPage(
     onOpenPath: (String) -> Unit = {},
     onOpenUrl: (String) -> Unit = {},
     onSelectBot: (String) -> Unit = {},
+    onConnectDeviceCandidate: (BotDeviceConnectCandidateAction) -> Unit = {},
+    onRescanDeviceConnect: (suspend (BotRow) -> Unit)? = null,
+    onOpenManualAdb: () -> Unit = {},
+    onOpenBleSettings: () -> Unit = {},
     peerAppearance: (String) -> com.phonedsh.bot.profile.BotFishAppearance? = { null },
     peerIsMainBot: (String) -> Boolean = { false },
     peerReaction: (String) -> com.phonedsh.ui.bot.state.BotFishReaction? = { null },
@@ -142,6 +146,13 @@ public fun BotChatPage(
     var documentRow by remember { mutableStateOf<BotRow?>(null) }
     val transcriptState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+
+    val visibleRows = remember(state.rows) { BotUIRendering.visibleRows(state.rows) }
+    val visibleRowIds = remember(visibleRows) { visibleRows.mapTo(HashSet()) { it.id } }
+    val visibleLiveSplit = remember(state.rows, state.liveInsertIndex, visibleRowIds) {
+        val rawSplit = state.liveInsertIndex.coerceIn(0, state.rows.size)
+        state.rows.take(rawSplit).count { it.id in visibleRowIds }
+    }
 
     // One row slot shared by the two sides of the live text. Keeping the row
     // composable and its key identical across the split is what keeps a
@@ -164,6 +175,11 @@ public fun BotChatPage(
             onOpenPath = onOpenPath,
             onOpenUrl = onOpenUrl,
             onSelectBot = onSelectBot,
+            onConnectDeviceCandidate = onConnectDeviceCandidate,
+            onRescanDeviceConnect = onRescanDeviceConnect,
+            onOpenManualAdb = onOpenManualAdb,
+            onOpenBleSettings = onOpenBleSettings,
+            onOpenDeviceDiscover = onConnectDevice,
             peerAppearance = peerAppearance,
             peerIsMainBot = peerIsMainBot,
             peerReaction = peerReaction,
@@ -188,21 +204,21 @@ public fun BotChatPage(
     val liveItems = (if (state.live != null) 1 else 0) +
         (if (state.streamingText?.isNotBlank() == true) 1 else 0)
     LaunchedEffect(
-        state.rows.size,
-        state.rows.lastOrNull()?.id,
+        visibleRows.size,
+        visibleRows.lastOrNull()?.id,
         state.live?.segments?.size,
         state.live?.buffer,
         state.streamingText,
         state.settlements.keys,
-        state.liveInsertIndex,
+        visibleLiveSplit,
         state.hasMoreHistory,
         state.isEmpty,
     ) {
-        if (state.rows.isNotEmpty()) {
-            val liveSplit = state.liveInsertIndex.coerceIn(0, state.rows.size)
+        if (visibleRows.isNotEmpty()) {
+            val liveSplit = visibleLiveSplit.coerceIn(0, visibleRows.size)
             val lastRowIndex = leadingItems +
-                (if (liveSplit < state.rows.size) liveItems else 0) +
-                state.rows.lastIndex
+                (if (liveSplit < visibleRows.size) liveItems else 0) +
+                visibleRows.lastIndex
             scope.launch { transcriptState.scrollToItem(lastRowIndex) }
         }
     }
@@ -272,8 +288,8 @@ public fun BotChatPage(
                         }
                     }
                 }
-                val liveSplit = state.liveInsertIndex.coerceIn(0, state.rows.size)
-                items(state.rows.take(liveSplit), key = { it.id }) { row ->
+                val liveSplit = visibleLiveSplit.coerceIn(0, visibleRows.size)
+                items(visibleRows.take(liveSplit), key = { it.id }) { row ->
                     transcriptRow(row)
                 }
                 state.live?.let { live ->
@@ -293,7 +309,7 @@ public fun BotChatPage(
                         )
                     }
                 }
-                items(state.rows.drop(liveSplit), key = { it.id }) { row ->
+                items(visibleRows.drop(liveSplit), key = { it.id }) { row ->
                     transcriptRow(row)
                 }
                 item(key = "transcript-bottom") { Spacer(Modifier.height(BotChatMetrics.GAP_1_PT.dp)) }
@@ -635,6 +651,11 @@ private fun BotTranscriptRow(
     onOpenPath: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onSelectBot: (String) -> Unit,
+    onConnectDeviceCandidate: (BotDeviceConnectCandidateAction) -> Unit,
+    onRescanDeviceConnect: (suspend (BotRow) -> Unit)?,
+    onOpenManualAdb: () -> Unit,
+    onOpenBleSettings: () -> Unit,
+    onOpenDeviceDiscover: () -> Unit,
     peerAppearance: (String) -> com.phonedsh.bot.profile.BotFishAppearance?,
     peerIsMainBot: (String) -> Boolean,
     peerReaction: (String) -> com.phonedsh.ui.bot.state.BotFishReaction?,
@@ -676,6 +697,12 @@ private fun BotTranscriptRow(
                 onOpenPath = onOpenPath,
                 onOpenUrl = onOpenUrl,
                 onInteraction = onInteraction,
+                onSelectBot = onSelectBot,
+                onConnectDeviceCandidate = onConnectDeviceCandidate,
+                onRescanDeviceConnect = onRescanDeviceConnect,
+                onOpenManualAdb = onOpenManualAdb,
+                onOpenBleSettings = onOpenBleSettings,
+                onOpenDeviceDiscover = onOpenDeviceDiscover,
             )
         }
     }

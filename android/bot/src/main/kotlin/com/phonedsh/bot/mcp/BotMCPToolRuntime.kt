@@ -44,10 +44,14 @@ public class BotMCPToolRuntime(
     private val events: BotMCPEventSink = NoopBotMCPEventSink,
     private val runtimeId: String = BotMCPProtocol.DEFAULT_RUNTIME_ID,
     private val now: () -> Long = { System.currentTimeMillis() },
+    @Volatile
+    private var deviceDiscovery: com.phonedsh.bot.devicebot.BotDeviceDiscoveryHost? = null,
 ) {
     public companion object {
         public const val ASK_USER_TEXT: String = BotMCPCards.ASK_USER_TEXT
         public const val SHOW_NEXT_STEPS_TEXT: String = BotMCPCards.SHOW_NEXT_STEPS_TEXT
+        public const val DISCOVER_DEVICES_TEXT: String =
+            com.phonedsh.bot.devicebot.BotDeviceConnectCardBuilder.DISCOVER_DEVICES_TEXT
 
         public const val MESSAGE_PERMISSION_DENIED: String = "这个工具不在当前 Bot 的可用工具里"
         public const val MESSAGE_UNATTRIBUTED: String = "这次工具调用无法归属到任何进行中的会话"
@@ -136,13 +140,23 @@ public class BotMCPToolRuntime(
 
     public fun handlesTeam(name: String): Boolean = team?.handles(name) == true
 
+    public fun setDeviceDiscoveryTools(host: com.phonedsh.bot.devicebot.BotDeviceDiscoveryHost?) {
+        deviceDiscovery = host
+    }
+
+    public fun hasDeviceDiscovery(): Boolean = deviceDiscovery != null
+
+    public fun handlesDeviceDiscovery(name: String): Boolean =
+        deviceDiscovery != null && com.phonedsh.bot.devicebot.BotDeviceDiscoveryToolNames.handles(name)
+
     public suspend fun execute(
         name: String,
         arguments: JsonValue,
         jsonRpcId: JsonValue = JsonNull,
     ): BotMCPCallResult {
         val bare = bareToolName(name)
-        if (!isRegistered(bare) && !handlesTeam(bare)) {
+        val isDeviceDiscovery = handlesDeviceDiscovery(bare)
+        if (!isRegistered(bare) && !handlesTeam(bare) && !isDeviceDiscovery) {
             return BotMCPCallResult.failure(
                 "unknown_tool",
                 BotMCPProtocol.unknownToolMessage(bare),
@@ -167,6 +181,11 @@ public class BotMCPToolRuntime(
             return decisionContext(arguments, context)
         }
         try {
+            if (isDeviceDiscovery) {
+                val host = deviceDiscovery
+                    ?: return BotMCPCallResult.failure("unknown_tool", BotMCPProtocol.unknownToolMessage(bare))
+                return executeDeviceDiscovery(arguments, context, host)
+            }
             val available = catalogProvider.definitions(context.principal.botId)
             if (available.none { it.name == bare }) {
                 return BotMCPCallResult.failure("permission_denied", MESSAGE_PERMISSION_DENIED)
@@ -1040,6 +1059,82 @@ public class BotMCPToolRuntime(
                 "rowId" to JsonString(rowId),
             ),
         )
+    }
+
+    // ------------------------------------------------------------------
+    // Device discovery (`spec/bot/v1/tool-contracts.md` §12)
+    // ------------------------------------------------------------------
+
+    private suspend fun executeDeviceDiscovery(
+        arguments: JsonValue,
+        context: BotToolCallContext,
+        host: com.phonedsh.bot.devicebot.BotDeviceDiscoveryHost,
+    ): BotMCPCallResult {
+        if (context.principal.kind != BotMCPPrincipalKind.CHAT || !context.isUserTurn || context.hiddenTurn) {
+            return BotMCPCallResult.failure(
+                "permission_denied",
+                "只有用户在主聊天中可以扫描附近设备",
+            )
+        }
+        val grant = grants.authorize(
+            context,
+            com.phonedsh.bot.devicebot.BotDeviceDiscoveryToolNames.DISCOVER_DEVICES,
+            arguments,
+        )
+        if (!grant.allowed) {
+            return BotMCPCallResult.failure(
+                "permission_denied",
+                grant.reason ?: "这个工具在当前会话里不被允许",
+            )
+        }
+        val request = try {
+            com.phonedsh.bot.devicebot.BotDeviceConnectCardBuilder.parseRequest(arguments)
+        } catch (error: com.phonedsh.bot.devicebot.BotDeviceDiscoveryException) {
+            return BotMCPCallResult.failure("invalid_arguments", error.message ?: "invalid arguments")
+        }
+        val snapshot = host.discover(request)
+        val cardId = randomHexId("card-")
+        val card = com.phonedsh.bot.devicebot.BotDeviceConnectCardBuilder.buildCard(
+            request = request,
+            snapshot = snapshot,
+            cardKey = cardId,
+        )
+        val eventFields = LinkedHashMap(card.members)
+        eventFields["card"] = card
+        eventFields["id"] = JsonString(cardId)
+        eventFields["cardKey"] = JsonString(cardId)
+        eventFields["tool"] = JsonString(com.phonedsh.bot.devicebot.BotDeviceDiscoveryToolNames.DISCOVER_DEVICES)
+        eventFields["callId"] = JsonString(context.callId)
+        events.append(
+            BotMCPEvent(
+                type = "card.presented",
+                principal = context.principal,
+                data = JsonObject(eventFields),
+            ),
+        )
+        val fallbackText = (card.members["fallbackText"] as? JsonString)?.value?.trim().orEmpty()
+        if (fallbackText.isNotEmpty()) {
+            events.append(
+                BotMCPEvent(
+                    type = "ui.send_to_user",
+                    principal = context.principal,
+                    data = BotJson.objectOf(
+                        "id" to JsonString("fallback-$cardId"),
+                        "type" to JsonString("text"),
+                        "role" to JsonString("assistant"),
+                        "text" to JsonString(fallbackText),
+                        "content" to JsonString(fallbackText),
+                        "fallbackForCardID" to JsonString(cardId),
+                    ),
+                ),
+            )
+        }
+        suppressedSessions.add(context.sessionId)
+        val built = BotJson.objectOf(
+            "ok" to JsonBool(true),
+            "card" to card,
+        )
+        return BotMCPCallResult.success(built, DISCOVER_DEVICES_TEXT)
     }
 
     // ------------------------------------------------------------------

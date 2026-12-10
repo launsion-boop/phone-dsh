@@ -92,7 +92,7 @@ sequence number, not `entrySeq`. Fixed forms elsewhere:
 | UI approval | `e-<botID>-approval-<approvalID>` |
 | UI verification/task | `e-<botID>-task-<taskID>` |
 | UI automation/routine | `e-<botID>-automation-<runID>` |
-| progress widget | keeps the **first** id assigned to its `(botID, cardKey)` (§8) |
+| progress / `device_connect` widget | keeps the **first** id assigned to its `(botID, cardType, cardKey)` (§8) |
 
 `sessionID` is the physical session id (including a legacy non-`gb-` id); it is never normalised.
 
@@ -216,7 +216,10 @@ an existing row (§5).
 2. Skip when `hiddenFallback`, `messageTurn` is in `hiddenTurns`, or `awaitingCard` is true (§4.7).
 3. `text` = concatenated text blocks of `message.content`; skip when empty.
 4. `body = {"text": text}`; add `reasoning` (concatenated `{type:"reasoning"}` blocks) when
-   non-empty; copy `step`/`turn` from `data` when present.
+   non-empty; copy `step`/`turn` from `data` when present. When `awaitingDeviceConnectCard` is true
+   (§4.7 step 3), keep the row durable and annotate `body.suppressedByCardType = "device_connect"`
+   so the UI render layer hides it only while a renderable `device_connect` card with `fallbackText`
+   is displayed.
 5. Row id `e-<sessionID>-<seq>`, `kind = sendMessage`, `role = "assistant"`, trust `model`.
 
 The row is not tied to a preceding `turn/start`; a pre-turn-start assistant message with no hidden
@@ -267,7 +270,10 @@ state is visible.
    (`:990-999`).
 3. Independently of the row update: when `text` starts with `已顯示`, `已显示` or `Displayed` and the
    remembered tool name's suffix is `ask_user` or `show_next_steps`, set `awaitingCard = true`
-   (`:492-496`). This suppresses later assistant text until the next user message or `turn/end`.
+   (`:492-496`). This suppresses later assistant text until the next real user message (not an
+   injected runtime-context record) or `turn/end`. When the remembered tool name's suffix is
+   `DiscoverDevices`, set `awaitingDeviceConnectCard = true` instead so trailing assistant text is
+   retained with `suppressedByCardType = "device_connect"` for render-only suppression (§4.5).
 4. Non-approval tool results never create a row.
 
 ### 4.8 `turn/end`
@@ -350,7 +356,7 @@ type-specific rules.
 ### 6.2 Supported types and bodies
 
 The closed supported list (`:562-567`):
-`card.presented`, `ui.send_to_user`, `ui.notice`, `ui.system_event`, `agent.comm`,
+`card.presented`, `device_connect.refresh`, `ui.send_to_user`, `ui.notice`, `ui.system_event`, `agent.comm`,
 `approval.requested`, `approval.decided`, `task.created`, `task.started`, `task.updated`,
 `task.stop_requested`, `task.settled`, `task.resumed`, `conversation.automation_run`,
 `routine.run_started`, `routine.run_finished`, `verification.reported`, `bot.greeting_seeded`.
@@ -366,7 +372,7 @@ projected as a row here; the DSH records are the source for those rows.
 | `conversation.automation_run`, `routine.run_*` | `automation`, `kind = message` | `runID = payload.runID \|\| runId \|\| event.runId`; when present id = `payload.id \|\| e-<botID>-automation-<runID>` |
 | `agent.comm` | `text`; role from `payload.role` else `inbound`/`incoming` → `user`, else `assistant`; `kind = message` when role is user else `sendMessage` | flatten `payload.agentComm` into the body when absent; text = `agentComm.message \|\| agentComm.replyText \|\| payload.message \|\| payload.replyText` |
 | `bot.greeting_seeded` | `text`; role `assistant`; text falls back to `payload.content` | |
-| `card.presented` and every payload with `cardType` | `uiBody` (§6.3) | answered/dismissed cards applied first (§6.4) |
+| `card.presented`, `device_connect.refresh` and every payload with `cardType` | `uiBody` (§6.3) | answered/dismissed cards applied first for `card.presented` (§6.4); `device_connect.refresh` updates an existing `device_connect` row in place via `id` / `cardKey` (§8) |
 
 `ui.send_to_user` falls through to `uiBody` and uses its `payload.type` (default `text`).
 
@@ -374,10 +380,12 @@ projected as a row here; the DSH records are the source for those rows.
 
 (`:697-719`) When the type-specific rules above do not build a body:
 
-- If `event.type == "card.presented"` or `payload.cardType` exists: a missing/empty `cardType` →
+- If `event.type == "card.presented"`, `event.type == "device_connect.refresh"`, or `payload.cardType` exists: a missing/empty `cardType` →
   no body (skip). `cardType == "attachment"` or `"file"` → body `attachment` with `cardKey`; a
   known `BotWidgetCardType` → body `widget` with that card type and `cardKey`; an unknown card type
-  → skip.
+  with a non-empty string `payload.fallbackText` → body `text` with `text = fallbackText`
+  (preserving graceful degradation for future additive cards); an unknown card type without
+  `fallbackText` → skip.
 - Else `rawType = payload.type ?? "text"`: `text` → body `text`; `attachment` → body `attachment`;
   `widget` → skip; `local-tool-permission` / `approval` → body `approval`; `automation` → body
   `automation`; `notice` → body `notice`; any other → skip.
@@ -467,9 +475,11 @@ context, never a user bubble.
 
 For an **upsert**:
 
-1. If the body is `widget`/`progress` with a `cardKey`, compute `progressKey = "<botID>:<cardKey>"`.
-   If that key already maps to a row id, the mutation's id is replaced by the mapped id (the first
-   id for the card key wins). The mapping is recorded even when the mutation is a no-op.
+1. If the body is `widget`/`progress` or `widget`/`device_connect` with a `cardKey`, compute
+   `collapseKey = "<botID>:<cardType>:<cardKey>"` (for `progress`, `<botID>:<cardKey>` is
+   equivalent because card types never share keys). If that key already maps to a row id, the
+   mutation's id is replaced by the mapped id (the first id for the card key wins). The mapping is
+   recorded even when the mutation is a no-op.
 2. If the id is tombstoned, skip (a tombstone is never resurrected).
 3. Merge `provenance.eventIDs` with the previous row's, preserving order and uniqueness. Trust is
    the **new** mutation's trust (not the strongest); `tainted` is the OR of old and new

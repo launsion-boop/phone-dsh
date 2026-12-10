@@ -96,10 +96,116 @@ class AppBotRuntimeCompositionTest {
         runtime.close()
     }
 
+    @Test
+    fun refreshDeviceConnectCardPersistsAppendOnlyRefreshEventAndCollapsesOnReplay() = kotlinx.coroutines.runBlocking {
+        val mcp = FakeMcpServer(url = "http://127.0.0.1:18890/mcp")
+        val routines = FakeRoutineService()
+        val changedBots = mutableListOf<String>()
+        val host = object : com.phonedsh.bot.devicebot.BotDeviceDiscoveryHost {
+            override suspend fun discover(
+                request: com.phonedsh.bot.devicebot.BotDeviceDiscoveryRequest,
+            ): com.phonedsh.bot.devicebot.BotDeviceDiscoverySnapshot =
+                com.phonedsh.bot.devicebot.BotDeviceDiscoverySnapshot(
+                    candidates = listOf(
+                        com.phonedsh.bot.devicebot.BotCandidateDeviceItem(
+                            id = "tv:192.168.1.44:5555",
+                            name = "书房电视",
+                            category = "tv",
+                            transport = "adb",
+                            address = "192.168.1.44",
+                            port = 5555,
+                            online = true,
+                            connectable = true,
+                        ),
+                    ),
+                )
+        }
+        val initialCard = com.phonedsh.bot.devicebot.BotDeviceConnectCardBuilder.buildCard(
+            request = com.phonedsh.bot.devicebot.BotDeviceDiscoveryRequest(categories = listOf("tv")),
+            snapshot = com.phonedsh.bot.devicebot.BotDeviceDiscoverySnapshot(),
+            cardKey = "card-dev-1",
+        )
+        val initialData = LinkedHashMap(initialCard.members).apply {
+            this["card"] = initialCard
+            this["id"] = com.phonedsh.agentcore.JsonString("card-dev-1")
+            this["cardKey"] = com.phonedsh.agentcore.JsonString("card-dev-1")
+        }
+        store.append(
+            com.phonedsh.bot.store.BotEvent(
+                schemaVersion = com.phonedsh.bot.store.BotEventCodec.CURRENT_SCHEMA_VERSION,
+                type = "card.presented",
+                eventId = "ev-initial-card",
+                commitSeq = null,
+                time = 1_000L,
+                origin = com.phonedsh.bot.store.BotEventOrigin.Local("mcp"),
+                traceId = "trace:card-dev-1",
+                principal = com.phonedsh.bot.store.BotPrincipal(
+                    botId = "main",
+                    sessionId = null,
+                    kind = "chat",
+                    capabilities = emptyList(),
+                ),
+                causationId = null,
+                correlationId = "card-dev-1",
+                data = com.phonedsh.agentcore.JsonObject(initialData),
+            ),
+        )
+
+        val runtime = newRuntime(
+            mcp = mcp,
+            routines = routines,
+            deviceDiscoveryHost = host,
+            onDomainChanged = { changedBots += it },
+        )
+        runtime.refreshDeviceConnectCard(
+            botId = "main",
+            cardRowId = "card-dev-1",
+            cardKey = "card-dev-1",
+            categories = listOf("tv"),
+            query = null,
+        )
+
+        assertEquals(listOf("main"), changedBots)
+        val persisted = store.events(after = 0, limit = 64)
+        val refreshEvent = persisted.firstOrNull { it.type == "device_connect.refresh" }
+        assertNotNull("Expected durable device_connect.refresh event", refreshEvent)
+        assertEquals(true, refreshEvent!!.ignorable)
+
+        val replayed = com.phonedsh.bot.projection.BotSessionLogProjector().project(
+            botID = "main",
+            sessionID = "s-replay",
+            sessionEvents = emptyList(),
+            uiEvents = persisted.map { event ->
+                com.phonedsh.bot.projection.BotProjectionEvent(
+                    eventId = event.eventId,
+                    commitSeq = event.commitSeq,
+                    time = event.time,
+                    type = event.type,
+                    principalBotId = event.principal.botId,
+                    principalSessionId = event.principal.sessionId,
+                    turnId = event.turnId,
+                    runId = event.runId,
+                    origin = com.phonedsh.bot.projection.BotProjectionOrigin.Local("card-bridge"),
+                    data = event.data,
+                )
+            },
+        )
+        val cards = replayed.rows.filter { it.body.cardType == com.phonedsh.bot.rows.BotWidgetCardType.DEVICE_CONNECT }
+        assertEquals("Append-only refresh MUST collapse via cardKey on replay", 1, cards.size)
+        val candidates = (cards.single().body["candidates"] as com.phonedsh.agentcore.JsonArray).values
+        assertEquals(1, candidates.size)
+        assertEquals(
+            "书房电视",
+            ((candidates.single() as com.phonedsh.agentcore.JsonObject).members["name"] as com.phonedsh.agentcore.JsonString).value,
+        )
+    }
+
     private fun newRuntime(
         mcp: FakeMcpServer,
         routines: FakeRoutineService,
         logs: MutableList<String> = mutableListOf(),
+        deviceDiscoveryHost: com.phonedsh.bot.devicebot.BotDeviceDiscoveryHost? = null,
+        onDomainChanged: (String) -> Unit = {},
     ): AppBotRuntime {
         val roster = AppBotRoster.roster()
         val context = AppBotRoster.context(roster)
@@ -124,6 +230,9 @@ class AppBotRuntimeCompositionTest {
             mcpServer = mcp,
             routines = routines,
             logger = { logs += it },
+            deviceDiscoveryHost = deviceDiscoveryHost,
+            clock = { 2_000L },
+            onDomainChanged = onDomainChanged,
         )
     }
 

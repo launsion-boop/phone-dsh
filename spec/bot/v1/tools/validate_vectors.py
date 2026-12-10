@@ -2773,7 +2773,7 @@ PROJECTION_VECTOR = "projection.phone.json"
 _ROW_WIRE_KINDS = {"message", "send-message", "event"}
 _ROW_BODY_TYPES = {"text", "widget", "attachment", "approval", "automation", "notice", "deleted"}
 _ROW_CARD_TYPES = {"question", "steps", "task", "document", "progress", "checklist", "link",
-                   "table", "callout", "info", "payload", "library"}
+                   "table", "callout", "info", "payload", "library", "device_connect"}
 _ROW_TRUST = {"owner_direct", "model", "projector"}
 _TOKEN_RE = re.compile(r"^dshg_[A-Za-z0-9_-]{43}$")
 _INCARNATION_RE = re.compile(r"^[0-9a-f]{32}$")
@@ -5988,6 +5988,71 @@ def main() -> int:
     for index, case in enumerate(phone["invalid"]):
         if case["result"].get("ok") is not False:
             raise AssertionError(f"card-payload.phone.invalid[{index}]: expected fail-closed result")
+    device_connect = phone.get("deviceConnect")
+    if not isinstance(device_connect, dict):
+        raise AssertionError("card-payload.phone: missing deviceConnect section")
+    check(device_connect["valid"], "card-payload.schema.json", "card-payload.phone.deviceConnect.valid")
+    allowed_dc_error_codes = {
+        "arguments_not_object",
+        "query_not_string",
+        "query_too_long",
+        "categories_not_array",
+        "categories_empty",
+        "category_unsupported",
+        "timeout_not_integer",
+        "timeout_out_of_range",
+    }
+
+    def validate_dc_args(args):
+        if not isinstance(args, dict):
+            return "arguments_not_object"
+        if "query" in args and args["query"] is not None:
+            if not isinstance(args["query"], str):
+                return "query_not_string"
+            trimmed = args["query"].strip()
+            utf16_len = len(trimmed.encode("utf-16-le")) // 2
+            if utf16_len > 80:
+                return "query_too_long"
+        if "categories" in args and args["categories"] is not None:
+            cats = args["categories"]
+            if not isinstance(cats, list):
+                return "categories_not_array"
+            if len(cats) == 0:
+                return "categories_empty"
+            for item in cats:
+                if not isinstance(item, str) or item.strip().lower() not in ("tv", "ble", "lan"):
+                    return "category_unsupported"
+        if "timeout_ms" in args and args["timeout_ms"] is not None:
+            val = args["timeout_ms"]
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or int(val) != val:
+                return "timeout_not_integer"
+            if not (1000 <= int(val) <= 10000):
+                return "timeout_out_of_range"
+        return None
+
+    for index, case in enumerate(device_connect["valid"]):
+        card = case["result"].get("card", {})
+        if case.get("tool") != "DiscoverDevices" or card.get("cardType") != "device_connect":
+            raise AssertionError(f"card-payload.phone.deviceConnect.valid[{index}]: expected DiscoverDevices/device_connect")
+        fallback_text = card.get("fallbackText")
+        if not isinstance(fallback_text, str) or not fallback_text.strip():
+            raise AssertionError(f"card-payload.phone.deviceConnect.valid[{index}]: missing non-empty fallbackText")
+        actual_err = validate_dc_args(case.get("args"))
+        if actual_err is not None:
+            raise AssertionError(f"card-payload.phone.deviceConnect.valid[{index}]: args rejected with {actual_err}")
+    for index, case in enumerate(device_connect["invalid"]):
+        if case["result"].get("ok") is not False:
+            raise AssertionError(f"card-payload.phone.deviceConnect.invalid[{index}]: expected fail-closed result")
+        expected_code = case["result"].get("errorCode")
+        if expected_code not in allowed_dc_error_codes:
+            raise AssertionError(
+                f"card-payload.phone.deviceConnect.invalid[{index}]: missing/unknown errorCode {expected_code!r}")
+        actual_code = validate_dc_args(case.get("args"))
+        if actual_code != expected_code:
+            raise AssertionError(
+                f"card-payload.phone.deviceConnect.invalid[{index}]: errorCode mismatch {actual_code!r} != {expected_code!r}")
+    for index, case in enumerate(device_connect["schemaInvalid"]):
+        rejects([case], "card-payload.schema.json", f"card-payload.phone.deviceConnect.schemaInvalid[{index}]")
     check(load("llm-ledger.json")["valid"], "llm-ledger.schema.json", "llm-ledger")
     ledger_phone = load("llm-ledger.phone.json")
     check(ledger_phone["valid"], "llm-ledger.schema.json", "llm-ledger.phone")

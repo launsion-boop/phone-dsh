@@ -42,7 +42,7 @@ final class BotEventEnvelopeTests: XCTestCase {
     func testPhoneGoldenDurableCasesUseRealEncoderAndDecoder() throws {
         let fixture = try loadPhoneFixture()
         let valid = try XCTUnwrap(fixture["validCases"] as? [[String: Any]])
-        XCTAssertEqual(valid.count, 14)
+        XCTAssertEqual(valid.count, 15)
         let codec = BotEventEnvelopeCodec()
         for vector in valid {
             let data = try JSONSerialization.data(withJSONObject: vector["event"] as! [String: Any])
@@ -100,6 +100,14 @@ final class BotEventEnvelopeTests: XCTestCase {
                 XCTAssertTrue(BotEventEnvelopeCodec.isDurable(decoded.type))
                 XCTAssertEqual(decoded.origin, .local(source: "memory-service"))
                 XCTAssertEqual(decoded.data["reason"]?.stringValue, "forget")
+            case "device-connect-refresh":
+                XCTAssertEqual(decoded.type, "device_connect.refresh")
+                XCTAssertTrue(BotEventEnvelopeCodec.isDurable(decoded.type))
+                XCTAssertEqual(decoded.origin, .local(source: "card-bridge"))
+                XCTAssertEqual(decoded.principal.kind, "chat")
+                XCTAssertEqual(decoded.ignorable, true)
+                XCTAssertEqual(decoded.data["cardKey"]?.stringValue, "card-dc-1")
+                XCTAssertEqual(decoded.data["cardType"]?.stringValue, "device_connect")
             default:
                 XCTFail("unhandled phone event case \(vector["name"] ?? "?")")
             }

@@ -27,6 +27,7 @@ public enum class BotUICardKind(public val wire: String) {
     PROGRESS("progress"),
     CHECKLIST("checklist"),
     LINK("link"),
+    DEVICE_CONNECT("device_connect"),
     APPROVAL("approval"),
     AUTOMATION("automation"),
     NOTICE("notice"),
@@ -306,6 +307,7 @@ public data class BotUICardContent(
                         BotWidgetCardType.PROGRESS -> BotUICardKind.PROGRESS
                         BotWidgetCardType.CHECKLIST -> BotUICardKind.CHECKLIST
                         BotWidgetCardType.LINK -> BotUICardKind.LINK
+                        BotWidgetCardType.DEVICE_CONNECT -> BotUICardKind.DEVICE_CONNECT
                         else -> return null
                     }
                 }
@@ -356,6 +358,12 @@ public data class BotUICardContent(
                     JsonSupport.firstString(body.additionalProperties, "title") != null &&
                         BotUIChecklistItem.parseList(body["items"]).isNotEmpty()
                 BotUICardKind.LINK -> BotUILink.parseList(body["links"]).isNotEmpty()
+                BotUICardKind.DEVICE_CONNECT -> {
+                    val connected = (body["connected"] as? JsonArray)?.values.orEmpty()
+                    val candidates = (body["candidates"] as? JsonArray)?.values.orEmpty()
+                    val troubleshooting = (body["troubleshooting"] as? JsonArray)?.values.orEmpty()
+                    connected.isNotEmpty() || candidates.isNotEmpty() || troubleshooting.isNotEmpty()
+                }
                 BotUICardKind.APPROVAL -> {
                     val status = JsonSupport.string(body["status"])
                         ?: JsonSupport.string(ask["status"])
@@ -410,6 +418,32 @@ public object BotUIRendering {
         return BotUICardContent.parse(row) != null
     }
 
+    public fun visibleRows(rows: List<BotRow>): List<BotRow> {
+        val renderedDeviceConnectIDs = HashSet<String>()
+        for (row in rows) {
+            if (BotUICardContent.parse(row)?.kind == BotUICardKind.DEVICE_CONNECT) {
+                val fallback = JsonSupport.string(row.body["fallbackText"])?.trim().orEmpty()
+                if (fallback.isNotEmpty()) {
+                    renderedDeviceConnectIDs.add(row.id)
+                }
+            }
+        }
+        if (renderedDeviceConnectIDs.isEmpty()) return rows
+        return rows.filter { row ->
+            if (row.body.type != BotRowBodyType.TEXT || row.role != "assistant") {
+                return@filter true
+            }
+            val fallbackCardId = JsonSupport.string(row.body["fallbackForCardID"]).orEmpty()
+            if (fallbackCardId.isNotEmpty() && fallbackCardId in renderedDeviceConnectIDs) {
+                return@filter false
+            }
+            if (JsonSupport.string(row.body["suppressedByCardType"]) == "device_connect") {
+                return@filter false
+            }
+            true
+        }
+    }
+
     public fun surface(row: BotRow): String {
         if (!isRenderable(row)) return HIDDEN_SURFACE
         if (row.body.type == BotRowBodyType.TEXT) return "bubble"
@@ -422,6 +456,7 @@ public object BotUIRendering {
             BotUICardKind.PROGRESS -> "progress-card"
             BotUICardKind.CHECKLIST -> "checklist-card"
             BotUICardKind.LINK -> "link-card"
+            BotUICardKind.DEVICE_CONNECT -> "device-connect-card"
             BotUICardKind.APPROVAL -> "approval-card"
             BotUICardKind.AUTOMATION -> "automation-row"
             BotUICardKind.NOTICE -> "notice"

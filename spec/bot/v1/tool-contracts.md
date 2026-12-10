@@ -415,3 +415,23 @@ classification in `golden/tool-effects.phone.json`.
   of its own. The device-app tools (§10) are not
   listed for a `xiaozhi:` Bot.
 
+## 12. Device discovery tool (phone-only additive host tool: `DiscoverDevices`)
+
+Owned by P26 for the Bot surface; card payload shape, `bound`/`connected`/`online` semantics, and rollback-safe `fallbackText` are owned by [cards.md](cards.md) §10.
+
+- `DiscoverDevices {query?, categories?, timeout_ms?}`:
+  - `query`: optional string (trimmed, max 80 UTF-16 units); used for ranking/highlighting only — MUST NEVER skip live discovery.
+  - `categories`: optional non-empty array subset of `["tv", "ble", "lan"]` (default `["tv", "ble", "lan"]`).
+  - `timeout_ms`: optional integer in `1000..10000` (default `4000`).
+  - Stable validation error codes (mapped to MCP `invalid_arguments` on wire; goldens assert these codes rather than prose): `arguments_not_object`, `query_not_string`, `query_too_long`, `categories_not_array`, `categories_empty`, `category_unsupported`, `timeout_not_integer`, `timeout_out_of_range`.
+- Registration seam: installed as an additive host tool on the Bot MCP runtime (`setDeviceDiscoveryTools`), excluded from static `p0Names` / `allDefinitions` counts so upstream P0/P1 goldens stay unchanged.
+- Principal & authorization:
+  - Effect: `read`/`auto`, operation `device.discovery.read`, resource `device:discovery`.
+  - Allowed only on user-origin `chat` turns; hidden/background/non-chat principals (`routine`, `task`, `verifier`) fail closed with `permission_denied`.
+  - Strictly read-only: discovery never connects, pairs, or creates a Bot (`device-bot.md` §1); pairing and `createDeviceBot` happen only after an explicit user tap on the native `device_connect` card.
+- Live discovery & platform requirements:
+  - Hosts MUST execute live parallel discovery across requested `categories` (Android BLE acquires a bounded TTL `ScanLease` via `AndroidBleDevices` integrated with `reconcile()`; missing `BLUETOOTH_SCAN` or API ≤ 30 location MUST report `permission_required` troubleshooting rather than returning a silent empty list; LAN scan cleanup MUST run in a non-cancellable `finally` block).
+  - `connected[]` MUST come from the host's live active connection registries (`bound` ≠ `connected`); offline bound devices MUST NOT be reported as `connected`.
+- Worker approval gate: `DiscoverDevices` is listed in `AUTO_TOOLS` as an App-owned read-only tool so the Worker raises no approval card of its own.
+- Side effects: writes one durable `card.presented` event (`cardType: "device_connect"`, required `fallbackText`, stable `cardKey`) plus one companion rollback-safe `ui.send_to_user` fallback row (`id: "fallback-<cardId>"`, `fallbackForCardID: <cardId>`, `text: <fallbackText>`). Trailing assistant prose and the companion fallback row are suppressed at the UI render layer only while the `device_connect` card renders (`cards.md` §10). Client-local `重新扫描` appends one durable `device_connect.refresh` event (`ignorable: true`) without starting an LLM turn.
+
