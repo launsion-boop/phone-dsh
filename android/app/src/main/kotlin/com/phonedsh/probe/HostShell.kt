@@ -867,6 +867,17 @@ internal fun HostShell(
     val cloudTaskFacts by cloudTasks.facts.collectAsState()
     // 局域网设备 on the MCP page: the user-started mDNS browse (lan-mcp.md).
     val lanDiscovery = remember { AndroidLanDiscovery.get(context) }
+    val deviceDiscoveryWiring = remember(bleDevices, androidAdb, lanDiscovery) {
+        com.phonedsh.probe.bot.AndroidDeviceDiscoveryWiring(
+            appContext = context.applicationContext,
+            discoveryHost = com.phonedsh.probe.bot.AndroidDeviceDiscoveryHost(context.applicationContext),
+            deviceBotRegistryProvider = { engine.appBotRuntime?.deviceBotRegistry },
+            rosterProvider = { botPlatform?.roster ?: emptyList() },
+            androidAdbHostProvider = { androidAdb },
+            bleDevicesProvider = { bleDevices },
+            lanDiscoveryProvider = { lanDiscovery },
+        )
+    }
     val lanFacts by lanDiscovery.facts.collectAsState()
     val systemDark = isSystemInDarkTheme()
     // L69: the chat page's one state. Collected here so a Worker event rebuilds the
@@ -935,6 +946,16 @@ internal fun HostShell(
         mutableStateOf(HostBackChain(nav = initialHostNavState(engine.probeFaceOnLaunch())))
     }
     val nav: PdshNavState = hostBack.nav
+    val discoverNearbyCandidates by deviceDiscoveryWiring.nearbyCandidates.collectAsState()
+    val discoverNearbyScanning by deviceDiscoveryWiring.nearbyScanning.collectAsState()
+    val discoverBoundUnits = deviceDiscoveryWiring.boundUnits()
+    LaunchedEffect(nav.current == PdshRoute.Discover) {
+        if (nav.current == PdshRoute.Discover) {
+            deviceDiscoveryWiring.startDiscoverNearbyScan()
+        } else {
+            deviceDiscoveryWiring.stopDiscoverNearbyScan()
+        }
+    }
     LaunchedEffect(botStatus) {
         if (botStatus == BotPlatformStatus.UNAVAILABLE) {
             hostBack = hostBack.fallbackFromUnavailableBot()
@@ -2212,6 +2233,31 @@ internal fun HostShell(
                                 hostBack = hostBack.switchWorkspaceMode(target)
                             }
                         } else null,
+                        discoverNearbyCandidates = discoverNearbyCandidates,
+                        discoverNearbyScanning = discoverNearbyScanning,
+                        onStartDiscoverNearbyScan = deviceDiscoveryWiring::startDiscoverNearbyScan,
+                        onStopDiscoverNearbyScan = deviceDiscoveryWiring::stopDiscoverNearbyScan,
+                        onConnectDiscoverNearby = { candidate ->
+                            deviceDiscoveryWiring.connectNearby(
+                                candidate = candidate,
+                                onConnectedBot = { botId ->
+                                    engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(botId))
+                                },
+                                onHandoff = { handoff ->
+                                    when (handoff) {
+                                        is com.phonedsh.probe.bot.AndroidDeviceDiscoveryWiring.DeviceConnectHandoff.OpenMetalioLanConnect ->
+                                            metalioConnectOpen = true
+                                        is com.phonedsh.probe.bot.AndroidDeviceDiscoveryWiring.DeviceConnectHandoff.OpenConnectionPage ->
+                                            navigateFromDrawer(PdshRoute.AndroidAdb)
+                                    }
+                                },
+                            )
+                        },
+                        discoverBoundUnits = discoverBoundUnits,
+                        onOpenBoundDiscoverBot = { unit ->
+                            engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(unit.botId))
+                        },
+                        onOpenMetalioConnect = { metalioConnectOpen = true },
                         lostSendsBanner = {
                             val lost by engine.lostSends.collectAsState()
                             LostSendBanner(lost, chatUi.workerSessionId) { rpcId, target ->
@@ -2272,17 +2318,6 @@ internal fun HostShell(
                         onBotDrawerIntent = engine::handleBotDrawer,
                         botIsMainBot = botPlatform?.isMainBot ?: true,
                         botDescription = botPlatform?.description.orEmpty(),
-                        metalioDiscoverRow = activeMetalioController?.let { controller ->
-                            {
-                                val metalioState by controller.state.collectAsState()
-                                com.phonedsh.probe.metalio.MetalioDiscoverRow(
-                                    state = metalioState,
-                                    languageId = preferences.language?.id,
-                                    onClick = { metalioConnectOpen = true },
-                                    includeSection = true,
-                                )
-                            }
-                        },
                         // §2 rule 9 / §4 rule 5: the same chain the SHEET layer
                         // above dispatches to, so a page-owned or route-presented
                         // sheet is the layer this host's back closes first.

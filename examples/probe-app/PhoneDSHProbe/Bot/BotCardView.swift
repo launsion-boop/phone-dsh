@@ -5,17 +5,6 @@ import UIKit
 import PDFKit
 import PhoneDSHBot
 
-struct BotDeviceConnectCandidateAction: Equatable {
-    let route: BotDeviceConnectRoute
-    let id: String
-    let name: String
-    let category: String
-    let transport: String
-    let address: String?
-    let port: Int?
-    let peripheralId: String?
-}
-
 struct BotCardActions {
     var openURL: (URL) -> Void = { UIApplication.shared.open($0) }
     /// Opens one attachment path. The default does nothing; a card renders
@@ -26,12 +15,12 @@ struct BotCardActions {
     /// caller that has no preview implementation must not show the control.
     var canOpenPath: (String) -> Bool = { _ in false }
     var openDocument: (BotUIRow) -> Void = { _ in }
-    var selectBot: ((String) -> Void)? = nil
-    var connectDeviceCandidate: ((BotDeviceConnectCandidateAction) -> Void)? = nil
-    var rescanDeviceConnect: ((BotUIRow) async -> Void)? = nil
-    var openManualADB: (() -> Void)? = nil
-    var openBluetoothSettings: (() -> Void)? = nil
-    var openDeviceDiscover: (() -> Void)? = nil
+    /// Native actions for `device_connect` cards (zero Worker round-trip).
+    var selectBot: (String) -> Void = { _ in }
+    var openManualADB: () -> Void = {}
+    var openDiscoverDevices: () -> Void = {}
+    var openMetalioConnectQR: () -> Void = {}
+    var openLANMCPConnect: () -> Void = {}
 }
 
 struct BotCardView: View {
@@ -731,205 +720,422 @@ private struct BotCardOpenAffordance: View {
     }
 }
 
-// MARK: - Device Connect (`spec/bot/v1/cards.md` §10)
+// MARK: - Device Connect Card (`cardType: "device_connect"`, P26/P27)
 
+/// Native conversational device discovery card rendered inside `BotContentWidth`.
+/// Shows already-connected devices (`去对话`), live-discovered unbound candidates
+/// (`连接` -> live pairing -> `去对话`), and compact troubleshooting when no new
+/// candidates were found. Zero redundant explanatory subtitles.
 private struct BotDeviceConnectCardView: View {
     let row: BotUIRow
     let card: BotUICardContent
     let actions: BotCardActions
+
     @State private var rescanning = false
-    @Environment(\.botCardTheme) private var theme
+    @State private var liveConnectedOverride: [BotUIDeviceConnectedItem]?
+    @State private var liveCandidatesOverride: [BotUIDeviceCandidateItem]?
+    @State private var liveTroubleshootingOverride: [BotUIDeviceTroubleshootingItem]?
+    #if canImport(PhoneDSHBLE) && canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+    @State private var discovery = DeviceDiscoveryCoordinator.shared
+    #endif
 
     private var title: String {
-        card.body["title"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "发现附近设备"
-    }
-
-    private var connected: [[String: BotJSONValue]] {
-        (card.body["connected"]?.array ?? []).compactMap(\.object)
-    }
-
-    private var candidates: [[String: BotJSONValue]] {
-        (card.body["candidates"]?.array ?? []).compactMap(\.object)
-    }
-
-    private var troubleshooting: [[String: BotJSONValue]] {
-        (card.body["troubleshooting"]?.array ?? []).compactMap(\.object)
-    }
-
-    private func triggerRescan() {
-        guard !rescanning, let handler = actions.rescanDeviceConnect else { return }
-        rescanning = true
-        Task {
-            defer { rescanning = false }
-            await handler(row)
+        let raw = card.body.string("title")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if raw.isEmpty || raw == BotDeviceConnectCardBuilder.defaultTitle {
+            return NativeText("发现附近设备", "Nearby devices")
         }
+        return raw
     }
 
-    private func actionChip(_ label: String, identifier: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(BotCardCategory.choice.ink(theme: theme))
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .accessibilityIdentifier(identifier)
+    private var query: String? {
+        card.body.string("query")
+    }
+
+    private var scannedCategories: [BotDeviceDiscoveryCategory] {
+        let raw = card.body["scannedCategories"]?.array?.compactMap(\.string) ?? []
+        let parsed = raw.compactMap(BotDeviceDiscoveryCategory.init(rawValue:))
+        return parsed.isEmpty ? [.tv, .ble, .lan] : parsed
+    }
+
+    private var connected: [BotUIDeviceConnectedItem] {
+        liveConnectedOverride ?? BotUIDeviceConnectedItem.parseList(card.body["connected"])
+    }
+
+    private var candidates: [BotUIDeviceCandidateItem] {
+        liveCandidatesOverride ?? BotUIDeviceCandidateItem.parseList(card.body["candidates"])
+    }
+
+    private var troubleshooting: [BotUIDeviceTroubleshootingItem] {
+        liveTroubleshootingOverride ?? BotUIDeviceTroubleshootingItem.parseList(card.body["troubleshooting"])
     }
 
     var body: some View {
         BotCardSurface(category: .choice) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "dot.radiowaves.left.and.right")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(BotCardCategory.choice.ink(theme: theme))
-                    Text(title)
-                        .botCardTitle()
-                    Spacer(minLength: 4)
-                    if actions.rescanDeviceConnect != nil {
-                        Button(action: triggerRescan) {
-                            HStack(spacing: 4) {
-                                if rescanning {
-                                    ProgressView().controlSize(.mini)
-                                }
-                                Text(rescanning ? "扫描中…" : "重新扫描")
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(BotCardCategory.choice.ink(theme: theme))
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(rescanning)
-                        .accessibilityIdentifier("bot.card.device_connect.rescan")
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                BotCardHeading(
+                    icon: "dot.radiowaves.left.and.right",
+                    eyebrow: title,
+                    title: nil,
+                    detail: nil,
+                    category: .choice
+                ) {
+                    rescanButton
                 }
+                .padding(.bottom, 6)
+
                 if !connected.isEmpty {
-                    Text("已连接设备")
-                        .botCardEyebrow()
-                    ForEach(Array(connected.enumerated()), id: \.offset) { _, item in
-                        let itemID = item["id"]?.string ?? "device"
-                        let botID = item["botId"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(item["online"]?.bool == true ? Color.green : HomeSpec.textPlaceholder)
-                                .frame(width: 7, height: 7)
-                                .accessibilityIdentifier("bot.card.device_connect.online.\(itemID)")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item["name"]?.string ?? itemID)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(HomeSpec.textPrimary)
-                                    .lineLimit(1)
-                                if let endpoint = item["endpoint"]?.string, !endpoint.isEmpty {
-                                    Text(endpoint)
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(HomeSpec.textSecondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                            Spacer(minLength: 4)
-                            if !botID.isEmpty, let selectBot = actions.selectBot {
-                                actionChip("去对话", identifier: "bot.card.device_connect.chat.\(botID)") {
-                                    selectBot(botID)
-                                }
-                            }
-                        }
+                    sectionLabel(NativeText("已连接", "Connected"))
+                    ForEach(Array(connected.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { BotCardDivider() }
+                        connectedRow(item)
                     }
                 }
+
                 if !candidates.isEmpty {
-                    if !connected.isEmpty { Divider() }
-                    Text("附近设备")
-                        .botCardEyebrow()
-                    ForEach(Array(candidates.enumerated()), id: \.offset) { _, item in
-                        let itemID = item["id"]?.string ?? "candidate"
-                        let name = item["name"]?.string ?? itemID
-                        let category = item["category"]?.string ?? ""
-                        let transport = item["transport"]?.string ?? ""
-                        let address = item["address"]?.string
-                        let port = item["port"]?.int
-                        let peripheralId = item["peripheralId"]?.string
-                        let connectable = item["connectable"]?.bool != false
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(name)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(HomeSpec.textPrimary)
-                                    .lineLimit(1)
-                                if let address, !address.isEmpty {
-                                    Text(address)
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(HomeSpec.textSecondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                            Spacer(minLength: 4)
-                            if connectable, let connectHandler = actions.connectDeviceCandidate {
-                                let route = BotDeviceConnectCardBuilder.connectRoute(
-                                    category: category,
-                                    transport: transport,
-                                    name: name,
-                                    address: address
-                                )
-                                actionChip("连接", identifier: "bot.card.device_connect.connect.\(itemID)") {
-                                    connectHandler(
-                                        BotDeviceConnectCandidateAction(
-                                            route: route,
-                                            id: itemID,
-                                            name: name,
-                                            category: category,
-                                            transport: transport,
-                                            address: address,
-                                            port: port,
-                                            peripheralId: peripheralId
-                                        )
-                                    )
-                                }
-                            }
-                        }
+                    if !connected.isEmpty {
+                        BotCardDivider()
+                            .padding(.vertical, 4)
+                    }
+                    sectionLabel(NativeText("附近可连接", "Nearby"))
+                    ForEach(Array(candidates.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { BotCardDivider() }
+                        candidateRow(item)
                     }
                 }
-                if !troubleshooting.isEmpty {
-                    if !connected.isEmpty || !candidates.isEmpty { Divider() }
-                    Text(candidates.isEmpty ? "暂未发现附近新设备" : "需要额外操作")
-                        .botCardEyebrow()
-                    ForEach(Array(troubleshooting.enumerated()), id: \.offset) { _, item in
-                        if let label = item["label"]?.string, !label.isEmpty {
-                            let action = item["action"]?.string ?? ""
-                            HStack(alignment: .center, spacing: 6) {
-                                Text("·")
-                                    .foregroundStyle(HomeSpec.textSecondary)
-                                Text(label)
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(HomeSpec.textSecondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                if action == "open_manual_adb", let openManualADB = actions.openManualADB {
-                                    actionChip("手动输入 IP", identifier: "bot.card.device_connect.manual_ip") {
-                                        openManualADB()
-                                    }
-                                } else if action == "open_ble_settings", let openBLE = actions.openBluetoothSettings {
-                                    actionChip("去开启", identifier: "bot.card.device_connect.ble_settings") {
-                                        openBLE()
-                                    }
-                                } else if action == "open_discover", let openDiscover = actions.openDeviceDiscover {
-                                    actionChip("打开设备页", identifier: "bot.card.device_connect.open_discover") {
-                                        openDiscover()
-                                    }
-                                } else if action == "rescan", actions.rescanDeviceConnect != nil {
-                                    actionChip(rescanning ? "扫描中…" : "重新扫描",
-                                               identifier: "bot.card.device_connect.troubleshooting_rescan",
-                                               disabled: rescanning) {
-                                        triggerRescan()
-                                    }
-                                }
-                            }
-                        }
+
+                if candidates.isEmpty && !troubleshooting.isEmpty {
+                    if !connected.isEmpty {
+                        BotCardDivider()
+                            .padding(.vertical, 4)
                     }
+                    troubleshootingSection
                 }
             }
         }
-        .accessibilityIdentifier("bot.card.device_connect.\(row.id)")
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bot.card.device_connect")
+    }
+
+    private var rescanButton: some View {
+        Button {
+            performRescan()
+        } label: {
+            Group {
+                if rescanning {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(rescanning)
+        .padding(.vertical, -12)
+        .padding(.trailing, -12)
+        .accessibilityLabel(NativeText("重新扫描", "Rescan"))
+        .accessibilityIdentifier("bot.card.device_connect.rescan")
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(HomeSpec.textTertiary)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
+    }
+
+    private func connectedRow(_ item: BotUIDeviceConnectedItem) -> some View {
+        HStack(spacing: 10) {
+            ZStack(alignment: .bottomTrailing) {
+                Image(systemName: Self.iconName(for: item.category))
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .frame(width: 28, height: 28)
+                    .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Circle()
+                    .fill(item.online ? HomeSpec.success : HomeSpec.textTertiary.opacity(0.45))
+                    .frame(width: 8, height: 8)
+                    .overlay(Circle().strokeBorder(HomeSpec.surface, lineWidth: 1.5))
+                    .offset(x: 2, y: 2)
+            }
+            Text(item.name)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(HomeSpec.textPrimary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Button {
+                actions.selectBot(item.botId)
+            } label: {
+                Text(NativeText("去对话", "Chat"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 30)
+                    .background(HomeSpec.userBubble, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("bot.card.device_connect.chat.\(item.botId)")
+        }
+        .frame(minHeight: 44)
+    }
+
+    private func candidateRow(_ item: BotUIDeviceCandidateItem) -> some View {
+        #if canImport(PhoneDSHBLE) && canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+        let phase = discovery.connectStates[item.id] ?? .idle
+        #else
+        let phase: String = "idle"
+        #endif
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Image(systemName: Self.iconName(for: item.category))
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Text(item.name)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                #if canImport(PhoneDSHBLE) && canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+                candidateTrailingControl(item: item, phase: phase)
+                #else
+                Text(NativeText("连接", "Connect"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(HomeSpec.primaryButtonInk)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 30)
+                    .background(HomeSpec.primaryButton, in: Capsule())
+                #endif
+            }
+            .frame(minHeight: 44)
+
+            #if canImport(PhoneDSHBLE) && canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+            if case .connecting(let note) = phase {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text(note)
+                        .font(.system(size: 12))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                        .lineLimit(1)
+                }
+                .padding(.leading, 38)
+                .padding(.bottom, 4)
+            } else if case .failed(let message) = phase {
+                Text(message)
+                    .font(.system(size: 12))
+                    .foregroundStyle(NativeParityTokens.error)
+                    .lineLimit(2)
+                    .padding(.leading, 38)
+                    .padding(.bottom, 4)
+            }
+            #endif
+        }
+    }
+
+    #if canImport(PhoneDSHBLE) && canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+    @ViewBuilder
+    private func candidateTrailingControl(
+        item: BotUIDeviceCandidateItem,
+        phase: DeviceConnectPhase
+    ) -> some View {
+        switch phase {
+        case .connected(let botID):
+            if let botID {
+                Button {
+                    actions.selectBot(botID)
+                } label: {
+                    Text(NativeText("去对话", "Chat"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 30)
+                        .background(HomeSpec.userBubble, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text(NativeText("已连接", "Connected"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(HomeSpec.success)
+            }
+        case .connecting:
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 44, height: 44)
+        case .idle, .failed:
+            Button {
+                let candidate = BotDiscoveredCandidateDevice(
+                    id: item.id,
+                    name: item.name,
+                    category: item.category,
+                    transport: item.transport,
+                    address: item.address,
+                    port: item.port,
+                    peripheralId: item.peripheralId,
+                    connectable: item.connectable
+                )
+                discovery.connect(candidate: candidate) { route in
+                    switch route {
+                    case .openMetalioQR:
+                        actions.openMetalioConnectQR()
+                    case .openLANMCPConnect:
+                        actions.openLANMCPConnect()
+                    case .directADB, .directBLE:
+                        break
+                    }
+                }
+            } label: {
+                Text(NativeText("连接", "Connect"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(HomeSpec.primaryButtonInk)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 30)
+                    .background(HomeSpec.primaryButton, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!item.connectable)
+            .accessibilityIdentifier("bot.card.device_connect.connect.\(item.id)")
+        }
+    }
+    #endif
+
+    private var troubleshootingSection: some View {
+        let infoItems = troubleshooting.filter { $0.action == nil }
+        let actionItems = troubleshooting.filter { $0.action != nil }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(NativeText("暂未发现可连接的新设备", "No new nearby devices found"))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(HomeSpec.textSecondary)
+                .padding(.top, 4)
+
+            ForEach(infoItems) { item in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Circle()
+                        .fill(HomeSpec.textTertiary)
+                        .frame(width: 4, height: 4)
+                    Text(Self.localizedTroubleshootingLabel(item))
+                        .font(.system(size: 13))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            if !actionItems.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(actionItems) { item in
+                        Button {
+                            handleTroubleshootingAction(item.action)
+                        } label: {
+                            Text(Self.localizedTroubleshootingLabel(item))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(HomeSpec.textPrimary)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 32)
+                                .background(HomeSpec.userBubble, in: Capsule())
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(rescanning && item.action == "rescan")
+                        .accessibilityIdentifier("bot.card.device_connect.action.\(item.code)")
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+    }
+
+    private static func localizedTroubleshootingLabel(_ item: BotUIDeviceTroubleshootingItem) -> String {
+        switch item.code {
+        case "bluetooth":
+            return NativeText("确认设备已开机并开启手机蓝牙", "Make sure the device is powered on and Bluetooth is enabled")
+        case "same_wifi":
+            return NativeText("确认与手机连接同一 Wi-Fi 并开启网络调试", "Ensure both devices are on the same Wi-Fi with network debugging on")
+        case "manual_ip":
+            return NativeText("手动输入 IP 连接", "Connect by IP")
+        case "rescan":
+            return NativeText("重新扫描", "Rescan")
+        default:
+            return item.label
+        }
+    }
+
+    private func handleTroubleshootingAction(_ action: String?) {
+        switch action {
+        case "open_manual_adb":
+            actions.openManualADB()
+        case "open_discover":
+            actions.openDiscoverDevices()
+        case "rescan":
+            performRescan()
+        default:
+            break
+        }
+    }
+
+    private func performRescan() {
+        #if canImport(PhoneDSHBLE) && canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+        guard !rescanning else { return }
+        rescanning = true
+        let categories = scannedCategories
+        let currentQuery = query
+        Task { @MainActor in
+            let request = BotDeviceDiscoveryRequest(
+                query: currentQuery,
+                categories: categories,
+                timeoutMilliseconds: 4_000
+            )
+            let snapshot = await discovery.performLiveScan(request: request)
+            let merged = BotDeviceConnectCardBuilder.merge(
+                connected: snapshot.connected,
+                candidates: snapshot.candidates,
+                query: currentQuery
+            )
+            liveConnectedOverride = merged.connected.map {
+                BotUIDeviceConnectedItem(
+                    id: $0.id, name: $0.name, category: $0.category,
+                    transport: $0.transport, botId: $0.botId ?? "",
+                    online: $0.online, endpoint: $0.endpoint
+                )
+            }
+            liveCandidatesOverride = merged.candidates.map {
+                BotUIDeviceCandidateItem(
+                    id: $0.id, name: $0.name, category: $0.category,
+                    transport: $0.transport, address: $0.address,
+                    port: $0.port, peripheralId: $0.peripheralId,
+                    connectable: $0.connectable
+                )
+            }
+            if merged.candidates.isEmpty {
+                liveTroubleshootingOverride = BotDeviceConnectCardBuilder
+                    .defaultTroubleshooting(for: categories)
+                    .map { BotUIDeviceTroubleshootingItem(code: $0.code, label: $0.label, action: $0.action) }
+            } else {
+                liveTroubleshootingOverride = []
+            }
+            rescanning = false
+        }
+        #endif
+    }
+
+    private static func iconName(for category: String) -> String {
+        switch category {
+        case "tv": return "tv"
+        case "board": return "waveform.circle"
+        case "metalio": return "rectangle.portrait"
+        case "lan": return "network"
+        default: return "dot.radiowaves.left.and.right"
+        }
     }
 }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // ConnectorsPage: the 发现 page. Split into two tabs directly under the
 // navigation bar:
-//   - Left:  设备 (Devices) — 小智Link, Bluetooth peripherals, Mac/PC (PCLink),
-//            Android TV / ADB, and SSH hosts, each with step-by-step
-//            onboarding/connection guidance, live status, and a one-tap jump
-//            into its connection page.
+//   - Left:  设备 (Devices) — a live 「附近设备」 scan on top, the unified
+//            「智能硬件」 group (小智Link, Metalio E-Ink, Android TV), the
+//            「更多设备」 group (Bluetooth peripherals, Mac/PC PCLink, SSH), and
+//            each bound hardware unit as its own 1:1 row (open chat / reconnect
+//            / delete a single instance). Every category page also scans and
+//            connects inline.
 //   - Right: 连接器 (Connectors) — Gmail, QQ Mail, NetEase Mail, GitHub,
 //            Tencent Docs, Web search, Custom MCP servers, plus Plugins and
 //            tools.
@@ -15,6 +17,7 @@ import PhoneDSH
 import PhoneDSHADB
 import PhoneDSHBLE
 import PhoneDSHBot
+import PhoneDSHLAN
 import PhoneDSHMail
 import PhoneDSHPCLink
 import ProbeKit
@@ -36,6 +39,7 @@ enum DiscoverTab: String, CaseIterable, Identifiable {
 
 enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
     case xiaozhiLink
+    case metalioEInk
     case bluetoothPeripherals
     case computer
     case androidTV
@@ -43,12 +47,14 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
-    static let featuredHardware: [DiscoverDevice] = [.xiaozhiLink]
-    static let moreDevices: [DiscoverDevice] = [.bluetoothPeripherals, .computer, .androidTV, .sshHost]
+    /// `智能硬件` (exactly one section) — one Bot per physical hardware unit.
+    static let featuredHardware: [DiscoverDevice] = [.xiaozhiLink, .metalioEInk, .androidTV]
+    static let moreDevices: [DiscoverDevice] = [.bluetoothPeripherals, .computer, .sshHost]
 
     var icon: String {
         switch self {
         case .xiaozhiLink: return "waveform.circle.fill"
+        case .metalioEInk: return "book.pages.fill"
         case .bluetoothPeripherals: return "dot.radiowaves.left.and.right"
         case .computer: return "desktopcomputer"
         case .androidTV: return "tv"
@@ -62,6 +68,7 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
         case .bluetoothPeripherals: return Color(red: 0.16, green: 0.56, blue: 0.92)
         case .computer: return Color(red: 0.25, green: 0.58, blue: 0.45)
         case .androidTV: return Color(red: 0.90, green: 0.49, blue: 0.18)
+        case .metalioEInk: return Color(red: 0.22, green: 0.25, blue: 0.32)
         case .sshHost: return Color(red: 0.44, green: 0.44, blue: 0.48)
         }
     }
@@ -69,6 +76,7 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .xiaozhiLink: return NativeText("小智Link", "XiaoZhi Link")
+        case .metalioEInk: return NativeText("Metalio 墨水屏", "Metalio E-Ink 4 Plus")
         case .bluetoothPeripherals: return NativeText("蓝牙外设", "Bluetooth peripherals")
         case .computer: return NativeText("电脑（Mac / PC）", "Computer (Mac / PC)")
         case .androidTV: return NativeText("Android 电视 / 设备", "Android TV / Device")
@@ -81,6 +89,9 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
         case .xiaozhiLink:
             return NativeText("语音唤醒、灯效控制与 iPhone 屏幕操控",
                               "Voice wake, lighting & iPhone screen control")
+        case .metalioEInk:
+            return NativeText("对话写应用无线安装",
+                              "Write & install e-ink apps wirelessly")
         case .bluetoothPeripherals:
             return NativeText("标准 GATT 与 PDSH Link 蓝牙外设",
                               "Standard GATT & PDSH Link Bluetooth devices")
@@ -99,6 +110,7 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
     var transportTag: String {
         switch self {
         case .xiaozhiLink: return NativeText("蓝牙 + USB-C", "BLE + USB-C")
+        case .metalioEInk: return NativeText("局域网自动发现 · Open-Device HTTPS", "LAN Auto-Discovery · Open-Device HTTPS")
         case .bluetoothPeripherals: return NativeText("蓝牙 BLE", "Bluetooth BLE")
         case .computer: return NativeText("扫码配对 · PCLink", "QR Pair · PCLink")
         case .androidTV: return NativeText("局域网无线 ADB", "LAN Wireless ADB")
@@ -109,6 +121,7 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
     var primaryActionTitle: String {
         switch self {
         case .xiaozhiLink: return NativeText("打开蓝牙扫描并连接", "Scan & connect via Bluetooth")
+        case .metalioEInk: return NativeText("连接 Metalio 墨水屏", "Connect Metalio E-Ink")
         case .bluetoothPeripherals: return NativeText("扫描附近蓝牙设备", "Scan nearby Bluetooth devices")
         case .computer: return NativeText("前往电脑配对与管理", "Pair or manage computer")
         case .androidTV: return NativeText("扫描局域网电视 / ADB", "Scan LAN TVs / ADB")
@@ -144,6 +157,21 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
                     title: NativeText("开启 iPhone 屏幕操控（可选）", "Enable iPhone screen control (optional)"),
                     detail: NativeText("如需让小智帮你看屏幕和点按操作，将板子用 USB-C 接到 iPhone，下拉控制中心开启「屏幕镜像」，按需在设备详情里保存锁屏密码即可。",
                                        "To let the agent see and control your iPhone, plug the board into iPhone via USB-C, turn on Screen Mirroring in Control Center, and optionally save your passcode in the device page.")
+                ),
+            ]
+        case .metalioEInk:
+            return [
+                GuideStep(
+                    number: 1,
+                    title: NativeText("在墨水屏打开「传书 → Wi-Fi 传输」", "Open Transfer → Wi-Fi Transfer on Metalio"),
+                    detail: NativeText("确保墨水屏与手机连在同一局域网，打开「传书 → Wi-Fi 传输」，无需扫码，手机会自动发现附近的 Metalio 设备。",
+                                       "Connect Metalio and your phone to the same Wi-Fi, then open Transfer → Wi-Fi Transfer. No QR scan needed — your phone discovers nearby Metalio devices automatically.")
+                ),
+                GuideStep(
+                    number: 2,
+                    title: NativeText("点一下连接并在墨水屏点「允许」", "Tap to pair & tap Allow on Metalio"),
+                    detail: NativeText("点「配对连接」后，墨水屏会弹出配对请求，在设备端点「允许」即可完成 TLS 证书固定并进入「Metalio 墨水屏」对话；后续可直接一键连接。",
+                                       "Tap Pair, then tap Allow on the Metalio screen to pin TLS and open its Bot. Future connections take just one tap.")
                 ),
             ]
         case .bluetoothPeripherals:
@@ -229,6 +257,13 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
                            "If PhoneAgent does not appear, replug USB-C power and scan again nearby."),
                 NativeText("语音唤醒在后台也能保持监听；执行屏幕操控前需保持 USB-C 连接并开启屏幕镜像。",
                            "Wake-word listening stays active in the background; screen control requires USB-C and Screen Mirroring."),
+            ]
+        case .metalioEInk:
+            return [
+                NativeText("每台 Metalio 墨水屏都会绑定一台专属 Bot；重新连接只会更新这台设备，不会重复创建。",
+                           "Each Metalio E-Ink unit gets its own Bot; reconnecting updates that unit instead of creating a duplicate."),
+                NativeText("配对时请在墨水屏本地确认「允许」，App 不会显示任何验证码。",
+                           "Confirm Allow on the device itself — the app never shows a verification code."),
             ]
         case .bluetoothPeripherals:
             return [
@@ -331,6 +366,7 @@ struct ConnectorsPage: View {
     @State private var adbConfig = ADBSettings.shared.load()
     @State private var connectorService = MCPConnectorService.shared
     @State private var mailModel = MailConnectorModel.shared
+    @State private var discovery = DeviceDiscoveryCoordinator.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -353,6 +389,19 @@ struct ConnectorsPage: View {
         }
         .onAppear {
             adbConfig = ADBSettings.shared.load()
+            if selectedTab == .devices {
+                discovery.startDiscoverPageScan()
+            }
+        }
+        .onDisappear {
+            discovery.stopDiscoverPageScan()
+        }
+        .onChange(of: selectedTab) { _, tab in
+            if tab == .devices {
+                discovery.startDiscoverPageScan()
+            } else {
+                discovery.stopDiscoverPageScan()
+            }
         }
     }
 
@@ -375,13 +424,9 @@ struct ConnectorsPage: View {
 
     private var devicesList: some View {
         List {
-            DevicePanelShortcuts()
-                .listRowSeparator(.hidden)
-                .listSectionSeparator(.hidden)
+            nearbyDevicesSection
 
-            // Metalio open-device LAN pairing (#253) lives in the 设备 tab, in the
-            // slot the single-list Discover page used before the dual-tab split.
-            MetalioDiscoverShortcut()
+            DevicePanelShortcuts()
                 .listRowSeparator(.hidden)
                 .listSectionSeparator(.hidden)
 
@@ -428,6 +473,12 @@ struct ConnectorsPage: View {
                                  "XiaoZhi Link: power on and connect to PhoneAgent-xxxx over Bluetooth; add USB-C + Screen Mirroring for screen control.")
             )
             hintLine(
+                icon: "book.pages.fill",
+                tint: DiscoverDevice.metalioEInk.accentColor,
+                text: NativeText("Metalio 墨水屏：与手机在同一 Wi-Fi，点「配对连接」后在墨水屏点「允许」即可，无需验证码。",
+                                 "Metalio E-Ink: same Wi-Fi, tap Pair, then Allow on the device — no verification code.")
+            )
+            hintLine(
                 icon: "desktopcomputer",
                 tint: DiscoverDevice.computer.accentColor,
                 text: NativeText("电脑 / 电视 / SSH：点选对应设备查看接入步骤，支持扫码配对电脑与局域网自动发现电视。",
@@ -454,11 +505,36 @@ struct ConnectorsPage: View {
     private func deviceStatusBadge(for device: DiscoverDevice) -> (active: Bool, text: String) {
         switch device {
         case .xiaozhiLink:
-            let bleConnected = bleStore.devices.contains {
-                $0.state == "已连接" && TonoLinkPhoneControlSection.applies(to: $0.name)
+            let connectedNames = Set(
+                bleStore.devices
+                    .filter { $0.state == "已连接" && TonoLinkPhoneControlSection.applies(to: $0.name) }
+                    .map { $0.name.lowercased() }
+            )
+            if connectedNames.count > 1 {
+                return (true, String(format: NativeText("已连 %d 台", "%d connected"), connectedNames.count))
             }
-            if bleConnected || TonoLinkVoiceHost.shared.isArmed {
+            if !connectedNames.isEmpty || TonoLinkVoiceHost.shared.isArmed {
                 return (true, NativeText("已连接", "Connected"))
+            }
+            let boundCount = DeviceBotRegistry.shared.allTonoLinkBotIDs().count
+            if boundCount > 1 {
+                return (false, String(format: NativeText("已绑 %d 台", "%d bound"), boundCount))
+            }
+            if boundCount == 1 {
+                return (false, NativeText("已配对 · 离线", "Paired · Offline"))
+            }
+            return (false, NativeText("去接入", "Set up"))
+        case .metalioEInk:
+            let metalio = MetalioTransferModel.shared
+            if let active = metalio.activeHost, !active.isEmpty {
+                return (true, NativeText("已连接", "Connected"))
+            }
+            let boundCount = DeviceBotRegistry.shared.allMetalioBotIDs().count
+            if boundCount > 1 {
+                return (false, String(format: NativeText("已绑 %d 台", "%d bound"), boundCount))
+            }
+            if boundCount > 0 || !metalio.lastHost.isEmpty {
+                return (false, NativeText("已配对 · 离线", "Paired · Offline"))
             }
             return (false, NativeText("去接入", "Set up"))
         case .bluetoothPeripherals:
@@ -475,8 +551,15 @@ struct ConnectorsPage: View {
                 ? (true, NativeText("在线", "Online"))
                 : (false, NativeText("离线", "Offline"))
         case .androidTV:
+            let boundCount = DeviceBotRegistry.shared.allAndroidTVBotIDs().count
+            if boundCount > 1 {
+                return (true, String(format: NativeText("已绑 %d 台", "%d bound"), boundCount))
+            }
             if adbConfig.enabled && !adbConfig.host.isEmpty {
                 return (true, NativeText("已配置", "Configured"))
+            }
+            if boundCount == 1 {
+                return (false, NativeText("已配对", "Paired"))
             }
             return (false, NativeText("去发现", "Discover"))
         case .sshHost:
@@ -510,6 +593,171 @@ struct ConnectorsPage: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("discover.device.\(device.rawValue)")
+    }
+
+    private var nearbyDevicesSection: some View {
+        Section {
+            if discovery.nearbyCandidates.isEmpty {
+                if discovery.scanning {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(NativeText("正在扫描附近设备…", "Scanning nearby devices…"))
+                            .font(.system(size: 14))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                    }
+                    .padding(.vertical, 6)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(NativeText("暂未发现附近设备", "No nearby devices found"))
+                            .font(.system(size: 14))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                        HStack(spacing: 8) {
+                            Button {
+                                pushedDevice = .bluetoothPeripherals
+                            } label: {
+                                Text(NativeText("蓝牙", "Bluetooth"))
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(HomeSpec.textPrimary)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 32)
+                                    .background(HomeSpec.userBubble, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            Button {
+                                pushedDevice = .androidTV
+                            } label: {
+                                Text(NativeText("手动 IP", "Manual IP"))
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(HomeSpec.textPrimary)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 32)
+                                    .background(HomeSpec.userBubble, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            } else {
+                ForEach(discovery.nearbyCandidates, id: \.id) { candidate in
+                    nearbyCandidateRow(candidate)
+                }
+            }
+        } header: {
+            HStack {
+                sectionHeader(NativeText("附近设备", "Nearby devices"))
+                Spacer(minLength: 8)
+                if discovery.scanning {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text(NativeText("扫描中", "Scanning"))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                    }
+                } else {
+                    Button {
+                        discovery.startDiscoverPageScan()
+                    } label: {
+                        Text(NativeText("重新扫描", "Rescan"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("discover.nearby.rescan")
+                }
+            }
+        }
+        .listRowSeparator(.hidden)
+        .listSectionSeparator(.hidden)
+    }
+
+    private func nearbyCandidateRow(_ candidate: BotDiscoveredCandidateDevice) -> some View {
+        let phase = discovery.connectStates[candidate.id] ?? .idle
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                Image(systemName: discoverCategoryIcon(candidate.category))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .frame(width: 34, height: 34)
+                    .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text(candidate.name)
+                    .font(.system(size: HomeSpec.bodySize, weight: .medium))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                switch phase {
+                case .connected(let botID):
+                    if let botID {
+                        Button {
+                            Task {
+                                try? await ChatModel.shared.botRuntime?.select(botID)
+                            }
+                        } label: {
+                            Text(NativeText("去对话", "Chat"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(HomeSpec.textPrimary)
+                                .padding(.horizontal, 14)
+                                .frame(height: 32)
+                                .background(HomeSpec.userBubble, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text(NativeText("已连接", "Connected"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(HomeSpec.success)
+                    }
+                case .connecting:
+                    ProgressView()
+                        .controlSize(.small)
+                case .idle, .failed:
+                    Button {
+                        discovery.connect(candidate: candidate) { route in
+                            switch route {
+                            case .openMetalioQR:
+                                pushedDevice = .metalioEInk
+                            case .openLANMCPConnect:
+                                pushedConnector = .mcp
+                            case .directADB, .directBLE:
+                                break
+                            }
+                        }
+                    } label: {
+                        Text(NativeText("连接", "Connect"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(HomeSpec.primaryButtonInk)
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(HomeSpec.primaryButton, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("discover.nearby.connect.\(candidate.id)")
+                }
+            }
+            if case .connecting(let note) = phase {
+                Text(note)
+                    .font(.system(size: 12))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .padding(.leading, 46)
+            } else if case .failed(let message) = phase {
+                Text(message)
+                    .font(.system(size: 12))
+                    .foregroundStyle(NativeParityTokens.error)
+                    .padding(.leading, 46)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func discoverCategoryIcon(_ category: String) -> String {
+        switch category {
+        case "tv": return "tv"
+        case "board": return "waveform.circle"
+        case "metalio": return "rectangle.portrait"
+        case "lan": return "network"
+        default: return "dot.radiowaves.left.and.right"
+        }
     }
 
     // MARK: - Right Tab: Connectors
@@ -640,92 +888,148 @@ struct ConnectorsPage: View {
 
 // MARK: - Device Onboarding & Connection Guide Page
 
+private enum DiscoverConnectionPhase {
+    case connected
+    case pairedOffline
+    case unpaired
+}
+
+/// One bound hardware unit: exactly one physical device with exactly one Bot.
+private struct BoundHardwareUnit: Identifiable {
+    let id: String
+    let botID: String?
+    let displayTitle: String
+    let hardwareDetail: String
+    let isOnline: Bool
+    let blePeripheralID: UUID?
+    let boardName: String?
+    let tvHost: String?
+    let tvPort: UInt16?
+    let tvSerial: String?
+    let hardwareDeviceID: String?
+}
+
 private struct DiscoverDeviceGuidePage: View {
     let device: DiscoverDevice
+    var onCloseSheet: (() -> Void)? = nil
 
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.workspaceModels) private var workspaceModels
     @State private var bleStore = BLEDeviceStore.shared
     @State private var sshStore = SSHSettingsStore.shared
     @State private var adbConfig = ADBSettings.shared.load()
+    @State private var discovery = DeviceDiscoveryCoordinator.shared
+    @State private var metalioModel = MetalioTransferModel.shared
+    @State private var metalioLanDiscovery = LANDeviceDiscovery()
+    @State private var tvScanning = false
+    @State private var nearbyTVCandidates: [BotDiscoveredCandidateDevice] = []
+    @State private var tvScanTask: Task<Void, Never>?
+    @State private var connectingBLEID: UUID?
     @State private var openPrimaryDestination = false
-    #if DEBUG
-    @State private var openSecondaryDestination = false
-    #endif
+    @State private var guideExpanded = false
+    @State private var showDeleteConfirm = false
+    @State private var pendingDeleteUnit: BoundHardwareUnit?
+    @State private var showTVMotionController = false
+    @State private var tvRemoteTarget: (host: String, port: UInt16)?
+    @State private var xiaozhiConnecting = false
+    @State private var xiaozhiInlineError = ""
+    @State private var xiaozhiConnectTask: Task<Void, Never>?
+    @State private var reconnectingUnitID: String?
+    @State private var unitErrors: [String: String] = [:]
+    @State private var unitReconnectTask: Task<Void, Never>?
+    @State private var refreshNonce = 0
+
+    /// Hardware categories following the 1 Hardware Device <-> 1 Dedicated Bot contract.
+    /// The Discover entry is always a Fresh New Connection so a 2nd/3rd unit can be added
+    /// any time, while every already-bound unit renders in its own 1:1 row with targeted
+    /// reconnect and single-instance delete.
+    private var isMultiHardwareCategory: Bool {
+        device == .xiaozhiLink || device == .androidTV || device == .metalioEInk
+    }
+
+    private var canDeleteLegacySingleDevice: Bool {
+        guard !isMultiHardwareCategory, connectionPhase != .unpaired else { return false }
+        return device == .computer
+    }
 
     var body: some View {
+        let _ = refreshNonce
+        let units = isMultiHardwareCategory ? boundHardwareUnits : []
         List {
-            Section {
-                heroCard
-            }
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
-
-            if !statusRows.isEmpty {
+            if isMultiHardwareCategory {
+                multiHardwareSections(units: units)
+            } else {
                 Section {
-                    ForEach(Array(statusRows.enumerated()), id: \.offset) { _, item in
-                        HStack {
-                            Text(item.label)
-                                .font(.system(size: 15))
-                                .foregroundStyle(HomeSpec.textPrimary)
-                            Spacer(minLength: 8)
-                            Text(verbatim: item.value)
-                                .font(.system(size: 14, weight: item.highlight ? .medium : .regular))
-                                .foregroundStyle(item.highlight ? HomeSpec.success : HomeSpec.textSecondary)
-                                .lineLimit(1)
+                    legacyHeroCard
+                }
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
+
+                if !legacyStatusRows.isEmpty {
+                    Section {
+                        ForEach(Array(legacyStatusRows.enumerated()), id: \.offset) { _, item in
+                            HStack {
+                                Text(item.label)
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(HomeSpec.textPrimary)
+                                Spacer(minLength: 8)
+                                Text(verbatim: item.value)
+                                    .font(.system(size: 14, weight: item.highlight ? .medium : .regular))
+                                    .foregroundStyle(item.highlight ? HomeSpec.success : HomeSpec.textSecondary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.vertical, 2)
                         }
-                        .padding(.vertical, 2)
-                    }
-                } header: {
-                    sectionHeader(NativeText("当前连接状态", "Current status"))
-                }
-            }
-
-            Section {
-                ForEach(device.guideSteps) { step in
-                    stepRow(step)
-                }
-            } header: {
-                sectionHeader(NativeText("如何接入与连接", "How to onboard & connect"))
-            }
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
-
-            Section {
-                ForEach(Array(device.tips.enumerated()), id: \.offset) { _, tip in
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "lightbulb.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.orange)
-                            .padding(.top, 2)
-                        Text(tip)
-                            .font(.system(size: 14))
-                            .foregroundStyle(HomeSpec.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.vertical, 2)
-                }
-            } header: {
-                sectionHeader(NativeText("连接提示", "Connection tips"))
-            }
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
-
-            #if DEBUG
-            if device == .xiaozhiLink {
-                Section {
-                    Button {
-                        openSecondaryDestination = true
-                    } label: {
-                        SettingsRowLabel(
-                            title: NativeText("USB 固件更新（DEBUG）", "USB firmware update (DEBUG)"),
-                            icon: "arrow.down.circle"
+                    } header: {
+                        sectionHeader(
+                            connectionPhase == .pairedOffline
+                                ? NativeText("已保存的连接记录", "Saved connection")
+                                : NativeText("实时连接信息", "Live connection")
                         )
                     }
-                } header: {
-                    sectionHeader(NativeText("更多工具", "More tools"))
+                }
+
+                if connectionPhase == .unpaired {
+                    setupGuideAndTipsSections
+                } else {
+                    Section {
+                        Button {
+                            openPrimaryDestination = true
+                        } label: {
+                            SettingsRowLabel(
+                                title: manageRowLabel,
+                                icon: device.icon
+                            )
+                        }
+
+                        DisclosureGroup(isExpanded: $guideExpanded) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                ForEach(device.guideSteps) { step in
+                                    stepRow(step)
+                                }
+                            }
+                            .padding(.top, 6)
+                        } label: {
+                            Text(NativeText("查看接入指引", "View setup guide"))
+                                .font(.system(size: 15))
+                                .foregroundStyle(HomeSpec.textSecondary)
+                        }
+                    }
+                }
+
+                if canDeleteLegacySingleDevice {
+                    Section {
+                        Button(role: .destructive) {
+                            showDeleteConfirm = true
+                        } label: {
+                            Text(NativeText("删除设备", "Delete device"))
+                                .font(.system(size: 15, weight: .medium))
+                                .frame(maxWidth: .infinity, alignment: .center)
+                        }
+                        .accessibilityIdentifier("discover.device.guide.delete")
+                    }
                 }
             }
-            #endif
         }
         .homeGroupedList()
         .listSectionSpacing(16)
@@ -734,57 +1038,1362 @@ private struct DiscoverDeviceGuidePage: View {
         .navigationDestination(isPresented: $openPrimaryDestination) {
             primaryDestination
         }
-        #if DEBUG
-        .navigationDestination(isPresented: $openSecondaryDestination) {
-            secondaryDestination
+        .fullScreenCover(isPresented: $showTVMotionController) {
+            TVMotionControllerView(
+                initialHost: tvRemoteTarget?.host ?? adbConfig.host,
+                initialPort: Int(tvRemoteTarget?.port ?? adbConfig.port)
+            )
         }
-        #endif
+        .alert(
+            NativeText(
+                "删除 \(pendingDeleteUnit?.displayTitle ?? device.title)？",
+                "Delete \(pendingDeleteUnit?.displayTitle ?? device.title)?"
+            ),
+            isPresented: Binding(
+                get: { pendingDeleteUnit != nil },
+                set: { if !$0 { pendingDeleteUnit = nil } }
+            )
+        ) {
+            Button(NativeText("取消", "Cancel"), role: .cancel) {
+                pendingDeleteUnit = nil
+            }
+            Button(NativeText("删除", "Delete"), role: .destructive) {
+                if let unit = pendingDeleteUnit {
+                    pendingDeleteUnit = nil
+                    Task { await deleteSingleBoundUnit(unit) }
+                }
+            }
+        } message: {
+            Text(
+                NativeText(
+                    "将仅断开并移除这台硬件及其专属「\(pendingDeleteUnit?.displayTitle ?? device.title)」Bot，不影响其他已绑定设备。",
+                    "This disconnects and removes only this device and its dedicated \(pendingDeleteUnit?.displayTitle ?? device.title) Bot, leaving other devices intact."
+                )
+            )
+        }
+        .alert(
+            NativeText("删除 \(device.title)？", "Delete \(device.title)?"),
+            isPresented: $showDeleteConfirm
+        ) {
+            Button(NativeText("取消", "Cancel"), role: .cancel) {}
+            Button(NativeText("删除", "Delete"), role: .destructive) {
+                Task { await deleteLegacyDevice() }
+            }
+        } message: {
+            Text(
+                NativeText(
+                    "将断开连接并清除本机保存的设备配置。",
+                    "This disconnects the device and clears saved configuration on this iPhone."
+                )
+            )
+        }
         .onAppear {
             adbConfig = ADBSettings.shared.load()
+            refreshNonce &+= 1
+            startInlineCategoryScan()
+        }
+        .onDisappear {
+            stopInlineCategoryScan()
+            xiaozhiConnectTask?.cancel()
+            xiaozhiConnectTask = nil
+            unitReconnectTask?.cancel()
+            unitReconnectTask = nil
+            connectingBLEID = nil
+            if xiaozhiConnecting || reconnectingUnitID != nil {
+                bleStore.stopScan()
+                xiaozhiConnecting = false
+                reconnectingUnitID = nil
+            }
         }
     }
 
-    private var heroCard: some View {
-        VStack(spacing: 14) {
-            DiscoverDeviceIcon(device: device, size: 58)
-                .padding(.top, 6)
+    @ViewBuilder
+    private var setupGuideAndTipsSections: some View {
+        Section {
+            ForEach(device.guideSteps) { step in
+                stepRow(step)
+            }
+        } header: {
+            sectionHeader(NativeText("如何接入与连接", "How to onboard & connect"))
+        }
+        .listRowSeparator(.hidden)
+        .listSectionSeparator(.hidden)
 
-            VStack(spacing: 5) {
-                Text(device.title)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                Text(device.subtitle)
+        Section {
+            ForEach(Array(device.tips.enumerated()), id: \.offset) { _, tip in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "lightbulb.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.orange)
+                        .padding(.top, 2)
+                    Text(tip)
+                        .font(.system(size: 14))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            sectionHeader(NativeText("连接提示", "Connection tips"))
+        }
+        .listRowSeparator(.hidden)
+        .listSectionSeparator(.hidden)
+    }
+
+    // MARK: - Multi-Hardware Sections (System Wi-Fi / Bluetooth Style)
+
+    @ViewBuilder
+    private func multiHardwareSections(units: [BoundHardwareUnit]) -> some View {
+        if !units.isEmpty {
+            Section {
+                ForEach(units) { unit in
+                    boundUnitRow(unit)
+                }
+            } header: {
+                sectionHeader(
+                    String(
+                        format: NativeText("已绑定（%d）", "Bound (%d)"),
+                        units.count
+                    )
+                )
+            }
+            .listRowSeparator(.hidden)
+            .listSectionSeparator(.hidden)
+        }
+
+        if device == .metalioEInk, metalioModel.isPairing || !metalioModel.pairingStatusText.isEmpty {
+            inlineMetalioPairingSection
+        }
+
+        inlineNearbyDevicesSection(units: units)
+
+        compactMultiHardwareFooterSection(hasBoundUnits: !units.isEmpty)
+    }
+
+    /// The Metalio pairing turn is confirmed on the device itself (2-step
+    /// on-device "允许"), so the app never renders a verification code.
+    private var inlineMetalioPairingSection: some View {
+        Section {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text(metalioModel.pairingStatusText.isEmpty
+                     ? NativeText("正在发起配对…", "Starting pairing…")
+                     : metalioModel.pairingStatusText)
                     .font(.system(size: 14))
-                    .foregroundStyle(HomeSpec.textPlaceholder)
-                    .multilineTextAlignment(.center)
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button(NativeText("取消", "Cancel")) {
+                    metalioModel.cancelLanPairing()
+                    refreshNonce &+= 1
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("discover.metalio.inlinePairingCancel")
+            }
+            .padding(.vertical, 4)
+        } header: {
+            sectionHeader(NativeText("正在配对", "Pairing"))
+        }
+        .listRowSeparator(.hidden)
+        .listSectionSeparator(.hidden)
+    }
+
+    private func inlineNearbyDevicesSection(units: [BoundHardwareUnit]) -> some View {
+        Section {
+            switch device {
+            case .metalioEInk:
+                metalioInlineNearbyRows
+            case .androidTV:
+                androidTVInlineNearbyRows
+            case .xiaozhiLink:
+                xiaozhiInlineNearbyRows(boundUnits: units)
+            default:
+                EmptyView()
+            }
+        } header: {
+            HStack {
+                sectionHeader(NativeText("附近的设备", "Nearby devices"))
+                Spacer(minLength: 8)
+                if isInlineCategoryScanning {
+                    HStack(spacing: 5) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text(NativeText("扫描中", "Scanning"))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                    }
+                } else {
+                    Button {
+                        startInlineCategoryScan()
+                    } label: {
+                        Text(NativeText("重新扫描", "Rescan"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("discover.category.nearby.rescan")
+                }
+            }
+        }
+        .listRowSeparator(.hidden)
+        .listSectionSeparator(.hidden)
+    }
+
+    private var isInlineCategoryScanning: Bool {
+        switch device {
+        case .metalioEInk: return metalioLanDiscovery.scanning
+        case .androidTV: return tvScanning
+        case .xiaozhiLink: return bleStore.scanning
+        default: return false
+        }
+    }
+
+    private var filteredMetalioLANCandidates: [LANDeviceCandidate] {
+        let activeNormalized = BotDeviceConnectCardBuilder.normalizedLANHost(from: metalioModel.activeHost)
+        return metalioLanDiscovery.candidates
+            .filter { candidate in
+                let host = candidate.url.host?.lowercased() ?? ""
+                let name = candidate.name.lowercased()
+                let isMetalio = host.hasPrefix("metalio") || host.contains("metalio") || name.contains("metalio")
+                guard isMetalio else { return false }
+                if let activeNormalized,
+                   let candNorm = BotDeviceConnectCardBuilder.normalizedLANHost(from: host),
+                   candNorm == activeNormalized {
+                    return false
+                }
+                return true
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    @ViewBuilder
+    private var metalioInlineNearbyRows: some View {
+        let candidates = filteredMetalioLANCandidates
+        if candidates.isEmpty {
+            inlineNearbyStatusRow(
+                scanning: metalioLanDiscovery.scanning,
+                scanningText: NativeText("正在搜索同一局域网设备…", "Searching devices on this Wi-Fi…"),
+                emptyText: NativeText("未发现附近设备", "No nearby devices found")
+            )
+        } else {
+            ForEach(candidates) { candidate in
+                let urlString = candidate.url.absoluteString
+                let enrolled = metalioModel.hasEnrolledCredentials(forURL: urlString)
+                let host = candidate.url.host ?? ""
+                let port = candidate.url.port ?? 443
+                let busy = metalioModel.connecting || metalioModel.isPairing
+
+                HStack(spacing: 12) {
+                    Image(systemName: enrolled ? "lock.shield.fill" : "rectangle.portrait")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(enrolled ? HomeSpec.success : HomeSpec.textPrimary)
+                        .frame(width: 34, height: 34)
+                        .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(candidate.name)
+                            .font(.system(size: HomeSpec.bodySize, weight: .medium))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                            .lineLimit(1)
+                        Text(port == 443 ? host : "\(host):\(port)")
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    if enrolled {
+                        Button {
+                            Task {
+                                do {
+                                    let snap = try await metalioModel.connectEnrolledOpenDevice(urlString: urlString)
+                                    let label = metalioModel.openDeviceMeta?.title
+                                    let deviceID = metalioModel.openDeviceMeta?.deviceId
+                                    if let botID = await DeviceBotRegistry.shared.ensureMetalioBot(
+                                        host: snap.host,
+                                        deviceID: deviceID,
+                                        label: label
+                                    ) {
+                                        discovery.refreshConnectedDevices()
+                                        refreshNonce &+= 1
+                                        await ChatModel.shared.botRuntime?.rosterModel.select(botID)
+                                        onCloseSheet?()
+                                    }
+                                } catch {
+                                    refreshNonce &+= 1
+                                }
+                            }
+                        } label: {
+                            Text(NativeText("一键连接", "Connect"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(HomeSpec.primaryButtonInk)
+                                .padding(.horizontal, 14)
+                                .frame(height: 32)
+                                .background(HomeSpec.primaryButton, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy)
+                        .accessibilityIdentifier("discover.metalio.nearby.oneTap.\(host)")
+                    } else {
+                        Button {
+                            Task {
+                                let ok = await metalioModel.startLanPairing(
+                                    host: host,
+                                    port: port,
+                                    onConnected: onCloseSheet
+                                )
+                                if ok {
+                                    refreshNonce &+= 1
+                                }
+                            }
+                        } label: {
+                            Text(NativeText("配对连接", "Pair"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(HomeSpec.primaryButtonInk)
+                                .padding(.horizontal, 14)
+                                .frame(height: 32)
+                                .background(HomeSpec.primaryButton, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy || host.isEmpty)
+                        .accessibilityIdentifier("discover.metalio.nearby.pair.\(host)")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        if !metalioModel.errorText.isEmpty {
+            Text(metalioModel.errorText)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var androidTVInlineNearbyRows: some View {
+        if nearbyTVCandidates.isEmpty {
+            inlineNearbyStatusRow(
+                scanning: tvScanning,
+                scanningText: NativeText("正在搜索同一局域网设备…", "Searching devices on this Wi-Fi…"),
+                emptyText: NativeText("未发现附近设备", "No nearby devices found")
+            )
+        } else {
+            ForEach(nearbyTVCandidates, id: \.id) { candidate in
+                let phase = discovery.connectStates[candidate.id] ?? .idle
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "tv")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                            .frame(width: 34, height: 34)
+                            .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(candidate.name)
+                                .font(.system(size: HomeSpec.bodySize, weight: .medium))
+                                .foregroundStyle(HomeSpec.textPrimary)
+                                .lineLimit(1)
+                            if let addr = candidate.address {
+                                Text("\(addr):\(candidate.port ?? 5555)")
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(HomeSpec.textSecondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        switch phase {
+                        case .connected(let botID):
+                            if let botID {
+                                Button {
+                                    Task {
+                                        try? await ChatModel.shared.botRuntime?.rosterModel.select(botID)
+                                        onCloseSheet?()
+                                    }
+                                } label: {
+                                    Text(NativeText("去对话", "Chat"))
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(HomeSpec.textPrimary)
+                                        .padding(.horizontal, 14)
+                                        .frame(height: 32)
+                                        .background(HomeSpec.userBubble, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Text(NativeText("已连接", "Connected"))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(HomeSpec.success)
+                            }
+                        case .connecting:
+                            ProgressView().controlSize(.small)
+                        case .idle, .failed:
+                            Button {
+                                discovery.connect(candidate: candidate)
+                                refreshNonce &+= 1
+                            } label: {
+                                Text(NativeText("连接", "Connect"))
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(HomeSpec.primaryButtonInk)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 32)
+                                    .background(HomeSpec.primaryButton, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("discover.tv.nearby.connect.\(candidate.id)")
+                        }
+                    }
+                    if case .connecting(let note) = phase {
+                        Text(note)
+                            .font(.system(size: 12))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                            .padding(.leading, 46)
+                    } else if case .failed(let message) = phase {
+                        Text(message)
+                            .font(.system(size: 12))
+                            .foregroundStyle(NativeParityTokens.error)
+                            .padding(.leading, 46)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func xiaozhiInlineNearbyRows(boundUnits: [BoundHardwareUnit]) -> some View {
+        let onlineNames = Set(boundUnits.filter(\.isOnline).compactMap { $0.boardName?.lowercased() })
+        let candidates = bleStore.devices
+            .filter { dev in
+                TonoLinkPhoneControlSection.applies(to: dev.name)
+                    && dev.state == "未连接"
+                    && !onlineNames.contains(dev.name.lowercased())
+            }
+            .sorted { $0.rssi > $1.rssi }
+
+        if candidates.isEmpty {
+            inlineNearbyStatusRow(
+                scanning: bleStore.scanning,
+                scanningText: NativeText("正在搜索附近蓝牙设备…", "Searching nearby Bluetooth devices…"),
+                emptyText: NativeText("未发现附近设备", "No nearby devices found")
+            )
+        } else {
+            ForEach(candidates) { dev in
+                let isBusy = connectingBLEID == dev.id || xiaozhiConnecting
+                HStack(spacing: 12) {
+                    Image(systemName: "waveform.circle")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .frame(width: 34, height: 34)
+                        .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text(dev.name)
+                        .font(.system(size: HomeSpec.bodySize, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if connectingBLEID == dev.id {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button {
+                            connectInlineXiaozhiBoard(dev)
+                        } label: {
+                            Text(NativeText("连接", "Connect"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(HomeSpec.primaryButtonInk)
+                                .padding(.horizontal, 14)
+                                .frame(height: 32)
+                                .background(HomeSpec.primaryButton, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isBusy)
+                        .accessibilityIdentifier("discover.xiaozhi.nearby.connect.\(dev.name)")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        if !xiaozhiInlineError.isEmpty {
+            Text(xiaozhiInlineError)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let alertMessage = BluetoothDevicesPage.statusAlertMessage(bleStore.status) {
+            Text(alertMessage)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func inlineNearbyStatusRow(scanning: Bool, scanningText: String, emptyText: String) -> some View {
+        HStack(spacing: 8) {
+            if scanning {
+                ProgressView().controlSize(.small)
+                Text(scanningText)
+                    .font(.system(size: 14))
+                    .foregroundStyle(HomeSpec.textSecondary)
+            } else {
+                Text(emptyText)
+                    .font(.system(size: 14))
+                    .foregroundStyle(HomeSpec.textSecondary)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func compactMultiHardwareFooterSection(hasBoundUnits: Bool) -> some View {
+        Section {
+            if device == .metalioEInk {
+                Button {
+                    openPrimaryDestination = true
+                } label: {
+                    SettingsRowLabel(
+                        title: NativeText("手动输入地址", "Enter address manually"),
+                        icon: "keyboard"
+                    )
+                }
+                .accessibilityIdentifier("discover.metalio.manualFallback")
+            } else if device == .androidTV {
+                Button {
+                    openPrimaryDestination = true
+                } label: {
+                    SettingsRowLabel(
+                        title: NativeText("手动输入 IP / 端口", "Enter IP / port manually"),
+                        icon: "keyboard"
+                    )
+                }
+                .accessibilityIdentifier("discover.tv.manualFallback")
+            } else if device == .xiaozhiLink && hasBoundUnits {
+                Button {
+                    openPrimaryDestination = true
+                } label: {
+                    SettingsRowLabel(
+                        title: NativeText("蓝牙与控制设置", "Bluetooth & device controls"),
+                        icon: device.icon
+                    )
+                }
+            }
+
+            DisclosureGroup(isExpanded: $guideExpanded) {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(device.guideSteps) { step in
+                        stepRow(step)
+                    }
+                }
+                .padding(.top, 6)
+            } label: {
+                Text(NativeText("查看接入指引", "View setup guide"))
+                    .font(.system(size: 15))
+                    .foregroundStyle(HomeSpec.textSecondary)
+            }
+        }
+    }
+
+    private func startInlineCategoryScan() {
+        switch device {
+        case .metalioEInk:
+            metalioLanDiscovery.start()
+        case .androidTV:
+            tvScanTask?.cancel()
+            tvScanning = true
+            tvScanTask = Task { @MainActor in
+                let snapshot = await discovery.performLiveScan(
+                    request: BotDeviceDiscoveryRequest(
+                        query: nil,
+                        categories: [.tv],
+                        timeoutMilliseconds: 4_500
+                    )
+                )
+                guard !Task.isCancelled else { return }
+                let merged = BotDeviceConnectCardBuilder.merge(
+                    connected: snapshot.connected,
+                    candidates: snapshot.candidates,
+                    query: nil
+                )
+                nearbyTVCandidates = merged.candidates
+                tvScanning = false
+            }
+        case .xiaozhiLink:
+            bleStore.scan()
+        default:
+            break
+        }
+    }
+
+    private func stopInlineCategoryScan() {
+        switch device {
+        case .metalioEInk:
+            metalioLanDiscovery.stop()
+            metalioModel.cancelLanPairing()
+        case .androidTV:
+            tvScanTask?.cancel()
+            tvScanTask = nil
+            tvScanning = false
+        case .xiaozhiLink:
+            bleStore.stopScan()
+        default:
+            break
+        }
+    }
+
+    private func connectInlineXiaozhiBoard(_ dev: BLEDeviceStore.Device) {
+        guard !xiaozhiConnecting else { return }
+        xiaozhiConnectTask?.cancel()
+        xiaozhiInlineError = ""
+        xiaozhiConnecting = true
+        connectingBLEID = dev.id
+        xiaozhiConnectTask = Task { @MainActor in
+            defer {
+                bleStore.stopScan()
+                xiaozhiConnecting = false
+                connectingBLEID = nil
+                xiaozhiConnectTask = nil
+            }
+            bleStore.stopScan()
+            bleStore.connect(dev.id)
+            for _ in 0..<32 {
+                if Task.isCancelled { return }
+                if let matched = bleStore.devices.first(where: { $0.id == dev.id && $0.state == "已连接" }) {
+                    TonoLinkVoiceHost.shared.connectToBoard(peripheralID: matched.id, name: matched.name)
+                    if let botID = await DeviceBotRegistry.shared.ensureBoardBot(name: matched.name) {
+                        discovery.refreshConnectedDevices()
+                        refreshNonce &+= 1
+                        try? await ChatModel.shared.botRuntime?.rosterModel.select(botID)
+                        onCloseSheet?()
+                    }
+                    return
+                }
+                if let alertMessage = BluetoothDevicesPage.statusAlertMessage(bleStore.status) {
+                    xiaozhiInlineError = alertMessage
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            if !Task.isCancelled {
+                xiaozhiInlineError = NativeText(
+                    "连接小智 Link 超时，请确认设备已通电并靠近手机后重试。",
+                    "Connection to XiaoZhi Link timed out. Make sure it is powered on and nearby."
+                )
+            }
+        }
+    }
+
+    // MARK: - Per-Device Bound Unit Rows (1 Hardware Device <-> 1 Dedicated Bot)
+
+    private var boundHardwareUnits: [BoundHardwareUnit] {
+        let registry = DeviceBotRegistry.shared
+        let rosterBots = ChatModel.shared.botRuntime?.rosterModel.bots ?? []
+        let rosterNameByID = Dictionary(uniqueKeysWithValues: rosterBots.map { ($0.id, $0.name) })
+
+        switch device {
+        case .xiaozhiLink:
+            var units: [BoundHardwareUnit] = []
+            var seenBoards = Set<String>()
+            var seenBots = Set<String>()
+            let voiceBoard = TonoLinkVoiceHost.shared.activeBoardName
+
+            for botID in registry.allTonoLinkBotIDs() {
+                guard seenBots.insert(botID).inserted else { continue }
+                let linkedDev = registry.device(forBot: botID)
+                let resolvedBoard = registry.boardName(forBot: botID) ?? linkedDev?.name
+                let bleMatch = linkedDev ?? resolvedBoard.flatMap { name in
+                    bleStore.devices.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+                }
+                let displayBoard = bleMatch?.name ?? resolvedBoard ?? NativeText("小智Link", "XiaoZhi Link")
+                let botName = rosterNameByID[botID] ?? DeviceBotText.boardName
+                let isOnline = (bleMatch?.state == "已连接")
+                    || (voiceBoard != nil && voiceBoard!.caseInsensitiveCompare(displayBoard) == .orderedSame)
+                seenBoards.insert(displayBoard.lowercased())
+                units.append(
+                    BoundHardwareUnit(
+                        id: "xiaozhi-bot:\(botID)",
+                        botID: botID,
+                        displayTitle: botName,
+                        hardwareDetail: displayBoard,
+                        isOnline: isOnline,
+                        blePeripheralID: bleMatch?.id,
+                        boardName: displayBoard,
+                        tvHost: nil,
+                        tvPort: nil,
+                        tvSerial: nil,
+                        hardwareDeviceID: nil
+                    )
+                )
+            }
+
+            // Include any known BLE board whose Bot hasn't materialized yet.
+            for dev in bleStore.devices where TonoLinkPhoneControlSection.applies(to: dev.name) {
+                guard !seenBoards.contains(dev.name.lowercased()) else { continue }
+                seenBoards.insert(dev.name.lowercased())
+                let botID = registry.tonoLinkBotID(forBoardName: dev.name)
+                let botName = botID.flatMap { rosterNameByID[$0] } ?? DeviceBotText.boardName
+                let isOnline = dev.state == "已连接"
+                    || (voiceBoard != nil && voiceBoard!.caseInsensitiveCompare(dev.name) == .orderedSame)
+                units.append(
+                    BoundHardwareUnit(
+                        id: "xiaozhi-ble:\(dev.id.uuidString)",
+                        botID: botID,
+                        displayTitle: botName,
+                        hardwareDetail: dev.name,
+                        isOnline: isOnline,
+                        blePeripheralID: dev.id,
+                        boardName: dev.name,
+                        tvHost: nil,
+                        tvPort: nil,
+                        tvSerial: nil,
+                        hardwareDeviceID: nil
+                    )
+                )
+            }
+            return units
+
+        case .androidTV:
+            var units: [BoundHardwareUnit] = []
+            var seenBots = Set<String>()
+            var seenEndpoints = Set<String>()
+            let records = TVDeviceDirectory.shared.records()
+
+            for botID in registry.allAndroidTVBotIDs() {
+                guard seenBots.insert(botID).inserted else { continue }
+                let endpoint = registry.androidTVEndpoint(forBot: botID)
+                let devID = registry.androidTVDeviceID(forBot: botID)
+                let matchingRecord = records.first { rec in
+                    if let devID {
+                        let key = DeviceBotKey.androidTVPrefix + devID
+                        if DeviceBotKey.androidTV(deviceID: rec.serial) == key
+                            || DeviceBotKey.androidTV(deviceID: "\(rec.host):\(rec.port)") == key {
+                            return true
+                        }
+                    }
+                    if let endpoint, rec.host == endpoint.host && rec.port == endpoint.port {
+                        return true
+                    }
+                    return false
+                }
+                let host = endpoint?.host ?? matchingRecord?.host
+                let port = endpoint?.port ?? matchingRecord?.port
+                if let host, let port {
+                    seenEndpoints.insert("\(host):\(port)")
+                }
+                let isActive = host != nil && adbConfig.enabled && adbConfig.host == host && adbConfig.port == (port ?? 5555)
+                let fallbackLabel = matchingRecord?.model.trimmingCharacters(in: .whitespacesAndNewlines)
+                let botName = rosterNameByID[botID]
+                    ?? DeviceBotText.androidTVName(deviceLabel: (fallbackLabel?.isEmpty == false) ? fallbackLabel : host)
+                let safeDevID = devID.flatMap { UUID(uuidString: $0) == nil ? $0 : nil }
+                let detail = host.map { "\($0):\(port ?? 5555)" } ?? (safeDevID ?? "Android TV")
+                units.append(
+                    BoundHardwareUnit(
+                        id: "tv-bot:\(botID)",
+                        botID: botID,
+                        displayTitle: botName,
+                        hardwareDetail: detail,
+                        isOnline: isActive,
+                        blePeripheralID: nil,
+                        boardName: nil,
+                        tvHost: host,
+                        tvPort: port,
+                        tvSerial: matchingRecord?.serial,
+                        hardwareDeviceID: nil
+                    )
+                )
+            }
+
+            if !adbConfig.host.isEmpty && !seenEndpoints.contains("\(adbConfig.host):\(adbConfig.port)") {
+                let matchingRecord = records.first { $0.host == adbConfig.host && $0.port == adbConfig.port }
+                let label = (matchingRecord?.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                    ? matchingRecord?.model : adbConfig.host
+                units.append(
+                    BoundHardwareUnit(
+                        id: "tv-cfg:\(adbConfig.host):\(adbConfig.port)",
+                        botID: nil,
+                        displayTitle: DeviceBotText.androidTVName(deviceLabel: label),
+                        hardwareDetail: "\(adbConfig.host):\(adbConfig.port)",
+                        isOnline: adbConfig.enabled,
+                        blePeripheralID: nil,
+                        boardName: nil,
+                        tvHost: adbConfig.host,
+                        tvPort: adbConfig.port,
+                        tvSerial: matchingRecord?.serial,
+                        hardwareDeviceID: nil
+                    )
+                )
+            }
+            return units
+
+        case .metalioEInk:
+            var units: [BoundHardwareUnit] = []
+            var seenBots = Set<String>()
+            let metalio = MetalioTransferModel.shared
+            let botIDs = registry.allMetalioBotIDs()
+            for botID in botIDs {
+                guard seenBots.insert(botID).inserted else { continue }
+                let devID = registry.metalioDeviceID(forBot: botID)
+                let resolvedHost = metalio.displayHost(forDeviceID: devID)
+                let resolvedEndpoint = metalio.endpointURL(forDeviceID: devID)
+                    ?? (metalio.lastHost.isEmpty ? nil : metalio.lastHost)
+                let isOnline = metalio.isDeviceOnline(deviceID: devID, totalMetalioBots: botIDs.count)
+                let fallbackLabel = resolvedHost == "Metalio E-Ink 4 Plus" ? nil : resolvedHost
+                let botName = rosterNameByID[botID] ?? DeviceBotText.metalioName(deviceLabel: fallbackLabel)
+                units.append(
+                    BoundHardwareUnit(
+                        id: "metalio-bot:\(botID)",
+                        botID: botID,
+                        displayTitle: botName,
+                        hardwareDetail: resolvedHost,
+                        isOnline: isOnline,
+                        blePeripheralID: nil,
+                        boardName: nil,
+                        tvHost: resolvedEndpoint,
+                        tvPort: nil,
+                        tvSerial: nil,
+                        hardwareDeviceID: devID
+                    )
+                )
+            }
+            return units
+
+        default:
+            return []
+        }
+    }
+
+    private func boundUnitRow(_ unit: BoundHardwareUnit) -> some View {
+        let isReconnecting = reconnectingUnitID == unit.id
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                DiscoverDeviceIcon(device: device, size: 42)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: unit.displayTitle)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(unit.isOnline ? HomeSpec.success : .orange)
+                            .frame(width: 7, height: 7)
+                        Text(verbatim: "\(unit.hardwareDetail) · \(unit.isOnline ? NativeText("已连接", "Connected") : NativeText("已离线", "Offline"))")
+                            .font(.system(size: 13))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
             }
 
             HStack(spacing: 8) {
-                HomeTag(text: device.transportTag)
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(liveSummary.active ? HomeSpec.success : HomeSpec.iconMuted)
-                        .frame(width: 7, height: 7)
-                    Text(liveSummary.text)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(liveSummary.active ? HomeSpec.textPrimary : HomeSpec.textSecondary)
+                if let botID = unit.botID {
+                    Button {
+                        Task {
+                            try? await ChatModel.shared.botRuntime?.rosterModel.select(botID)
+                            onCloseSheet?()
+                        }
+                    } label: {
+                        Text(NativeText("打开对话", "Open chat"))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("discover.bound.openChat.\(unit.id)")
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(HomeSpec.userBubble, in: Capsule())
+
+                if device == .metalioEInk && unit.isOnline {
+                    Button {
+                        metalioModel.disconnect(clearingSavedHost: false)
+                        unitErrors.removeValue(forKey: unit.id)
+                        refreshNonce &+= 1
+                    } label: {
+                        Text(NativeText("断开", "Disconnect"))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                            .foregroundStyle(.orange)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("discover.bound.disconnect.\(unit.id)")
+                }
+
+                if !unit.isOnline {
+                    Button {
+                        reconnectBoundUnit(unit)
+                    } label: {
+                        HStack(spacing: 5) {
+                            if isReconnecting {
+                                ProgressView().controlSize(.mini).tint(HomeSpec.primaryButtonInk)
+                            }
+                            Text(isReconnecting
+                                 ? NativeText("正在重新连接…", "Reconnecting…")
+                                 : NativeText("重新连接", "Reconnect"))
+                                .font(.system(size: 13.5, weight: .semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(HomeSpec.primaryButton, in: RoundedRectangle(cornerRadius: 10))
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isReconnecting || xiaozhiConnecting)
+                    .accessibilityIdentifier("discover.bound.reconnect.\(unit.id)")
+                }
+
+                if device == .androidTV, let host = unit.tvHost {
+                    Button {
+                        tvRemoteTarget = (host, unit.tvPort ?? 5555)
+                        showTVMotionController = true
+                    } label: {
+                        Image(systemName: "appletvremote.gen4.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 36, height: 34)
+                            .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10))
+                            .foregroundStyle(.orange)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(NativeText("电视遥控", "TV Remote"))
+                }
+
+                Button(role: .destructive) {
+                    pendingDeleteUnit = unit
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .frame(width: 36, height: 34)
+                        .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(NativeText("删除设备", "Delete device"))
+                .accessibilityIdentifier("discover.bound.delete.\(unit.id)")
             }
 
-            Button {
-                openPrimaryDestination = true
-            } label: {
-                Text(device.primaryActionTitle)
+            if let err = unitErrors[unit.id], !err.isEmpty {
+                Text(err)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(HomePrimaryButtonStyle())
-            .padding(.top, 4)
-            .accessibilityIdentifier("discover.device.guide.primaryAction")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
+    }
+
+    // MARK: - Fresh Connect & Targeted Reconnect Actions
+
+    /// Fresh new connection for Discover › XiaoZhi Link: excludes already-bound boards so adding a
+    /// 2nd/3rd board always connects the new unit and mints its own Bot.
+    private func startXiaozhiConnectNewDevice() {
+        guard !xiaozhiConnecting else { return }
+        xiaozhiConnectTask?.cancel()
+        xiaozhiInlineError = ""
+        xiaozhiConnecting = true
+        let alreadyBoundNames = Set(
+            DeviceBotRegistry.shared.allTonoLinkBotIDs()
+                .compactMap { DeviceBotRegistry.shared.boardName(forBot: $0)?.lowercased() }
+        )
+        xiaozhiConnectTask = Task { @MainActor in
+            defer {
+                bleStore.stopScan()
+                xiaozhiConnecting = false
+                xiaozhiConnectTask = nil
+            }
+            bleStore.scan()
+            var connectingBoardID: UUID?
+            let maxAttempts = 32 // 8-second hard timeout
+            for _ in 0..<maxAttempts {
+                if Task.isCancelled { return }
+                if let newConnected = bleStore.devices.first(where: {
+                    $0.state == "已连接"
+                        && TonoLinkPhoneControlSection.applies(to: $0.name)
+                        && !alreadyBoundNames.contains($0.name.lowercased())
+                }) {
+                    bleStore.stopScan()
+                    TonoLinkVoiceHost.shared.connectToBoard(peripheralID: newConnected.id, name: newConnected.name)
+                    if let botID = await DeviceBotRegistry.shared.ensureBoardBot(name: newConnected.name) {
+                        refreshNonce &+= 1
+                        try? await ChatModel.shared.botRuntime?.rosterModel.select(botID)
+                        onCloseSheet?()
+                    }
+                    return
+                }
+                if let targetID = connectingBoardID,
+                   let connected = bleStore.devices.first(where: { $0.id == targetID && $0.state == "已连接" }) {
+                    bleStore.stopScan()
+                    TonoLinkVoiceHost.shared.connectToBoard(peripheralID: connected.id, name: connected.name)
+                    if let botID = await DeviceBotRegistry.shared.ensureBoardBot(name: connected.name) {
+                        refreshNonce &+= 1
+                        try? await ChatModel.shared.botRuntime?.rosterModel.select(botID)
+                        onCloseSheet?()
+                    }
+                    return
+                }
+                if alreadyBoundNames.isEmpty,
+                   let voiceBoard = TonoLinkVoiceHost.shared.activeBoardName {
+                    bleStore.stopScan()
+                    if let botID = await DeviceBotRegistry.shared.ensureBoardBot(name: voiceBoard) {
+                        refreshNonce &+= 1
+                        try? await ChatModel.shared.botRuntime?.rosterModel.select(botID)
+                        onCloseSheet?()
+                    }
+                    return
+                }
+                if let alertMessage = BluetoothDevicesPage.statusAlertMessage(bleStore.status) {
+                    xiaozhiInlineError = alertMessage
+                    return
+                }
+                if connectingBoardID == nil {
+                    let candidates = bleStore.devices
+                        .filter {
+                            TonoLinkPhoneControlSection.applies(to: $0.name)
+                                && !alreadyBoundNames.contains($0.name.lowercased())
+                                && !BluetoothDevicesPage.isUnavailableState($0.state)
+                        }
+                        .sorted { $0.rssi > $1.rssi }
+                    if let board = candidates.first, board.state == "未连接" {
+                        connectingBoardID = board.id
+                        bleStore.stopScan()
+                        bleStore.connect(board.id)
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            if !Task.isCancelled {
+                xiaozhiInlineError = connectingBoardID == nil
+                    ? (alreadyBoundNames.isEmpty
+                        ? NativeText("连接超时（8 秒），未找到可连接的小智 Link，请确认设备已通电并靠近手机后重试。",
+                                     "Timed out (8s). Make sure XiaoZhi Link is powered on and nearby, then try again.")
+                        : NativeText("连接超时（8 秒），未找到新的小智 Link，请确认新设备已通电并靠近手机后重试。",
+                                     "Timed out (8s). Make sure the new XiaoZhi Link is powered on and nearby, then try again."))
+                    : NativeText("连接小智 Link 超时（8 秒），请确认设备处于可连接状态后重试。",
+                                 "Connection to XiaoZhi Link timed out (8s). Check the device and try again.")
+            }
+        }
+    }
+
+    /// Reconnects ONLY the specific bound device represented by `unit` (never grabs another board).
+    private func reconnectBoundUnit(_ unit: BoundHardwareUnit) {
+        unitReconnectTask?.cancel()
+        unitErrors[unit.id] = nil
+        reconnectingUnitID = unit.id
+
+        switch device {
+        case .xiaozhiLink:
+            let targetPeripheralID = unit.blePeripheralID
+            let targetName = unit.boardName
+            unitReconnectTask = Task { @MainActor in
+                defer {
+                    bleStore.stopScan()
+                    if reconnectingUnitID == unit.id { reconnectingUnitID = nil }
+                    unitReconnectTask = nil
+                }
+                if let id = targetPeripheralID,
+                   let dev = bleStore.devices.first(where: { $0.id == id }),
+                   dev.state == "未连接" {
+                    bleStore.connect(id)
+                } else {
+                    bleStore.scan()
+                }
+                var attempted = targetPeripheralID != nil
+                for _ in 0..<32 {
+                    if Task.isCancelled { return }
+                    let matched = bleStore.devices.first { dev in
+                        if let id = targetPeripheralID, dev.id == id { return true }
+                        if let targetName, dev.name.caseInsensitiveCompare(targetName) == .orderedSame { return true }
+                        return false
+                    }
+                    let voiceMatched = targetName != nil
+                        && TonoLinkVoiceHost.shared.activeBoardName?.caseInsensitiveCompare(targetName!) == .orderedSame
+                    if matched?.state == "已连接" || voiceMatched {
+                        bleStore.stopScan()
+                        let name = matched?.name ?? targetName ?? ""
+                        if !name.isEmpty {
+                            TonoLinkVoiceHost.shared.connectToBoard(
+                                peripheralID: matched?.id ?? targetPeripheralID,
+                                name: name
+                            )
+                            _ = await DeviceBotRegistry.shared.ensureBoardBot(name: name)
+                        }
+                        refreshNonce &+= 1
+                        return
+                    }
+                    if let alertMessage = BluetoothDevicesPage.statusAlertMessage(bleStore.status) {
+                        unitErrors[unit.id] = alertMessage
+                        return
+                    }
+                    if !attempted, let matched, matched.state == "未连接", !BluetoothDevicesPage.isUnavailableState(matched.state) {
+                        attempted = true
+                        bleStore.connect(matched.id)
+                    }
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+                if !Task.isCancelled {
+                    unitErrors[unit.id] = NativeText(
+                        "未能连接到小智 Link，请确认设备已通电并靠近手机后重试。",
+                        "Unable to connect to XiaoZhi Link. Make sure it is powered on and nearby, then try again."
+                    )
+                }
+            }
+
+        case .androidTV:
+            guard let host = unit.tvHost else {
+                reconnectingUnitID = nil
+                openPrimaryDestination = true
+                return
+            }
+            let port = unit.tvPort ?? 5555
+            unitReconnectTask = Task { @MainActor in
+                defer {
+                    if reconnectingUnitID == unit.id { reconnectingUnitID = nil }
+                    unitReconnectTask = nil
+                }
+                do {
+                    let config = ADBConfiguration(enabled: true, host: host, port: port)
+                    _ = try await ADBMCPServer.shared.checkConnection(config)
+                    try await ADBMCPServer.shared.configure(config)
+                    adbConfig = config
+                    refreshNonce &+= 1
+                } catch {
+                    unitErrors[unit.id] = error.localizedDescription
+                }
+            }
+
+        case .metalioEInk:
+            unitReconnectTask = Task { @MainActor in
+                defer {
+                    if reconnectingUnitID == unit.id { reconnectingUnitID = nil }
+                    unitReconnectTask = nil
+                }
+                let outcome = await MetalioTransferModel.shared.connect(
+                    deviceID: unit.hardwareDeviceID,
+                    fallbackHost: unit.tvHost
+                )
+                refreshNonce &+= 1
+                switch outcome {
+                case .success:
+                    unitErrors.removeValue(forKey: unit.id)
+                    DeviceDiscoveryCoordinator.shared.refreshConnectedDevices()
+                case .failure(let err):
+                    unitErrors[unit.id] = err.message
+                    if err.kind == .unauthorized || err.kind == .tlsPinMismatch {
+                        openPrimaryDestination = true
+                    }
+                }
+            }
+
+        default:
+            reconnectingUnitID = nil
+        }
+    }
+
+    /// Deletes ONLY the single bound device and its own dedicated Bot — never touches siblings.
+    private func deleteSingleBoundUnit(_ unit: BoundHardwareUnit) async {
+        let registry = DeviceBotRegistry.shared
+        switch device {
+        case .xiaozhiLink:
+            if let botID = unit.botID {
+                await registry.unbindAndDeleteBot(botID)
+            }
+            if let boardName = unit.boardName {
+                registry.boardDisconnected(name: boardName)
+                if let key = DeviceBotKey.tonolink(bleName: boardName) {
+                    registry.unbindDeviceKey(key)
+                }
+            }
+            if let id = unit.blePeripheralID {
+                bleStore.forgetAndDisconnect(id)
+            } else if let boardName = unit.boardName {
+                for dev in bleStore.devices where dev.name.caseInsensitiveCompare(boardName) == .orderedSame {
+                    bleStore.forgetAndDisconnect(dev.id)
+                }
+            }
+            refreshNonce &+= 1
+
+        case .androidTV:
+            if let botID = unit.botID {
+                await registry.unbindAndDeleteBot(botID)
+            }
+            if let serial = unit.tvSerial, !serial.isEmpty {
+                TVDeviceDirectory.shared.forget(serial: serial)
+            }
+            if let host = unit.tvHost, adbConfig.host == host && adbConfig.port == (unit.tvPort ?? 5555) {
+                if let nextBot = registry.allAndroidTVBotIDs().first,
+                   let nextEndpoint = registry.androidTVEndpoint(forBot: nextBot) {
+                    let nextConfig = ADBConfiguration(enabled: true, host: nextEndpoint.host, port: nextEndpoint.port)
+                    try? ADBSettings.shared.save(nextConfig)
+                    adbConfig = nextConfig
+                } else {
+                    let cleared = ADBConfiguration(enabled: false, host: "", port: 5555)
+                    try? ADBSettings.shared.save(cleared)
+                    adbConfig = cleared
+                }
+            }
+            refreshNonce &+= 1
+
+        case .metalioEInk:
+            if let botID = unit.botID {
+                await registry.unbindAndDeleteBot(botID)
+            }
+            if registry.allMetalioBotIDs().isEmpty {
+                MetalioTransferModel.shared.disconnect(clearingSavedHost: true)
+            }
+            refreshNonce &+= 1
+
+        default:
+            break
+        }
+    }
+
+    // MARK: - Non-Multi-Bot Devices (Computer, Bluetooth Peripherals, SSH)
+
+    private func deleteLegacyDevice() async {
+        if device == .computer {
+            try? await workspaceModels.pcLink.unpair()
+            dismiss()
+        }
+    }
+
+    private var connectionPhase: DiscoverConnectionPhase {
+        switch device {
+        case .computer:
+            guard workspaceModels.pcLink.record != nil else { return .unpaired }
+            return workspaceModels.pcLink.isOnline ? .connected : .pairedOffline
+        case .bluetoothPeripherals:
+            return bleStore.devices.contains(where: { $0.state == "已连接" }) ? .connected : .unpaired
+        case .sshHost:
+            return sshStore.connections.isEmpty ? .unpaired : .connected
+        default:
+            return .unpaired
+        }
+    }
+
+    @ViewBuilder
+    private var legacyHeroCard: some View {
+        switch connectionPhase {
+        case .connected:
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 12) {
+                    DiscoverDeviceIcon(device: device, size: 52)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(device.title)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(HomeSpec.success)
+                                .frame(width: 7, height: 7)
+                            Text(legacyConnectedSubtitle)
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(HomeSpec.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                Button {
+                    openPrimaryDestination = true
+                } label: {
+                    Text(legacyConnectedPrimaryLabel)
+                }
+                .buttonStyle(HomePrimaryButtonStyle())
+                .accessibilityIdentifier("discover.device.guide.primaryAction")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
+
+        case .pairedOffline:
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 12) {
+                    DiscoverDeviceIcon(device: device, size: 52)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(device.title)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(.orange)
+                                .frame(width: 7, height: 7)
+                            Text(legacyOfflineSubtitle)
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(HomeSpec.textSecondary)
+                                .lineLimit(2)
+                        }
+                    }
+                }
+                Button {
+                    openPrimaryDestination = true
+                } label: {
+                    Text(NativeText("重新连接", "Reconnect"))
+                }
+                .buttonStyle(HomePrimaryButtonStyle())
+                .accessibilityIdentifier("discover.device.guide.primaryAction")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
+
+        case .unpaired:
+            VStack(spacing: 12) {
+                DiscoverDeviceIcon(device: device, size: 58)
+                    .padding(.top, 6)
+                Text(device.title)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                Button {
+                    openPrimaryDestination = true
+                } label: {
+                    Text(device.primaryActionTitle)
+                }
+                .buttonStyle(HomePrimaryButtonStyle())
+                .padding(.top, 6)
+                .accessibilityIdentifier("discover.device.guide.primaryAction")
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private var legacyConnectedSubtitle: String {
+        switch device {
+        case .computer:
+            if let record = workspaceModels.pcLink.record {
+                return NativeText("\(record.peerName) · 电脑在线", "\(record.peerName) · Online")
+            }
+            return device.subtitle
+        case .bluetoothPeripherals:
+            let count = bleStore.devices.filter { $0.state == "已连接" }.count
+            return String(format: NativeText("当前已连接 %d 台外设", "%d peripheral(s) connected"), count)
+        case .sshHost:
+            return String(format: NativeText("已配置 %d 台远程主机", "%d host(s) saved"), sshStore.connections.count)
+        default:
+            return device.subtitle
+        }
+    }
+
+    private var legacyOfflineSubtitle: String {
+        if case .computer = device, let record = workspaceModels.pcLink.record {
+            return NativeText("\(record.peerName) · 已离线", "\(record.peerName) · Offline")
+        }
+        return NativeText("已离线 · 确认电脑已开启 PCLink", "Offline · Ensure PCLink is running")
+    }
+
+    private var legacyConnectedPrimaryLabel: String {
+        switch device {
+        case .computer: return NativeText("管理已连接的电脑", "Manage connected computer")
+        case .sshHost: return NativeText("管理 SSH 主机", "Manage SSH hosts")
+        case .bluetoothPeripherals: return NativeText("管理已连接设备", "Manage connected devices")
+        default: return device.primaryActionTitle
+        }
+    }
+
+    private var manageRowLabel: String {
+        switch device {
+        case .metalioEInk: return NativeText("局域网发现与手动连接", "LAN discovery & manual setup")
+        case .xiaozhiLink: return NativeText("蓝牙外设与权限管理", "Bluetooth & peripheral controls")
+        case .androidTV: return NativeText("切换电视或编辑 IP 地址", "Switch TV or edit IP")
+        case .computer: return NativeText("电脑配对与工作区设置", "Computer pairing & workspace")
+        case .sshHost: return NativeText("新增或编辑 SSH 主机", "Add or edit SSH hosts")
+        case .bluetoothPeripherals: return NativeText("打开蓝牙设备列表", "Open Bluetooth devices")
+        }
     }
 
     private func stepRow(_ step: DiscoverDevice.GuideStep) -> some View {
@@ -822,61 +2431,8 @@ private struct DiscoverDeviceGuidePage: View {
         let highlight: Bool
     }
 
-    private var liveSummary: (active: Bool, text: String) {
+    private var legacyStatusRows: [StatusRow] {
         switch device {
-        case .xiaozhiLink:
-            let bleConnected = bleStore.devices.contains {
-                $0.state == "已连接" && TonoLinkPhoneControlSection.applies(to: $0.name)
-            }
-            if bleConnected || TonoLinkVoiceHost.shared.isArmed {
-                return (true, NativeText("已连接", "Connected"))
-            }
-            return (false, NativeText("未连接", "Not connected"))
-        case .bluetoothPeripherals:
-            let count = bleStore.devices.filter { $0.state == "已连接" }.count
-            return count > 0
-                ? (true, String(format: NativeText("已连接 %d 台", "%d connected"), count))
-                : (false, NativeText("未连接", "Not connected"))
-        case .computer:
-            guard let record = workspaceModels.pcLink.record else {
-                return (false, NativeText("未配对", "Not paired"))
-            }
-            return workspaceModels.pcLink.isOnline
-                ? (true, NativeText("在线 · \(record.peerName)", "Online · \(record.peerName)"))
-                : (false, NativeText("离线 · \(record.peerName)", "Offline · \(record.peerName)"))
-        case .androidTV:
-            if adbConfig.enabled && !adbConfig.host.isEmpty {
-                return (true, "\(adbConfig.host):\(adbConfig.port)")
-            }
-            return (false, NativeText("未配置", "Not configured"))
-        case .sshHost:
-            let count = sshStore.connections.count
-            return count > 0
-                ? (true, String(format: NativeText("已保存 %d 台主机", "%d hosts saved"), count))
-                : (false, NativeText("未配置", "Not configured"))
-        }
-    }
-
-    private var statusRows: [StatusRow] {
-        switch device {
-        case .xiaozhiLink:
-            var rows: [StatusRow] = []
-            if let board = bleStore.devices.first(where: { TonoLinkPhoneControlSection.applies(to: $0.name) }) {
-                rows.append(StatusRow(label: NativeText("蓝牙设备", "BLE device"),
-                                      value: "\(board.name) · \(board.state)",
-                                      highlight: board.state == "已连接"))
-            }
-            rows.append(StatusRow(
-                label: NativeText("语音唤醒通道", "Voice wake link"),
-                value: TonoLinkVoiceHost.shared.isArmed ? NativeText("监听中", "Listening") : NativeText("未连接", "Not connected"),
-                highlight: TonoLinkVoiceHost.shared.isArmed
-            ))
-            rows.append(StatusRow(
-                label: NativeText("专属设备 Bot", "Device Bot"),
-                value: DeviceBotRegistry.shared.tonoLinkBotID() != nil ? NativeText("已绑定", "Bound") : NativeText("连接后自动创建", "Auto-created on connect"),
-                highlight: DeviceBotRegistry.shared.tonoLinkBotID() != nil
-            ))
-            return rows
         case .bluetoothPeripherals:
             let connected = bleStore.devices.filter { $0.state == "已连接" }
             guard !connected.isEmpty else { return [] }
@@ -891,14 +2447,6 @@ private struct DiscoverDeviceGuidePage: View {
                           value: workspaceModels.pcLink.isOnline ? NativeText("在线", "Online") : NativeText("离线", "Offline"),
                           highlight: workspaceModels.pcLink.isOnline),
             ]
-        case .androidTV:
-            guard !adbConfig.host.isEmpty else { return [] }
-            return [
-                StatusRow(label: NativeText("目标地址", "Endpoint"), value: "\(adbConfig.host):\(adbConfig.port)", highlight: adbConfig.enabled),
-                StatusRow(label: NativeText("控制开关", "Control"),
-                          value: adbConfig.enabled ? NativeText("已开启", "Enabled") : NativeText("已关闭", "Disabled"),
-                          highlight: adbConfig.enabled),
-            ]
         case .sshHost:
             guard !sshStore.connections.isEmpty else { return [] }
             return sshStore.connections.prefix(3).map { conn in
@@ -906,6 +2454,8 @@ private struct DiscoverDeviceGuidePage: View {
                           value: "\(conn.username)@\(conn.host):\(conn.port)",
                           highlight: false)
             }
+        default:
+            return []
         }
     }
 
@@ -914,26 +2464,16 @@ private struct DiscoverDeviceGuidePage: View {
         switch device {
         case .xiaozhiLink, .bluetoothPeripherals:
             BluetoothDevicesPage()
+        case .metalioEInk:
+            MetalioConnectPage(onConnectedToBot: onCloseSheet)
         case .computer:
             ConnectedComputerPage()
         case .androidTV:
-            AndroidADBSettingsPage()
+            AndroidADBSettingsPage(onConnectedToBot: onCloseSheet)
         case .sshHost:
             SSHSettingsPage()
         }
     }
-
-    #if DEBUG
-    @ViewBuilder
-    private var secondaryDestination: some View {
-        switch device {
-        case .xiaozhiLink:
-            TonoLinkUSBOTAPage()
-        default:
-            EmptyView()
-        }
-    }
-    #endif
 }
 
 // MARK: - Icons

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 import Combine
+#if !PDSH_PROBE_HOSTLESS_TESTS
+import PhoneDSHBLE
+#endif
 import PhoneDSHBot
 import SwiftUI
 
@@ -577,6 +580,8 @@ struct BotInfoPage: View {
     let isMainBot: Bool
     let highlightRoutineID: String?
     let onDelete: (() async throws -> Void)?
+    /// Opens the TV motion remote for the Android TV bound 1:1 to this Bot.
+    let onOpenTVMotionController: (() -> Void)?
     /// Fixture/preview override for the profile description. Production reads
     /// `BotProfile.description` through the model and leaves this nil.
     private let descriptionOverride: String?
@@ -596,12 +601,14 @@ struct BotInfoPage: View {
          initialSection: BotInfoSection? = nil,
          highlightRoutineID: String? = nil,
          onDelete: (() async throws -> Void)? = nil,
+         onOpenTVMotionController: (() -> Void)? = nil,
          description: String? = nil,
          memoryConfirmationPreview: BotMemoryConfirmationPreview? = nil) {
         self.model = model
         self.isMainBot = isMainBot
         self.highlightRoutineID = highlightRoutineID
         self.onDelete = onDelete
+        self.onOpenTVMotionController = onOpenTVMotionController
         self.descriptionOverride = description
         self.memoryConfirmationPreview = memoryConfirmationPreview
         var initialPath = NavigationPath()
@@ -657,14 +664,86 @@ struct BotInfoPage: View {
                 .listSectionSeparator(.hidden)
 
                 #if !PDSH_PROBE_HOSTLESS_TESTS
-                if let botID = model.boundBotID,
-                   DeviceBotRegistry.shared.boardName(forBot: botID) != nil
-                   || DeviceBotRegistry.shared.device(forBot: botID).map({ TonoLinkPhoneControlSection.applies(to: $0.name) }) == true {
-                    TonoLinkPhoneControlSection(
-                        boardName: DeviceBotRegistry.shared.boardName(forBot: botID)
-                    )
+                let isXiaoZhiLinkBot: Bool = {
+                    guard let botID = model.boundBotID else { return false }
+                    if DeviceBotRegistry.shared.boardName(forBot: botID) != nil { return true }
+                    if DeviceBotRegistry.shared.xiaozhiMAC(forBot: botID) != nil { return true }
+                    if DeviceBotRegistry.shared.device(forBot: botID).map({ TonoLinkPhoneControlSection.applies(to: $0.name) }) == true {
+                        return true
+                    }
+                    let lower = model.botName.lowercased()
+                    return lower.contains("xiaozhi") || lower.contains("小智")
+                        || lower.contains("tonolink") || lower.contains("phoneagent")
+                }()
+                if isXiaoZhiLinkBot {
+                    let resolvedBoardName = model.boundBotID.flatMap { botID in
+                        DeviceBotRegistry.shared.boardName(forBot: botID)
+                            ?? DeviceBotRegistry.shared.device(forBot: botID)?.name
+                    }
+                    if let botID = model.boundBotID {
+                        BoundXiaoZhiBoardSection(
+                            botID: botID,
+                            boardName: resolvedBoardName
+                        )
                         .listRowSeparator(.hidden)
                         .listSectionSeparator(.hidden)
+                    }
+                    TonoLinkPhoneControlSection(boardName: resolvedBoardName)
+                        .listRowSeparator(.hidden)
+                        .listSectionSeparator(.hidden)
+                    XiaoZhiLinkConsoleSection()
+                        .listRowSeparator(.hidden)
+                        .listSectionSeparator(.hidden)
+                } else if let onOpenTVMotionController {
+                    let boundEndpoint = model.boundBotID.flatMap { DeviceBotRegistry.shared.androidTVEndpoint(forBot: $0) }
+                    Section {
+                        if let boundEndpoint {
+                            HStack {
+                                Text(NativeText("绑定设备", "Bound device"))
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(HomeSpec.textSecondary)
+                                Spacer(minLength: 8)
+                                Text(verbatim: "\(boundEndpoint.host):\(boundEndpoint.port)")
+                                    .font(.system(size: 13.5, design: .monospaced))
+                                    .foregroundStyle(HomeSpec.textPrimary)
+                            }
+                        }
+                        Button {
+                            onOpenTVMotionController()
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "appletvremote.gen4.fill")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(.orange)
+                                Text(NativeText("电视遥控", "TV Remote"))
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(HomeSpec.textPrimary)
+                                Spacer(minLength: 8)
+                                Text(NativeText("打开遥控", "Open remote"))
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.orange)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .accessibilityIdentifier("bot.info.tvMotionController")
+                    } header: {
+                        Text(NativeText("电视控制", "TV controls"))
+                    }
+                    .listRowSeparator(.hidden)
+                    .listSectionSeparator(.hidden)
+                } else if let botID = model.boundBotID, DeviceBotRegistry.shared.isMetalioBot(botID) {
+                    Section {
+                        NavigationLink {
+                            MetalioConnectPage()
+                        } label: {
+                            SettingsRowLabel(title: NativeText("Metalio 墨水屏无线连接", "Metalio E-Ink wireless connection"), icon: "book.closed")
+                        }
+                        .accessibilityIdentifier("bot.info.metalio")
+                    } header: {
+                        Text(NativeText("硬件连接", "Hardware connection"))
+                    }
+                    .listRowSeparator(.hidden)
+                    .listSectionSeparator(.hidden)
                 } else if let botID = model.boundBotID, let device = DeviceBotRegistry.shared.device(forBot: botID) {
                     Section {
                         NavigationLink {
@@ -2062,3 +2141,160 @@ private struct BotAppearanceEditor: View {
             onSelectHairstyle: { hairstyle in Task { await model.select(hairstyle: hairstyle) } })
     }
 }
+
+#if !PDSH_PROBE_HOSTLESS_TESTS
+/// Displays the specific XiaoZhi Link board bound 1:1 to this Bot and lets the user
+/// reconnect that exact device directly (no scanning terminology).
+private struct BoundXiaoZhiBoardSection: View {
+    let botID: String
+    let boardName: String?
+
+    @State private var bleStore = BLEDeviceStore.shared
+    @State private var reconnecting = false
+    @State private var errorMessage = ""
+    @State private var reconnectTask: Task<Void, Never>?
+
+    private var matchedBLEDevice: BLEDeviceStore.Device? {
+        if let linked = DeviceBotRegistry.shared.device(forBot: botID) {
+            return linked
+        }
+        guard let boardName, !boardName.isEmpty else { return nil }
+        return bleStore.devices.first { $0.name.caseInsensitiveCompare(boardName) == .orderedSame }
+    }
+
+    private var isConnected: Bool {
+        if matchedBLEDevice?.state == "已连接" { return true }
+        if let boardName,
+           let active = TonoLinkVoiceHost.shared.activeBoardName,
+           active.caseInsensitiveCompare(boardName) == .orderedSame {
+            return true
+        }
+        return false
+    }
+
+    var body: some View {
+        Section {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(isConnected ? HomeSpec.success : Color.orange)
+                    .frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: boardName ?? NativeText("小智Link", "XiaoZhi Link"))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                    Text(isConnected ? NativeText("已连接", "Connected") : NativeText("已离线", "Offline"))
+                        .font(.system(size: 13))
+                        .foregroundStyle(isConnected ? HomeSpec.success : HomeSpec.textSecondary)
+                }
+                Spacer(minLength: 8)
+                if !isConnected {
+                    Button {
+                        reconnectBoundBoard()
+                    } label: {
+                        HStack(spacing: 5) {
+                            if reconnecting {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .tint(HomeSpec.primaryButtonInk)
+                            }
+                            Text(reconnecting
+                                 ? NativeText("连接中…", "Connecting…")
+                                 : NativeText("重新连接", "Reconnect"))
+                                .font(.system(size: 13.5, weight: .semibold))
+                        }
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(HomeSpec.primaryButton, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(reconnecting)
+                    .accessibilityIdentifier("bot.info.xiaozhi.reconnect")
+                }
+            }
+            .padding(.vertical, 2)
+
+            if !errorMessage.isEmpty {
+                Text(errorMessage)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            Text(NativeText("绑定硬件", "Bound hardware"))
+        }
+        .onDisappear {
+            reconnectTask?.cancel()
+            reconnectTask = nil
+            if reconnecting {
+                bleStore.stopScan()
+                reconnecting = false
+            }
+        }
+    }
+
+    private func reconnectBoundBoard() {
+        guard !reconnecting else { return }
+        reconnectTask?.cancel()
+        errorMessage = ""
+        reconnecting = true
+        let targetName = boardName
+        let targetPeripheralID = matchedBLEDevice?.id
+        reconnectTask = Task { @MainActor in
+            defer {
+                bleStore.stopScan()
+                reconnecting = false
+                reconnectTask = nil
+            }
+            if let id = targetPeripheralID,
+               let dev = bleStore.devices.first(where: { $0.id == id }),
+               dev.state == "未连接" {
+                bleStore.connect(id)
+            } else {
+                bleStore.scan()
+            }
+            var attempted = targetPeripheralID != nil
+            for _ in 0..<32 {
+                if Task.isCancelled { return }
+                if isConnected {
+                    if let name = matchedBLEDevice?.name ?? targetName {
+                        DeviceBotRegistry.shared.boardConnected(name: name)
+                        TonoLinkVoiceHost.shared.connectToBoard(
+                            peripheralID: matchedBLEDevice?.id ?? targetPeripheralID,
+                            name: name
+                        )
+                    }
+                    return
+                }
+                if let alert = BluetoothDevicesPage.statusAlertMessage(bleStore.status) {
+                    errorMessage = alert
+                    return
+                }
+                if !attempted {
+                    let target: BLEDeviceStore.Device?
+                    if let id = targetPeripheralID {
+                        target = bleStore.devices.first(where: { $0.id == id && $0.state == "未连接" })
+                    } else if let targetName, !targetName.isEmpty {
+                        target = bleStore.devices.first(where: {
+                            $0.name.caseInsensitiveCompare(targetName) == .orderedSame && $0.state == "未连接"
+                        })
+                    } else {
+                        target = nil
+                    }
+                    if let target {
+                        attempted = true
+                        bleStore.connect(target.id)
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            if !Task.isCancelled && !isConnected {
+                errorMessage = NativeText(
+                    "未能连接到小智 Link，请确认设备已通电并靠近手机后重试。",
+                    "Unable to connect to XiaoZhi Link. Make sure it is powered on and nearby, then try again."
+                )
+            }
+        }
+    }
+}
+#endif

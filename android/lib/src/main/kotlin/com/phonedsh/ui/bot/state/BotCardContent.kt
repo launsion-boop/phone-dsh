@@ -271,6 +271,103 @@ public object BotUIAttachmentParser {
     }
 }
 
+/** One already-bound device inside a `device_connect` card (`spec/bot/v1/cards.md` §10). */
+public data class BotUIConnectedDevice(
+    public val id: String,
+    public val name: String,
+    public val category: String,
+    public val transport: String,
+    public val botId: String,
+    public val online: Boolean,
+    public val endpoint: String? = null,
+)
+
+/** One live-discovered candidate inside a `device_connect` card (`spec/bot/v1/cards.md` §10). */
+public data class BotUICandidateDevice(
+    public val id: String,
+    public val name: String,
+    public val category: String,
+    public val transport: String,
+    public val address: String? = null,
+    public val port: Int? = null,
+    public val peripheralId: String? = null,
+    public val connectable: Boolean = true,
+) {
+    public val endpoint: String?
+        get() {
+            val host = address?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return if (port != null && port > 0) "$host:$port" else host
+        }
+}
+
+/** One compact recovery item inside a `device_connect` card (`spec/bot/v1/cards.md` §10). */
+public data class BotUIDeviceTroubleshooting(
+    public val code: String,
+    public val label: String,
+    public val action: String? = null,
+)
+
+/** Parsed payload of a `cardType: "device_connect"` row. */
+public data class BotUIDeviceConnectPayload(
+    public val title: String,
+    public val query: String?,
+    public val scannedCategories: List<String>,
+    public val connected: List<BotUIConnectedDevice>,
+    public val candidates: List<BotUICandidateDevice>,
+    public val troubleshooting: List<BotUIDeviceTroubleshooting>,
+) {
+    public val hasData: Boolean
+        get() = connected.isNotEmpty() || candidates.isNotEmpty() || troubleshooting.isNotEmpty()
+
+    public companion object {
+        public fun parse(body: BotRowBody): BotUIDeviceConnectPayload {
+            val title = JsonSupport.string(body["title"])?.trim()?.takeIf { it.isNotEmpty() } ?: "发现附近设备"
+            val query = JsonSupport.string(body["query"])?.trim()?.takeIf { it.isNotEmpty() }
+            val scannedCategories = (body["scannedCategories"] as? JsonArray)?.values
+                ?.mapNotNull { (it as? JsonString)?.value?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                ?: emptyList()
+            val connected = (body["connected"] as? JsonArray)?.values?.take(16)?.mapNotNull { item ->
+                val members = (item as? JsonObject)?.members ?: return@mapNotNull null
+                val id = JsonSupport.string(members["id"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val name = JsonSupport.string(members["name"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val category = JsonSupport.string(members["category"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val transport = JsonSupport.string(members["transport"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val botId = JsonSupport.string(members["botId"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val online = JsonSupport.bool(members["online"]) ?: false
+                val endpoint = JsonSupport.string(members["endpoint"])?.trim()?.takeIf { it.isNotEmpty() }
+                BotUIConnectedDevice(id, name, category, transport, botId, online, endpoint)
+            } ?: emptyList()
+            val candidates = (body["candidates"] as? JsonArray)?.values?.take(16)?.mapNotNull { item ->
+                val members = (item as? JsonObject)?.members ?: return@mapNotNull null
+                val id = JsonSupport.string(members["id"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val name = JsonSupport.string(members["name"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val category = JsonSupport.string(members["category"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val transport = JsonSupport.string(members["transport"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val address = JsonSupport.string(members["address"])?.trim()?.takeIf { it.isNotEmpty() }
+                val port = (members["port"] as? com.phonedsh.agentcore.JsonNumber)?.asLongOrNull()?.toInt()?.takeIf { it > 0 }
+                val peripheralId = JsonSupport.string(members["peripheralId"])?.trim()?.takeIf { it.isNotEmpty() }
+                val connectable = JsonSupport.bool(members["connectable"]) ?: true
+                BotUICandidateDevice(id, name, category, transport, address, port, peripheralId, connectable)
+            } ?: emptyList()
+            val troubleshooting = (body["troubleshooting"] as? JsonArray)?.values?.take(4)?.mapNotNull { item ->
+                val members = (item as? JsonObject)?.members ?: return@mapNotNull null
+                val code = JsonSupport.string(members["code"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val label = JsonSupport.string(members["label"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val action = JsonSupport.string(members["action"])?.trim()?.takeIf { it.isNotEmpty() }
+                BotUIDeviceTroubleshooting(code, label, action)
+            } ?: emptyList()
+            return BotUIDeviceConnectPayload(
+                title = title,
+                query = query,
+                scannedCategories = scannedCategories,
+                connected = connected,
+                candidates = candidates,
+                troubleshooting = troubleshooting,
+            )
+        }
+    }
+}
+
 /** A parseable card: the kind plus the body it came from. */
 public data class BotUICardContent(
     public val kind: BotUICardKind,
@@ -290,6 +387,9 @@ public data class BotUICardContent(
 
     public val links: List<BotUILink>
         get() = BotUILink.parseList(body["links"])
+
+    public val deviceConnect: BotUIDeviceConnectPayload?
+        get() = if (kind == BotUICardKind.DEVICE_CONNECT) BotUIDeviceConnectPayload.parse(body) else null
 
     public companion object {
         /** `BotUICardContent.parse`: the single fail-closed card parser. */

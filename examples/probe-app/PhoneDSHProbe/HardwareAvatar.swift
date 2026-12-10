@@ -37,6 +37,8 @@ struct HardwareAvatarSpec: Equatable, Hashable {
             return HardwareAvatarSpec(brand: .xiaozhiLink, label: "小智Link", monogram: "XZ", seedKey: "discover:xiaozhi")
         case .androidTV:
             return HardwareAvatarSpec(brand: .androidTV, label: "Android TV", monogram: "TV", seedKey: "discover:androidtv")
+        case .metalioEInk:
+            return HardwareAvatarSpec(brand: .espressif, label: "Metalio", monogram: "MT", seedKey: "discover:metalio")
         case .bluetoothPeripherals:
             return HardwareAvatarSpec(brand: .bluetooth, label: "Bluetooth", monogram: "BT", seedKey: "discover:bluetooth")
         case .computer:

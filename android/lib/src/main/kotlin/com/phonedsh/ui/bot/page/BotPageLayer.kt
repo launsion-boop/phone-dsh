@@ -105,6 +105,12 @@ public fun BotPageLayer(
     hostOnOpenDrawer: (() -> Unit)? = null,
     hostOnOpenInfo: (() -> Unit)? = null,
     onDrawerVisibility: (Boolean) -> Unit = {},
+    /** Opens the TV motion remote for a bound Android TV Bot (null hides the row). */
+    onOpenTvMotionController: (() -> Unit)? = null,
+    /** Hardware connection card for the active hardware-bound Bot. */
+    botHardwareConnection: com.phonedsh.ui.bot.page.info.BotHardwareConnectionInfo? = null,
+    /** Number of online bound devices (drawer/footer hint). */
+    botOnlineDeviceCount: Int = 0,
     content: @Composable (
         onOpenDrawer: () -> Unit,
         onOpenInfo: () -> Unit,
@@ -164,6 +170,8 @@ public fun BotPageLayer(
                         onAppearanceIntent = onBotAppearanceIntent,
                         botDescription = botDescription,
                         onBack = { overlay = BotPageOverlay.NONE },
+                        hardwareConnection = botHardwareConnection,
+                        onOpenTvMotionController = onOpenTvMotionController,
                     )
                 }
                 BotPageOverlay.APPEARANCE -> AppearanceOverlay(

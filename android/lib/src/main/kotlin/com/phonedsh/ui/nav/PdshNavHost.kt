@@ -611,6 +611,23 @@ public fun PdshNavHost(
     onEgressSettings: ((EgressSettingsAction) -> Unit)? = null,
     onBotDrawerVisibility: (Boolean) -> Unit = {},
     onRescanDeviceConnect: (suspend (com.phonedsh.bot.rows.BotRow) -> Unit)? = null,
+    /** Host-native `device_connect` state: live pairing phases and bound Bot ids. */
+    botDeviceConnectPhases: Map<String, com.phonedsh.ui.bot.page.chat.BotDeviceConnectPhase> = emptyMap(),
+    /** `发现 → 设备` live scan + multi-instance bound hardware, host-owned. */
+    discoverNearbyCandidates: List<com.phonedsh.ui.page.DiscoverNearbyCandidate> = emptyList(),
+    discoverNearbyScanning: Boolean = false,
+    onStartDiscoverNearbyScan: (() -> Unit)? = null,
+    onStopDiscoverNearbyScan: (() -> Unit)? = null,
+    onConnectDiscoverNearby: ((com.phonedsh.ui.page.DiscoverNearbyCandidate) -> Unit)? = null,
+    discoverBoundUnits: List<com.phonedsh.ui.page.BoundHardwareInstance> = emptyList(),
+    onOpenBoundDiscoverBot: ((com.phonedsh.ui.page.BoundHardwareInstance) -> Unit)? = null,
+    onReconnectBoundDiscoverDevice: ((com.phonedsh.ui.page.BoundHardwareInstance) -> Unit)? = null,
+    onDeleteBoundDiscoverDevice: ((com.phonedsh.ui.page.BoundHardwareInstance) -> Unit)? = null,
+    onOpenMetalioConnect: (() -> Unit)? = null,
+    botDeviceBoundBotIds: Map<String, String> = emptyMap(),
+    botDeviceRescanningCardIds: Set<String> = emptySet(),
+    onBotConnectCandidate: ((rowId: String, candidate: com.phonedsh.ui.bot.state.BotUICandidateDevice) -> Unit)? = null,
+    onRescanDeviceConnect2: ((rowId: String, categories: List<String>, query: String?) -> Unit)? = null,
     onOpenMeetingRecording: (() -> Unit)? = null,
     meetingRecordingSummary: String? = null,
     /**
@@ -634,7 +651,6 @@ public fun PdshNavHost(
     /** True while recessed Me is open behind chat so ModelProvider uses full-screen push (BUG-AND-736). */
     meRevealed: Boolean = false,
     /** Metalio open-device LAN pairing row on the Discover tab's connector list. */
-    metalioDiscoverRow: (@Composable () -> Unit)? = null,
 ) {
     val route = nav.current
     val botScope = rememberCoroutineScope()
@@ -844,28 +860,18 @@ public fun PdshNavHost(
                         onOpenPath = onOpenBotPath,
                         onOpenUrl = onOpenBotUrl,
                         onSelectBot = onSelectBot,
-                        onConnectDeviceCandidate = { action ->
-                            when (action.route) {
-                                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.DIRECT_ADB ->
-                                    onNavigate(PdshRoute.AndroidAdb)
-                                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.DIRECT_BLE ->
-                                    onNavigate(PdshRoute.Bluetooth)
-                                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.OPEN_METALIO_QR,
-                                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.OPEN_LAN_MCP_CONNECT,
-                                -> {
-                                    val address = action.address?.trim().orEmpty()
-                                    if (address.isNotEmpty()) {
-                                        val port = action.port ?: 8443
-                                        onNavigate(PdshRoute.McpEditor(discoveredUrl = "https://$address:$port/mcp"))
-                                    } else {
-                                        onNavigate(PdshRoute.Mcp)
-                                    }
-                                }
-                            }
-                        },
-                        onRescanDeviceConnect = onRescanDeviceConnect,
-                        onOpenManualAdb = { onNavigate(PdshRoute.AndroidAdb) },
-                        onOpenBleSettings = { onNavigate(PdshRoute.Bluetooth) },
+                        deviceCardActions = com.phonedsh.ui.bot.page.chat.BotDeviceCardActions(
+                            connectPhases = botDeviceConnectPhases,
+                            boundBotIdsByDeviceKey = botDeviceBoundBotIds,
+                            rescanningCardIds = botDeviceRescanningCardIds,
+                            onConnectCandidate = onBotConnectCandidate ?: { _, _ -> },
+                            onOpenBot = onSelectBot,
+                            onOpenManualAdb = { onNavigate(PdshRoute.AndroidAdb) },
+                            onOpenDiscover = { onNavigate(PdshRoute.Discover) },
+                            onRescan = { rowId, categories, query ->
+                                onRescanDeviceConnect2?.invoke(rowId, categories, query)
+                            },
+                        ),
                         peerAppearance = botPeerAppearance,
                         peerIsMainBot = botPeerIsMainBot,
                         peerReaction = botPeerReaction,
@@ -979,7 +985,6 @@ public fun PdshNavHost(
                         add(com.phonedsh.ui.page.DiscoverConnector.TENCENT_DOCS)
                     }
                 },
-                metalioDiscoverRow = metalioDiscoverRow,
                 onBack = if (target.stackDepth > 1) onBack else null,
                 deviceStatus = com.phonedsh.ui.page.DiscoverDeviceStatusSummary(
                     bluetoothDevices = facts.bluetooth.devices,
@@ -994,6 +999,8 @@ public fun PdshNavHost(
                         -> onNavigate(PdshRoute.Bluetooth)
                         com.phonedsh.ui.page.DiscoverDevice.COMPUTER -> onNavigate(PdshRoute.ConnectedComputer)
                         com.phonedsh.ui.page.DiscoverDevice.ANDROID_TV -> onNavigate(PdshRoute.AndroidAdb)
+                        com.phonedsh.ui.page.DiscoverDevice.METALIO_EINK ->
+                            onOpenMetalioConnect?.invoke() ?: onNavigate(PdshRoute.Discover)
                         com.phonedsh.ui.page.DiscoverDevice.SSH_HOST -> onNavigate(PdshRoute.Ssh)
                     }
                 },

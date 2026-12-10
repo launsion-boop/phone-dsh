@@ -47,6 +47,8 @@ import com.phonedsh.ui.bot.driver.BotChatSnapshot
 import com.phonedsh.ui.bot.state.BotActionKeys
 import com.phonedsh.ui.bot.state.BotActionState
 import com.phonedsh.ui.bot.state.BotCardSettlement
+import com.phonedsh.ui.bot.state.BotUICandidateDevice
+import com.phonedsh.ui.bot.state.BotUIDeviceConnectPayload
 import com.phonedsh.ui.bot.state.BotUIChoice
 import com.phonedsh.ui.bot.state.BotUICardContent
 import com.phonedsh.ui.bot.state.BotUICardKind
@@ -57,16 +59,25 @@ import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.theme.LocalUiTokens
 
-/** Candidate tap payload from a `device_connect` card (`spec/bot/v1/cards.md` §10). */
-public data class BotDeviceConnectCandidateAction(
-    public val route: BotDeviceConnectRoute,
-    public val id: String,
-    public val name: String,
-    public val category: String,
-    public val transport: String,
-    public val address: String?,
-    public val port: Int?,
-    public val peripheralId: String?,
+
+/** Live pairing state for one candidate row on a `device_connect` card. */
+public sealed interface BotDeviceConnectPhase {
+    public data object Connecting : BotDeviceConnectPhase
+    public data class WaitingAuth(public val elapsedSeconds: Int = 0) : BotDeviceConnectPhase
+    public data class Connected(public val botId: String) : BotDeviceConnectPhase
+    public data class Failed(public val message: String) : BotDeviceConnectPhase
+}
+
+/** Host-native callbacks and live state for `device_connect` cards in chat. */
+public class BotDeviceCardActions(
+    public val connectPhases: Map<String, BotDeviceConnectPhase> = emptyMap(),
+    public val boundBotIdsByDeviceKey: Map<String, String> = emptyMap(),
+    public val rescanningCardIds: Set<String> = emptySet(),
+    public val onConnectCandidate: (rowId: String, candidate: BotUICandidateDevice) -> Unit = { _, _ -> },
+    public val onOpenBot: (botId: String) -> Unit = {},
+    public val onOpenManualAdb: () -> Unit = {},
+    public val onOpenDiscover: () -> Unit = {},
+    public val onRescan: (rowId: String, categories: List<String>, query: String?) -> Unit = { _, _, _ -> },
 )
 
 /**
@@ -88,12 +99,7 @@ internal fun BotCardView(
     onOpenPath: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onInteraction: () -> Unit,
-    onSelectBot: (String) -> Unit = {},
-    onConnectDeviceCandidate: (BotDeviceConnectCandidateAction) -> Unit = {},
-    onRescanDeviceConnect: (suspend (BotRow) -> Unit)? = null,
-    onOpenManualAdb: () -> Unit = {},
-    onOpenBleSettings: () -> Unit = {},
-    onOpenDeviceDiscover: () -> Unit = {},
+    deviceCardActions: BotDeviceCardActions = BotDeviceCardActions(),
     modifier: Modifier = Modifier,
 ) {
     val settlement = state.settlements[row.id]
@@ -112,13 +118,9 @@ internal fun BotCardView(
             BotUICardKind.ATTACHMENT -> BotAttachmentCardView(row, onOpenPath, onOpenDocument)
             BotUICardKind.DOCUMENT -> BotDocumentCardView(row, onOpenDocument)
             BotUICardKind.DEVICE_CONNECT -> BotDeviceConnectCardView(
-                row = row,
-                onSelectBot = onSelectBot,
-                onConnectDeviceCandidate = onConnectDeviceCandidate,
-                onRescanDeviceConnect = onRescanDeviceConnect,
-                onOpenManualAdb = onOpenManualAdb,
-                onOpenBleSettings = onOpenBleSettings,
-                onOpenDeviceDiscover = onOpenDeviceDiscover,
+                rowId = row.id,
+                payload = card.deviceConnect ?: BotUIDeviceConnectPayload.parse(card.body),
+                actions = deviceCardActions,
             )
             else -> BotWorkCardView(
                 row, card, state, onChecklistProgress, onChecklistSend, onApproval, onOpenUrl,
@@ -594,73 +596,23 @@ internal fun firstString(body: BotRowBody, vararg keys: String): String? =
 internal fun firstString(members: Map<String, JsonValue>, vararg keys: String): String? =
     JsonSupport.firstString(members, *keys)
 
-// MARK: - Device Connect (`spec/bot/v1/cards.md` §10)
+
+// MARK: - Device Connect (`spec/bot/v1/cards.md` §10, `spec/ui/v1/pages/bot-chat.md` §1)
 
 @Composable
 internal fun BotDeviceConnectCardView(
-    row: BotRow,
-    isEnglish: Boolean = false,
-    onSelectBot: (String) -> Unit = {},
-    onConnectDeviceCandidate: (BotDeviceConnectCandidateAction) -> Unit = {},
-    onRescanDeviceConnect: (suspend (BotRow) -> Unit)? = null,
-    onOpenManualAdb: () -> Unit = {},
-    onOpenBleSettings: () -> Unit = {},
-    onOpenDeviceDiscover: () -> Unit = {},
+    rowId: String,
+    payload: BotUIDeviceConnectPayload,
+    actions: BotDeviceCardActions,
 ) {
     val tokens = LocalUiTokens.current
-    val scope = rememberCoroutineScope()
-    var rescanning by remember(row.id) { mutableStateOf(false) }
-    val rawTitle = JsonSupport.string(row.body["title"])?.trim()?.takeIf { it.isNotEmpty() } ?: "发现附近设备"
-    val title = if (isEnglish && rawTitle == "发现附近设备") "Nearby devices" else rawTitle
-    val connected = ((row.body["connected"] as? com.phonedsh.agentcore.JsonArray)?.values.orEmpty())
-        .mapNotNull { it as? JsonObject }
-    val candidates = ((row.body["candidates"] as? com.phonedsh.agentcore.JsonArray)?.values.orEmpty())
-        .mapNotNull { it as? JsonObject }
-    val troubleshooting = ((row.body["troubleshooting"] as? com.phonedsh.agentcore.JsonArray)?.values.orEmpty())
-        .mapNotNull { it as? JsonObject }
-
-    fun triggerRescan() {
-        val handler = onRescanDeviceConnect ?: return
-        if (rescanning) return
-        rescanning = true
-        scope.launch {
-            try {
-                handler(row)
-            } finally {
-                rescanning = false
-            }
-        }
-    }
-
-    @Composable
-    fun ActionChip(
-        label: String,
-        tag: String,
-        enabled: Boolean = true,
-        onClick: () -> Unit,
-    ) {
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = BotChatMetrics.ROW_MIN_HEIGHT_PT.dp, minHeight = BotChatMetrics.ROW_MIN_HEIGHT_PT.dp)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = BotChatMetrics.GAP_8_PT.dp)
-                .testTag(tag),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText(
-                text = label,
-                style = botMetaStyle().copy(
-                    fontWeight = FontWeight.Medium,
-                    color = botToneInk(BotCardTone.CHOICE),
-                ),
-                maxLines = 1,
-            )
-        }
-    }
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
+    val rescanning = rowId in actions.rescanningCardIds
+    val showManualAdb = payload.scannedCategories.isEmpty() || "tv" in payload.scannedCategories
 
     BotCardSurface(
         accentTone = BotCardTone.CHOICE,
-        modifier = Modifier.testTag("bot.card.device_connect.${row.id}"),
+        modifier = Modifier.testTag(BotChatTags.CARD_DEVICE_CONNECT),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp)) {
             Row(
@@ -669,99 +621,106 @@ internal fun BotDeviceConnectCardView(
                 horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
             ) {
                 PdshIconView(
-                    icon = PdshIcon.INFO,
-                    size = BotChatMetrics.ICON_13_PT.dp,
+                    icon = PdshIcon.DEVICE_RADIO,
+                    size = BotChatMetrics.ICON_16_PT.dp,
                     tint = botToneInk(BotCardTone.CHOICE),
                     contentDescription = null,
                 )
                 BasicText(
-                    text = title,
+                    text = if (isEnglish && payload.title == "发现附近设备") "Nearby devices" else payload.title,
                     style = botTitleStyle().copy(color = tokens.colors.textPrimary),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (onRescanDeviceConnect != null) {
-                    ActionChip(
-                        label = when {
-                            rescanning && isEnglish -> "Scanning…"
-                            rescanning -> "扫描中…"
-                            isEnglish -> "Rescan"
-                            else -> "重新扫描"
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 32.dp)
+                        .clip(CircleShape)
+                        .background(tokens.colors.userBubble)
+                        .clickable(enabled = !rescanning, role = Role.Button) {
+                            actions.onRescan(rowId, payload.scannedCategories, payload.query)
+                        }
+                        .testTag(BotChatTags.DEVICE_CONNECT_RESCAN)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = if (rescanning) {
+                            if (isEnglish) "Scanning…" else "扫描中…"
+                        } else {
+                            if (isEnglish) "Rescan" else "重新扫描"
                         },
-                        tag = "bot.card.device_connect.rescan",
-                        enabled = !rescanning,
-                        onClick = ::triggerRescan,
+                        style = botMetaStyle().copy(
+                            fontWeight = FontWeight.Medium,
+                            color = if (rescanning) tokens.colors.textPlaceholder else tokens.colors.textPrimary,
+                        ),
+                        maxLines = 1,
                     )
                 }
             }
-            if (connected.isNotEmpty()) {
+
+            if (payload.connected.isNotEmpty()) {
                 BasicText(
-                    text = if (isEnglish) "Connected devices" else "已连接设备",
+                    text = if (isEnglish) "Connected" else "已连接设备",
                     style = botMetaStyle().copy(
                         fontWeight = FontWeight.Medium,
                         color = tokens.colors.textSecondary,
                     ),
                 )
-                connected.forEach { item ->
-                    val itemId = JsonSupport.string(item.members["id"]).orEmpty().ifEmpty { "device" }
-                    val botId = JsonSupport.string(item.members["botId"])?.trim().orEmpty()
-                    val online = JsonSupport.bool(item.members["online"]) == true
-                    val rawName = JsonSupport.string(item.members["name"])
-                        ?: itemId
-                    val displayName = com.phonedsh.ui.bot.state.localizedBotDisplayName(
-                        botId = botId,
-                        rawName = rawName,
-                        isEnglish = isEnglish,
-                    )
-                    val endpoint = JsonSupport.string(item.members["endpoint"])
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
-                    ) {
-                        Box(
+                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    payload.connected.forEachIndexed { index, device ->
+                        if (index > 0) BotCardDivider()
+                        Row(
                             modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (online) tokens.colors.success else tokens.colors.textPlaceholder)
-                                .semantics {
-                                    contentDescription = if (online) {
-                                        if (isEnglish) "Online" else "在线"
-                                    } else {
-                                        if (isEnglish) "Offline" else "离线"
-                                    }
-                                }
-                                .testTag("bot.card.device_connect.online.$itemId"),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            BasicText(
-                                text = displayName,
-                                style = botRowStyle(FontWeight.Medium).copy(color = tokens.colors.textPrimary),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (!endpoint.isNullOrBlank()) {
-                                BasicText(
-                                    text = endpoint,
-                                    style = botMetaStyle().copy(color = tokens.colors.textSecondary),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = BotChatMetrics.ROW_MIN_HEIGHT_PT.dp)
+                                .padding(vertical = 4.dp)
+                                .testTag("bot.device_connect.connected.${device.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                PdshIconView(
+                                    icon = deviceCategoryIcon(device.category),
+                                    size = 20.dp,
+                                    tint = tokens.colors.textPrimary,
+                                    contentDescription = null,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (device.online) tokens.colors.success else tokens.colors.textPlaceholder,
+                                        ),
                                 )
                             }
-                        }
-                        if (botId.isNotEmpty()) {
-                            ActionChip(
-                                label = if (isEnglish) "Chat" else "去对话",
-                                tag = "bot.card.device_connect.chat.$botId",
-                                onClick = { onSelectBot(botId) },
+                            BasicText(
+                                text = com.phonedsh.ui.bot.state.localizedBotDisplayName(
+                                    botId = device.botId,
+                                    rawName = device.name,
+                                    isEnglish = isEnglish,
+                                ),
+                                style = botRowStyle().copy(color = tokens.colors.textPrimary),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            DeviceCardPillButton(
+                                label = if (isEnglish) "Open chat" else "去对话",
+                                primary = false,
+                                enabled = true,
+                                tag = "bot.device_connect.open.${device.botId}",
+                                onClick = { actions.onOpenBot(device.botId) },
                             )
                         }
                     }
                 }
             }
-            if (candidates.isNotEmpty()) {
-                if (connected.isNotEmpty()) BotCardDivider()
+
+            if (payload.candidates.isNotEmpty()) {
+                if (payload.connected.isNotEmpty()) BotCardDivider()
                 BasicText(
                     text = if (isEnglish) "Nearby devices" else "附近设备",
                     style = botMetaStyle().copy(
@@ -769,139 +728,211 @@ internal fun BotDeviceConnectCardView(
                         color = tokens.colors.textSecondary,
                     ),
                 )
-                candidates.forEach { item ->
-                    val itemId = JsonSupport.string(item.members["id"]).orEmpty().ifEmpty { "candidate" }
-                    val rawName = JsonSupport.string(item.members["name"]) ?: itemId
-                    val category = JsonSupport.string(item.members["category"]).orEmpty()
-                    val transport = JsonSupport.string(item.members["transport"]).orEmpty()
-                    val displayName = com.phonedsh.ui.bot.state.localizedBotDisplayName(
-                        botId = "",
-                        rawName = rawName,
-                        isEnglish = isEnglish,
-                    )
-                    val address = JsonSupport.string(item.members["address"])
-                    val port = JsonSupport.long(item.members["port"])?.toInt()
-                    val peripheralId = JsonSupport.string(item.members["peripheralId"])
-                    val connectable = JsonSupport.bool(item.members["connectable"]) != false
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            BasicText(
-                                text = displayName,
-                                style = botRowStyle(FontWeight.Medium).copy(color = tokens.colors.textPrimary),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (!address.isNullOrBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    payload.candidates.forEachIndexed { index, candidate ->
+                        if (index > 0) BotCardDivider()
+                        val phase = actions.connectPhases[candidate.id]
+                        val connectedBotId = (phase as? BotDeviceConnectPhase.Connected)?.botId
+                            ?: actions.boundBotIdsByDeviceKey[candidate.id]
+                        val endpoint = candidate.endpoint?.takeIf { ep ->
+                            !candidate.name.contains(ep, ignoreCase = true) &&
+                                !(candidate.address != null && candidate.name.contains(candidate.address, ignoreCase = true))
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .testTag("bot.device_connect.candidate.${candidate.id}"),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = BotChatMetrics.ROW_MIN_HEIGHT_PT.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
+                            ) {
+                                PdshIconView(
+                                    icon = deviceCategoryIcon(candidate.category),
+                                    size = 20.dp,
+                                    tint = tokens.colors.textPrimary,
+                                    contentDescription = null,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    BasicText(
+                                        text = com.phonedsh.ui.bot.state.localizedBotDisplayName(
+                                            botId = "",
+                                            rawName = candidate.name,
+                                            isEnglish = isEnglish,
+                                        ),
+                                        style = botRowStyle().copy(color = tokens.colors.textPrimary),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (endpoint != null) {
+                                        BasicText(
+                                            text = endpoint,
+                                            style = botMetaStyle().copy(color = tokens.colors.textPlaceholder),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                when {
+                                    connectedBotId != null -> DeviceCardPillButton(
+                                        label = if (isEnglish) "Open chat" else "去对话",
+                                        primary = true,
+                                        enabled = true,
+                                        tag = "bot.device_connect.open.$connectedBotId",
+                                        onClick = { actions.onOpenBot(connectedBotId) },
+                                    )
+                                    phase is BotDeviceConnectPhase.Connecting -> DeviceCardPillButton(
+                                        label = if (isEnglish) "Connecting…" else "连接中…",
+                                        primary = false,
+                                        enabled = false,
+                                        tag = "bot.device_connect.connecting.${candidate.id}",
+                                        onClick = {},
+                                    )
+                                    phase is BotDeviceConnectPhase.WaitingAuth -> DeviceCardPillButton(
+                                        label = if (isEnglish) "Allow on TV…" else "等待授权…",
+                                        primary = false,
+                                        enabled = false,
+                                        tag = "bot.device_connect.waiting.${candidate.id}",
+                                        onClick = {},
+                                    )
+                                    else -> DeviceCardPillButton(
+                                        label = if (isEnglish) "Connect" else "连接",
+                                        primary = true,
+                                        enabled = candidate.connectable,
+                                        tag = "bot.device_connect.connect.${candidate.id}",
+                                        onClick = { actions.onConnectCandidate(rowId, candidate) },
+                                    )
+                                }
+                            }
+                            if (phase is BotDeviceConnectPhase.Failed) {
                                 BasicText(
-                                    text = address,
+                                    text = phase.message,
+                                    style = botMetaStyle().copy(color = tokens.colors.pageDanger),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (payload.candidates.isEmpty() && payload.troubleshooting.isNotEmpty()) {
+                if (payload.connected.isNotEmpty()) BotCardDivider()
+                BasicText(
+                    text = if (isEnglish) "No new nearby devices found" else "暂未发现附近新设备",
+                    style = botMetaStyle().copy(
+                        fontWeight = FontWeight.Medium,
+                        color = tokens.colors.textSecondary,
+                    ),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    payload.troubleshooting.forEach { item ->
+                        if (item.action == null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(tokens.colors.textPlaceholder),
+                                )
+                                BasicText(
+                                    text = com.phonedsh.ui.bot.state.localizedDeviceTroubleshootingLabel(
+                                        code = item.code,
+                                        rawLabel = item.label,
+                                        isEnglish = isEnglish,
+                                    ),
                                     style = botMetaStyle().copy(color = tokens.colors.textSecondary),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                        if (connectable) {
-                            val route = BotDeviceConnectCardBuilder.connectRoute(
-                                category = category,
-                                transport = transport,
-                                name = rawName,
-                                address = address,
-                            )
-                            ActionChip(
-                                label = if (isEnglish) "Connect" else "连接",
-                                tag = "bot.card.device_connect.connect.$itemId",
-                                onClick = {
-                                    onConnectDeviceCandidate(
-                                        BotDeviceConnectCandidateAction(
-                                            route = route,
-                                            id = itemId,
-                                            name = rawName,
-                                            category = category,
-                                            transport = transport,
-                                            address = address,
-                                            port = port,
-                                            peripheralId = peripheralId,
-                                        ),
-                                    )
-                                },
-                            )
-                        }
                     }
                 }
-            }
-            if (troubleshooting.isNotEmpty()) {
-                if (connected.isNotEmpty() || candidates.isNotEmpty()) BotCardDivider()
-                BasicText(
-                    text = if (candidates.isEmpty()) {
-                        if (isEnglish) "No new nearby devices found" else "暂未发现附近新设备"
-                    } else {
-                        if (isEnglish) "Action required" else "需要额外操作"
-                    },
-                    style = botMetaStyle().copy(
-                        fontWeight = FontWeight.Medium,
-                        color = tokens.colors.textSecondary,
-                    ),
-                )
-                troubleshooting.forEach { item ->
-                    val code = JsonSupport.string(item.members["code"]).orEmpty()
-                    val rawLabel = JsonSupport.string(item.members["label"]).orEmpty()
-                    val action = JsonSupport.string(item.members["action"]).orEmpty()
-                    val label = com.phonedsh.ui.bot.state.localizedDeviceTroubleshootingLabel(
-                        code = code,
-                        rawLabel = rawLabel,
-                        isEnglish = isEnglish,
-                    )
-                    if (label.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
-                        ) {
-                            BasicText(
-                                text = "· $label",
-                                style = botMetaStyle().copy(color = tokens.colors.textSecondary),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            when (action) {
-                                "open_manual_adb" -> ActionChip(
-                                    label = if (isEnglish) "Manual IP" else "手动输入 IP",
-                                    tag = "bot.card.device_connect.manual_ip",
-                                    onClick = onOpenManualAdb,
-                                )
-                                "open_ble_settings" -> ActionChip(
-                                    label = if (isEnglish) "Enable" else "去开启",
-                                    tag = "bot.card.device_connect.ble_settings",
-                                    onClick = onOpenBleSettings,
-                                )
-                                "open_discover" -> ActionChip(
-                                    label = if (isEnglish) "Devices" else "打开设备页",
-                                    tag = "bot.card.device_connect.open_discover",
-                                    onClick = onOpenDeviceDiscover,
-                                )
-                                "rescan" -> if (onRescanDeviceConnect != null) {
-                                    ActionChip(
-                                        label = when {
-                                            rescanning && isEnglish -> "Scanning…"
-                                            rescanning -> "扫描中…"
-                                            isEnglish -> "Rescan"
-                                            else -> "重新扫描"
-                                        },
-                                        tag = "bot.card.device_connect.troubleshooting_rescan",
-                                        enabled = !rescanning,
-                                        onClick = ::triggerRescan,
-                                    )
-                                }
-                            }
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val hasManualAction = payload.troubleshooting.any { it.action == "open_manual_adb" } || showManualAdb
+                    if (hasManualAction) {
+                        DeviceCardPillButton(
+                            label = if (isEnglish) "Manual IP" else "手动输入 IP",
+                            primary = false,
+                            enabled = true,
+                            tag = BotChatTags.DEVICE_CONNECT_MANUAL_ADB,
+                            onClick = actions.onOpenManualAdb,
+                        )
+                    }
+                    if (payload.troubleshooting.any { it.action == "open_discover" }) {
+                        DeviceCardPillButton(
+                            label = if (isEnglish) "My devices" else "查看设备页",
+                            primary = false,
+                            enabled = true,
+                            tag = "bot.device_connect.open_discover",
+                            onClick = actions.onOpenDiscover,
+                        )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DeviceCardPillButton(
+    label: String,
+    primary: Boolean,
+    enabled: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val bg = when {
+        !enabled -> tokens.colors.userBubble
+        primary -> tokens.colors.primaryButton
+        else -> tokens.colors.userBubble
+    }
+    val fg = when {
+        !enabled -> tokens.colors.textPlaceholder
+        primary -> tokens.colors.primaryButtonInk
+        else -> tokens.colors.textPrimary
+    }
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 34.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .testTag(tag)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = botMetaStyle().copy(fontWeight = FontWeight.SemiBold, color = fg),
+            maxLines = 1,
+        )
+    }
+}
+
+private fun deviceCategoryIcon(category: String): PdshIcon = when (category.lowercase()) {
+    "tv" -> PdshIcon.DEVICE
+    "ble" -> PdshIcon.DEVICE_RADIO
+    "board" -> PdshIcon.WAVEFORM
+    "metalio" -> PdshIcon.DEVICE
+    "lan" -> PdshIcon.DESKTOP_COMPUTER
+    else -> PdshIcon.DEVICE_RADIO
 }

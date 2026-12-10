@@ -88,6 +88,7 @@ public data class HardwareAvatarSpec(
         /** Maps a Discover device tile to its official hardware logo spec. */
         public fun forDiscoverDevice(device: DiscoverDevice): HardwareAvatarSpec = when (device) {
             DiscoverDevice.XIAOZHI_LINK -> HardwareAvatarSpec(HardwareAvatarBrand.XIAOZHI_LINK, "小智Link", "XZ", "discover:xiaozhi")
+            DiscoverDevice.METALIO_EINK -> HardwareAvatarSpec(HardwareAvatarBrand.ESPRESSIF, "Metalio", "MT", "discover:metalio")
             DiscoverDevice.ANDROID_TV -> HardwareAvatarSpec(HardwareAvatarBrand.ANDROID_TV, "Android TV", "TV", "discover:androidtv")
             DiscoverDevice.BLUETOOTH_PERIPHERALS -> HardwareAvatarSpec(HardwareAvatarBrand.BLUETOOTH, "Bluetooth", "BT", "discover:bluetooth")
             DiscoverDevice.COMPUTER -> HardwareAvatarSpec(HardwareAvatarBrand.COMPUTER, "Computer", "PC", "discover:computer")
