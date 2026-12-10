@@ -1803,6 +1803,298 @@
         ],
         "name": "agent-comm-inbound",
         "source": "BotSessionLogProjection.swift:641-654"
+      },
+      {
+        "expected": {
+          "cursor": 2,
+          "display": {
+            "e-main-approval-appr-dedup-1": {
+              "renderable": false,
+              "surface": "approval-card",
+              "wire": {
+                "kind": "send-message",
+                "type": "local-tool-permission"
+              }
+            }
+          },
+          "origins": {
+            "e-main-approval-appr-dedup-1": {
+              "eventId": "evt-appr-req-1",
+              "kind": "ui"
+            }
+          },
+          "rows": [
+            {
+              "body": {
+                "action": "删除临时目录",
+                "approvalID": "appr-dedup-1",
+                "command": "rm -rf /tmp/demo",
+                "detail": "清理临时构建缓存",
+                "digest": "sha256:dedup-1",
+                "status": "pending",
+                "type": "approval"
+              },
+              "botID": "main",
+              "createdAt": 1000,
+              "id": "e-main-approval-appr-dedup-1",
+              "kind": "sendMessage",
+              "provenance": {
+                "eventIDs": [
+                  "evt-appr-req-1"
+                ],
+                "tainted": false,
+                "trust": "model"
+              },
+              "seq": 1000001,
+              "streaming": false,
+              "updatedSeq": 2
+            }
+          ],
+          "tombstones": []
+        },
+        "name": "approval-dedup-pending",
+        "records": [
+          "{\"data\":{\"arguments\":\"{\\\"action\\\":\\\"删除临时目录\\\",\\\"command\\\":\\\"rm -rf /tmp/demo\\\",\\\"detail\\\":\\\"清理临时构建缓存\\\"}\",\"callId\":\"call-appr-1\",\"name\":\"mcp__phone__RequestApproval\"},\"seq\":1,\"time\":1000,\"type\":\"tool/call\"}"
+        ],
+        "source": "spec/bot/v1/projection.md#8",
+        "uiEvents": [
+          {
+            "commitSeq": 1,
+            "data": {
+              "action": "删除临时目录",
+              "approvalID": "appr-dedup-1",
+              "command": "rm -rf /tmp/demo",
+              "detail": "清理临时构建缓存",
+              "digest": "sha256:dedup-1"
+            },
+            "eventId": "evt-appr-req-1",
+            "origin": {
+              "kind": "local",
+              "source": "mcp"
+            },
+            "principal": {
+              "botId": "main",
+              "capabilities": [],
+              "kind": "chat",
+              "sessionId": "gb-main"
+            },
+            "schemaVersion": 1,
+            "time": 1000,
+            "traceId": "trace-appr-req-1",
+            "type": "approval.requested"
+          }
+        ]
+      },
+      {
+        "expected": {
+          "cursor": 4,
+          "display": {
+            "e-main-approval-appr-dedup-2": {
+              "renderable": true,
+              "surface": "approval-card",
+              "wire": {
+                "kind": "send-message",
+                "type": "local-tool-permission"
+              }
+            }
+          },
+          "origins": {
+            "e-main-approval-appr-dedup-2": {
+              "eventId": "evt-appr-req-2",
+              "kind": "ui"
+            }
+          },
+          "rows": [
+            {
+              "body": {
+                "action": "清理工作区缓存",
+                "approvalID": "appr-dedup-2",
+                "command": "rm -rf /tmp/cache",
+                "decision": "allowOnce",
+                "detail": "释放磁盘空间",
+                "digest": "sha256:dedup-2",
+                "status": "allowed",
+                "type": "approval"
+              },
+              "botID": "main",
+              "createdAt": 1000,
+              "id": "e-main-approval-appr-dedup-2",
+              "kind": "sendMessage",
+              "provenance": {
+                "eventIDs": [
+                  "evt-appr-req-2",
+                  "evt-appr-dec-2"
+                ],
+                "tainted": false,
+                "trust": "owner_direct"
+              },
+              "seq": 1000001,
+              "streaming": false,
+              "updatedSeq": 4
+            }
+          ],
+          "tombstones": []
+        },
+        "name": "approval-dedup-resolved",
+        "records": [
+          "{\"data\":{\"arguments\":\"{\\\"action\\\":\\\"清理工作区缓存\\\",\\\"command\\\":\\\"rm -rf /tmp/cache\\\",\\\"detail\\\":\\\"释放磁盘空间\\\"}\",\"callId\":\"call-appr-2\",\"name\":\"mcp__phone__RequestApproval\"},\"seq\":1,\"time\":1000,\"type\":\"tool/call\"}",
+          "{\"data\":{\"message\":{\"content\":[{\"text\":\"{\\\"allowed\\\":true,\\\"approvalId\\\":\\\"appr-dedup-2\\\",\\\"message\\\":\\\"ok\\\"}\",\"type\":\"text\"}],\"toolCallId\":\"call-appr-2\"}},\"seq\":2,\"time\":120000,\"type\":\"tool/result\"}"
+        ],
+        "source": "spec/bot/v1/projection.md#8",
+        "uiEvents": [
+          {
+            "commitSeq": 1,
+            "data": {
+              "action": "清理工作区缓存",
+              "approvalID": "appr-dedup-2",
+              "command": "rm -rf /tmp/cache",
+              "detail": "释放磁盘空间",
+              "digest": "sha256:dedup-2"
+            },
+            "eventId": "evt-appr-req-2",
+            "origin": {
+              "kind": "local",
+              "source": "mcp"
+            },
+            "principal": {
+              "botId": "main",
+              "capabilities": [],
+              "kind": "chat",
+              "sessionId": "gb-main"
+            },
+            "schemaVersion": 1,
+            "time": 1000,
+            "traceId": "trace-appr-req-2",
+            "type": "approval.requested"
+          },
+          {
+            "commitSeq": 2,
+            "data": {
+              "approvalID": "appr-dedup-2",
+              "decision": "allowOnce"
+            },
+            "eventId": "evt-appr-dec-2",
+            "origin": {
+              "kind": "local",
+              "source": "user"
+            },
+            "principal": {
+              "botId": "main",
+              "capabilities": [],
+              "kind": "chat",
+              "sessionId": "gb-main"
+            },
+            "schemaVersion": 1,
+            "time": 120000,
+            "traceId": "trace-appr-dec-2",
+            "type": "approval.decided"
+          }
+        ]
+      },
+      {
+        "expected": {
+          "cursor": 3,
+          "display": {
+            "e-main-approval-appr-ooo-1": {
+              "renderable": true,
+              "surface": "approval-card",
+              "wire": {
+                "kind": "send-message",
+                "type": "local-tool-permission"
+              }
+            }
+          },
+          "origins": {
+            "e-main-approval-appr-ooo-1": {
+              "eventId": "evt-appr-ooo-dec",
+              "kind": "ui"
+            }
+          },
+          "rows": [
+            {
+              "body": {
+                "action": "重置本地仓库",
+                "approvalID": "appr-ooo-1",
+                "command": "git reset --hard",
+                "decision": "deny",
+                "detail": "丢弃未提交修改",
+                "digest": "sha256:ooo-1",
+                "status": "denied",
+                "type": "approval"
+              },
+              "botID": "main",
+              "createdAt": 6000,
+              "id": "e-main-approval-appr-ooo-1",
+              "kind": "sendMessage",
+              "provenance": {
+                "eventIDs": [
+                  "evt-appr-ooo-dec",
+                  "evt-appr-ooo-req"
+                ],
+                "tainted": false,
+                "trust": "model"
+              },
+              "seq": 6000001,
+              "streaming": false,
+              "updatedSeq": 3
+            }
+          ],
+          "tombstones": []
+        },
+        "name": "approval-out-of-order-resolution",
+        "records": [
+          "{\"data\":{\"arguments\":\"{\\\"action\\\":\\\"重置本地仓库\\\",\\\"command\\\":\\\"git reset --hard\\\",\\\"detail\\\":\\\"丢弃未提交修改\\\"}\",\"callId\":\"call-appr-ooo\",\"name\":\"mcp__phone__RequestApproval\"},\"seq\":1,\"time\":5000,\"type\":\"tool/call\"}"
+        ],
+        "source": "spec/bot/v1/projection.md#8",
+        "uiEvents": [
+          {
+            "commitSeq": 1,
+            "data": {
+              "approvalID": "appr-ooo-1",
+              "decision": "deny"
+            },
+            "eventId": "evt-appr-ooo-dec",
+            "origin": {
+              "kind": "local",
+              "source": "user"
+            },
+            "principal": {
+              "botId": "main",
+              "capabilities": [],
+              "kind": "chat",
+              "sessionId": "gb-main"
+            },
+            "schemaVersion": 1,
+            "time": 6000,
+            "traceId": "trace-appr-ooo-dec",
+            "type": "approval.decided"
+          },
+          {
+            "commitSeq": 2,
+            "data": {
+              "action": "重置本地仓库",
+              "approvalID": "appr-ooo-1",
+              "command": "git reset --hard",
+              "detail": "丢弃未提交修改",
+              "digest": "sha256:ooo-1"
+            },
+            "eventId": "evt-appr-ooo-req",
+            "origin": {
+              "kind": "local",
+              "source": "mcp"
+            },
+            "principal": {
+              "botId": "main",
+              "capabilities": [],
+              "kind": "chat",
+              "sessionId": "gb-main"
+            },
+            "schemaVersion": 1,
+            "time": 5000,
+            "traceId": "trace-appr-ooo-req",
+            "type": "approval.requested"
+          }
+        ]
       }
     ],
     "history": [
