@@ -2665,6 +2665,41 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         }
     }
 
+    private fun isAnyTurnBusy(): Boolean =
+        turnRunning.get() ||
+            mutableChat.value.running ||
+            (appBotRuntimeDelegate.isInitialized() && appBotRuntime?.hasAnyBusyTurn() == true)
+
+    private val runtimeLaunchHooks = object : RuntimeLaunchCoordinator.HostHooks {
+        override fun isAnyTurnBusy(): Boolean = this@ProbeEngineViewModel.isAnyTurnBusy()
+        override fun canStartAfterSwap(): Boolean = appForeground && !userStoppedEngine
+        override fun isUserStoppedEngine(): Boolean = userStoppedEngine
+        override fun stopHost() = host.stop()
+        override fun startHost() = host.start()
+        override suspend fun awaitHostReady() { host.ready.first { it } }
+        override fun resetHostFailure() { host.resetFailure() }
+        override suspend fun awaitHostRunning() {
+            host.state.first { it == com.phonedsh.controller.HostState.RUNNING }
+        }
+        override fun cancelChatPreparation() { chatPreparationJob?.cancel() }
+        override fun clearChatError() {
+            mutableChat.update { current ->
+                if (current.error != null) current.copy(error = null, bannerDismissed = false) else current
+            }
+        }
+        override fun onWorkerReloaded() {
+            if (appBotRuntimeDelegate.isInitialized()) {
+                appBotRuntime?.onWorkerReloaded()
+            }
+        }
+        override fun onDeferredToForeground() {
+            coldLaunchRequested = false
+            onWorkerReloaded()
+        }
+        override fun onStartAfterSwapMarked() { coldLaunchRequested = true }
+        override fun prepareChatSession() = this@ProbeEngineViewModel.prepareChatSession()
+    }
+
     init {
         // budgets.md §4 evidence: the raw ceiling and the row it selects. The
         // host prints the row it was given (its `budget tier:` line); this one
@@ -2851,41 +2886,6 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         return com.phonedsh.ui.state.EngineLifecycleFacts(status, needsReset = failed,
             canStartBySending = status == com.phonedsh.ui.state.EngineLifecycleStatus.STOPPED &&
                 modelRoute.route != ModelRoute.NONE)
-    }
-
-    private fun isAnyTurnBusy(): Boolean =
-        turnRunning.get() ||
-            mutableChat.value.running ||
-            (appBotRuntimeDelegate.isInitialized() && appBotRuntime?.hasAnyBusyTurn() == true)
-
-    private val runtimeLaunchHooks = object : RuntimeLaunchCoordinator.HostHooks {
-        override fun isAnyTurnBusy(): Boolean = this@ProbeEngineViewModel.isAnyTurnBusy()
-        override fun canStartAfterSwap(): Boolean = appForeground && !userStoppedEngine
-        override fun isUserStoppedEngine(): Boolean = userStoppedEngine
-        override fun stopHost() = host.stop()
-        override fun startHost() = host.start()
-        override suspend fun awaitHostReady() { host.ready.first { it } }
-        override fun resetHostFailure() { host.resetFailure() }
-        override suspend fun awaitHostRunning() {
-            host.state.first { it == com.phonedsh.controller.HostState.RUNNING }
-        }
-        override fun cancelChatPreparation() { chatPreparationJob?.cancel() }
-        override fun clearChatError() {
-            mutableChat.update { current ->
-                if (current.error != null) current.copy(error = null, bannerDismissed = false) else current
-            }
-        }
-        override fun onWorkerReloaded() {
-            if (appBotRuntimeDelegate.isInitialized()) {
-                appBotRuntime?.onWorkerReloaded()
-            }
-        }
-        override fun onDeferredToForeground() {
-            coldLaunchRequested = false
-            onWorkerReloaded()
-        }
-        override fun onStartAfterSwapMarked() { coldLaunchRequested = true }
-        override fun prepareChatSession() = this@ProbeEngineViewModel.prepareChatSession()
     }
 
     /**
