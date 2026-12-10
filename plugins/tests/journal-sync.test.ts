@@ -109,3 +109,56 @@ test('the ToolJournal service mirrors its plaintext journal to the installed cha
     delete (globalThis as Record<string, unknown>).__PDSH_CHANNEL__
   }
 })
+
+test('concurrent compact and append stay serialized and never rewind jseq or clobber records', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pdsh-jsync-'))
+  const mock = new MockChannel({ journalAck: 1 })
+  const store = new ToolJournalStore(root, 'p', { channel: mock })
+  const result = { content: [{ type: 'text', text: 'ok' }], isError: false }
+
+  await store.append('s', start('c1'))
+  // Fire compact and immediately queue appends without awaiting compact first,
+  // matching agent/pre-step compaction racing downstream pre-step tool calls.
+  const compaction = store.compact('s')
+  const a2 = store.append('s', start('c2'))
+  const a3 = store.append('s', {
+    v: 1, t: 'executed', key: 'xl1-c2', call_id: 'c2', result, at: 2,
+  })
+  const a4 = store.append('s', {
+    v: 1, t: 'done', key: 'xl1-c2', call_id: 'c2', result, at: 3,
+  })
+  await Promise.all([compaction, a2, a3, a4])
+
+  const jseqs = mock.framesOf(0x30).map(frame =>
+    decodeJournal((frame as { payload: Uint8Array }).payload).jseq,
+  )
+  assert.deepEqual(jseqs, [1n, 2n, 3n, 4n], 'jseq must stay strictly increasing across concurrent compact+append')
+  const { calls } = store.entries('s')
+  assert.ok(calls.get('c2')?.start !== undefined, 'compaction must not clobber subsequent start record')
+  assert.ok(calls.get('c2')?.done !== undefined, 'subsequent done record must remain intact on disk')
+  store.close()
+})
+
+test('rebooted store replays unacknowledged on-disk records before appending so host sees no forward jseq gap', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pdsh-jsync-'))
+  // Simulate Boot #1 writing local VFS journal records (jseq 1, 2) without a
+  // live channel ack (e.g. Worker parked/crashed between VFS_MUT and 0x30 JOURNAL).
+  const boot1 = new ToolJournalStore(root, 'p', { channel: () => undefined })
+  await boot1.append('s', start('c1'))
+  await boot1.append('s', {
+    v: 1, t: 'resolved', key: 'xl1-c1', call_id: 'c1', action: 'unknown', at: 2,
+  })
+  boot1.close()
+
+  // Simulate Boot #2 resuming against a strict host JournalSink (highest = 0)
+  // that rejects any forward gap (jseq > current + 1).
+  const mock = new MockChannel({ journalAck: 1 })
+  const boot2 = new ToolJournalStore(root, 'p', { channel: mock })
+  await boot2.append('s', start('c2'))
+
+  const jseqs = mock.framesOf(0x30).map(frame =>
+    decodeJournal((frame as { payload: Uint8Array }).payload).jseq,
+  )
+  assert.deepEqual(jseqs, [1n, 2n, 3n], 'unacknowledged disk records must replay contiguously before jseq 3')
+  boot2.close()
+})

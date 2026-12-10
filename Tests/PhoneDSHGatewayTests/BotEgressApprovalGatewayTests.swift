@@ -236,6 +236,55 @@ final class BotEgressApprovalGatewayTests: XCTestCase {
                        "the configured model POST keeps the model-inference path")
     }
 
+    func testConfiguredModelProtocolFilesAndAuxiliaryRoutesSkipBotApproval() async throws {
+        let server = try MockUpstreamServer { _ in
+            .full(status: 200, headers: ["content-type": "application/json"],
+                  body: Data("{\"id\":\"file_123\"}".utf8))
+        }
+        _ = try await server.start()
+        addTeardownBlock { server.stop() }
+        let approver = RecordingApprover(.deny(code: "egress_approval_denied",
+                                               message: "must not be called for model protocol"))
+        let configuration = ModelGatewayConfiguration(
+            allowedUpstreamHosts: ["127.0.0.1:\(server.port)"],
+            replaySafeModelEndpoints: ModelGatewayConfiguration.standardModelEndpoints(
+                baseURL: URL(string: "http://127.0.0.1:\(server.port)")!),
+            modelProtocolBaseURLs: ["http://127.0.0.1:\(server.port)"],
+            responseLogQuotaBytes: 1_000_000,
+            backoff: ModelGatewayBackoffPolicy(initialDelay: 0, multiplier: 2,
+                                               maximumDelay: 60, jitterFraction: 0,
+                                               maximumAttempts: 1),
+            upstreamRequestTimeout: 10)
+        let gateway = ModelGateway(configuration: configuration,
+                                   credentialProvider: AnonymousProvider(),
+                                   botEgressApprover: approver)
+        addTeardownBlock { await gateway.shutdown() }
+
+        for (method, path) in [
+            ("POST", "/v1/files"),
+            ("DELETE", "/v1/files/file_123"),
+            ("POST", "/v1/messages/count_tokens"),
+            ("POST", "/responses"),
+            ("POST", "/completions"),
+        ] {
+            let response = try await collectGatewayResponse(
+                gateway.handle(request(port: server.port, method: method, path: path)))
+            XCTAssertEqual(response.status, 200, "\(method) \(path) must pass without Bot approval")
+        }
+        XCTAssertEqual(approver.requests.count, 0,
+                       "model-protocol writes under the configured base URL must not trigger Bot approval")
+
+        // Unrelated paths on the same host MUST still require Bot approval.
+        let denied = try await expectGatewayFailure(
+            gateway.handle(request(port: server.port, method: "POST", path: "/v1/files-custom")))
+        guard case .egressApprovalDenied(let code, _)? = denied as? ModelGatewayError else {
+            XCTFail("expected egressApprovalDenied for non-protocol path, got \(denied)")
+            return
+        }
+        XCTAssertEqual(code, "egress_approval_denied")
+        XCTAssertEqual(approver.requests.count, 1)
+    }
+
     func testExactMCPRouteIsNotAskedAgainForNetworkApproval() async throws {
         let server = try MockUpstreamServer { _ in
             .full(status: 200, headers: ["content-type": "application/json"],

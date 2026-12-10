@@ -162,24 +162,29 @@ final class GatewayUpstreamDiagnosticsTests: XCTestCase {
             sessionInvalidator: { invalidated.append($0) })
         let old = coordinator.makeSession(timeout: 1)
         let oldLocal = try XCTUnwrap(coordinator.localSession())
+        let oldTool = try XCTUnwrap(coordinator.toolSession())
         let replacement = try XCTUnwrap(coordinator.replaceSession(timeout: 2))
         let replacementLocal = try XCTUnwrap(coordinator.localSession())
+        let replacementTool = try XCTUnwrap(coordinator.toolSession())
         XCTAssertFalse(old === replacement)
         XCTAssertFalse(oldLocal === replacementLocal)
+        XCTAssertFalse(oldTool === replacementTool)
         XCTAssertTrue(coordinator.session() === replacement)
         XCTAssertFalse(coordinator.isShutDown)
-        // The external and loopback pools are independent: both stale pools
-        // are invalidated so neither survives a resume.
-        XCTAssertEqual(invalidated.sessions.count, 2)
+        // The external, loopback, and fast-fail tool pools are independent:
+        // all three stale pools are invalidated so none survives a resume.
+        XCTAssertEqual(invalidated.sessions.count, 3)
         XCTAssertTrue(invalidated.sessions.contains { $0 === old })
         XCTAssertTrue(invalidated.sessions.contains { $0 === oldLocal })
+        XCTAssertTrue(invalidated.sessions.contains { $0 === oldTool })
         coordinator.invalidate()
         XCTAssertTrue(coordinator.isShutDown)
         XCTAssertNil(coordinator.replaceSession(timeout: 2),
                      "a shut-down gateway must not install another session")
-        XCTAssertEqual(invalidated.sessions.count, 4)
+        XCTAssertEqual(invalidated.sessions.count, 6)
         XCTAssertTrue(invalidated.sessions.contains { $0 === replacement })
         XCTAssertTrue(invalidated.sessions.contains { $0 === replacementLocal })
+        XCTAssertTrue(invalidated.sessions.contains { $0 === replacementTool })
     }
 
     func testModelGatewaySwapsItsSessionForResume() async throws {

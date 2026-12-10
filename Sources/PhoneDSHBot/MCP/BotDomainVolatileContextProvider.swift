@@ -117,7 +117,7 @@ public actor BotDomainVolatileContextProvider: BotVolatileContextProviding {
         } else {
             descriptionValue = nil
         }
-        let persona = Self.personaBlock(basePersona, description: descriptionValue)
+        let persona = Self.personaBlock(basePersona, description: descriptionValue, language: language)
         let botMemory = try await memoryResolver(botId)
         let memoryText = try await botMemory
             .promptBlock(language: language == "en" ? .en : .zh)
@@ -147,13 +147,24 @@ public actor BotDomainVolatileContextProvider: BotVolatileContextProviding {
             automation: automation.isEmpty ? nil : automation)
     }
 
-    static func personaBlock(_ persona: String, description: String?) -> String {
+    static let defaultGeneralAssistantDescriptionZh =
+        "你是用户的个人通用助手，负责日常对话、查资料、整理文件与执行任务；不要把其他队友或硬件设备的能力当成你自己的。"
+    static let defaultGeneralAssistantDescriptionEn =
+        "You are the user's general personal assistant for everyday chat, research, organizing files, and running tasks; do not claim other teammates' identities or dedicated hardware capabilities as your own."
+
+    static func personaBlock(_ persona: String, description: String?, language: String = "zh") -> String {
         let trimmed = persona.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let description else { return trimmed }
         let detail = String(description.trimmingCharacters(in: .whitespacesAndNewlines)
             .prefix(botDescriptionLimit))
-        guard !detail.isEmpty else { return trimmed }
-        return trimmed.isEmpty ? detail : trimmed + "\n\n" + detail
+        if !detail.isEmpty {
+            return trimmed.isEmpty ? detail : trimmed + "\n\n" + detail
+        }
+        guard !trimmed.isEmpty else { return "" }
+        let fallback = language == "en"
+            ? defaultGeneralAssistantDescriptionEn
+            : defaultGeneralAssistantDescriptionZh
+        return trimmed + "\n\n" + fallback
     }
 
     /// Render the `<teammates>` sub-block. It is appended to the automation
@@ -182,7 +193,10 @@ public actor BotDomainVolatileContextProvider: BotVolatileContextProviding {
                     : "- \(name) (id: \(id)\(main))\(detail)"
             }
         guard !lines.isEmpty else { return "" }
-        var rendered = "<teammates>\n"
+        let boundary = zh
+            ? "以下仅是其他队友的身份与职责，并非本助手的名字、身份或专属硬件能力；如需他们协助再通过队友消息转交。\n"
+            : "The entries below are OTHER teammates only—NOT your own name, identity, or dedicated hardware capabilities; message them when their help is needed.\n"
+        var rendered = "<teammates>\n" + boundary
         var used = rendered.unicodeScalars.count + "</teammates>".unicodeScalars.count
         var included = 0
         for line in lines {

@@ -362,6 +362,8 @@ export class ToolJournalStore {
   private readonly nextJseq = new Map<string, bigint>()
   /** Sessions whose on-disk tail has been read once in this process. */
   private readonly loaded = new Set<string>()
+  /** Sessions whose pre-existing on-disk records have been mirrored to the channel. */
+  private readonly syncedFromDisk = new Set<string>()
   /** Whether the session file already has its header line. */
   private readonly headerWritten = new Set<string>()
   /** Last `executed` result per call, for the `done` reference. */
@@ -404,6 +406,11 @@ export class ToolJournalStore {
       signal?.throwIfAborted()
       const path = this.path(sessionId)
       await this.ensureLoaded(sessionId, path)
+      // channel.md §3.5 / §9.3: if a previous Worker incarnation wrote local
+      // journal lines to VFS (persisted in WAL/overlay) before its 0x30 frame
+      // reached the host journal, replay those contiguous local records first
+      // so the host never sees a forward jseq gap (`BAD_PAYLOAD`).
+      await this.replayUnacknowledgedDiskRecords(sessionId, path, signal)
       const jseq = this.nextJseq.get(sessionId) ?? 1n
       const headerMissing = !this.headerWritten.has(sessionId)
       if (headerMissing) {
@@ -444,6 +451,19 @@ export class ToolJournalStore {
   /** Wait for every append queued before this call for a session. */
   settled(sessionId: string): Promise<void> {
     return this.chains.get(sessionId) ?? Promise.resolve()
+  }
+
+  /**
+   * Replays any pre-existing unacknowledged local journal records for
+   * `sessionId` over the ordered channel so `confirmed(sessionId)` reflects
+   * the true host watermark before reconcile decides whether to append.
+   */
+  syncPendingFromDisk(sessionId: string, signal?: AbortSignal): Promise<void> {
+    return this.enqueue(sessionId, async () => {
+      const path = this.path(sessionId)
+      await this.ensureLoaded(sessionId, path)
+      await this.replayUnacknowledgedDiskRecords(sessionId, path, signal)
+    })
   }
 
   /** Load all intact records of a session; missing file = empty. */
@@ -526,20 +546,28 @@ export class ToolJournalStore {
   /**
    * Drop every record (keep a fresh header carrying the next `jseq`). Called
    * only when every journaled call's `tool/result` is durable in the session log.
+   *
+   * Serialized on the per-session chain (`this.enqueue`) so a concurrent
+   * `append` can never interleave with `writeFile`/`rename` or have its
+   * `nextJseq` rewound behind already-acknowledged frames.
    */
-  async compact(sessionId: string): Promise<void> {
-    await this.settled(sessionId)
-    const next = this.nextJseq.get(sessionId) ?? nextJseqOfFile(await readTextOrUndefined(this.path(sessionId)))
-    const path = this.path(sessionId)
-    const temp = `${path}.tmp-${process.pid}`
-    await writeFile(temp, `${JSON.stringify({ ...this.header(sessionId), jseq_base: Number(next) })}\n`, { mode: 0o600, flush: true })
-    await rename(temp, path)
-    this.nextJseq.set(sessionId, next)
-    this.loaded.add(sessionId)
-    this.headerWritten.add(sessionId)
-    for (const key of [...this.executedRefs.keys()]) {
-      if (key.startsWith(`${sessionId}\n`)) this.executedRefs.delete(key)
-    }
+  compact(sessionId: string): Promise<void> {
+    return this.enqueue(sessionId, async () => {
+      const path = this.path(sessionId)
+      await this.ensureLoaded(sessionId, path)
+      await this.replayUnacknowledgedDiskRecords(sessionId, path)
+      const next = this.nextJseq.get(sessionId) ?? nextJseqOfFile(await readTextOrUndefined(path))
+      const temp = `${path}.tmp-${process.pid}`
+      await writeFile(temp, `${JSON.stringify({ ...this.header(sessionId), jseq_base: Number(next) })}\n`, { mode: 0o600, flush: true })
+      await rename(temp, path)
+      this.nextJseq.set(sessionId, next)
+      this.loaded.add(sessionId)
+      this.syncedFromDisk.add(sessionId)
+      this.headerWritten.add(sessionId)
+      for (const key of [...this.executedRefs.keys()]) {
+        if (key.startsWith(`${sessionId}\n`)) this.executedRefs.delete(key)
+      }
+    })
   }
 
   /** Confirmation level of a session (0 when there is no ordered channel). */
@@ -575,6 +603,55 @@ export class ToolJournalStore {
       existing === undefined ? 1n : nextJseqFrom(existing))
     if (existing !== undefined) this.headerWritten.add(sessionId)
     this.loaded.add(sessionId)
+  }
+
+  /**
+   * Re-sends pre-existing on-disk journal records whose `jseq` is above the
+   * channel's acknowledged watermark before this process emits any newer
+   * `jseq` (channel.md §3.5 / §9.3). Already-durable records are deduplicated
+   * by the host and advance the cumulative watermark in one round-trip.
+   */
+  private async replayUnacknowledgedDiskRecords(
+    sessionId: string,
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (this.syncedFromDisk.has(sessionId)) return
+    if (this.mirror === undefined || !this.mirror.hasChannel()) return
+    const existing = await readTextOrUndefined(path)
+    if (existing === undefined) {
+      this.syncedFromDisk.add(sessionId)
+      return
+    }
+    const records = parseRecords(existing)
+    const header = records.find(candidate => candidate.t === 'header') as
+      | Extract<JournalRecord, { t: 'header' }>
+      | undefined
+    const executed = new Map<string, JournaledResult>()
+    let jseq = BigInt(header?.jseq_base ?? 1)
+    for (const record of records) {
+      if (record.t === 'header') continue
+      if (record.t === 'executed') {
+        executed.set(String(jseq), record.result)
+      }
+      if (jseq > this.mirror.acknowledged(sessionId)) {
+        let wireTarget: JournalRecord = record
+        if (record.t === 'done' && record.result === undefined && record.result_ref !== undefined) {
+          const referenced = executed.get(String(record.result_ref.jseq))
+          if (referenced !== undefined && canonicalHash(referenced) === record.result_ref.sha256) {
+            wireTarget = { ...record, result: referenced }
+          }
+        }
+        await this.mirror.append(
+          sessionId,
+          jseq,
+          Buffer.from(JSON.stringify(wireRecord(wireTarget)), 'utf8'),
+          signal,
+        )
+      }
+      jseq += 1n
+    }
+    this.syncedFromDisk.add(sessionId)
   }
 
   private executedKey(sessionId: string, callId: string): string {

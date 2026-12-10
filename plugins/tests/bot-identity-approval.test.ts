@@ -170,6 +170,44 @@ test('Bot session registers once, asks once and executes once', async () => {
   }
 })
 
+test('a claimed normal Bot session can register and run bash even when BotVolatileContext is absent (BUG-IOS-326)', async () => {
+  const ctx = await mount(false)
+  const registrations: Record<string, unknown>[] = []
+  let approvals = 0
+  let executed = 0
+  const botSessionId = 'gb-agent-ae57c46eee63b6dc'
+  botOwnedSessions(ctx).add(botSessionId, 'dshg_fixture_claimed_bot')
+  try {
+    ctx.tools.register(defineTool({
+      name: 'bash', description: 'probe', parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+      execute: async () => { executed += 1; return 'ok' },
+    }))
+    await ctx.plugin(dshbotIdentityBridge, {
+      request: async payload => {
+        registrations.push(payload)
+        return { ok: true, id: 'claimed-bot-registration' }
+      },
+      cancel: async () => {},
+    })
+    await ctx.plugin(dshbotApprovalGate, {
+      request: async () => { approvals += 1; return { ok: true, allowed: true } },
+    })
+    const result = await executeTool(ctx, {
+      callId: ToolCallId('claimed-bot-bash'), name: 'bash',
+      arguments: { command: 'printf OK' },
+      signal: new AbortController().signal, agent: agent(botSessionId),
+    })
+    assert.equal(result.isError, false)
+    assert.equal(executed, 1)
+    assert.equal(registrations.length, 1)
+    assert.equal(registrations[0]?.sessionToken, 'dshg_fixture_claimed_bot')
+    assert.equal(approvals, 1)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
 test('a claimed verifier session can register and run its allowed read-only bash', async () => {
   // The verifier allow-list hides BotVolatileContext (the ordinary liveness
   // marker), so the claimed session token must be enough evidence for the

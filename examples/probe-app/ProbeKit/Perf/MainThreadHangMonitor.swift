@@ -25,6 +25,7 @@ public final class MainThreadHangMonitor {
     private var timer: DispatchSourceTimer?
     private var sink: Sink?
     private var running = false
+    private var suspended = false
     private var lastMarker: StaticString = ""
     private var lastAnswer: TimeInterval = 0
     private var hangStart: TimeInterval?
@@ -50,6 +51,7 @@ public final class MainThreadHangMonitor {
             return
         }
         running = true
+        suspended = false
         self.sink = sink
         lastAnswer = Self.uptime()
         hangStart = nil
@@ -74,12 +76,32 @@ public final class MainThreadHangMonitor {
             return
         }
         running = false
+        suspended = false
         timer?.setEventHandler {}
         timer?.cancel()
         timer = nil
         sink = nil
         hangStart = nil
         lock.unlock()
+    }
+
+    /// Pauses hang detection while the app is suspended in the background so
+    /// iOS background freeze time is never misreported as a main-thread stall
+    /// on foreground return. Resuming resets the heartbeat clock cleanly.
+    public func setSuspended(_ suspended: Bool) {
+        lock.lock()
+        guard self.suspended != suspended else {
+            lock.unlock()
+            return
+        }
+        self.suspended = suspended
+        hangStart = nil
+        lastAnswer = Self.uptime()
+        let shouldPing = running && !suspended
+        lock.unlock()
+        if shouldPing {
+            pingMain()
+        }
     }
 
     /// Records the phase the main thread is about to run. Allocation-free.
@@ -104,7 +126,11 @@ public final class MainThreadHangMonitor {
         let now = Self.uptime()
         var startLine: String?
         lock.lock()
-        if running, hangStart == nil, now - lastAnswer >= hangThreshold {
+        guard running, !suspended else {
+            lock.unlock()
+            return
+        }
+        if hangStart == nil, now - lastAnswer >= hangThreshold {
             // The main queue has been silent since `lastAnswer`; record the
             // phase that was marked when it stopped answering.
             hangStart = lastAnswer
@@ -125,6 +151,11 @@ public final class MainThreadHangMonitor {
         var endLine: String?
         lock.lock()
         lastAnswer = max(lastAnswer, now)
+        if suspended {
+            hangStart = nil
+            lock.unlock()
+            return
+        }
         if let started = hangStart {
             hangStart = nil
             let duration = Int(max(0, now - started) * 1_000)

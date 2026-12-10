@@ -421,7 +421,18 @@ public actor ChannelDSHTransport: DSHRemoteTransport {
             guard let stream = try? await channel.sendAPIRequest(head: head, body: Data()) else {
                 return
             }
-            for await _ in stream {}
+            // Best-effort close notification: bound the response drain so a
+            // suspended/closing Worker cannot hold `inFlightAPIRequests > 0`
+            // for the full 20 s background park drain window.
+            let drain = Task {
+                for await _ in stream {}
+            }
+            let timeout = Task {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                drain.cancel()
+            }
+            await drain.value
+            timeout.cancel()
         }
     }
 }

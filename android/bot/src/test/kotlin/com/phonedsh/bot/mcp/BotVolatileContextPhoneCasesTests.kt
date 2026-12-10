@@ -220,6 +220,48 @@ class BotVolatileContextPhoneCasesTests {
         } ?: fail("$label: expected a response expectation")
     }
 
+    @Test
+    fun emptyDescriptionGetsGeneralAssistantFallbackAndTeammatesCarryBoundaryNotice() {
+        val emptyDescZh = BotDomainVolatileContextProvider.personaBlock(
+            "你的名字是大肥鱼。用户问起名字时如实回答。",
+            description = "",
+            language = "zh",
+        )
+        assertTrue(emptyDescZh.contains("你的名字是大肥鱼"))
+        assertTrue(emptyDescZh.contains("你是用户的个人通用助手"))
+
+        val emptyDescEn = BotDomainVolatileContextProvider.personaBlock(
+            "Your name is BigFish.",
+            description = "",
+            language = "en",
+        )
+        assertTrue(emptyDescEn.contains("Your name is BigFish."))
+        assertTrue(emptyDescEn.contains("general personal assistant"))
+
+        val customDescZh = BotDomainVolatileContextProvider.personaBlock(
+            "你的名字是代码助手。用户问起名字时如实回答。",
+            description = "专注 Kotlin 重构",
+            language = "zh",
+        )
+        assertTrue(customDescZh.contains("专注 Kotlin 重构"))
+        assertFalse(customDescZh.contains("你是用户的个人通用助手"))
+
+        val block = BotDomainVolatileContextProvider.teammatesBlock(
+            listOf(
+                BotTeammateSummary(
+                    id = "bot-board",
+                    name = "设备助手",
+                    description = "协助操作硬件与灯效",
+                    isMain = false,
+                ),
+            ),
+            callerId = "main",
+            language = "zh",
+        )
+        assertTrue(block.contains("以下仅是其他队友的身份与职责，并非本助手的名字、身份或专属硬件能力"))
+        assertTrue(block.contains("设备助手"))
+    }
+
     private fun teammatesBlock(automation: String): String {
         val start = automation.indexOf("<teammates>")
         if (start < 0) return ""

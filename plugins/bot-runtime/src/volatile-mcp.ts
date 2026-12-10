@@ -63,6 +63,13 @@ export function validateVolatileContextResponse(
 }
 
 export function createPhoneVolatileContextSource(ctx: Context): VolatileContextSource {
+  // Scope synthetic call IDs to this Worker incarnation so a restart never
+  // collides with a prior boot's D20 idempotency key (`xl1-sha256(sid\ncallId)`).
+  const bootToken = (
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 8)
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  )
   let nextCallId = 0
   return async ({ sessionId, signal, agent }) => {
     if (!validVolatileSessionId(sessionId)) return EMPTY_SNAPSHOT
@@ -71,7 +78,7 @@ export function createPhoneVolatileContextSource(ctx: Context): VolatileContextS
       const batch = await ctx.tools.execute({
         calls: [{
           type: 'tool-call',
-          id: `dshbot-volatile-${nextCallId}` as ToolCallId,
+          id: `dshbot-volatile-${bootToken}-${nextCallId}` as ToolCallId,
           name: BOT_VOLATILE_CONTEXT_TOOL,
           arguments: JSON.stringify({ sessionId }),
         }],

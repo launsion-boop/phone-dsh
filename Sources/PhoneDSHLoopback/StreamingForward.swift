@@ -28,6 +28,10 @@ struct URLSessionForwarder: Sendable {
         self.session = URLSession(configuration: configuration)
     }
 
+    func invalidateAndCancel() {
+        session.invalidateAndCancel()
+    }
+
     /// Forwarded request headers: hop-by-hop and loopback-origin headers are dropped.
     static func forwardedHeaders(_ headers: [String: String], drop: Set<String>) -> [String: String] {
         var result: [String: String] = [:]
@@ -127,10 +131,14 @@ struct URLSessionForwarder: Sendable {
     private static func emit(_ chunk: HTTPEgressChunk,
                              to continuation: AsyncThrowingStream<HTTPEgressChunk, Error>.Continuation) throws {
         switch continuation.yield(chunk) {
+        case .enqueued:
+            return
         case .dropped(_):
             throw LoopbackError.upstreamFailed(
                 "the downstream stopped consuming the forwarded response")
-        default:
+        case .terminated:
+            throw CancellationError()
+        @unknown default:
             return
         }
     }

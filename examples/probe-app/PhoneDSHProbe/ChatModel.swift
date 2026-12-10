@@ -2478,6 +2478,9 @@ final class ChatModel {
                 await Self.orphanedBotVFSPaths(workspaceRoot: root, profileStore: profileStore)
             }
         }
+        if let endpointURL = selectedProfile?.endpointURL {
+            configuration.gateway.modelProtocolBaseURLs.insert(endpointURL.absoluteString)
+        }
         // One line states what the host actually enforces. The Worker's
         // published manifest can lag behind a rebuilt bundle; this is the
         // number the write path uses.

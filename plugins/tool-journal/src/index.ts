@@ -410,7 +410,31 @@ export class ToolJournal extends Service {
       injectFault('after-start')
       const body = toolCallStorage().run({ sessionId, callId: exec.callId, key, spawns: 0 }, next)
       const outcome = await settleOrAbort(body, exec.signal, config.abortSettleMs ?? 500)
-      if (outcome.kind === 'rejected') throw outcome.error
+      if (outcome.kind === 'rejected') {
+        this.track(sessionId, exec.callId, false)
+        const errorMessage = outcome.error instanceof Error ? outcome.error.message : String(outcome.error)
+        const failedResult: ToolExecutionResult = {
+          isError: true,
+          error: {
+            message: errorMessage,
+            info: {
+              name: outcome.error instanceof Error ? outcome.error.name : 'Error',
+              code: 'TOOL_EXECUTION_REJECTED',
+              reason: errorMessage,
+            },
+          },
+          content: [{ type: 'text', text: `Error: ${errorMessage}` }],
+        }
+        const ended = this.store.append(sessionId, {
+          v: 1, t: 'done', key, call_id: exec.callId, result: project(failedResult), at: Date.now(),
+        }).catch(() => {})
+        await new Promise<void>(resolve => {
+          const timer = setTimeout(resolve, Math.max(250, config.abortSettleMs ?? 500))
+          timer.unref?.()
+          void ended.then(() => { clearTimeout(timer); resolve() })
+        })
+        throw outcome.error
+      }
       // Once the caller signal is aborted the call's outcome is a
       // cancellation, whether the body returned before the grace expired or
       // not. Settle it here with one result shape: the journal end and the
@@ -459,12 +483,17 @@ export class ToolJournal extends Service {
 
     // A new step means the previous step's results were committed; once they are
     // flushed the journal holds nothing the log lacks and can be compacted.
+    // Await compaction before `next()` so downstream `agent/pre-step` hooks
+    // (such as `dshbot-volatile-context` and `dshbot-decision-context`) never
+    // run tool calls concurrently against a file being compacted.
     ctx.on('agent/pre-step', async (payload, next) => {
       const sessionId = String(payload.agent.session.id)
       if (this.dirty.has(sessionId) && (this.inflight.get(sessionId)?.size ?? 0) === 0) {
         await ctx.sessions.flush(payload.agent.session)
-        this.store.compact(sessionId)
-        this.dirty.delete(sessionId)
+        if (this.dirty.has(sessionId) && (this.inflight.get(sessionId)?.size ?? 0) === 0) {
+          await this.store.compact(sessionId)
+          this.dirty.delete(sessionId)
+        }
       }
       return next()
     })
@@ -559,6 +588,7 @@ export class ToolJournal extends Service {
     const decided = new Set(report.map(entry => entry.callId))
     const reconciled = reconciledCallIds(events)
     if (reconciled.size > 0) {
+      await this.store.syncPendingFromDisk(sessionId, signal)
       const resolvedJseq = new Map<string, bigint>()
       for (const { jseq, record } of this.store.journaled(sessionId)) {
         if (record.t !== 'resolved') continue

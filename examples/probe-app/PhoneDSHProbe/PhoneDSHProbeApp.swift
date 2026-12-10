@@ -46,6 +46,20 @@ struct PhoneDSHProbeApp: App {
             ChatStatusLogWriter.shared.append(line)
         }
         MainThreadHangMonitor.mark("app.launch")
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainThreadHangMonitor.shared.setSuspended(true)
+        }
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainThreadHangMonitor.shared.setSuspended(false)
+        }
         MetricDiagnosticsRecorder.shared.start()
         // Local notification taps are received by the App delegate before the
         // SwiftUI scene is ready; install the one deep-link router here.
@@ -99,6 +113,7 @@ struct PhoneDSHProbeApp: App {
                 // `deliver` serializes and supersedes its own deliveries; the
                 // Task here only leaves SwiftUI's synchronous callback.
                 .onChange(of: scenePhase) { _, newPhase in
+                    MainThreadHangMonitor.shared.setSuspended(newPhase == .background)
                     Task { @MainActor in
                         // I5: a scene-based SwiftUI App receives the background
                         // transition here, not in the app delegate. Project the

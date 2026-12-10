@@ -223,6 +223,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DebugMainThreadProfiler.installIfDebug()
+        DebugMainThreadProfiler.attachFrameMetrics(window)
         // 发现 › Gmail / GitHub: the consent launcher must be registered before STARTED.
         com.phonedsh.probe.connectors.ConnectorActivityBridge.attach(this)
         textToSpeech = TextToSpeech(this) { status ->
