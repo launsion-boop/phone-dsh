@@ -1,0 +1,37 @@
+{
+  "id": "gw-egress-007",
+  "rule": "egress-classification",
+  "kind": "request",
+  "source": "Sources/PhoneDSHGateway/ModelGateway.swift:811",
+  "references": [
+    "Tests/PhoneDSHGatewayTests/BotEgressApprovalGatewayTests.swift:308"
+  ],
+  "note": "GET requests carrying a non-empty request body are refused pre-flight with invalid_request before any upstream socket opens.",
+  "input": {
+    "method": "GET",
+    "url": "https://api.example.invalid/v1/data",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": "{\"smuggled\":true}",
+    "allowlist": [
+      "*"
+    ],
+    "credential": {
+      "kind": "none"
+    }
+  },
+  "expect": {
+    "dispatch": "deny",
+    "outbound_headers": {},
+    "stripped": [],
+    "outbound_url": "",
+    "deny_reason": "invalid_request",
+    "failure": {
+      "code": "invalid_request",
+      "proxy_status": 400,
+      "proxy_error": "bad_request",
+      "upstream_contacts": 0
+    }
+  }
+}

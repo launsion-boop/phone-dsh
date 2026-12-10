@@ -112,7 +112,8 @@ class GatewayHarness(
         val method = vector.input.string("method") ?: ""
         val url = vector.input.string("url") ?: ""
         val headers = vector.input.stringMap("headers") ?: emptyMap()
-        session.exchange(GatewayRequest(method = method, url = url, headers = headers))
+        val body = vector.input.string("body")?.toByteArray(StandardCharsets.UTF_8) ?: ByteArray(0)
+        session.exchange(GatewayRequest(method = method, url = url, headers = headers, body = body))
     }
 
     fun result(): VectorResult {
@@ -170,7 +171,7 @@ class GatewayHarness(
 
 object GatewayVectorRunner {
     const val VECTOR_DIRECTORY: String = "spec/v1/golden/gateway"
-    const val EXPECTED_VECTOR_COUNT: Int = 31
+    const val EXPECTED_VECTOR_COUNT: Int = 33
     const val KIND_REQUEST: String = "request"
     const val KIND_RESPONSE: String = "response"
     const val KIND_REDIRECT_CHAIN: String = "redirect-chain"
@@ -197,7 +198,7 @@ object GatewayVectorRunner {
         "gw-redir-004", "gw-redir-005", "gw-redir-006",
         "gw-redir-007", "gw-redir-008",
         "gw-egress-001", "gw-egress-002", "gw-egress-003",
-        "gw-egress-004", "gw-egress-005",
+        "gw-egress-004", "gw-egress-005", "gw-egress-006", "gw-egress-007",
         "gw-resp-001", "gw-resp-002", "gw-resp-003",
         "gw-resp-004", "gw-resp-005", "gw-resp-006",
         "gw-fail-001", "gw-fail-002", "gw-fail-003", "gw-fail-004",

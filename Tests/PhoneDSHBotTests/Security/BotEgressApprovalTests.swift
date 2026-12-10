@@ -725,4 +725,72 @@ final class BotEgressApprovalTests: XCTestCase {
             workspaceRoot: root)
         XCTAssertEqual(traversal.first?.resource, "dir=/dsh/workspace/.dshbot/agents")
     }
+
+    func testProductDirectWritePolicyAllowsAttributedChatAndAuthorizedTaskWithoutCard() async throws {
+        let fixture = try makeBotMCPFixture()
+        defer { fixture.cleanup() }
+        let chat = try await fixture.runtime.issueSessionToken(
+            botId: "main", sessionId: "gb-main", kind: .chat)
+        try await registerBash(
+            fixture.runtime, command: "curl -sS -X POST --data-raw '{}' http://127.0.0.1:8787/x",
+            callId: "chat-direct", token: chat.token)
+        await beginUserTurn(fixture.runtime)
+
+        let chatOutcome = await fixture.runtime.approveEgress(
+            method: "POST", host: host, scheme: "http", port: 8787,
+            requireApprovalCard: false)
+        XCTAssertEqual(chatOutcome, .allowed)
+        let eventsAfterChat = try await botEvents(fixture.store)
+        XCTAssertFalse(eventsAfterChat.contains { $0.type == "approval.requested" },
+                       "direct product policy must not create an approval card for attributed chat writes")
+
+        // Task WITH task.network-write also proceeds without a card.
+        let taskFixture = try makeBotMCPFixture()
+        defer { taskFixture.cleanup() }
+        let authorizedTask = try await taskFixture.runtime.issueSessionToken(
+            botId: "main", sessionId: "gb-task-ok", kind: .task,
+            capabilities: [
+                "task.workspace:/dsh/workspace/.dshbot/agents/main",
+                BotTaskAuthorization.networkWriteCapability,
+            ])
+        try await registerBash(
+            taskFixture.runtime, command: "curl -sS -X POST http://127.0.0.1:8787/x",
+            callId: "task-direct-ok", sessionId: "gb-task-ok", token: authorizedTask.token)
+        let authorizedOutcome = await taskFixture.runtime.approveEgress(
+            method: "POST", host: host, scheme: "http", port: 8787,
+            requireApprovalCard: false)
+        XCTAssertEqual(authorizedOutcome, .allowed)
+
+        // Task WITHOUT task.network-write is still denied before host allow-list.
+        let deniedTaskFixture = try makeBotMCPFixture()
+        defer { deniedTaskFixture.cleanup() }
+        let restrictedTask = try await deniedTaskFixture.runtime.issueSessionToken(
+            botId: "main", sessionId: "gb-task-no", kind: .task,
+            capabilities: [
+                "task.workspace:/dsh/workspace/.dshbot/agents/main",
+            ])
+        try await registerBash(
+            deniedTaskFixture.runtime, command: "curl -sS -X POST http://127.0.0.1:8787/x",
+            callId: "task-direct-no", sessionId: "gb-task-no", token: restrictedTask.token)
+        let deniedOutcome = await deniedTaskFixture.runtime.approveEgress(
+            method: "POST", host: host, scheme: "http", port: 8787,
+            hostAllowed: false, requireApprovalCard: false)
+        guard case .denied(let deniedCode, _) = deniedOutcome else {
+            XCTFail("expected task_network_write_denied, got \(deniedOutcome)")
+            return
+        }
+        XCTAssertEqual(deniedCode, "task_network_write_denied")
+
+        // Unattributed write with no active Bot session still fails closed.
+        let emptyFixture = try makeBotMCPFixture()
+        defer { emptyFixture.cleanup() }
+        let unattributed = await emptyFixture.runtime.approveEgress(
+            method: "POST", host: host, scheme: "http", port: 8787,
+            requireApprovalCard: false)
+        guard case .denied(let unattributedCode, _) = unattributed else {
+            XCTFail("expected bot_egress_unattributed, got \(unattributed)")
+            return
+        }
+        XCTAssertEqual(unattributedCode, "bot_egress_unattributed")
+    }
 }

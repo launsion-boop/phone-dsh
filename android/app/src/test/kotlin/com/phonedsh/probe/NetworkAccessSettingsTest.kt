@@ -40,8 +40,99 @@ class NetworkAccessSettingsTest {
         return LoopbackHttpRequest("POST", url, method, mapOf("x-pdsh-target-url" to url) + extra, body)
     }
 
+    @Test fun freshInstallDefaultsToAllowAllAndLegacy14HostsAutoMigrateOnce() {
+        // Fresh install defaults to allow-all while preserving DEFAULT_HOSTS for toggle-off recovery.
+        val fresh = NetworkAccessSettings(file)
+        assertTrue(EgressAllowListScreenState.from(fresh.facts.value).allowAll)
+        assertEquals(values("defaults"), hosts(fresh))
+
+        // Unmodified legacy 14-host file auto-migrates once to allowAll = true.
+        val legacyFile = File(directory.root, "legacy.json")
+        legacyFile.writeText(
+            JSONObject()
+                .put("version", 1)
+                .put("allowAll", false)
+                .put("hosts", org.json.JSONArray(values("defaults")))
+                .toString(),
+        )
+        val migrated = NetworkAccessSettings(legacyFile)
+        assertTrue(EgressAllowListScreenState.from(migrated.facts.value).allowAll)
+        assertEquals(values("defaults"), hosts(migrated))
+        assertTrue(JSONObject(legacyFile.readText()).getBoolean("migratedLegacyDefault"))
+
+        // Deliberate user toggle-off persists across restart and is never re-migrated.
+        migrated.toggle(false)
+        assertFalse(EgressAllowListScreenState.from(migrated.facts.value).allowAll)
+        val reopenedAfterOptOut = NetworkAccessSettings(legacyFile)
+        assertFalse(EgressAllowListScreenState.from(reopenedAfterOptOut.facts.value).allowAll)
+
+        // Customized host list is never overwritten on upgrade.
+        val customFile = File(directory.root, "custom.json")
+        customFile.writeText(
+            JSONObject()
+                .put("version", 1)
+                .put("allowAll", false)
+                .put("hosts", org.json.JSONArray(listOf("custom.example.org")))
+                .toString(),
+        )
+        val custom = NetworkAccessSettings(customFile)
+        assertFalse(EgressAllowListScreenState.from(custom.facts.value).allowAll)
+        assertEquals(listOf("custom.example.org"), hosts(custom))
+    }
+
+    @Test fun cleartextParityAllowsLocalAndLanHttpAndDeniesPublicHttp() {
+        val settings = NetworkAccessSettings(file)
+        val calls = mutableListOf<GatewayTransportRequest>()
+        val transport = object : GatewayTransport {
+            override fun execute(request: GatewayTransportRequest): GatewayTransportResponse {
+                calls += request
+                return GatewayTransportResponse(200)
+            }
+        }
+        val gateway = GatewayHttpEgress(settings.readGateway(transport))
+        fun httpRequest(hostAndPort: String, path: String, scheme: String = "http") =
+            "$scheme://$hostAndPort$path".let { url ->
+                LoopbackHttpRequest("POST", url, "GET", mapOf("x-pdsh-target-url" to url), byteArrayOf())
+            }
+
+        // Loopback & local/LAN cleartext HTTP are allowed under allow-all (matching iOS NSAllowsLocalNetworking).
+        for ((hostAndPort, path) in listOf(
+            "127.0.0.1:8000" to "/health",
+            "localhost:3000" to "/api",
+            "[::1]:8080" to "/status",
+            "192.168.1.50:8123" to "/api",
+            "10.0.0.12" to "/status",
+            "172.16.0.5" to "/sensor",
+            "100.64.0.2" to "/mesh",
+            ("esp32" + ".local") to "/led",
+            "router" to "/status",
+        )) {
+            assertEquals(
+                "expected local/LAN http allowed for $hostAndPort",
+                200,
+                gateway.handle(httpRequest(hostAndPort, path)).status,
+            )
+        }
+        // Public hosts still require HTTPS.
+        for ((hostAndPort, path) in listOf(
+            "example.com" to "/page",
+            "api.example.invalid" to "/repos",
+            "203.0.113.1" to "/dns",
+        )) {
+            assertEquals(
+                "expected public http denied for $hostAndPort",
+                403,
+                gateway.handle(httpRequest(hostAndPort, path)).status,
+            )
+        }
+        // Public HTTPS is allowed under default open egress.
+        assertEquals(200, gateway.handle(httpRequest("example.com", "/page", scheme = "https")).status)
+    }
+
     @Test fun confirmedEditsStashRestoreAndInvalidInputs() {
         val settings = NetworkAccessSettings(file)
+        assertTrue(EgressAllowListScreenState.from(settings.facts.value).allowAll)
+        settings.toggle(false)
         assertEquals(values("defaults"), hosts(settings))
         for (host in values("invalid")) settings.add(host)
         assertEquals(values("defaults"), hosts(settings))
@@ -62,6 +153,7 @@ class NetworkAccessSettingsTest {
 
     @Test fun internationalDomainsAndAbsoluteDnsNamesRoundTripWithoutAliases() {
         val store = NetworkAccessSettings(file)
+        store.toggle(false)
         val cases = fixture.getJSONObject("normalized")
         for (input in cases.keys()) {
             val expected = cases.getString(input)
@@ -73,6 +165,7 @@ class NetworkAccessSettingsTest {
 
     @Test fun gatewayUsesTheStoredListForInitialRequestsAndRedirectsWithoutCredentials() {
         val settings = NetworkAccessSettings(file)
+        settings.toggle(false)
         val calls = mutableListOf<GatewayTransportRequest>()
         val transport = object : GatewayTransport {
             override fun execute(request: GatewayTransportRequest): GatewayTransportResponse {
@@ -88,7 +181,8 @@ class NetworkAccessSettingsTest {
         assertEquals(403, gateway.handle(request(target)).status)
         settings.add(target)
         for (method in listOf("POST", "PUT", "DELETE")) assertEquals(403, gateway.handle(request(target, method)).status)
-        assertEquals(403, gateway.handle(request(target, body = byteArrayOf(1))).status)
+        assertEquals(400, gateway.handle(request(target, body = byteArrayOf(1))).status)
+        assertEquals(400, gateway.handle(request(target, method = "PROPFIND")).status)
         assertEquals(403, gateway.handle(request(target, extra = mapOf("X-HTTP-Method-Override" to "DELETE"))).status)
         assertTrue(calls.isEmpty())
         assertEquals(200, gateway.handle(request(target, extra = mapOf("authorization" to "synthetic"))).status)
@@ -108,6 +202,7 @@ class NetworkAccessSettingsTest {
 
     @Test fun approvedWriteContactsOnlyTheApprovedHostAndMethod() {
         val settings = NetworkAccessSettings(file)
+        settings.toggle(false)
         settings.add("first.example.org")
         settings.add("second.example.org")
         val approvals = mutableListOf<String>()
@@ -123,7 +218,7 @@ class NetworkAccessSettingsTest {
             null
         })
         assertEquals(403, gateway.handle(request("third.example.org", "PUT")).status)
-        assertEquals(403, gateway.handle(request("first.example.org", "GET", byteArrayOf(1))).status)
+        assertEquals(400, gateway.handle(request("first.example.org", "GET", byteArrayOf(1))).status)
         assertEquals(403, gateway.handle(request("first.example.org", "POST", extra = mapOf("X-HTTP-Method-Override" to "DELETE"))).status)
         assertEquals(307, gateway.handle(request("first.example.org", "PATCH", byteArrayOf(1))).status)
         assertEquals(listOf("PATCH first.example.org"), approvals)
@@ -134,6 +229,7 @@ class NetworkAccessSettingsTest {
     @Test fun failedEditDoesNotPublishAnUnconfirmedPermissionAndRetryReadsOldFile() {
         val parent = directory.newFolder("product")
         val store = NetworkAccessSettings(File(parent, "rules.json"))
+        store.toggle(false)
         store.add("before.example.org")
         val preserved = File(directory.root, "preserved")
         assertTrue(parent.renameTo(preserved))
@@ -150,6 +246,7 @@ class NetworkAccessSettingsTest {
 
     @Test fun concurrentEditsUseTheLastCommittedList() {
         val store = NetworkAccessSettings(file)
+        store.toggle(false)
         val names = List(6) { "added$it.example.org" }
         val gate = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(3)

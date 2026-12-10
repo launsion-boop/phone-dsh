@@ -33,6 +33,8 @@ struct PhoneDSHProbeApp: App {
     init() {
         // Before any page reads the model service: a fresh install gets 「Tono 云端」.
         PhoneModelProviderSettings.shared.seedTonoCloudIfFresh()
+        // PC-20261204: upgrade unmodified legacy 14-host installs to `*` once.
+        ChatSettings.migrateLegacyDefaultEgressIfNeeded()
         #if DEBUG
         DebugEngineQuarantine.runIfRequested()   // DEBUG recovery: moves chat-host aside, then exits
         DebugChannel.shared.install()            // DEBUG developer control channel (spec/dev/debug-channel.md)

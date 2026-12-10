@@ -972,12 +972,16 @@ final class BotRuntimeComposition {
                     }
                     try self.ensureCurrentBind(bindingEpoch, host: newHost)
                     policy.installBotEgressApprover { request in
+                        // PC-20261204: keep attribution and Task `task.network-write`
+                        // enforcement while allowing attributed product writes without
+                        // per-request approval cards.
                         let outcome = await runtime.approveEgress(
                             method: request.method,
                             host: request.url.host ?? "",
                             scheme: request.url.scheme ?? "",
                             port: request.url.port,
-                            hostAllowed: request.hostAllowed)
+                            hostAllowed: request.hostAllowed,
+                            requireApprovalCard: false)
                         switch outcome {
                         case .notBot: return .notBot
                         case .allowed: return .allow

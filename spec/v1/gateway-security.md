@@ -112,32 +112,15 @@ classes: `credential-injection`, `header-strip`, `redirect-scope`, `egress-class
 
 ## 5. Egress classification — `egress-classification`
 
-- **Scheme gate.** Only `http`/`https` with a non-empty host is a request; a non-http(s) URL is
-  `invalid_request` before any allow-list work (`ModelGateway.swift:573`).
-- **One effective list.** `allowedUpstreamHosts` = model hosts ∪ the scenario's `network.allow`
-  entries, blanks dropped; an empty list denies every host (`ModelGateway.swift:141`, `:148`). An
-  MCP grant is a second, exact scheme/host/effective-port/normalized-path authorizer layered on
-  top (`Sources/PhoneDSH/PhoneMCPAccessSettings.swift:210`, `:250`).
-- **Classes.** The gateway does not classify by IP literal. Loopback/local, private and public
-  hosts are all admitted only by a matching entry: there is no implicit localhost or RFC1918
-  exemption (`GatewaySession.swift:59`). A wildcard admits every literal host, including private
-  ones (§9).
-- **Default deny.** Input: a host with no matching entry → expect: `deny` + `host_not_allowed`,
-  before credential resolution and before any connection (`ModelGateway.swift:580`, `:648`).
-- Vectors: `gw-egress-001` (exact `127.0.0.1:7861` hit), `gw-egress-002` (unlisted public host),
-  `gw-egress-003` (unlisted loopback/private address), `gw-egress-004` (`https://*` hit),
-  `gw-egress-005` (port mismatch).
+- **Scheme, verb, and read-body gate (`PC-20261204`).** Only `http`/`https` with a non-empty host, standard verbs (`GET`/`HEAD`/`POST`/`PUT`/`PATCH`/`DELETE`), and bodiless `GET`/`HEAD` are valid; violations fail `invalid_request` (400 `bad_request`, 0 sockets) pre-flight (`ModelGateway.swift:807`).
+- **One effective list.** `allowedUpstreamHosts` = model hosts ∪ `network.allow`, blanks dropped; empty denies every host (`ModelGateway.swift:141`, `:148`). An MCP grant is a second exact scheme/host/port/path authorizer (`Sources/PhoneDSH/PhoneMCPAccessSettings.swift:210`, `:250`).
+- **Classes.** No IP-literal classification; loopback/private/public hosts need a matching entry (`GatewaySession.swift:59`), and `*` admits every literal host including loopback/private (§9) so local containers remain reachable.
+- **Default deny.** Unlisted host → `deny` + `host_not_allowed` before credentials/sockets (`ModelGateway.swift:580`, `:648`).
+- Vectors: `gw-egress-001` (`127.0.0.1:7861` hit), `gw-egress-002` (unlisted public), `gw-egress-003` (unlisted loopback/private), `gw-egress-004` (`https://*`), `gw-egress-005` (port mismatch), `gw-egress-006` (non-standard verb), `gw-egress-007` (`GET` with body).
 
 ### 5.1 Bot network-write approval (host composition)
 
-This App seam is not a second wire contract; full rules/vectors are [bot/v1/README.md §2.4](../bot/v1/README.md). After the allow-list
-and exact-MCP gate, the host asks `POST`/`PUT`/`PATCH`/`DELETE` (never `GET`/`HEAD`, a configured model-inference `POST`, or an exact
-MCP route) through `BotEgressWriteApproving`. A live Bot `bash` registration resolves the principal; a DSH background job keeps
-that registration alive and refreshed until it settles, and several live registrations of one Bot are one owner. With none, the
-workbench-turn probe keeps `notBot` for a running workbench turn; otherwise one active Bot gets the card, several fail
-`bot_egress_ambiguous`, and none fails `bot_egress_unattributed`. After attribution, a Task without `task.network-write` is refused
-403 `task_network_write_denied` before any card; a standing Grant cannot widen the host-issued subset. A missing Grant uses
-`tool=egress`, `operation=egress.<method>`, `resource=host=<host>`; deny/timeout/cancel returns 403 `egress_approval_denied` with no credential, socket or response log; an approved write's 3xx is never followed. Android connects this seam to the same session registry and approval coordinator as its Bot chat. A chat request with a live downstream connection waits up to the same 20-second window as iOS. A timely allow continues that request once. A disconnected or expired waiter cannot send, and a durable decision may authorize a later retry. The anonymous workbench route still only admits reads.
+This App seam is not a second wire contract; full rules/vectors are [bot/v1/README.md §2.4](../bot/v1/README.md). After the allow-list and exact-MCP gate, the host routes `POST`/`PUT`/`PATCH`/`DELETE` (never `GET`/`HEAD`, configured model-inference `POST`, or exact MCP routes) through `BotEgressWriteApproving`. A live Bot `bash` registration resolves the principal (background jobs keep it refreshed; same-Bot registrations share one owner); with none, an active workbench turn keeps `notBot`, else one active Bot is attributed, several fail `bot_egress_ambiguous`, none fails `bot_egress_unattributed`. A Task without `task.network-write` fails 403 `task_network_write_denied` before any card or host check; a Grant cannot widen the subset. Under default product policy (`PC-20261204`, `requireApprovalCard = false`), once attribution, Task capability, and host admission succeed, the write proceeds directly without a card (3xx on writes is still never followed). Strict card-gating (`requireApprovalCard = true`) remains supported and verified by `mcp-egress.phone.json` (`tool=egress`, `operation=egress.<method>`, `resource=host=<host>`, 403 `egress_approval_denied` on deny/timeout/cancel). Android connects the identical seam and policy; the anonymous workbench route admits reads only.
 
 ## 6. Response side — `response-redaction`
 
@@ -321,6 +304,8 @@ This section fixes the observable timing and the bound; it does not change the r
 
 ### Android user-owned network settings (P05 / P09 / P18)
 
-The [shared cases](../ui/v1/fixtures/mobile-egress-settings.json) specify the iOS default list and valid and invalid Android inputs. The app-private atomic file `egress-settings.json` stores `version: 1`, Boolean `allowAll` and an ordered `hosts` array of normalized bare DNS names or leftmost wildcard suffixes. Internationalized names use their ASCII DNS form. An explicit final DNS dot is preserved for exact matching. Only an absent file uses defaults; corrupt or unreadable data fails closed and retry re-reads it.
-An empty saved list denies ordinary reads. Allow-all preserves the list; disabling it restores the list (or the defaults for an empty stash, as on iOS). Android confirms writes by reading the file back. Subsequent requests and redirect checks see the confirmed policy.
-This list admits anonymous ordinary HTTP(S) reads; it confers no credential, MCP grant or §5.1 write approval. Ordinary writes require independent §5.1 authorization after host admission. A missing principal or grant cannot be replaced by list membership. Model, search, MCP and explicit diagnostic routes keep their own scopes. Old builds ignore the file; model storage and wire versions are unchanged.
+The [shared cases](../ui/v1/fixtures/mobile-egress-settings.json) specify the legacy 14-host default list and valid and invalid Android inputs. The app-private atomic file `egress-settings.json` stores `version: 1`, Boolean `allowAll`, an optional one-time migration Boolean `migratedLegacyDefault`, and an ordered `hosts` array of normalized bare DNS names or leftmost wildcard suffixes. Internationalized names use their ASCII DNS form. An explicit final DNS dot is preserved for exact matching. Only an absent file uses defaults; corrupt or unreadable data fails closed and retry re-reads it.
+Fresh installs on both iOS and Android default to allow-all (`*`, `allowAll = true`, `PC-20261204`). Existing installs whose persisted host list equals the unmodified legacy 14-host default migrate once to allow-all while preserving the legacy list for toggle-off recovery and recording the one-time migration flag so subsequent opt-out or restore is never overwritten; customized host lists remain untouched.
+An empty saved list (with `allowAll = false`) denies ordinary reads. Allow-all preserves the list; disabling it restores the list (or the defaults for an empty stash, as on iOS). Android confirms writes by reading the file back. Subsequent requests and redirect checks see the confirmed policy.
+To match iOS `NSAllowsLocalNetworking`, Android `network_security_config.xml` enables cleartext transport while `NetworkAccessSettings.permits` enforces scheme parity: `https://` is permitted for any allowed host, while cleartext `http://` is permitted only for loopback (`127.0.0.0/8`, `localhost`, `*.localhost`, `::1`, `0.0.0.0`, `::`, IPv4-mapped loopback) and private/local LAN hosts (RFC 1918, `169.254.0.0/16`, `100.64.0.0/10`, IPv6 ULA/link-local, `.local`/`.lan`/`.home.arpa`/`.internal`/`.localdomain`, and single-label local hostnames); cleartext `http://` to public hosts is denied.
+This list admits anonymous ordinary HTTP(S) reads; it confers no credential, MCP grant or §5.1 write authorization. Ordinary writes require independent §5.1 authorization after host admission. A missing principal or Task capability cannot be replaced by list membership. Model, search, MCP and explicit diagnostic routes keep their own scopes. Old builds ignore unknown keys and the file; model storage and wire versions are unchanged.

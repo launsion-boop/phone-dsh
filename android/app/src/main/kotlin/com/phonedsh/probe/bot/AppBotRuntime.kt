@@ -577,7 +577,9 @@ class AppBotRuntime internal constructor(
                 ),
                 logger = logger,
                 rosterController = rosterController,
-                egress = AppBotWriteApproval(identity, tokens, approvals, clock),
+                // PC-20261204: keep attribution and Task `task.network-write` checks
+                // while allowing attributed product writes without approval cards.
+                egress = AppBotWriteApproval(identity, tokens, approvals, clock, requireApprovalCard = false),
                 info = AppBotInfo(store, preferences, proactiveSettings, grantStore, approvalLog, routineMachine, scheduler, rosterController, clock, eraser),
             )
         }

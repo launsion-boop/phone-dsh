@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MIT -->
 <!--
-  targetSdk >= 28 denies cleartext traffic by default. The engine's origin is
-  http://127.0.0.1:<port> (the loopback server, never a public host), so exactly
-  that origin is re-enabled here. Everything else keeps the platform default.
-  Mirrors :engine's androidTest config, which the engine's own APK needs for the
-  same reason. Without this file the page load fails with
-  ERR_CLEARTEXT_NOT_PERMITTED before the worker can open the channel.
+  Android's network_security_config XML only supports exact domain names and
+  cannot express RFC 1918 / link-local LAN IP ranges. Cleartext is therefore
+  enabled here at the OS layer while NetworkAccessSettings.permits enforces
+  parity with iOS NSAllowsLocalNetworking: HTTPS-only for public hosts, with
+  plain HTTP permitted only for loopback and private/local LAN hosts
+  (PC-20261204).
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>
