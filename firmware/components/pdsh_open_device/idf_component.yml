@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+version: "1.0.0"
+description: "Reusable PhoneDSH open-device-v1 LAN HTTPS + Streamable HTTP MCP component for ESP-IDF"
+license: "MIT"
+targets:
+  - esp32
+  - esp32s2
+  - esp32s3
+  - esp32s31
+  - esp32c3
+  - esp32c6
+dependencies:
+  idf:
+    version: ">=5.5.0"
+  espressif/mdns:
+    version: "^1.8.0"
+  espressif/cjson:
+    version: "*"
+    public: true
+    rules:
+      - if: "idf_version >=6.0"

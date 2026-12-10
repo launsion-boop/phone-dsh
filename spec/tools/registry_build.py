@@ -337,6 +337,14 @@ PATH_PROJECTIONS['P07']['ends']['Swift'].extend([
     'examples/probe-app/PhoneDSHProbe/MetalioOpenDeviceClient.swift',
     'examples/probe-app/PhoneDSHProbe/MetalioTransferClient.swift',
 ])
+PATH_PROJECTIONS['P07']['ends'].setdefault('C', [])[:] = [
+    'firmware/components/pdsh_link_wire',
+    'firmware/esp32-reference',
+    'firmware/components/pdsh_open_device',
+    'firmware/esp32c3-open-device-poc',
+]
+PATH_PROJECTIONS['P07']['ends']['Python'] = ['examples/lan-mcp-device', 'examples/metalio-open-device']
+PATH_PROJECTIONS['P07']['evidence'].append('examples/metalio-open-device/test_sim_server.py')
 PATH_PROJECTIONS['P07']['ends']['Kotlin'] = [
     'android/app/src/main/kotlin/com/phonedsh/probe/opendevice',
     'android/app/src/main/kotlin/com/phonedsh/probe/metalio',
