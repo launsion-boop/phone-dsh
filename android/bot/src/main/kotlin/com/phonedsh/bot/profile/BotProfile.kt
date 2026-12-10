@@ -65,7 +65,34 @@ public data class BotProfile(
     public val pinned: Boolean = false,
     public val unreadCount: Int = 0,
     public val lastMessageAt: Long? = null,
-)
+) {
+    public companion object {
+        /** Fixed ID of the one-time pre-seeded device-steward Bot (`spec/ui/v1/pages/bot-drawer.md` §2). */
+        public const val DEVICE_HUB_PRESET_ID: String = "device-hub"
+        public const val DEVICE_HUB_DEFAULT_NAME: String = "我的设备"
+        public const val DEVICE_HUB_DESCRIPTION: String = "帮你发现、配对和管理附近的智能硬件设备。"
+        public const val DEVICE_HUB_STEWARD_PERSONA: String =
+            "你是「我的设备」（设备管家），负责帮用户发现、配对、查看和管理附近的智能硬件设备（如小智Link、Metalio 墨水屏、Android 电视等）。用户询问设备状态、找设备或要求连接硬件时，优先调用 DiscoverDevices 输出原生设备卡片。"
+
+        public fun deviceHubStewardPersona(name: String = DEVICE_HUB_DEFAULT_NAME): String {
+            val displayName = name.trim().ifEmpty { DEVICE_HUB_DEFAULT_NAME }
+            return "你是「$displayName」（设备管家），负责帮用户发现、配对、查看和管理附近的智能硬件设备（如小智Link、Metalio 墨水屏、Android 电视等）。用户询问设备状态、找设备或要求连接硬件时，优先调用 DiscoverDevices 输出原生设备卡片。"
+        }
+
+        public fun deviceHubPreset(nowMs: Long = 0L): BotProfile = BotProfile(
+            id = DEVICE_HUB_PRESET_ID,
+            name = DEVICE_HUB_DEFAULT_NAME,
+            fishColor = BotFishColor.TEAL,
+            fishHairstyle = BotFishHairstyle.BOB,
+            nameExplicit = false,
+            createdAt = nowMs,
+            updatedAt = nowMs,
+            description = DEVICE_HUB_DESCRIPTION,
+            hiddenByUser = false,
+            pinned = false,
+        )
+    }
+}
 
 /** One Bot's resolved visual identity. */
 public data class BotFishAppearance(

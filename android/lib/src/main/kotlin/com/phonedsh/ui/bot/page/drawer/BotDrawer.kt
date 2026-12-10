@@ -733,7 +733,11 @@ private fun BotDrawerRow(
                 verticalArrangement = Arrangement.spacedBy(BotDrawerMetrics.ROW_TEXT_GAP),
             ) {
                 BasicText(
-                    text = entry.name,
+                    text = com.phonedsh.ui.bot.state.localizedBotDisplayName(
+                        botId = entry.id,
+                        rawName = entry.name,
+                        isEnglish = false,
+                    ),
                     style = type.body.copy(
                         fontSize = BotDrawerMetrics.NAME_SIZE,
                         fontWeight = FontWeight.SemiBold,
@@ -893,7 +897,11 @@ private fun BotManageRow(
                 horizontalArrangement = Arrangement.spacedBy(BotDrawerMetrics.ROW_TEXT_GAP),
             ) {
                 BasicText(
-                    text = entry.name,
+                    text = com.phonedsh.ui.bot.state.localizedBotDisplayName(
+                        botId = entry.id,
+                        rawName = entry.name,
+                        isEnglish = false,
+                    ),
                     style = type.body.copy(
                         fontSize = BotDrawerMetrics.NAME_SIZE,
                         fontWeight = FontWeight.SemiBold,
@@ -932,7 +940,11 @@ private fun BotManageRow(
                 }
             }
             BasicText(
-                text = entry.description.ifBlank { BotDrawerCopy.NO_DESCRIPTION },
+                text = com.phonedsh.ui.bot.state.localizedBotDescription(
+                    botId = entry.id,
+                    rawDescription = entry.description,
+                    isEnglish = false,
+                ).ifBlank { BotDrawerCopy.NO_DESCRIPTION },
                 style = type.caption.copy(
                     fontSize = BotDrawerMetrics.MANAGE_DESCRIPTION_SIZE,
                     color = tokens.colors.textSecondary,

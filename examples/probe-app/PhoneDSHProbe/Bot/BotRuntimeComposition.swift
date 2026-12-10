@@ -371,8 +371,9 @@ final class BotRuntimeComposition {
             // insertion order and get its pointer repaired to its first Bot;
             // never append a synthetic "main" record to it.
             _ = try await profileStore.bootstrapMainIfNeeded(legacyName: legacyName)
-            roster = try await profileStore.roster()
         }
+        _ = try? await profileStore.bootstrapDeviceHubPresetIfNeeded()
+        roster = try await profileStore.roster()
         let defaults = UserDefaults.standard
         let restored = BotMainPointerRouting.restoredSelection(
             selectedBotID ?? defaults.string(forKey: BotSelectionDefaults.key),
@@ -416,6 +417,10 @@ final class BotRuntimeComposition {
         let basePersona: @Sendable (String, String, BotSessionKind) async throws -> String =
             DeviceAppWiring.decoratePersona { botId, _, _ in
                 let profile = try? await profileStore.profile(id: botId)
+                if botId == BotProfile.deviceHubPresetID {
+                    let name = profile?.name ?? BotProfile.deviceHubDefaultName
+                    return BotProfile.deviceHubPersona(name: name)
+                }
                 let name = profile?.name ?? (botId == mainBotID ? "大肥鱼" : botId)
                 return "你的名字是\(name)。用户问起名字时如实回答。"
             }
