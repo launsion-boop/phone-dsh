@@ -335,13 +335,22 @@ class BotChatPageTest {
     }
 
     @Test
-    fun `none approval disables continuous authorization`() {
+    fun `none approval hides continuous authorization and places allow on the right`() {
         val harness = harness("approval", approvalScope = "none")
         show(harness)
         compose.onNodeWithText("此操作不支持持续授权，仅可允许一次或拒绝。").assertIsDisplayed()
-        compose.onNodeWithTag(BotChatTags.APPROVAL_ALWAYS).assertIsNotEnabled().performClick()
+        compose.onNodeWithTag(BotChatTags.APPROVAL_ALWAYS).assertDoesNotExist()
+        val denyBounds = compose.onNodeWithTag(BotChatTags.APPROVAL_DENY).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val allowBounds = compose.onNodeWithTag(BotChatTags.APPROVAL_ONCE).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "once-only allow button must appear to the right of deny (deny=${denyBounds.left}, allow=${allowBounds.left})",
+            allowBounds.left > denyBounds.left,
+        )
+        compose.onNodeWithTag(BotChatTags.APPROVAL_ONCE).performClick()
         compose.waitForIdle()
-        assertTrue(harness.driver.performed.isEmpty())
+        assertEquals(BotApprovalDecision.ALLOW_ONCE, harness.driver.performed.single().decision)
     }
 
     @Test

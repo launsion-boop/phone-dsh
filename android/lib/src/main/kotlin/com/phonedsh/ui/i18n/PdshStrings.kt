@@ -882,6 +882,7 @@ public object PdshStrings {
         BotChatCopy.APPROVAL_FALLBACK_ACTION to "Action",
         BotChatCopy.APPROVAL_TITLE to "Allow this action?",
         BotChatCopy.APPROVAL_COMMAND to "Command",
+        BotChatCopy.APPROVAL_ALLOW to "Allow",
         BotChatCopy.APPROVAL_ONCE to "Allow once",
         BotChatCopy.APPROVAL_ALWAYS to "Always allow",
         BotChatCopy.APPROVAL_SESSION to "Allow for this chat",

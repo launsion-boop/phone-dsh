@@ -741,46 +741,74 @@ private fun BotApprovalCardView(
                     style = botMetaStyle().copy(color = tokens.colors.pageDanger),
                 )
             }
+            val onceOnly = scope == "none"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_4_PT.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BotCardButton(
-                    label = BotChatCopy.APPROVAL_ONCE,
-                    kind = BotCardButtonKind.SECONDARY,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                    tag = BotChatTags.APPROVAL_ONCE,
-                    onClick = {
-                        onInteraction()
-                        onApproval(row.id, BotApprovalDecision.ALLOW_ONCE)
-                    },
-                )
-                BotCardButton(
-                    label = BotChatCopy.APPROVAL_ALWAYS,
-                    kind = BotCardButtonKind.PRIMARY,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy && scope != "none",
-                    tag = BotChatTags.APPROVAL_ALWAYS,
-                    primaryColor = botToneInk(BotCardTone.APPROVAL),
-                    primaryInk = if (tokens.dark) Color(0xFF141416) else Color.White,
-                    onClick = {
-                        onInteraction()
-                        onApproval(row.id, BotApprovalDecision.ALWAYS)
-                    },
-                )
-                BotCardButton(
-                    label = BotChatCopy.APPROVAL_DENY,
-                    kind = BotCardButtonKind.SECONDARY,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                    tag = BotChatTags.APPROVAL_DENY,
-                    onClick = {
-                        onInteraction()
-                        onApproval(row.id, BotApprovalDecision.DENY)
-                    },
-                )
+                if (onceOnly) {
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_DENY,
+                        kind = BotCardButtonKind.SECONDARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_DENY,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.DENY)
+                        },
+                    )
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_ALLOW,
+                        kind = BotCardButtonKind.PRIMARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_ONCE,
+                        primaryColor = botToneInk(BotCardTone.APPROVAL),
+                        primaryInk = if (tokens.dark) Color(0xFF141416) else Color.White,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.ALLOW_ONCE)
+                        },
+                    )
+                } else {
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_ONCE,
+                        kind = BotCardButtonKind.SECONDARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_ONCE,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.ALLOW_ONCE)
+                        },
+                    )
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_ALWAYS,
+                        kind = BotCardButtonKind.PRIMARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_ALWAYS,
+                        primaryColor = botToneInk(BotCardTone.APPROVAL),
+                        primaryInk = if (tokens.dark) Color(0xFF141416) else Color.White,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.ALWAYS)
+                        },
+                    )
+                    BotCardButton(
+                        label = BotChatCopy.APPROVAL_DENY,
+                        kind = BotCardButtonKind.SECONDARY,
+                        modifier = Modifier.weight(1f),
+                        enabled = !busy,
+                        tag = BotChatTags.APPROVAL_DENY,
+                        onClick = {
+                            onInteraction()
+                            onApproval(row.id, BotApprovalDecision.DENY)
+                        },
+                    )
+                }
             }
         }
     }
