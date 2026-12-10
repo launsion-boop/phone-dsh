@@ -91,6 +91,14 @@ public enum class PdshIcon(
     SPARKLE("circle", sourceOwner = "Assets.xcassets/DSHSparkle.imageset/DSHSparkle.svg"),
     /** Permission artwork only; HomeSpec currently has `showsVoiceInput = false`. */
     MICROPHONE_PERMISSION("mic", permissionOnly = true),
+
+    // Onboarding permission/theme/account artwork (SF Symbols `person.crop.circle`,
+    // `camera`, `bell`, `moon`, `key`).
+    PERSON_CIRCLE("person.crop.circle"),
+    CAMERA("camera"),
+    BELL("bell"),
+    MOON("moon"),
+    KEY("key"),
 }
 
 private data class IconPath(val data: String, val filled: Boolean = false, val width: Float = 1.8f)
@@ -255,6 +263,26 @@ public object PdshIcons {
         PdshIcon.TRASH to listOf(IconPath("M4 6.5h16M9 6.5V4h6v2.5M6.5 6.5l1 14h9l1-14M10 10v7M14 10v7")),
         PdshIcon.PENCIL to listOf(IconPath("M4 16.5V20h3.5L19 8.5 15.5 5 4 16.5ZM13.8 6.7l3.5 3.5")),
         PdshIcon.MICROPHONE_PERMISSION to listOf(IconPath("M12 3.2a3 3 0 0 0-3 3v6.2a3 3 0 0 0 6 0V6.2a3 3 0 0 0-3-3ZM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v4M8.5 21h7")),
+        PdshIcon.PERSON_CIRCLE to listOf(
+            IconPath("M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0 -18Z", width = 1.6f),
+            IconPath("M12 6.7a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 0 0 0 -5.6Z", width = 1.6f),
+            IconPath("M6.4 18.4c1.3-2.2 3.2-3.4 5.6-3.4s4.3 1.2 5.6 3.4", width = 1.6f),
+        ),
+        PdshIcon.CAMERA to listOf(
+            IconPath("M3.5 8.5c0-1 .8-1.8 1.8-1.8h2.2l1.3-2h6.4l1.3 2h2.2c1 0 1.8.8 1.8 1.8v9.2c0 1-.8 1.8-1.8 1.8H5.3c-1 0-1.8-.8-1.8-1.8V8.5Z", width = 1.6f),
+            IconPath("M12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0 -7Z", width = 1.6f),
+        ),
+        PdshIcon.BELL to listOf(
+            IconPath("M6 15.5V10a6 6 0 0 1 12 0v5.5l1.6 2H4.4l1.6-2Z", width = 1.6f),
+            IconPath("M9.8 19.5a2.4 2.4 0 0 0 4.4 0", width = 1.6f),
+        ),
+        PdshIcon.MOON to listOf(
+            IconPath("M19.2 14.8A7.6 7.6 0 0 1 9.2 4.8a8 8 0 1 0 10 10Z", width = 1.6f),
+        ),
+        PdshIcon.KEY to listOf(
+            IconPath("M8.5 15.5a4.5 4.5 0 1 1 3.2 -7.7a4.5 4.5 0 0 1 -3.2 7.7Z", width = 1.6f),
+            IconPath("M12.2 11.8L20 4M17 7l2 2M14.8 9.2l1.8 1.8", width = 1.6f),
+        ),
     )
 }
 
