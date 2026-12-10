@@ -1256,6 +1256,33 @@ internal fun HostShell(
         ProbeLaunchConfig.active().keyFact().status == ProviderKeyStatus.CONFIGURED
     }
 
+    // First-run onboarding (BUG-AND-711): the host owns the launch decision so the
+    // flow is not drawn once per recomposition. `resumeActive` is the flow's own
+    // saved step; `completed` is the durable "already met" bit. A build that
+    // already has a model service or a Tono session never blocks the person
+    // with a setup they finished on another surface.
+    var onboardingOpen by remember { mutableStateOf(false) }
+    var onboardingRestoring by remember { mutableStateOf(false) }
+    var onboardingIsFirstRun by remember { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        val (resumeActive, completed) = withContext(Dispatchers.IO) {
+            OnboardingStore.shouldResume(context) to OnboardingStore.hasCompleted(context)
+        }
+        onboardingRestoring = resumeActive
+        onboardingIsFirstRun = !completed
+        val alreadyConfigured = providerConfigured || TonoAccountHost.activeSession()?.hasSession == true
+        val shouldLaunch = OnboardingStore.shouldLaunchOnStartup(
+            completed = completed,
+            resumeActive = resumeActive,
+            alreadyConfigured = alreadyConfigured,
+            skipFlag = probeOpen || webFaceOnLaunch,
+        )
+        if (!completed && !resumeActive && alreadyConfigured) {
+            withContext(Dispatchers.IO) { OnboardingStore.markCompleted(context) }
+        }
+        if (shouldLaunch) onboardingOpen = true
+    }
+
     // The host's own voice. A page owns its controls, so this host cannot render
     // a button disabled; what it can do is state the truth on every route that
     // has no write command, and state the outcome of every gesture it cannot
@@ -2248,6 +2275,77 @@ internal fun HostShell(
                     initialPort = androidAdbFacts.port,
                     onDismiss = { showTvMotionController = false },
                     languageId = preferences.language?.id,
+                )
+            }
+            if (onboardingOpen) {
+                val mainBotEntry = botPlatform?.roster?.firstOrNull { it.isMainBot }
+                val mainBotId = mainBotEntry?.id ?: botPlatform?.context?.botID ?: "main"
+                val initialBotName = mainBotEntry?.name?.takeIf { it.isNotBlank() }
+                    ?: botPlatform?.context?.botName?.takeIf { it.isNotBlank() }
+                    ?: com.phonedsh.probe.bot.AppBotRoster.DEFAULT_BOT_NAME
+                val initialAppearance = mainBotEntry?.appearance
+                    ?: botPlatform?.appearance
+                    ?: com.phonedsh.bot.profile.BotFishAppearance.CLASSIC
+                AndroidOnboardingScreen(
+                    restoringFromResume = onboardingRestoring,
+                    isFirstRun = onboardingIsFirstRun,
+                    initialBotName = initialBotName,
+                    initialAppearance = initialAppearance,
+                    tonoAccount = tonoAccountFacts,
+                    onRequestCode = { phone ->
+                        tonoAccount.handle(PdshHostAction.TonoAccountRequestCode(phone))
+                    },
+                    onSignIn = { code ->
+                        tonoAccount.handle(PdshHostAction.TonoAccountSignIn(code))
+                    },
+                    onSignOut = {
+                        tonoAccount.handle(PdshHostAction.TonoAccountSignOut)
+                    },
+                    onSaveDeepSeekApiKey = { apiKey, model ->
+                        val chosenModel = model.trim().ifBlank { ProviderRecord.DEFAULT_MODEL }
+                        providerProbeScope.launch {
+                            saveProviderDraft(
+                                ProviderDraft(
+                                    id = "",
+                                    name = "DeepSeek",
+                                    endpoint = "https://api.deepseek.com/anthropic",
+                                    model = chosenModel,
+                                    models = listOf(
+                                        com.phonedsh.ui.page.ProviderModelDraft(
+                                            id = chosenModel,
+                                            imageInput = true,
+                                        ),
+                                    ),
+                                    apiKey = apiKey.trim(),
+                                    isNew = true,
+                                ),
+                                requestId = "",
+                            )
+                            settingsRevision++
+                        }
+                    },
+                    onSaveBotCustomization = { name, appearance ->
+                        val trimmedName = name.trim()
+                        if (trimmedName.isNotEmpty()) {
+                            engine.updateBotAppearance(
+                                mainBotId,
+                                com.phonedsh.ui.bot.state.BotAppearanceIntent.Rename(trimmedName),
+                            )
+                        }
+                        engine.updateBotAppearance(
+                            mainBotId,
+                            com.phonedsh.ui.bot.state.BotAppearanceIntent.SelectColor(appearance.color),
+                        )
+                        engine.updateBotAppearance(
+                            mainBotId,
+                            com.phonedsh.ui.bot.state.BotAppearanceIntent.SelectHairstyle(appearance.hairstyle),
+                        )
+                    },
+                    onFinish = {
+                        onboardingOpen = false
+                        onboardingRestoring = false
+                        onboardingIsFirstRun = false
+                    },
                 )
             }
         }

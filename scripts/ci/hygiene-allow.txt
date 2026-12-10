@@ -25,8 +25,10 @@ mirrors\.cloud\.tencent\.com
 
 # official DeepSeek model/search provider hosts named by the shipped provider
 # contract (PhoneModelProviderSettings/PhoneWebSearchSettings tests and docs)
+# and developer console key page linked from onboarding
 api\.deepseek\.com
 chat\.deepseek\.com
+platform\.deepseek\.com
 
 # QuickJS upstream credits link (plugins/THIRD_PARTY.md) and the standard YAML
 # tag URI schema (plugins/phone-feature-admin/src/plugin-toggle.ts)
