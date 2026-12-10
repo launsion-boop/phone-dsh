@@ -273,8 +273,8 @@ internal class ChatSessionStore(private val store: DomainStore) {
 
     /** Updates a stored chat's archive bit without replacing transcript content. */
     fun setArchived(id: String, archived: Boolean): Boolean =
-        mutate(StateRequestId("archive:$id:${if (archived) 1 else 0}"), id) { record -> record.copy(archived = archived) }
-            .outcome.let { it is ChatWriteOutcome.Persisted }
+        setArchived(id, archived, StateRequestId("archive:$id:${if (archived) 1 else 0}"))
+            .outcome is ChatWriteOutcome.Persisted
 
     /** Updates a stored chat's pin bit without replacing transcript content. */
     fun setPinned(id: String, pinned: Boolean): Boolean =
@@ -287,8 +287,31 @@ internal class ChatSessionStore(private val store: DomainStore) {
     fun rename(id: String, title: String, requestId: StateRequestId, expectedRevision: StateRevision? = null): ChatWriteReceipt =
         mutate(requestId, id, expectedRevision) { it.copy(title = title.trim()) }
 
-    fun setArchived(id: String, archived: Boolean, requestId: StateRequestId): ChatWriteReceipt =
-        mutate(requestId, id) { it.copy(archived = archived) }
+    fun setArchived(id: String, archived: Boolean, requestId: StateRequestId): ChatWriteReceipt {
+        require(requestId.value.isNotBlank())
+        require(id.isNotBlank())
+        return try {
+            val revision = store.transaction {
+                val raw = get(DOMAIN, key(id)) ?: return@transaction null
+                val before = decodeOrNull(raw.toString(Charsets.UTF_8)) ?: return@transaction null
+                val changed = before.copy(archived = archived, revision = before.revision + 1L)
+                put(DOMAIN, key(id), encode(changed).toByteArray(Charsets.UTF_8))
+                val readBack = get(DOMAIN, key(id))?.toString(Charsets.UTF_8)?.let(::decodeOrNull)
+                if (readBack != changed) throw IllegalStateException("chat archive readback mismatch")
+                if (archived && get(DOMAIN, CURRENT_SESSION_ID_KEY)?.toString(Charsets.UTF_8) == id) {
+                    delete(DOMAIN, CURRENT_SESSION_ID_KEY)
+                    check(get(DOMAIN, CURRENT_SESSION_ID_KEY) == null) {
+                        "current chat selection clear mismatch after archive"
+                    }
+                }
+                changed.revision
+            }
+            if (revision == null) ChatWriteReceipt(requestId, id, StateRevision(0), ChatWriteOutcome.Failed("session_not_found"))
+            else ChatWriteReceipt(requestId, id, StateRevision(revision), ChatWriteOutcome.Persisted)
+        } catch (failure: Exception) {
+            ChatWriteReceipt(requestId, id, StateRevision(0), ChatWriteOutcome.Failed(failure.javaClass.simpleName))
+        }
+    }
 
     fun setPinned(id: String, pinned: Boolean, requestId: StateRequestId): ChatWriteReceipt =
         mutate(requestId, id) { it.copy(pinned = pinned) }
