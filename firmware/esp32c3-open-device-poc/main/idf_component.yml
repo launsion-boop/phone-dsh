@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+dependencies:
+  espressif/mcp-c-sdk: "^2.0.0"
+  espressif/mdns: "^1.8.0"

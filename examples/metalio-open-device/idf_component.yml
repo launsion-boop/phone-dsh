@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+version: "1.0.0"
+description: "Metalio E-Ink 4 Plus (ESP32-S31) ELF app extension built on PhoneDSH pdsh_open_device"
+license: "MIT"
+targets:
+  - esp32s31
+  - esp32s3
+  - esp32c3
+  - esp32c6
+dependencies:
+  idf:
+    version: ">=5.5.0"
