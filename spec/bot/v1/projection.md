@@ -477,14 +477,41 @@ For an **upsert**:
 4. Build the row: `seq = old.seq ?? input.seq`, `updatedSeq = old.updatedSeq ?? 0`,
    `createdAt = old.createdAt ?? input.createdAt`; `kind/role/body` from the mutation; `streaming =
    false`; `chatActionNonce = input.chatActionNonce`.
-5. If the old and new rows have the same content (`sameContent`, `:913-918`: id, botID, seq, kind,
+5. Merge in-place fields when updating an existing row of the same structural type:
+   - Two widget `task` rows for the same id merge their `additionalProperties`: old fields first,
+     new fields overlay (`:746-753`). This keeps a Task card's step list when a verifier report
+     updates its status.
+   - Two `approval` rows for the same id merge their `additionalProperties`: old fields first, new
+     fields overlay, so `approval.decided` (which carries only decision/status fields) keeps
+     `digest`, `action`, `detail`, `command`, and `alwaysScope` from `approval.requested`.
+     **Out-of-order resolution rule**: if the previous row already carries a resolved (non-empty,
+     `!= "pending"`) `status` and the incoming row carries `status == "pending"` (a late
+     `approval.requested`), the merged row MUST retain the previous resolved `status` (it MUST NOT
+     regress a resolved approval back to `"pending"`).
+6. If the old and new rows have the same content (`sameContent`, `:913-918`: id, botID, seq, kind,
    role, body, provenance, streaming, createdAt, chatActionNonce — **not** `updatedSeq`), no change
    is applied and no cursor is consumed.
-6. Otherwise `cursor += 1`, `row.updatedSeq = cursor`, store the row, record
-   `upsert(row)`.
-7. Two widget `task` rows for the same id merge their `additionalProperties`: old fields first, new
-   fields overlay (`:746-753`). This keeps a Task card's step list when a verifier report updates its
-   status.
+7. Otherwise `cursor += 1`, `row.updatedSeq = cursor`, store the row, record `upsert(row)`.
+
+After all mutations are applied, perform **authoritative host approval deduplication**:
+
+- Let `hostApprovals` be every live row with `body.type == "approval"` and a non-empty string
+  `body.digest`.
+- If `hostApprovals` is non-empty, inspect every live `candidate` row with `body.type == "approval"`,
+  absent/null `body.digest`, and `provenance.trust == "model"` (a synthetic DSH `tool/call`
+  approval row).
+- A `candidate` matches a `host` in `hostApprovals` when **either**:
+  1. **Approval ID match (primary dedup key)**: `host.body.approvalID` is non-empty and equals
+     `candidate.body.approvalID` OR equals the `approvalID` / `approvalId` string inside the JSON
+     object parsed from `candidate.body.resultText` (when `tool/result` carried the host-minted
+     approval id); **or**
+  2. **Content + time-window fallback**: `(action, detail, command)` (missing strings treated as
+     `""`) are equal on `host` and `candidate` AND `|host.createdAt - candidate.createdAt| <= 60_000`
+     milliseconds.
+- Every matching synthetic `candidate` is removed from `rows` and its changes are removed from
+  `changes`. `cursor` is NOT decremented.
+- When `hostApprovals` is empty (a session-only replay with no durable `approval.requested`),
+  synthetic `tool/call` approval rows remain untouched.
 
 For a **delete**:
 

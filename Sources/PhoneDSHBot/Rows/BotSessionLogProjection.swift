@@ -995,12 +995,24 @@ public struct BotSessionLogProjector: Sendable {
                 var row = BotRow(id: id, botID: botID, seq: old?.seq ?? input.seq, updatedSeq: old?.updatedSeq ?? 0,
                                  kind: input.kind, role: input.role, body: input.body, provenance: provenance,
                                  streaming: false, createdAt: old?.createdAt ?? input.createdAt)
-                // A verifier report updates the existing Task card in place:
-                // keep the step list and earlier fields, then overlay the new
-                // status/verification so the card does not lose its shape.
-                if let old, old.body.cardType == .task, row.body.cardType == .task {
+                // A verifier report updates the existing Task card in place,
+                // and `approval.decided` / `approval.requested` updates merge
+                // on the same approval row id (`spec/bot/v1/projection.md` §8):
+                // keep earlier fields (`digest`/`action`/`detail`/`command`),
+                // overlay incoming values, and never regress an already-resolved
+                // approval status back to `pending` on out-of-order replay.
+                if let old,
+                   (old.body.cardType == .task && row.body.cardType == .task)
+                   || (old.body.type == .approval && row.body.type == .approval) {
                     var merged = old.body.additionalProperties
                     for (key, value) in row.body.additionalProperties { merged[key] = value }
+                    if old.body.type == .approval && row.body.type == .approval {
+                        let oldStatus = nonEmpty(old.body.additionalProperties, "status")
+                        let newStatus = nonEmpty(row.body.additionalProperties, "status")
+                        if let oldStatus, oldStatus != "pending", newStatus == "pending" {
+                            merged["status"] = .string(oldStatus)
+                        }
+                    }
                     row.body.additionalProperties = merged
                 }
                 row.chatActionNonce = input.chatActionNonce
@@ -1034,6 +1046,52 @@ public struct BotSessionLogProjector: Sendable {
                 tombstones[id] = tombstone
                 progressRows = progressRows.filter { $0.value != id }
                 changes.append(.delete(id: id, updatedSeq: cursor))
+            }
+        }
+        // Authoritative host approval vs synthetic DSH `tool/call` dedup
+        // (`spec/bot/v1/projection.md` §8): when at least one host approval row
+        // (with a non-empty `digest`) exists, drop synthetic session-log duplicates
+        // matching by `approvalID` (including `approvalId` inside `resultText`)
+        // or by `(action, detail, command)` within 60 s.
+        let hostApprovals = rows.values.filter {
+            $0.body.type == .approval && stringValue($0.body["digest"])?.isEmpty == false
+        }
+        if !hostApprovals.isEmpty {
+            var duplicateIDs: Set<String> = []
+            for candidate in rows.values where candidate.body.type == .approval
+                && stringValue(candidate.body["digest"]) == nil
+                && candidate.provenance.trust == BotRowProvenance.model {
+                let candidateAction = stringValue(candidate.body["action"]) ?? ""
+                let candidateDetail = stringValue(candidate.body["detail"]) ?? ""
+                let candidateCommand = stringValue(candidate.body["command"]) ?? ""
+                var candidateApprovalIDs: Set<String> = []
+                if let directID = nonEmpty(candidate.body.additionalProperties, "approvalID") {
+                    candidateApprovalIDs.insert(directID)
+                }
+                let resultFields = parseArguments(stringValue(candidate.body["resultText"]))
+                if let resolvedID = nonEmpty(resultFields, "approvalID") ?? nonEmpty(resultFields, "approvalId") {
+                    candidateApprovalIDs.insert(resolvedID)
+                }
+                let matched = hostApprovals.contains { host in
+                    if let hostID = nonEmpty(host.body.additionalProperties, "approvalID"),
+                       candidateApprovalIDs.contains(hostID) {
+                        return true
+                    }
+                    let hostAction = stringValue(host.body["action"]) ?? ""
+                    let hostDetail = stringValue(host.body["detail"]) ?? ""
+                    let hostCommand = stringValue(host.body["command"]) ?? ""
+                    return hostAction == candidateAction
+                        && hostDetail == candidateDetail
+                        && hostCommand == candidateCommand
+                        && abs(host.createdAt - candidate.createdAt) <= 60_000
+                }
+                if matched {
+                    duplicateIDs.insert(candidate.id)
+                }
+            }
+            if !duplicateIDs.isEmpty {
+                for id in duplicateIDs { rows.removeValue(forKey: id) }
+                changes.removeAll { duplicateIDs.contains($0.id) }
             }
         }
         return BotRowProjectionSnapshot(rows: rows.values.sorted(by: rowOrder),
