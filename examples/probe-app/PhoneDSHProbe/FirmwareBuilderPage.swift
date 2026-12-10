@@ -43,6 +43,7 @@ import PhoneDSHBLE
         case "html": "text/html; charset=utf-8"
         case "js": "text/javascript; charset=utf-8"
         case "wasm": "application/wasm"
+        case "gz": "application/gzip"
         case "json": "application/json"
         default: "application/octet-stream"
         }
@@ -143,11 +144,26 @@ struct FirmwareBuilderError: LocalizedError {
               let files = manifest["files"] as? [String: [String: Any]] else {
             return .failure(FirmwareBuilderError(NativeText("没有安装工具链和 SDK 包（见 Bundle/firmware-builder/README.md）", "The toolchain and SDK pack are not staged (see Bundle/firmware-builder/README.md)")))
         }
-        guard files["cc1.wasm"] != nil || files["cc1plus.wasm"] != nil else {
-            return .failure(FirmwareBuilderError(NativeText("包里没有编译器（cc1.wasm / cc1plus.wasm）", "The pack has no compiler (cc1.wasm / cc1plus.wasm)")))
+        let isLLVM = files["llvm.wasm"] != nil || files["llvm.wasm.gz"] != nil
+        guard isLLVM || files["cc1.wasm"] != nil || files["cc1plus.wasm"] != nil else {
+            return .failure(FirmwareBuilderError(NativeText("包里没有编译器（llvm.wasm / cc1.wasm / cc1plus.wasm）", "The pack has no compiler (llvm.wasm / cc1.wasm / cc1plus.wasm)")))
+        }
+        let checkNames: [String]
+        if isLLVM {
+            var req: [String] = []
+            for base in ["llvm.wasm", "sdk.bin", "project.bin"] {
+                if files[base + ".gz"] != nil { req.append(base + ".gz") }
+                else if files[base] != nil { req.append(base) }
+                else {
+                    return .failure(FirmwareBuilderError(NativeText("包文件缺失：\(base)", "Pack file missing: \(base)")))
+                }
+            }
+            checkNames = Set(req).union(files.keys).sorted()
+        } else {
+            checkNames = Set(required).union(files.keys.filter { $0.hasSuffix(".wasm") }).sorted()
         }
         var bytes = 0
-        for name in Set(required).union(files.keys.filter { $0.hasSuffix(".wasm") }).sorted() {
+        for name in checkNames {
             guard let expected = files[name]?["bytes"] as? Int,
                   let actual = (try? directory.appendingPathComponent(name).resourceValues(forKeys: [.fileSizeKey]))?.fileSize, actual == expected else {
                 return .failure(FirmwareBuilderError(NativeText("包文件缺失或大小不符：\(name)", "Pack file missing or wrong size: \(name)")))
@@ -216,6 +232,74 @@ struct FirmwareBuilderError: LocalizedError {
         guard let image else { return }
         TonoLinkUSBOTAModel.shared.image = image
         TonoLinkUSBOTAModel.shared.imageName = NativeText("agent_s3.bin（本机构建）", "agent_s3.bin (built on this iPhone)")
+    }
+
+    struct BuiltMetalioApp {
+        var elfData: Data
+        var iconXzic: Data
+        var elfSha256: String
+        var compileMs: Int
+        var linkMs: Int
+        var totalMs: Int
+    }
+
+    /// Compiles & links a Metalio E-Ink 4 Plus (ESP32-S31, RISC-V `ilp32f` `ET_DYN`) ELF app
+    /// offline using the shared `llvm.wasm.gz` module in `FirmwareBuilder/metalio-elf.js`.
+    func buildMetalioApp(source: String?, iconPbm: String? = nil) async -> Result<BuiltMetalioApp, FirmwareBuilderError> {
+        guard !running else { return .failure(FirmwareBuilderError("a build is already running")) }
+        running = true; stage = "compile"; done = 0; total = 1; log = []; result = ""; report = [:]; failure = nil
+        UIApplication.shared.isIdleTimerDisabled = true
+        let started = Date()
+        startedAt = started
+        defer { running = false; seconds = Date().timeIntervalSince(started); UIApplication.shared.isIdleTimerDisabled = false; tearDown() }
+        do {
+            _ = try Self.pack().get()
+            try await openPage()
+            guard let webView else { throw FirmwareBuilderError("the builder page is gone") }
+            var options: [String: Any] = [:]
+            if let source, !source.isEmpty { options["source"] = source }
+            if let iconPbm, !iconPbm.isEmpty { options["iconPbm"] = iconPbm }
+            guard let json = (try? JSONSerialization.data(withJSONObject: options)).flatMap({ String(data: $0, encoding: .utf8) }) else {
+                throw FirmwareBuilderError("could not encode Metalio build options")
+            }
+            let reply: [String: Any] = try await withCheckedThrowingContinuation { continuation in
+                pending = continuation
+                webView.evaluateJavaScript("window.fwbBuildMetalioApp(\(json)); true") { [weak self] _, error in
+                    if let error { Task { @MainActor in self?.finish(.failure(error)) } }
+                }
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(120))
+                    self?.finish(.failure(FirmwareBuilderError("Metalio ELF build timed out after 120s")))
+                }
+            }
+            guard let encoded = reply["imageBase64"] as? String,
+                  let elfData = Data(base64Encoded: encoded) else {
+                throw FirmwareBuilderError("the builder returned no ELF binary")
+            }
+            let iconData = (reply["iconBase64"] as? String).flatMap { Data(base64Encoded: $0) } ?? Data()
+            let rep = reply["report"] as? [String: Any] ?? [:]
+            let digest = SHA256.hash(data: elfData).map { String(format: "%02x", $0) }.joined()
+            if let claimed = rep["elfSha256"] as? String, claimed != digest {
+                throw FirmwareBuilderError("ELF digest mismatch between worker and app")
+            }
+            report = rep
+            stage = "done"
+            result = NativeText("Metalio 应用已编译：\(elfData.count) 字节", "Metalio app built: \(elfData.count) bytes")
+            return .success(BuiltMetalioApp(
+                elfData: elfData,
+                iconXzic: iconData,
+                elfSha256: digest,
+                compileMs: (rep["compileMs"] as? NSNumber)?.intValue ?? 0,
+                linkMs: (rep["linkMs"] as? NSNumber)?.intValue ?? 0,
+                totalMs: (rep["totalMs"] as? NSNumber)?.intValue ?? Int((Date().timeIntervalSince(started) * 1000).rounded())
+            ))
+        } catch {
+            stage = "failed"
+            let err = (error as? FirmwareBuilderError) ?? FirmwareBuilderError(error.localizedDescription)
+            failure = err
+            result = NativeText("失败：", "Failed: ") + err.message
+            return .failure(err)
+        }
     }
 
     private func openPage() async throws {

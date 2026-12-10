@@ -107,7 +107,7 @@ struct ConnectorsPage: View {
     @State private var mailModel = MailConnectorModel.shared
 
     var body: some View {
-        List { DevicePanelShortcuts()
+        List { DevicePanelShortcuts(); MetalioDiscoverShortcut()
             Section {
                 ForEach(DiscoverConnector.allCases) { connector in
                     row(connector)

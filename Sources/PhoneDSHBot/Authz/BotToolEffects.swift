@@ -288,6 +288,18 @@ public enum BotToolEffectClassifier {
         case XiaozhiFirmwareToolNames.flash:
             return XiaozhiFirmwareToolEffects.classifierFlashEffect(
                 elfSha256: clip(args["elfSha256"], max: 64), isMcp: isMcp)
+        case MetalioAppToolNames.connect:
+            return MetalioAppToolEffects.connectEffect(host: clip(args["host"], max: 64), isMcp: isMcp)
+        case MetalioAppToolNames.build:
+            return MetalioAppToolEffects.buildEffect(isMcp: isMcp)
+        case MetalioAppToolNames.list:
+            return MetalioAppToolEffects.listEffect(isMcp: isMcp)
+        case MetalioAppToolNames.install:
+            return MetalioAppToolEffects.classifierInstallEffect(
+                elfSha256: clip(args["elfSha256"], max: 64), isMcp: isMcp)
+        case MetalioAppToolNames.remove:
+            return MetalioAppToolEffects.classifierRemoveEffect(
+                name: clip(args["name"], max: 72), isMcp: isMcp)
         case "CreateTeammate":
             let name = clip(args["name"], max: 80)
             let resource = mergedResource([

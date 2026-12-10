@@ -628,6 +628,8 @@ public fun PdshNavHost(
     onSelectWorkspaceMode: ((HomeTab) -> Unit)? = null,
     /** True while recessed Me is open behind chat so ModelProvider uses full-screen push (BUG-AND-736). */
     meRevealed: Boolean = false,
+    /** Metalio open-device LAN pairing row on the Discover tab's connector list. */
+    metalioDiscoverRow: (@Composable () -> Unit)? = null,
 ) {
     val route = nav.current
     val botScope = rememberCoroutineScope()
@@ -971,6 +973,7 @@ public fun PdshNavHost(
                         add(com.phonedsh.ui.page.DiscoverConnector.TENCENT_DOCS)
                     }
                 },
+                metalioDiscoverRow = metalioDiscoverRow,
             )
             is PdshRoute.MailConnector -> com.phonedsh.ui.page.MailConnectorPage(
                 providerId = route.providerId,

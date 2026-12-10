@@ -1,0 +1,804 @@
+{
+  "schema": "pdsh.ui.page-structure/1",
+  "page": "MetalioConnectPage",
+  "pageId": "metalio-connect",
+  "structure": "swiftui-view",
+  "sectionModel": "section",
+  "sectionNote": null,
+  "title": {
+    "text": "Metalio 墨水屏",
+    "provenance": "MetalioConnectPage.swift:186",
+    "anchor": ".navigationTitle(NativeText(\"Metalio 墨水屏\", \"Metalio E-Ink\"))"
+  },
+  "source": {
+    "file": "MetalioConnectPage.swift",
+    "path": "examples/probe-app/PhoneDSHProbe/MetalioConnectPage.swift",
+    "lines": 1092,
+    "structLine": 135,
+    "renderedFrom": [
+      "body",
+      "myDevicesSection",
+      "nearbyDevicesSection",
+      "pairingSheetContent",
+      "manualAddressSheetContent"
+    ],
+    "sectionOrder": "declaration order inside the page struct"
+  },
+  "android": {
+    "screen": "MetalioConnectPage",
+    "file": "android/lib/src/main/kotlin/com/phonedsh/ui/page/MetalioConnectPage.kt",
+    "match": "composable"
+  },
+  "sections": [
+    {
+      "id": "我的墨水屏",
+      "title": "我的墨水屏",
+      "titleTemplate": null,
+      "dynamicTitle": false,
+      "titleExpression": null,
+      "titleSource": "header",
+      "condition": null,
+      "collection": null,
+      "rows": [
+        {
+          "id": "custom-374",
+          "label": null,
+          "labelExpr": "MetalioHardwareGlyph",
+          "kind": "custom",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": null,
+          "provenance": "MetalioConnectPage.swift:374",
+          "anchor": "MetalioHardwareGlyph(connected: item.isOnline, size: 38)",
+          "extraction": "manual",
+          "template": "MetalioHardwareGlyph",
+          "collection": "boundDevices"
+        },
+        {
+          "id": "text-377",
+          "label": null,
+          "labelExpr": "item.name",
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": null,
+          "provenance": "MetalioConnectPage.swift:377",
+          "anchor": "Text(item.name)",
+          "extraction": "manual",
+          "collection": "boundDevices"
+        },
+        {
+          "id": "custom-384",
+          "label": null,
+          "labelExpr": "Circle",
+          "kind": "custom",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "item.isOnline",
+          "provenance": "MetalioConnectPage.swift:384",
+          "anchor": "Circle()",
+          "extraction": "manual",
+          "template": "Circle",
+          "collection": "boundDevices"
+        },
+        {
+          "id": "已连接",
+          "label": "已连接",
+          "labelExpr": null,
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "item.isOnline",
+          "provenance": "MetalioConnectPage.swift:387",
+          "anchor": "Text(NativeText(\"已连接\", \"Connected\"))",
+          "extraction": "syntax",
+          "collection": "boundDevices"
+        },
+        {
+          "id": "未连接",
+          "label": "未连接",
+          "labelExpr": null,
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "!(item.isOnline)",
+          "provenance": "MetalioConnectPage.swift:391",
+          "anchor": "Text(NativeText(\"未连接\", \"Disconnected\"))",
+          "extraction": "syntax",
+          "collection": "boundDevices"
+        },
+        {
+          "id": "action-401",
+          "label": null,
+          "labelExpr": null,
+          "kind": "action",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": true,
+          "condition": null,
+          "provenance": "MetalioConnectPage.swift:401",
+          "anchor": "Button {",
+          "extraction": "manual",
+          "collection": "boundDevices"
+        },
+        {
+          "id": "去对话",
+          "label": "去对话",
+          "labelExpr": null,
+          "kind": "action",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": true,
+          "condition": "item.isOnline",
+          "provenance": "MetalioConnectPage.swift:418",
+          "anchor": "Text(NativeText(\"去对话\", \"Chat\"))",
+          "extraction": "syntax",
+          "collection": "boundDevices"
+        },
+        {
+          "id": "loading-428",
+          "label": null,
+          "labelExpr": null,
+          "kind": "loading",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "connectingDeviceID == item.id",
+          "provenance": "MetalioConnectPage.swift:428",
+          "anchor": "ProgressView()",
+          "extraction": "manual",
+          "collection": "boundDevices"
+        },
+        {
+          "id": "连接",
+          "label": "连接",
+          "labelExpr": null,
+          "kind": "action",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": true,
+          "condition": "!(connectingDeviceID == item.id)",
+          "provenance": "MetalioConnectPage.swift:439",
+          "anchor": "Text(NativeText(\"连接\", \"Connect\"))",
+          "extraction": "syntax",
+          "collection": "boundDevices"
+        }
+      ],
+      "provenance": "MetalioConnectPage.swift:455",
+      "anchor": "Text(NativeText(\"我的墨水屏\", \"My Metalio\"))",
+      "extraction": "syntax",
+      "hasHeader": true
+    },
+    {
+      "id": "附近的设备",
+      "title": "附近的设备",
+      "titleTemplate": null,
+      "dynamicTitle": false,
+      "titleExpression": null,
+      "titleSource": "header",
+      "condition": null,
+      "collection": null,
+      "rows": [
+        {
+          "id": "loading-470",
+          "label": null,
+          "labelExpr": null,
+          "kind": "loading",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "lanDiscovery.scanning",
+          "provenance": "MetalioConnectPage.swift:470",
+          "anchor": "ProgressView()",
+          "extraction": "manual"
+        },
+        {
+          "id": "正在搜索局域网内的墨水屏",
+          "label": "正在搜索局域网内的墨水屏…",
+          "labelExpr": null,
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "lanDiscovery.scanning",
+          "provenance": "MetalioConnectPage.swift:472",
+          "anchor": "Text(NativeText(\"正在搜索局域网内的墨水屏…\", \"Searching for Metalio on Wi-Fi…\"))",
+          "extraction": "syntax"
+        },
+        {
+          "id": "未发现附近的墨水屏",
+          "label": "未发现附近的墨水屏",
+          "labelExpr": null,
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "!(lanDiscovery.scanning)",
+          "provenance": "MetalioConnectPage.swift:476",
+          "anchor": "Text(NativeText(\"未发现附近的墨水屏\", \"No nearby Metalio found\"))",
+          "extraction": "syntax"
+        },
+        {
+          "id": "请确保墨水屏已开机-并与手机连接同一-wi-fi",
+          "label": "请确保墨水屏已开机，并与手机连接同一 Wi-Fi",
+          "labelExpr": null,
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "nearbyUnboundCandidates.isEmpty",
+          "provenance": "MetalioConnectPage.swift:482",
+          "anchor": "\"请确保墨水屏已开机，并与手机连接同一 Wi-Fi\",",
+          "extraction": "syntax"
+        },
+        {
+          "id": "custom-496",
+          "label": null,
+          "labelExpr": "MetalioHardwareGlyph",
+          "kind": "custom",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "!(nearbyUnboundCandidates.isEmpty)",
+          "provenance": "MetalioConnectPage.swift:496",
+          "anchor": "MetalioHardwareGlyph(connected: false, size: 38)",
+          "extraction": "manual",
+          "template": "MetalioHardwareGlyph",
+          "collection": "nearbyUnboundCandidates"
+        },
+        {
+          "id": "text-499",
+          "label": null,
+          "labelExpr": "candidate.name",
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "!(nearbyUnboundCandidates.isEmpty)",
+          "provenance": "MetalioConnectPage.swift:499",
+          "anchor": "Text(candidate.name)",
+          "extraction": "manual",
+          "collection": "nearbyUnboundCandidates"
+        },
+        {
+          "id": "text-503",
+          "label": null,
+          "labelExpr": "Self.displayEndpoint(candidate.url)",
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "!(nearbyUnboundCandidates.isEmpty)",
+          "provenance": "MetalioConnectPage.swift:503",
+          "anchor": "Text(Self.displayEndpoint(candidate.url))",
+          "extraction": "manual",
+          "collection": "nearbyUnboundCandidates"
+        },
+        {
+          "id": "配对",
+          "label": "配对",
+          "labelExpr": null,
+          "kind": "action",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": false,
+          "condition": "!(nearbyUnboundCandidates.isEmpty)",
+          "provenance": "MetalioConnectPage.swift:514",
+          "anchor": "Text(NativeText(\"配对\", \"Pair\"))",
+          "extraction": "syntax",
+          "collection": "nearbyUnboundCandidates"
+        },
+        {
+          "id": "text-530",
+          "label": null,
+          "labelExpr": "pageErrorText",
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "!pageErrorText.isEmpty",
+          "provenance": "MetalioConnectPage.swift:530",
+          "anchor": "Text(pageErrorText)",
+          "extraction": "manual"
+        }
+      ],
+      "provenance": "MetalioConnectPage.swift:538",
+      "anchor": "Text(NativeText(\"附近的设备\", \"Nearby devices\"))",
+      "extraction": "syntax",
+      "hasHeader": true
+    }
+  ],
+  "actions": [
+    {
+      "id": "button-401",
+      "label": null,
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ detailDevice = item",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:401",
+      "anchor": "Button {",
+      "extraction": "manual",
+      "labelAlternatives": [],
+      "presents": "sheet-240"
+    },
+    {
+      "id": "去对话",
+      "label": "去对话",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { await openBotChat(for: item) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:418",
+      "anchor": "Text(NativeText(\"去对话\", \"Chat\"))",
+      "extraction": "syntax",
+      "labelAlternatives": []
+    },
+    {
+      "id": "连接",
+      "label": "连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { await reconnectBoundDevice(item) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:439",
+      "anchor": "Text(NativeText(\"连接\", \"Connect\"))",
+      "extraction": "syntax",
+      "labelAlternatives": []
+    },
+    {
+      "id": "配对",
+      "label": "配对",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ beginPairing(name: candidate.name, host: host, port: port)",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:514",
+      "anchor": "Text(NativeText(\"配对\", \"Pair\"))",
+      "extraction": "syntax",
+      "labelAlternatives": []
+    },
+    {
+      "id": "手动输入局域网地址",
+      "label": "手动输入局域网地址",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "toolbar",
+      "semantic": "{ manualAddressError = \"\" if manualAddressInput.isEmpty { manualAddressInput = model.lastHost.isEmpty ? \"metalio-\" : model.lastHost } showManualSheet = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:199",
+      "anchor": "NativeText(\"手动输入局域网地址\", \"Enter LAN address\"),",
+      "extraction": "syntax",
+      "presents": "sheet-268"
+    },
+    {
+      "id": "连接说明",
+      "label": "连接说明",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "toolbar",
+      "semantic": "{ showHelpAlert = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:209",
+      "anchor": "NativeText(\"连接说明\", \"Connection help\"),",
+      "extraction": "syntax",
+      "presents": "alert-222"
+    },
+    {
+      "id": "知道了",
+      "label": "知道了",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "alert-button",
+      "semantic": "{",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:223",
+      "anchor": "Button(NativeText(\"知道了\", \"Got it\"), role: .cancel) {}",
+      "extraction": "syntax"
+    },
+    {
+      "id": "重新扫描",
+      "label": "重新扫描",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ pageErrorText = \"\" lanDiscovery.start()",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:557",
+      "anchor": "Text(NativeText(\"重新扫描\", \"Rescan\"))",
+      "extraction": "syntax"
+    },
+    {
+      "id": "关闭",
+      "label": "关闭",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ pairingTarget = nil",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:616",
+      "anchor": "Text(NativeText(\"关闭\", \"Close\"))",
+      "extraction": "syntax",
+      "presents": "sheet-230"
+    },
+    {
+      "id": "重新配对",
+      "label": "重新配对",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ runPairing(for: target)",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:628",
+      "anchor": "Text(NativeText(\"重新配对\", \"Retry\"))",
+      "extraction": "syntax"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ model.cancelLanPairing() pairingTarget = nil",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:700",
+      "anchor": "Text(NativeText(\"取消\", \"Cancel\"))",
+      "extraction": "syntax"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ showManualSheet = false",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:759",
+      "anchor": "Text(NativeText(\"取消\", \"Cancel\"))",
+      "extraction": "syntax"
+    },
+    {
+      "id": "发起配对",
+      "label": "发起配对",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ submitManualAddress()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:771",
+      "anchor": "Text(NativeText(\"发起配对\", \"Start Pairing\"))",
+      "extraction": "syntax"
+    },
+    {
+      "id": "menu-190",
+      "label": null,
+      "labelExpr": null,
+      "kind": "menu",
+      "trigger": "tap",
+      "semantic": null,
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:190",
+      "anchor": "Menu {",
+      "extraction": "manual"
+    },
+    {
+      "id": "断开连接",
+      "label": "断开连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Text(NativeText(\"断开连接\", \"Disconnect\")) .font(.system(size: 15, weight: .semibold)) .foregroundStyle(HomeSpec.textPrimary) .frame(maxWidth: .infinity) .frame(height: 44) .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 12, style: .continuous))",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:991",
+      "anchor": "Text(NativeText(\"断开连接\", \"Disconnect\"))",
+      "extraction": "syntax",
+      "presentedBy": "sheet-240"
+    },
+    {
+      "id": "立即连接",
+      "label": "立即连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Text(NativeText(\"立即连接\", \"Connect Now\")) .font(.system(size: 15, weight: .semibold)) .foregroundStyle(HomeSpec.primaryButtonInk) .frame(maxWidth: .infinity) .frame(height: 44) .background(HomeSpec.primaryButton, in: RoundedRectangle(cornerRadius: 12, style: .continuous))",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:1002",
+      "anchor": "Text(NativeText(\"立即连接\", \"Connect Now\"))",
+      "extraction": "syntax",
+      "presentedBy": "sheet-240"
+    },
+    {
+      "id": "再次点击确认忘记此设备",
+      "label": "再次点击确认忘记此设备",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ onForget()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:1017",
+      "anchor": "Text(NativeText(\"再次点击确认忘记此设备\", \"Tap again to forget this device\"))",
+      "extraction": "syntax",
+      "presentedBy": "sheet-240"
+    },
+    {
+      "id": "忘记此设备",
+      "label": "忘记此设备",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ withAnimation(.easeInOut(duration: 0.15)) { confirmForget = true }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MetalioConnectPage.swift:1031",
+      "anchor": "Text(NativeText(\"忘记此设备\", \"Forget This Device\"))",
+      "extraction": "syntax",
+      "presentedBy": "sheet-240"
+    }
+  ],
+  "presentations": [
+    {
+      "id": "alert-222",
+      "kind": "alert",
+      "title": "连接说明",
+      "destination": null,
+      "triggerBindings": [
+        "showHelpAlert"
+      ],
+      "span": [
+        222,
+        224
+      ],
+      "provenance": "MetalioConnectPage.swift:222",
+      "anchor": ".alert(NativeText(\"连接说明\", \"Connection Help\"), isPresented: $showHelpAlert) {",
+      "triggered": true
+    },
+    {
+      "id": "sheet-230",
+      "kind": "sheet",
+      "title": null,
+      "destination": "target in pairingSheetContent(target: target) .presentationDetents([.medium]) .p",
+      "triggerBindings": [
+        "pairingTarget"
+      ],
+      "span": [
+        230,
+        239
+      ],
+      "provenance": "MetalioConnectPage.swift:230",
+      "anchor": ".sheet(item: $pairingTarget, onDismiss: {",
+      "triggered": true
+    },
+    {
+      "id": "sheet-240",
+      "kind": "sheet",
+      "title": null,
+      "destination": "MetalioDeviceDetailSheet",
+      "triggerBindings": [
+        "detailDevice"
+      ],
+      "span": [
+        240,
+        267
+      ],
+      "provenance": "MetalioConnectPage.swift:240",
+      "anchor": ".sheet(item: $detailDevice) { item in",
+      "triggered": true
+    },
+    {
+      "id": "sheet-268",
+      "kind": "sheet",
+      "title": null,
+      "destination": "manualAddressSheetContent .presentationDetents([.height(265)]) .presentationDrag",
+      "triggerBindings": [
+        "showManualSheet"
+      ],
+      "span": [
+        268,
+        272
+      ],
+      "provenance": "MetalioConnectPage.swift:268",
+      "anchor": ".sheet(isPresented: $showManualSheet) {",
+      "triggered": true
+    }
+  ],
+  "states": {
+    "advisory": true,
+    "note": "advisory only: marker-based; row placeholders (未配置/未设置/—) are not page states, so the checker never compares this object",
+    "sites": {
+      "empty": [],
+      "data": [
+        {
+          "renders": "我的墨水屏 | 附近的设备",
+          "when": null,
+          "provenance": "MetalioConnectPage.swift:135",
+          "anchor": "struct MetalioConnectPage: View {",
+          "note": "structural default: the sections above, when no condition overrides them"
+        }
+      ],
+      "failure": [
+        {
+          "renders": "当局域网无法自动发现设备时使用",
+          "when": null,
+          "provenance": "MetalioConnectPage.swift:728",
+          "anchor": "Text(NativeText(\"当局域网无法自动发现设备时使用\", \"Use when LAN auto-discovery cannot find Meta"
+        },
+        {
+          "renders": "未能完成配对，请重试",
+          "when": null,
+          "provenance": "MetalioConnectPage.swift:811",
+          "anchor": "? NativeText(\"未能完成配对，请重试\", \"Pairing did not complete. Please try again.\")"
+        },
+        {
+          "renders": "无法打开设备对话，请稍后再试",
+          "when": null,
+          "provenance": "MetalioConnectPage.swift:860",
+          "anchor": "\"无法打开设备对话，请稍后再试\","
+        },
+        {
+          "renders": "无法打开设备对话，请稍后再试",
+          "when": null,
+          "provenance": "MetalioConnectPage.swift:881",
+          "anchor": "\"无法打开设备对话，请稍后再试\","
+        }
+      ],
+      "unknown": [],
+      "loading": [
+        {
+          "renders": "正在搜索局域网内的墨水屏…",
+          "when": "lanDiscovery.scanning",
+          "provenance": "MetalioConnectPage.swift:472",
+          "anchor": "Text(NativeText(\"正在搜索局域网内的墨水屏…\", \"Searching for Metalio on Wi-Fi…\"))"
+        },
+        {
+          "renders": "正在进入 \\(target.name) 对话…",
+          "when": "pairingPhase == .approved",
+          "provenance": "MetalioConnectPage.swift:589",
+          "anchor": "Text(NativeText(\"正在进入 \\(target.name) 对话…\", \"Opening \\(target.name) chat…\"))"
+        },
+        {
+          "renders": "等待墨水屏确认…",
+          "when": "let session = model.activePairing",
+          "provenance": "MetalioConnectPage.swift:681",
+          "anchor": "Text(NativeText(\"等待墨水屏确认…\", \"Waiting for Metalio confirmation…\"))"
+        },
+        {
+          "renders": "正在发起配对…",
+          "when": null,
+          "provenance": "MetalioConnectPage.swift:688",
+          "anchor": "Text(NativeText(\"正在发起配对…\", \"Starting pairing…\"))"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "connectingDeviceID == item.id",
+          "provenance": "MetalioConnectPage.swift:428",
+          "anchor": "ProgressView()"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "lanDiscovery.scanning",
+          "provenance": "MetalioConnectPage.swift:470",
+          "anchor": "ProgressView()"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "lanDiscovery.scanning",
+          "provenance": "MetalioConnectPage.swift:545",
+          "anchor": "ProgressView()"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "let session = model.activePairing",
+          "provenance": "MetalioConnectPage.swift:679",
+          "anchor": "ProgressView()"
+        },
+        {
+          "renders": "ProgressView",
+          "when": null,
+          "provenance": "MetalioConnectPage.swift:687",
+          "anchor": "ProgressView()"
+        }
+      ]
+    },
+    "absent": [
+      "empty",
+      "unknown"
+    ],
+    "coverage": {
+      "empty": 0,
+      "data": 1,
+      "failure": 4,
+      "unknown": 0,
+      "loading": 9
+    }
+  },
+  "subpages": [],
+  "unreachable": [],
+  "extraction": {
+    "tool": "extract_ios_pages.py",
+    "mode": "syntax",
+    "sectionKeywordsInPage": 2,
+    "regionsExtracted": 0,
+    "sectionsExtracted": 2,
+    "warnings": []
+  }
+}

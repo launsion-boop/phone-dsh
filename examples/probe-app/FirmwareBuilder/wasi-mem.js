@@ -32,6 +32,7 @@ export function runWasi(module, fs, argv, env) {
     fd_fdstat_get: (fd, buf) => { const f = fds.get(fd); if (!f) return E.BADF; const v = dv(); v.setUint8(buf, f.kind === "dir" ? 3 : f.kind === "file" ? 4 : 2); v.setUint16(buf + 2, f.append ? 1 : 0, true); v.setBigUint64(buf + 8, 0xffffffffffffffffn, true); v.setBigUint64(buf + 16, 0xffffffffffffffffn, true); return 0 },
     fd_fdstat_set_flags: () => 0,
     fd_filestat_get: (fd, buf) => { const f = fds.get(fd); if (!f) return E.BADF; if (f.kind === "dir") statTo(buf, f.path, 3, 0); else if (f.kind === "file") statTo(buf, f.path, 4, f.node.len); else statTo(buf, null, 2, 0); return 0 },
+    fd_filestat_set_size: (fd, size) => { const f = fds.get(fd); if (!f) return E.BADF; if (f.kind !== "file") return E.INVAL; const n = Number(size); if (n < 0) return E.INVAL; if (n > f.node.buf.length) { const nb = new Uint8Array(n); nb.set(f.node.buf.subarray(0, f.node.len)); f.node.buf = nb } else if (n > f.node.len) f.node.buf.fill(0, f.node.len, n); f.node.len = n; return 0 },
     fd_prestat_get: (fd, buf) => { if (fd !== 3) return E.BADF; const v = dv(); v.setUint8(buf, 0); v.setUint32(buf + 4, 1, true); return 0 },
     fd_prestat_dir_name: (fd, p) => { if (fd !== 3) return E.BADF; u8()[p] = 47; return 0 },
     fd_read: (fd, iovs, n, out) => { const f = fds.get(fd); if (!f) return E.BADF; if (f.kind === "dir") return E.ISDIR; let total = 0; const v = dv()
@@ -64,11 +65,15 @@ export function runWasi(module, fs, argv, env) {
     path_filestat_set_times: () => 0,
     path_create_directory: (fd, p, l) => { const path = resolve(fd, p, l); if (path === null) return E.BADF; if (fs.dirs.has(path) || fs.files.has(path)) return E.EXIST
       const parent = path.slice(0, path.lastIndexOf("/")) || "/"; if (!fs.dirs.has(parent)) return E.NOENT; fs.dirs.add(path); return 0 },
+    path_link: () => E.NOSYS,
+    path_readlink: () => E.INVAL,
     path_remove_directory: () => E.NOENT,
     path_rename: (fd, p, l, fd2, p2, l2) => { const a = resolve(fd, p, l), b = resolve(fd2, p2, l2); if (a === null || b === null) return E.BADF; const node = fs.files.get(a); if (!node) return E.NOENT; fs.files.set(b, node); fs.files.delete(a); return 0 },
+    path_symlink: () => E.NOSYS,
     poll_oneoff: () => E.NOSYS,
     path_unlink_file: (fd, p, l) => { const path = resolve(fd, p, l); if (path === null) return E.BADF; return fs.files.delete(path) ? 0 : E.NOENT },
     proc_exit: code => { throw new Exit(code) },
+    random_get: (buf, len) => { const out = u8().subarray(buf, buf + len); if (globalThis.crypto && crypto.getRandomValues) crypto.getRandomValues(out); else for (let i = 0; i < len; i++) out[i] = (i * 131 + 17) & 255; return 0 },
   }
   const inst = new WebAssembly.Instance(module, { wasi_snapshot_preview1: w }); mem = inst.exports.memory
   let code = 0, trap

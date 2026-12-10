@@ -82,6 +82,7 @@ test('only a catalog with the roster marker is treated as identified', () => {
     includeCreateTeammate: false,
     deviceAppTools: [],
     xiaozhiTools: [],
+    metalioTools: [],
   })
   assert.deepEqual(planCallerCatalog(mainCatalog), {
     descriptions: {
@@ -91,6 +92,7 @@ test('only a catalog with the roster marker is treated as identified', () => {
     includeCreateTeammate: true,
     deviceAppTools: [],
     xiaozhiTools: [],
+    metalioTools: [],
   })
 })
 
@@ -322,6 +324,57 @@ test('xiaozhi firmware tools are deny-unless-listed per caller', async () => {
     // Unidentified caller (workbench): the static surface is untouched.
     const workbench = await createAgent(ctx, 'session-workbench')
     assert.deepEqual(await names(workbench), xiaozhiNames.map(name => `mcp__phone__${name}`).sort())
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+const metalioNames = [
+  'MetalioConnect', 'MetalioAppBuild', 'MetalioAppList',
+  'MetalioAppInstall', 'MetalioAppRemove',
+]
+const metalioCatalog: CallerCatalog = {
+  tools: [
+    {
+      name: 'SendToAgent',
+      description: 'send\nAvailable bots: Alpha (id: bot-a, main Bot); Metalio (id: bot-mt).',
+    },
+    ...metalioNames.map(name => ({ name, description: name })),
+  ],
+}
+
+test('metalio ELF app tools are deny-unless-listed per caller', async () => {
+  assert.deepEqual(planCallerCatalog(metalioCatalog)?.metalioTools, metalioNames)
+  assert.deepEqual(planCallerCatalog(metalioCatalog)?.deviceAppTools, [])
+  assert.deepEqual(planCallerCatalog(metalioCatalog)?.xiaozhiTools, [])
+  assert.deepEqual(planCallerCatalog(nonMainCatalog)?.metalioTools, [])
+  assert.deepEqual(planCallerCatalog(boundCatalog)?.metalioTools, [])
+  assert.deepEqual(planCallerCatalog({
+    tools: [metalioCatalog.tools[0]!, metalioCatalog.tools[4]!],
+  })?.metalioTools, ['MetalioAppInstall'])
+  assert.deepEqual(planCallerCatalog({
+    tools: [metalioCatalog.tools[0]!, { name: 'MetalioAppInstallAll', description: 'x' },
+      { name: 'metalioconnect', description: 'x' }],
+  })?.metalioTools, [])
+
+  const ctx = await mountRuntime()
+  const names = async (agent: Agent): Promise<string[]> =>
+    (await assembleFor(ctx, agent)).tools.map(entry => entry.name).filter(name => name.includes('Metalio'))
+  try {
+    registerTeamProbes(ctx)
+    for (const name of metalioNames) registerProbe(ctx, `mcp__phone__${name}`, `static ${name}`)
+    await ctx.plugin(dshbotIdentityBridge, {
+      catalog: {
+        cacheTtlMs: 0,
+        request: async sessionId => sessionId === 'gb-bot-mt' ? metalioCatalog : nonMainCatalog,
+      },
+    })
+    const unbound = await createAgent(ctx, 'gb-bot-b')
+    assert.deepEqual(await names(unbound), [])
+    const bound = await createAgent(ctx, 'gb-bot-mt')
+    assert.deepEqual(await names(bound), metalioNames.map(name => `mcp__phone__${name}`).sort())
+    const workbench = await createAgent(ctx, 'session-workbench')
+    assert.deepEqual(await names(workbench), metalioNames.map(name => `mcp__phone__${name}`).sort())
   } finally {
     await ctx.fiber.dispose()
   }

@@ -527,6 +527,148 @@ object AppBotTaskPort : BotTaskPort {
         throw BotMCPToolException("unavailable", "Task execution is not configured")
 }
 
+/** B5a2's approval coordinator behind B5a1's `RequestApproval` / structural approval seam. */
+class AppBotApprovalPort(
+    private val approvals: com.phonedsh.bot.authz.BotApprovalCoordinator,
+    private val identity: com.phonedsh.bot.gateway.BotIdentityRegistrationService,
+    private val runtimeId: String,
+    private val resolveClaimedCall: (BotToolCallContext) -> com.phonedsh.bot.authz.BotResolvedToolCall? = { null },
+) : com.phonedsh.bot.mcp.BotApprovalPort {
+    override suspend fun requestApproval(
+        context: BotToolCallContext,
+        action: String,
+        detail: String,
+        command: String,
+    ): com.phonedsh.bot.mcp.BotApprovalOutcome {
+        val call = resolveClaimedCall(context)
+            ?: identity.resolve(context.runtimeId, context.sessionId, context.callId)
+            ?: return com.phonedsh.bot.mcp.BotApprovalOutcome(
+                allowed = false,
+                pending = false,
+                message = "unattributed",
+            )
+        val resource = com.phonedsh.bot.authz.BotResourceNormalizer.normalize("action=$action")
+        val effects = ArrayList<com.phonedsh.bot.authz.BotToolEffect>()
+        if (command.isNotEmpty()) {
+            effects += com.phonedsh.bot.authz.BotApprovalPatternAnalyzer.effects(
+                tool = "bash",
+                arguments = BotJson.objectOf("command" to JsonString(command)),
+                workspace = com.phonedsh.bot.attachments.BotWorkspaceLayout.botRoot(call.principal.botId),
+            )
+        }
+        effects += com.phonedsh.bot.authz.BotToolEffect(
+            tool = "RequestApproval",
+            operation = "approval.weak-action",
+            resource = resource,
+            target = if (command.isEmpty()) resource else command,
+            mutability = BotToolMutability.DESTRUCTIVE,
+            policy = BotToolPolicy.ASK,
+            label = action,
+            detail = detail,
+            known = false,
+            isMcp = true,
+        )
+        val alwaysScope = if (effects.any { it.known }) "until" else "session"
+        val persistence = when (call.principal.kind) {
+            com.phonedsh.bot.session.BotSessionKind.TASK,
+            com.phonedsh.bot.session.BotSessionKind.ROUTINE ->
+                com.phonedsh.bot.authz.BotApprovalPersistence.DURABLE
+            else -> com.phonedsh.bot.authz.BotApprovalPersistence.INTERACTIVE
+        }
+        val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            approvals.request(
+                call = call,
+                effects = effects,
+                action = action,
+                detail = detail,
+                command = command,
+                alwaysScope = alwaysScope,
+                persistence = persistence,
+                origin = "structural",
+            )
+        }
+        return outcome.toMcp()
+    }
+
+    override suspend fun requestStructuralApproval(
+        context: BotToolCallContext,
+        tool: String,
+        detail: String,
+        resource: String,
+        alwaysScope: String,
+    ): com.phonedsh.bot.mcp.BotApprovalOutcome {
+        val call = resolveClaimedCall(context)
+            ?: identity.resolve(context.runtimeId, context.sessionId, context.callId)
+            ?: return com.phonedsh.bot.mcp.BotApprovalOutcome(
+                allowed = false,
+                pending = false,
+                message = "unattributed",
+            )
+        val normalized = com.phonedsh.bot.authz.BotResourceNormalizer.normalize(resource)
+        val effect = com.phonedsh.bot.authz.BotToolEffect(
+            tool = tool,
+            operation = tool,
+            resource = normalized.ifEmpty { resource },
+            target = resource,
+            mutability = BotToolMutability.WRITE,
+            policy = BotToolPolicy.ASK,
+            label = tool,
+            detail = detail,
+            known = true,
+            isMcp = true,
+        )
+        val persistence = when (call.principal.kind) {
+            com.phonedsh.bot.session.BotSessionKind.TASK,
+            com.phonedsh.bot.session.BotSessionKind.ROUTINE ->
+                com.phonedsh.bot.authz.BotApprovalPersistence.DURABLE
+            else -> com.phonedsh.bot.authz.BotApprovalPersistence.INTERACTIVE
+        }
+        val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            approvals.request(
+                call = call,
+                effects = listOf(effect),
+                action = tool,
+                detail = detail,
+                command = "",
+                alwaysScope = alwaysScope,
+                persistence = persistence,
+                origin = "structural",
+            )
+        }
+        return outcome.toMcp()
+    }
+
+    override suspend fun approve(request: com.phonedsh.bot.mcp.BotApprovalRequest): com.phonedsh.bot.mcp.BotApprovalOutcome {
+        val authzRequest = com.phonedsh.bot.authz.BotApprovalRequest(
+            sessionId = request.sessionId,
+            callId = request.callId,
+            tool = request.tool,
+            argsDigest = request.argsDigest,
+            alwaysScope = request.alwaysScope,
+            action = request.action,
+            detail = request.detail,
+            command = request.command,
+            effects = null,
+            askAction = "tool-call",
+        )
+        val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            approvals.approve(authzRequest, runtimeId, identity)
+        }
+        return outcome.toMcp()
+    }
+
+    private fun com.phonedsh.bot.authz.BotApprovalOutcome.toMcp(): com.phonedsh.bot.mcp.BotApprovalOutcome =
+        com.phonedsh.bot.mcp.BotApprovalOutcome(
+            allowed = allowed,
+            pending = pending,
+            approvalId = approvalId,
+            message = message,
+            expiresAt = expiresAt,
+            approvalDecision = decision?.wire,
+            scope = scope,
+        )
+}
+
 internal fun BotGatewayPrincipal.toMcp(): com.phonedsh.bot.mcp.BotMCPPrincipal =
     com.phonedsh.bot.mcp.BotMCPPrincipal(
         botId = botId,

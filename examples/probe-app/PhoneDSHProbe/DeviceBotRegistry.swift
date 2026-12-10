@@ -33,6 +33,10 @@ final class DeviceBotRegistry {
     /// at most once per live connection so deleting a Bot never resurrects 3 seconds later.
     private var connectionGate = DeviceBotConnectionGate()
 
+    /// Remembered canonical Metalio host -> stable `device.meta.device_id` map so reconnecting
+    /// by hostname or IP never creates a duplicate Bot for the same hardware unit.
+    private var metalioHostDeviceIDs: [String: String] = [:]
+
     init(defaults: UserDefaults = .standard) {
         let store = DeviceBotMapStore(defaults: defaults)
         self.store = store
@@ -362,6 +366,98 @@ final class DeviceBotRegistry {
         await run(request)
         return store.bindings[DeviceBotKey.androidTV]
     }
+
+    // MARK: Metalio E-Ink 4 Plus Device Bot (1 Device <-> 1 Dedicated Bot)
+
+    func metalioBotID(forDeviceID deviceID: String) -> String? {
+        DeviceBotKey.metalio(deviceID: deviceID).flatMap { store.bindings[$0] }
+    }
+
+    func allMetalioBotIDs() -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for (key, botID) in store.bindings.sorted(by: { $0.key < $1.key })
+        where DeviceBotKey.isMetalioKey(key) {
+            if seen.insert(botID).inserted {
+                result.append(botID)
+            }
+        }
+        return result
+    }
+
+    func isMetalioBot(_ botID: String) -> Bool {
+        keys(forBot: botID).contains(where: DeviceBotKey.isMetalioKey)
+    }
+
+    func metalioDeviceID(forBot botID: String) -> String? {
+        keys(forBot: botID).lazy.compactMap(DeviceBotKey.metalioDeviceID(inKey:)).first
+    }
+
+    func metalioKey(forBot botID: String) -> String? {
+        let bound = keys(forBot: botID).filter(DeviceBotKey.isMetalioKey)
+        return bound.first(where: { $0 != DeviceBotKey.metalio }) ?? bound.first
+    }
+
+    @discardableResult
+    func ensureMetalioBot(host: String, deviceID: String? = nil, label: String? = nil) async -> String? {
+        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canonicalHost = MetalioAppBinding.canonicalLANHostname(trimmedHost) ?? trimmedHost.lowercased()
+        let explicitDeviceID = deviceID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeMetaDeviceID: String? = {
+            guard !trimmedHost.isEmpty,
+                  let activeHost = MetalioTransferModel.shared.activeHost,
+                  activeHost.caseInsensitiveCompare(trimmedHost) == .orderedSame else {
+                return nil
+            }
+            return MetalioTransferModel.shared.openDeviceMeta?.deviceId
+        }()
+        let resolvedDeviceID = (explicitDeviceID?.isEmpty == false ? explicitDeviceID : nil)
+            ?? activeMetaDeviceID
+
+        if !canonicalHost.isEmpty, let resolvedDeviceID, !resolvedDeviceID.isEmpty {
+            metalioHostDeviceIDs[canonicalHost] = resolvedDeviceID
+        }
+
+        let resolution = MetalioAppBinding.resolveBotBinding(
+            host: trimmedHost,
+            deviceID: resolvedDeviceID,
+            knownHostDeviceIDs: metalioHostDeviceIDs,
+            bindings: store.bindings
+        )
+        let rawName = resolution.key == DeviceBotKey.metalio
+            ? DeviceBotText.metalioRawName
+            : DeviceBotText.metalioName(deviceLabel: label)
+        let request = DeviceBotRequest(
+            key: resolution.key,
+            rawName: rawName,
+            description: DeviceBotText.metalioDescription,
+            alias: resolution.alias
+        )
+        await run(request)
+        return store.bindings[resolution.key]
+    }
+
+    /// Removes `metalio:` binding key(s) associated with a forgotten Metalio endpoint while
+    /// preserving the Bot itself (per `device-bot.md`) and leaving sibling Metalio units untouched.
+    func unbindMetalioDevice(host: String?, deviceID: String? = nil) {
+        var keysToUnbind: Set<String> = []
+        let trimmedHost = host?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let canonicalHost = MetalioAppBinding.canonicalLANHostname(trimmedHost) ?? trimmedHost.lowercased()
+        if !trimmedHost.isEmpty, let hostKey = DeviceBotKey.metalio(deviceID: trimmedHost) {
+            keysToUnbind.insert(hostKey)
+        }
+        let knownDeviceID = !canonicalHost.isEmpty ? metalioHostDeviceIDs.removeValue(forKey: canonicalHost) : nil
+        for candidateID in [deviceID, knownDeviceID].compactMap({ $0?.trimmingCharacters(in: .whitespacesAndNewlines) })
+        where !candidateID.isEmpty {
+            if let devKey = DeviceBotKey.metalio(deviceID: candidateID) {
+                keysToUnbind.insert(devKey)
+            }
+        }
+        for key in keysToUnbind {
+            unbindDeviceKey(key)
+        }
+    }
+
 
     private func ensureLink(_ device: BLEDeviceStore.Device) async {
         guard device.state == "已连接" else { return }

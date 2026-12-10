@@ -174,6 +174,11 @@ public class AndroidDeviceBotRegistry(
         val keysToRemove = LinkedHashSet<String>()
         keysToRemove.add(targetKey)
         if (boundBot != null) {
+            if (DeviceBotKey.metalioDeviceId(targetKey) != null &&
+                store.bindings[DeviceBotKey.METALIO] == boundBot
+            ) {
+                keysToRemove.add(DeviceBotKey.METALIO)
+            }
             DeviceBotKey.tonolinkName(targetKey)?.let { boardName ->
                 markBoardDisconnected(boardName)
                 store.bindings.entries
@@ -245,6 +250,52 @@ public class AndroidDeviceBotRegistry(
             }
         }
         return outcome
+    }
+
+    // MARK: Metalio E-Ink 4 Plus Device Bot (1 Device <-> 1 Dedicated Bot)
+
+    public fun allMetalioBotIds(): List<String> =
+        store.bindings.entries
+            .sortedBy { it.key }
+            .filter { DeviceBotKey.isMetalioKey(it.key) }
+            .map { it.value }
+            .distinct()
+
+    public fun isMetalioBot(botId: String): Boolean =
+        keys(botId).any { DeviceBotKey.isMetalioKey(it) }
+
+    public fun metalioKey(botId: String): String? {
+        val bound = keys(botId).filter { DeviceBotKey.isMetalioKey(it) }
+        return bound.firstOrNull { it != DeviceBotKey.METALIO } ?: bound.firstOrNull()
+    }
+
+    public fun metalioDeviceId(botId: String): String? =
+        keys(botId).firstNotNullOfOrNull { DeviceBotKey.metalioDeviceId(it) }
+
+    public suspend fun ensureMetalioBot(host: String? = null, label: String? = null): String? {
+        val trimmed = host?.trim().orEmpty()
+        val key = if (trimmed.isNotEmpty()) DeviceBotKey.metalio(trimmed) else null
+        if (key == null) {
+            val request = DeviceBotRequest(
+                key = DeviceBotKey.METALIO,
+                rawName = DeviceBotText.METALIO_RAW_NAME,
+                description = DeviceBotText.METALIO_DESCRIPTION,
+            )
+            run(request, trackConnection = false)
+            return store.bindings[DeviceBotKey.METALIO]
+        }
+        val hasOtherSpecific = store.bindings.keys.any {
+            it.startsWith(DeviceBotKey.METALIO_PREFIX) && it != DeviceBotKey.METALIO && it != key
+        }
+        val alias = if (hasOtherSpecific) null else DeviceBotKey.METALIO
+        val request = DeviceBotRequest(
+            key = key,
+            rawName = DeviceBotText.metalioName(label),
+            description = DeviceBotText.METALIO_DESCRIPTION,
+            alias = alias,
+        )
+        run(request, trackConnection = false)
+        return store.bindings[key]
     }
 
     private suspend fun run(request: DeviceBotRequest, trackConnection: Boolean): DeviceBotOutcome? {

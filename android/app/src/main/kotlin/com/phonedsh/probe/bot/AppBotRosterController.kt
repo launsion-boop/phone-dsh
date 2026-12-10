@@ -109,6 +109,32 @@ internal class AppBotRosterController(
     @Synchronized
     fun mainBotId(): String? = roster.mainBotID
 
+    /** `device-bot.md` §6 host seam: the current roster for the DeviceBot registry. */
+    @Synchronized
+    fun deviceBotRoster(): List<com.phonedsh.bot.devicebot.DeviceBotRosterEntry> =
+        roster.bots.map { com.phonedsh.bot.devicebot.DeviceBotRosterEntry(id = it.id, name = it.name) }
+
+    /** `device-bot.md` §6 host seam: audited creation of one dedicated device Bot. */
+    @Synchronized
+    fun createDeviceBot(name: String, description: String): String {
+        val now = clock()
+        val profile = BotProfile(
+            id = UUID.randomUUID().toString(),
+            name = checkedName(name),
+            description = description,
+            nameExplicit = true,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val next = roster.copy(bots = roster.bots + profile)
+        store.write(next)
+        roster = next
+        selected = profile.id
+        preferences.edit().putString(SELECTED_BOT_KEY, selected).apply()
+        current.value = platform()
+        return profile.id
+    }
+
     @Synchronized
     fun driverFor(botId: String): AppBotChatDriver? {
         if (roster.bots.none { it.id == botId }) return null
