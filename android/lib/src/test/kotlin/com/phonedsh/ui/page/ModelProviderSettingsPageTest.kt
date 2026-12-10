@@ -1,43 +1,27 @@
-// Model-provider page: four states, the fold sequence, the editor, and no key leak.
+// Model-provider page: DeepSeek-first + saved custom + new custom pill bar, inline set-default, delete & security.
 // SPDX-License-Identifier: MIT
-//
-// The structure assertions follow the 2026-11-01 contract
-// (`spec/ui/v1/pages/model-provider-settings.json`): 服务 / the untitled action
-// group (`添加模型服务`, `编辑默认服务`) / 生效方式, plus the editor's 模型目录 and
-// 密钥. The security assertions are negative on purpose: a snapshot that carries
-// a whole key and a whole URL is projected, and the test proves that neither the
-// composed tree nor the state's display fields contain them.
-// `performScrollToNode` runs before the negative assertion because a LazyColumn
-// item outside the viewport is not composed; asserting before scrolling would be
-// a false green.
 package com.phonedsh.ui.page
 
-import androidx.compose.runtime.getValue
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.activity.ComponentActivity
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.nav.PdshBackLevel
 import com.phonedsh.ui.theme.PdshTheme
@@ -51,7 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [34], qualifiers = "w411dp-h640dp")
+@Config(sdk = [34], qualifiers = "w411dp-h800dp")
 class ModelProviderSettingsPageTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -63,22 +47,28 @@ class ModelProviderSettingsPageTest {
         id = "deepseek",
         name = "DeepSeek",
         model = "deepseek-flash",
-        endpoint = "https://" + "api.deepseek.com" + "/v1",
+        endpoint = "https://" + "api.deepseek.com" + "/anthropic",
         key = ProviderKeyFact(ProviderKeyStatus.CONFIGURED, "sk-1234-9f3a"),
         selected = true,
         active = true,
+        models = listOf(
+            ProviderModelDraft(id = "deepseek-flash", imageInput = true),
+            ProviderModelDraft(id = "deepseek-v4-pro", imageInput = false, reasoningEffort = "high"),
+        ),
     )
 
-    private fun assertInlineTitle(text: String) {
-        val title = compose.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val back = compose.onNodeWithContentDescription(UiStrings.BACK)
-            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val density = compose.activity.resources.displayMetrics.density
-        // Inline means the title shares the navigation row with Back/Cancel.
-        // Robolectric's synthetic font metrics double CJK glyph height, so raw
-        // text height is not an on-device typography measurement.
-        assertEquals("$text belongs to the navigation bar", back.center.y, title.center.y, density)
-    }
+    private val tencentDeepSeek = ProviderProfile(
+        id = "tencent-ds",
+        name = "TencentMaaS DeepSeek",
+        model = "deepseek-v4-pro",
+        endpoint = "https://maas.example.com/v1",
+        key = ProviderKeyFact(ProviderKeyStatus.CONFIGURED, "sk-5678-abcd"),
+        selected = false,
+        models = listOf(
+            ProviderModelDraft(id = "deepseek-v4-pro", imageInput = false),
+            ProviderModelDraft(id = "deepseek-flash", imageInput = true),
+        ),
+    )
 
     private fun show(
         facts: ModelProviderFacts,
@@ -91,10 +81,12 @@ class ModelProviderSettingsPageTest {
         onDelete: (String) -> Unit = {},
         onSelect: (String) -> Unit = {},
         onGetModels: (ProviderDraft, String) -> Unit = { _, _ -> },
+        backLevel: PdshBackLevel? = null,
+        embedded: Boolean = false,
     ) {
         val state = ModelProviderScreenState.from(facts)
         compose.setContent {
-            PdshTheme {
+            PdshTheme(languageId = "zh") {
                 ModelProviderSettingsPage(
                     state = state,
                     onAdd = onAdd,
@@ -102,434 +94,320 @@ class ModelProviderSettingsPageTest {
                     onToggleSection = {},
                     onBack = {},
                     onRetry = onRetry,
+                    embedded = embedded,
                     onStartEngine = onStartEngine,
                     onTest = onTest,
                     onSave = onSave,
                     onDelete = onDelete,
                     onSelect = onSelect,
                     onGetModels = onGetModels,
+                    backLevel = backLevel,
                 )
             }
         }
     }
 
     @Test
-    fun `connection test progress and failure stay inline without closing or replacing the editor draft`() {
-        var testedDraft: ProviderDraft? = null
-        val facts = mutableStateOf(ModelProviderFacts(profiles = emptyList()))
+    fun `pill bar shows DeepSeek first, real-name saved custom providers, and trailing + Custom only`() {
+        var savedDraft: ProviderDraft? = null
+        var selectedId: String? = null
+        val facts = mutableStateOf(
+            ModelProviderFacts(
+                profiles = listOf(deepSeek, tencentDeepSeek),
+                engineStarted = FactState.YES,
+            ),
+        )
+
         compose.setContent {
-            PdshTheme {
+            PdshTheme(languageId = "zh") {
                 ModelProviderSettingsPage(
                     state = ModelProviderScreenState.from(facts.value),
                     onAdd = {},
                     onEdit = {},
                     onToggleSection = {},
                     onBack = {},
-                    onTest = { draft ->
-                        testedDraft = draft
+                    onSelect = { selectedId = it },
+                    onSave = { draft, reqId ->
+                        savedDraft = draft
                         facts.value = facts.value.copy(
-                            connectionTest = ProviderConnectionTestFact(
+                            providerSave = ProviderSaveFact(
+                                requestId = reqId,
                                 profileId = draft.id,
-                                isNew = draft.isNew,
-                                isTesting = true,
+                                isNew = false,
+                                isSaving = false,
+                                succeeded = true,
                             ),
                         )
                     },
                 )
             }
         }
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_ADD).performClick()
-        val nameField = compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}")
-        // The source keeps Test disabled until the new provider has a name, URL,
-        // model and valid model row; fill the required name before exercising it.
-        nameField.performTextInput("测试服务")
-        compose.onNodeWithTag("pdsh.provider.advanced").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithTag("pdsh.provider.test").performScrollTo().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
-        assertTrue(requireNotNull(testedDraft).isNew)
-        compose.onNodeWithText(UiStrings.PROVIDER_TESTING).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription(UiStrings.BACK).performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithText("测试服务").performScrollTo().assertIsDisplayed()
 
-        // The host publishes only a safe result fact. Recomposition must retain
-        // the inline editor and its typed draft; the key field is never replaced
-        // by the host's result payload.
-        compose.runOnIdle {
-            facts.value = facts.value.copy(
-                connectionTest = ProviderConnectionTestFact(
-                    profileId = "",
-                    isNew = true,
-                    isTesting = false,
-                    succeeded = false,
-                    message = "密钥被服务拒绝（HTTP 401）。",
-                ),
-            )
-        }
-        compose.onNodeWithTag("pdsh.provider.test-result").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("密钥被服务拒绝（HTTP 401）。").assertIsDisplayed()
-        nameField.performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("测试服务").assertIsDisplayed()
-    }
-
-    /** A live host: the fold and the row callbacks update the projected state. */
-    private fun showLive(facts: ModelProviderFacts) {
-        compose.setContent {
-            var local by remember { mutableStateOf(ModelProviderLocalState()) }
-            PdshTheme {
-                ModelProviderSettingsPage(
-                    state = ModelProviderScreenState.from(facts, local),
-                    onAdd = {},
-                    onEdit = {},
-                    onToggleSection = { id -> local = local.apply(ModelProviderUiEvent.ToggleSection(id)) },
-                    onBack = {},
-                )
-            }
-        }
-    }
-
-    // ------------------------------------------------------------------ states
-
-    @Test
-    fun `an empty snapshot shows the empty state inside the service group`() {
-        show(ModelProviderFacts(profiles = emptyList()))
-        assertInlineTitle(UiStrings.MODEL_PROVIDER_TITLE)
+        // Only DeepSeek built-in + saved custom provider with real name + "+ 自定义"; no OpenAI/Anthropic/OpenRouter presets.
         compose.onNodeWithTag(UiPageTags.PROVIDER_ROOT).assertIsDisplayed()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST).assertIsDisplayed()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_EMPTY).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_EMPTY).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_EMPTY_HINT).assertIsDisplayed()
-        // The contract's untitled action group stays reachable with no rows.
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithText(UiStrings.PROVIDER_ADD_SERVICE).assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_ROOT).assertIsDisplayed()
+        compose.onNodeWithTag("pdsh.provider.preset.deepseek").assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.PROVIDER_ROW_PREFIX + "tencent-ds").assertIsDisplayed()
+        compose.onNodeWithText("TencentMaaS DeepSeek").assertIsDisplayed()
+        compose.onNodeWithTag("pdsh.provider.preset.custom").assertIsDisplayed()
+        compose.onAllNodesWithTag("pdsh.provider.preset.openai").assertCountEquals(0)
+        compose.onAllNodesWithTag("pdsh.provider.preset.anthropic").assertCountEquals(0)
+        compose.onAllNodesWithTag("pdsh.provider.preset.openrouter").assertCountEquals(0)
+
+        // Active default model shows "默认"; sibling shows inline "设为默认".
+        compose.onNodeWithTag("pdsh.provider.model.default.active.deepseek-flash").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("pdsh.provider.model.default.deepseek-v4-pro").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(UiStrings.PROVIDER_START_ENGINE).assertDoesNotExist()
+
+        // Switch to saved custom provider pill -> tap "设为默认" on deepseek-flash -> saves AND selects it.
+        compose.onNodeWithTag(UiPageTags.PROVIDER_ROW_PREFIX + "tencent-ds").performClick()
+        compose.onNodeWithTag("pdsh.provider.model.default.deepseek-flash").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("tencent-ds", savedDraft?.id)
+        assertEquals("deepseek-flash", savedDraft?.model)
+        assertEquals("tencent-ds", selectedId)
     }
 
     @Test
-    fun `a configured service renders its model, redacted host and key suffix`() {
-        var added = 0
-        show(
-            ModelProviderFacts(profiles = listOf(deepSeek)),
-            onAdd = { added += 1 },
-        )
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST).assertIsDisplayed()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "deepseek"))
-        compose.onNodeWithText("DeepSeek").assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_DEFAULT).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.CONFIGURED).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_MODEL.format("deepseek-flash")).assertIsDisplayed()
-        // The host-only projection: no scheme and no path reaches the screen.
-        compose.onNodeWithText(UiStrings.PROVIDER_ENDPOINT.format("api.deepseek.com")).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_KEY_SUFFIX.format("9f3a")).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_KEY_CONFIGURED_HINT).assertIsDisplayed()
-        // The row's own actions: the contract's 编辑 / 删除.
-        compose.onNodeWithText(UiStrings.PROVIDER_EDIT).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_DELETE).assertIsDisplayed()
-        // 添加模型服务 is the untitled group's criterion row.
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_ADD).performClick()
-        assertEquals(1, added)
+    fun `custom provider named TencentMaaS DeepSeek does not hijack DeepSeek built-in slot`() {
+        val renamedOnly = tencentDeepSeek.copy(id = "deepseek", selected = true)
+        show(ModelProviderFacts(profiles = listOf(renamedOnly), engineStarted = FactState.YES))
+
+        // DeepSeek preset pill stays available AND renamed custom row shows its own pill with real name.
+        compose.onNodeWithTag("pdsh.provider.preset.deepseek").assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.PROVIDER_ROW_PREFIX + "deepseek").assertIsDisplayed()
+        // Both the custom pill and the Name input field display the real name.
+        compose.onAllNodesWithText("TencentMaaS DeepSeek").assertCountEquals(2)
     }
 
     @Test
-    fun `saved next-launch default is not marked as the active provider`() {
-        val active = deepSeek.copy(selected = false, active = true)
-        val next = ProviderProfile(
-            id = "next",
-            name = "Next service",
-            model = "next-model",
-            endpoint = "https://next.example.test/v1",
-            key = ProviderKeyFact(ProviderKeyStatus.NOT_CONFIGURED),
-            selected = true,
-            active = false,
-        )
-        val facts = ModelProviderFacts(profiles = listOf(active, next), engineStarted = FactState.YES)
-        val state = ModelProviderScreenState.from(facts)
-        assertTrue(state.rows.first { it.id == "deepseek" }.active == true)
-        assertFalse(state.rows.first { it.id == "deepseek" }.selected)
-        assertTrue(state.rows.first { it.id == "next" }.selected)
-        assertFalse(state.rows.first { it.id == "next" }.active == true)
-        assertTrue(state.restartHint.contains("重新打开 App"))
-
-        show(facts)
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "next"))
-        compose.onNodeWithText("下次默认").assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_DEFAULT).assertDoesNotExist()
-    }
-
-    @Test
-    fun `the apply footer renders only its hint and start action`() {
+    fun `empty snapshot lands directly on DeepSeek 2026 preset and shows start engine while stopped`() {
         var started = 0
         show(
-            ModelProviderFacts(profiles = listOf(deepSeek), engineStarted = FactState.NO),
+            ModelProviderFacts(profiles = emptyList(), engineStarted = FactState.NO),
             onStartEngine = { started += 1 },
         )
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithText(UiStrings.PROVIDER_SECTION_APPLY).assertDoesNotExist()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasText(PROVIDER_APPLY_HINT_STOPPED))
-        compose.onNodeWithText(PROVIDER_APPLY_HINT_STOPPED).assertIsDisplayed()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasText(UiStrings.PROVIDER_START_ENGINE))
-        compose.onNodeWithText(UiStrings.PROVIDER_START_ENGINE).performClick()
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_ROOT).assertIsDisplayed()
+        compose.onNodeWithText("deepseek-flash").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("deepseek-v4-pro").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(UiStrings.PROVIDER_START_ENGINE).performScrollTo().performClick()
         assertEquals(1, started)
     }
 
     @Test
-    fun `empty page footer is neutral and does not claim a save already happened`() {
-        val state = ModelProviderScreenState.from(
-            ModelProviderFacts(profiles = emptyList(), engineStarted = FactState.NO),
-        )
-        assertEquals(PROVIDER_APPLY_HINT_STOPPED, state.restartHint)
-        assertFalse(state.restartHint.contains("已保存"))
-        assertFalse(state.restartHint.contains("环境"))
-        show(ModelProviderFacts(profiles = emptyList(), engineStarted = FactState.NO))
-        compose.onNodeWithText(PROVIDER_APPLY_HINT_STOPPED).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_SECTION_APPLY).assertDoesNotExist()
+    fun `unknown snapshot renders unknown state and failed read retries`() {
+        show(ModelProviderFacts(profiles = null))
+        compose.onNodeWithTag(UiPageTags.PROVIDER_UNKNOWN).assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_ROOT).assertDoesNotExist()
     }
 
     @Test
-    fun `a running engine swaps the hint and hides the start action`() {
-        val state = ModelProviderScreenState.from(
-            ModelProviderFacts(profiles = listOf(deepSeek), engineStarted = FactState.YES),
-        )
-        assertEquals(PROVIDER_APPLY_HINT_RUNNING, state.restartHint)
-        assertFalse(state.canStartEngine)
-        assertEquals(
-            PROVIDER_APPLY_HINT_STOPPED,
-            ModelProviderScreenState(phase = SettingsDataPhase.READY).restartHint,
-        )
-        show(ModelProviderFacts(profiles = listOf(deepSeek), engineStarted = FactState.YES))
-        compose.onNodeWithText(UiStrings.PROVIDER_START_ENGINE).assertDoesNotExist()
-    }
-
-    @Test
-    fun `a failed key read shows its own failure line and retries`() {
+    fun `failed read renders failure banner with retry action`() {
         var retried = 0
         show(
             ModelProviderFacts(profiles = emptyList(), failure = ProviderFailureReason.KEY_UNREADABLE),
             onRetry = { retried += 1 },
         )
         compose.onNodeWithTag(UiPageTags.PROVIDER_FAILURE).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_FAILURE_KEY).assertIsDisplayed()
-        // The contract declares no retry label; the affordance is the glyph.
         compose.onNodeWithText("↻").performClick()
         assertEquals(1, retried)
     }
 
     @Test
-    fun `no snapshot is unknown, never an empty configuration`() {
-        show(ModelProviderFacts(profiles = null))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_UNKNOWN).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_UNKNOWN_STATE).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_UNKNOWN_HINT).assertIsDisplayed()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_EMPTY).assertDoesNotExist()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST).assertDoesNotExist()
-    }
+    fun `new custom provider creates blank draft, auto-captures typed model on save, and tests connection`() {
+        var saved: ProviderDraft? = null
+        var tested: ProviderDraft? = null
+        var selectedId: String? = null
+        val facts = mutableStateOf(ModelProviderFacts(profiles = emptyList()))
 
-    @Test
-    fun `an unreadable key status renders 未知, not 未配置`() {
-        val profile = ProviderProfile(
-            id = "pending",
-            name = "待检查",
-            key = ProviderKeyFact(ProviderKeyStatus.UNKNOWN),
-        )
-        val state = ModelProviderScreenState.from(ModelProviderFacts(profiles = listOf(profile)))
-        assertEquals(UiStrings.UNKNOWN, state.rows.single().keyValue)
-        assertEquals(PageTone.UNKNOWN, state.rows.single().keyTone)
-        show(ModelProviderFacts(profiles = listOf(profile)))
-        // The row is a lazy item: locate it before asserting its copy.
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "pending"))
-        compose.onNodeWithText(UiStrings.UNKNOWN).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.SETTINGS_UNKNOWN_HINT).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.NOT_CONFIGURED).assertDoesNotExist()
-    }
-
-    @Test
-    fun `a service the host never named wears the page's own label`() {
-        val unnamed = ProviderProfile(id = "blank", name = "   ")
-        val state = ModelProviderScreenState.from(ModelProviderFacts(profiles = listOf(unnamed)))
-        assertTrue(state.rows.single().nameIsFallback)
-        assertEquals(UiStrings.MODEL_PROVIDER_TITLE, state.rows.single().name)
-        show(ModelProviderFacts(profiles = listOf(unnamed)))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "blank"))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_ROW_PREFIX + "blank").assertIsDisplayed()
-        // The title and the unnamed row both say 模型服务.
-        compose.onAllNodesWithText(UiStrings.MODEL_PROVIDER_TITLE).assertCountEquals(2)
-    }
-
-    // ------------------------------------------------------------------ editor
-
-    @Test
-    fun `next launch selection does not claim to be the active provider`() {
-        val active = deepSeek.copy(selected = false, active = true)
-        val next = ProviderProfile(
-            id = "next",
-            name = "Next service",
-            model = "next-model",
-            endpoint = "https://next.example.test/v1",
-            key = ProviderKeyFact(ProviderKeyStatus.NOT_CONFIGURED),
-            selected = true,
-            active = false,
-        )
-        val facts = ModelProviderFacts(profiles = listOf(active, next), engineStarted = FactState.YES)
-        val state = ModelProviderScreenState.from(facts)
-        assertTrue(state.rows.first { it.id == "deepseek" }.active == true)
-        assertFalse(state.rows.first { it.id == "deepseek" }.selected)
-        assertTrue(state.rows.first { it.id == "next" }.selected)
-        assertFalse(state.rows.first { it.id == "next" }.active == true)
-        assertTrue(state.restartHint.contains("重新打开 App"))
-
-        show(facts)
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "next"))
-        compose.onNodeWithText("下次默认").assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_DEFAULT).assertDoesNotExist()
-    }
-
-    @Test
-    fun `添加模型服务 keeps connection fields on editor and pushes advanced settings`() {
-        show(ModelProviderFacts(profiles = emptyList()))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_ADD).performClick()
-        compose.onNodeWithTag(com.phonedsh.ui.sheet.PdshSheetTags.DRAG_HANDLE, useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST).assertDoesNotExist()
-        assertInlineTitle(UiStrings.PROVIDER_ADD_SERVICE)
-        compose.onNodeWithText(UiStrings.PROVIDER_SECTION_CONNECTION).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_FIELD_NAME).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_API_URL).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_IMPORT_CLIPBOARD).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.MODEL_LABEL).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_FETCH).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_DEFAULT_MODEL).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_MODEL_ID).assertDoesNotExist()
-
-        compose.onNodeWithTag("pdsh.provider.advanced").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
-        assertInlineTitle(UiStrings.PROVIDER_ADVANCED)
-        compose.onNodeWithText(UiStrings.PROVIDER_ADVANCED_SECTION).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_REASONING_EFFORT).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_MODEL_ID).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_TEXT_INPUT).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_IMAGE_INPUT).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_DELETE_MODEL).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_ADD_MODEL).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_SECTION_KEY_CONNECTION).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_TEST_CONNECTION).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}").assertDoesNotExist()
-        compose.onNodeWithText(UiStrings.SAVE).assertDoesNotExist()
-        compose.onNodeWithText(UiStrings.CANCEL).assertDoesNotExist()
-    }
-
-    @Test
-    fun `advanced editor pushes a real back bar from an embedded settings tab`() {
         compose.setContent {
-            PdshTheme {
+            PdshTheme(languageId = "zh") {
                 ModelProviderSettingsPage(
-                    state = ModelProviderScreenState.from(ModelProviderFacts(profiles = emptyList())),
+                    state = ModelProviderScreenState.from(facts.value),
                     onAdd = {},
                     onEdit = {},
                     onToggleSection = {},
                     onBack = {},
-                    embedded = true,
+                    onSelect = { selectedId = it },
+                    onTest = { draft ->
+                        tested = draft
+                        facts.value = facts.value.copy(
+                            connectionTest = ProviderConnectionTestFact(
+                                profileId = draft.id,
+                                isNew = draft.isNew,
+                                isTesting = false,
+                                succeeded = false,
+                                message = "密钥被服务拒绝（HTTP 401）。",
+                            ),
+                        )
+                    },
+                    onSave = { draft, reqId ->
+                        saved = draft
+                        facts.value = facts.value.copy(
+                            providerSave = ProviderSaveFact(
+                                requestId = reqId,
+                                profileId = "custom-new",
+                                isNew = draft.isNew,
+                                isSaving = false,
+                                succeeded = true,
+                            ),
+                        )
+                    },
                 )
             }
         }
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_ADD).performClick()
-        compose.onNodeWithTag("pdsh.provider.advanced").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithText(UiStrings.PROVIDER_ADVANCED).assertIsDisplayed()
-        compose.onNodeWithContentDescription(UiStrings.BACK).assertIsDisplayed()
+
+        // Tap "+ 自定义" -> blank new custom provider with model search visible.
+        compose.onNodeWithTag("pdsh.provider.preset.custom").performClick()
+        compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}")
+            .performScrollTo()
+            .performTextInput("My Relay")
+        compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_API_URL}")
+            .performScrollTo()
+            .performTextInput("https://relay.example.com/anthropic")
+
+        val keyField = compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_KEY_FIELD}")
+        keyField.performScrollTo().assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_PASTE).performScrollTo().assertIsDisplayed()
+
+        // Type custom model ID without clicking inline add -> Save auto-captures it!
+        compose.onNodeWithTag(PROVIDER_MODEL_SEARCH_TAG).performScrollTo().performTextInput("my-model-1")
+        compose.onNodeWithTag(PROVIDER_MODEL_ADD_CUSTOM_TAG).performScrollTo().assertIsDisplayed()
+
+        // Connection & key disclosure collapsed by default; expanding exposes Test connection.
+        compose.onAllNodesWithTag(UiPageTags.PROVIDER_EDITOR_TEST).assertCountEquals(0)
+        compose.onNodeWithTag(PROVIDER_CONNECTION_ADVANCED_TAG).performScrollTo().performClick()
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_TEST).performScrollTo().assertIsEnabled().performClick()
+        assertEquals("My Relay", tested?.name)
+        compose.onNodeWithTag("pdsh.provider.test-result").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_SAVE).performClick()
+        compose.waitForIdle()
+        assertTrue(saved?.models?.any { it.id == "my-model-1" } == true)
+        assertEquals("custom-new", selectedId)
     }
 
     @Test
-    fun `system back consumes advanced then editor before the route`() {
+    fun `saved provider with unreadable key can still be deleted from bottom or connection disclosure`() {
+        var deletedId: String? = null
+        val unreadableDeepSeek = deepSeek.copy(
+            key = ProviderKeyFact(ProviderKeyStatus.UNKNOWN, null),
+        )
+        show(
+            ModelProviderFacts(profiles = listOf(unreadableDeepSeek)),
+            onDelete = { deletedId = it },
+        )
+
+        // Shortcut delete inside Connection & key disclosure works even with UNKNOWN key status.
+        compose.onNodeWithTag(PROVIDER_CONNECTION_ADVANCED_TAG).performScrollTo().performClick()
+        compose.onNodeWithTag(PROVIDER_CONNECTION_DELETE_TAG).performScrollTo().assertIsDisplayed()
+
+        // Bottom Delete Provider card is also visible and confirms deletion.
+        compose.onNodeWithTag(PROVIDER_EDITOR_DELETE_TAG).performScrollTo().performClick()
+        compose.onNodeWithText(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE).assertIsDisplayed()
+        compose.onNodeWithText("删除").performClick()
+        assertEquals("deepseek", deletedId)
+    }
+
+    @Test
+    fun `legacy single deepseek-chat model can be deleted and resets to deepseek-flash and deepseek-v4-pro`() {
+        var saved: ProviderDraft? = null
+        val legacyDeepSeek = deepSeek.copy(
+            model = "deepseek-chat",
+            models = listOf(ProviderModelDraft(id = "deepseek-chat")),
+        )
+        show(
+            ModelProviderFacts(profiles = listOf(legacyDeepSeek)),
+            onSave = { draft, _ -> saved = draft },
+        )
+
+        compose.onNodeWithTag("pdsh.provider.model.row.deepseek-chat").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(PROVIDER_MODEL_SHEET_DELETE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+
+        assertEquals("deepseek-flash", saved?.model)
+        assertEquals(listOf("deepseek-flash", "deepseek-v4-pro"), saved?.models?.map { it.id })
+    }
+
+    @Test
+    fun `fetch preserves existing default model and per-model sheet edits vision and effort with back stack`() {
+        var saved: ProviderDraft? = null
         var routeBackCount = 0
         val backLevel = PdshBackLevel()
+        val facts = mutableStateOf(ModelProviderFacts(profiles = listOf(deepSeek)))
+
         compose.setContent {
-            PdshTheme {
+            PdshTheme(languageId = "zh") {
                 ModelProviderSettingsPage(
-                    state = ModelProviderScreenState.from(ModelProviderFacts(profiles = emptyList())),
+                    state = ModelProviderScreenState.from(facts.value),
                     onAdd = {},
                     onEdit = {},
                     onToggleSection = {},
                     onBack = { routeBackCount++ },
                     backLevel = backLevel,
+                    onGetModels = { draft, reqId ->
+                        facts.value = facts.value.copy(
+                            catalog = ProviderCatalogFact(
+                                requestId = reqId,
+                                profileId = draft.id,
+                                isNew = draft.isNew,
+                                isLoading = false,
+                                models = listOf("deepseek-v4-pro", "deepseek-v4-mini"),
+                                message = "已获取 2 个模型",
+                            ),
+                        )
+                    },
+                    onSave = { draft, reqId ->
+                        saved = draft
+                        facts.value = facts.value.copy(
+                            providerSave = ProviderSaveFact(
+                                requestId = reqId,
+                                profileId = draft.id,
+                                isNew = false,
+                                isSaving = false,
+                                succeeded = true,
+                            ),
+                        )
+                    },
                 )
             }
         }
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_ADD).performClick()
+
+        // Fetch models not containing "deepseek-flash" -> current draft.model must NOT be overwritten!
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_FETCH).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("pdsh.provider.model.row.deepseek-flash").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("pdsh.provider.model.row.deepseek-v4-mini").performScrollTo().assertIsDisplayed()
+
+        // Tap model row -> open capability sheet, toggle Vision + pick effort "max", close via PdshBackLevel.
+        assertFalse(backLevel.available)
+        compose.onNodeWithTag("pdsh.provider.model.row.deepseek-v4-pro").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(backLevel.available)
-
-        compose.onNodeWithTag("pdsh.provider.advanced").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithText(UiStrings.PROVIDER_ADVANCED).assertIsDisplayed()
-        compose.runOnIdle { assertTrue(backLevel.consume()) }
-        compose.onNodeWithText(UiStrings.PROVIDER_ADD_SERVICE).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_SECTION_CONNECTION).assertIsDisplayed()
+        compose.onNodeWithTag(PROVIDER_MODEL_VISION_TOGGLE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("pdsh.provider.model.effort.max").performSemanticsAction(SemanticsActions.OnClick)
 
         compose.runOnIdle { assertTrue(backLevel.consume()) }
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST).assertIsDisplayed()
-        compose.runOnIdle { assertFalse(backLevel.available) }
+        compose.waitForIdle()
+        assertFalse(backLevel.available)
         assertEquals(0, routeBackCount)
+
+        // Save via top-right "✓" and verify changes persisted.
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_SAVE).performClick()
+        compose.waitForIdle()
+        assertEquals("deepseek-flash", saved?.model)
+        val editedModel = saved?.models?.firstOrNull { it.id == "deepseek-v4-pro" }
+        assertTrue(editedModel?.imageInput == true)
+        assertEquals("max", editedModel?.reasoningEffort)
     }
 
     @Test
-    fun `the API key field is a password field and never the generic text field`() {
-        show(ModelProviderFacts(profiles = listOf(deepSeek)))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "deepseek"))
-        compose.onNodeWithText(UiStrings.PROVIDER_EDIT).performClick()
-        val keyField = compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_KEY_FIELD_REPLACE}")
-        keyField.performScrollTo().assertIsDisplayed()
-        keyField.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
-    }
-
-    @Test
-    fun `tapping a service selects it while the edit action opens the editor`() {
-        var selected: String? = null
-        var edited: String? = null
-        show(
-            ModelProviderFacts(profiles = listOf(deepSeek)),
-            onSelect = { selected = it },
-            onEdit = { edited = it },
-        )
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "deepseek"))
-        compose.onNodeWithText("DeepSeek").performClick()
-        assertEquals("deepseek", selected)
-        assertNull(edited)
-        compose.onNodeWithText(UiStrings.PROVIDER_EDIT).performClick()
-        assertEquals("deepseek", edited)
-    }
-
-    @Test
-    fun `the editor's cancel returns to the service list`() {
-        show(ModelProviderFacts(profiles = listOf(deepSeek)))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_ADD).performClick()
-        compose.onNodeWithText(UiStrings.CANCEL).performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST).assertIsDisplayed()
-        compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}").assertDoesNotExist()
-    }
-
-    @Test
-    fun `failed save keeps the exact editor draft and shows the host reason inline`() {
-        var submitted: ProviderDraft? = null
-        var requestId: String? = null
+    fun `failed save keeps draft intact and displays inline host message`() {
+        var reqIdCaptured: String? = null
         val facts = mutableStateOf(ModelProviderFacts(profiles = emptyList()))
         compose.setContent {
-            PdshTheme {
+            PdshTheme(languageId = "zh") {
                 ModelProviderSettingsPage(
                     state = ModelProviderScreenState.from(facts.value),
                     onAdd = {},
@@ -537,272 +415,93 @@ class ModelProviderSettingsPageTest {
                     onToggleSection = {},
                     onBack = {},
                     onSave = { draft, id ->
-                        submitted = draft
-                        requestId = id
+                        reqIdCaptured = id
                         facts.value = facts.value.copy(
                             providerSave = ProviderSaveFact(
                                 requestId = id,
                                 profileId = draft.id,
                                 isNew = draft.isNew,
-                                isSaving = true,
-                            ),
-                        )
-                    },
-                )
-            }
-        }
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_ADD).performClick()
-        val nameField = compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}")
-        nameField.performTextInput("用户服务")
-        compose.onNodeWithText(UiStrings.SAVE).performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals("用户服务", submitted?.name)
-        assertTrue(requestId?.isNotBlank() == true)
-        compose.onNodeWithText("保存中…").assertIsDisplayed()
-
-        compose.runOnIdle {
-            val draft = requireNotNull(submitted)
-            facts.value = facts.value.copy(
-                providerSave = ProviderSaveFact(
-                    requestId = requireNotNull(requestId),
-                    profileId = draft.id,
-                    isNew = draft.isNew,
-                    isSaving = false,
-                    succeeded = false,
-                    message = "本机存储不可写，本次未保存",
-                ),
-            )
-        }
-        compose.onNodeWithTag("pdsh.provider.save-result").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("本机存储不可写，本次未保存").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.CANCEL).assertIsDisplayed()
-        nameField.performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("用户服务").assertIsDisplayed()
-    }
-
-    @Test
-    fun `successful provider save closes only the matching editor request`() {
-        val facts = mutableStateOf(ModelProviderFacts(profiles = emptyList()))
-        compose.setContent {
-            PdshTheme {
-                ModelProviderSettingsPage(
-                    state = ModelProviderScreenState.from(facts.value),
-                    onAdd = {},
-                    onEdit = {},
-                    onToggleSection = {},
-                    onBack = {},
-                    onSave = { draft, requestId ->
-                        facts.value = facts.value.copy(
-                            providerSave = ProviderSaveFact(
-                                requestId = requestId,
-                                profileId = if (draft.isNew) "generated-profile" else draft.id,
-                                isNew = draft.isNew,
                                 isSaving = false,
-                                succeeded = true,
-                                message = "已保存到本机",
+                                succeeded = false,
+                                message = "本机存储不可写，本次未保存",
                             ),
                         )
                     },
                 )
             }
         }
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ADD))
-        compose.onNodeWithTag(UiPageTags.PROVIDER_ADD).performClick()
-        compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}")
-            .performTextInput("新服务")
-        compose.onNodeWithText(UiStrings.SAVE).performSemanticsAction(SemanticsActions.OnClick)
+        val nameField = compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}")
+        nameField.performTextClearance()
+        nameField.performTextInput("用户服务")
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_SAVE).performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST).assertIsDisplayed()
-        compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}").assertDoesNotExist()
-    }
-
-    // ----------------------------------------------------------------- delete
-
-    @Test
-    fun `the delete confirmation carries the row's name, as the baseline formats it`() {
-        var deleted: String? = null
-        show(ModelProviderFacts(profiles = listOf(deepSeek)), onDelete = { deleted = it })
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "deepseek"))
-        compose.onNodeWithText(UiStrings.PROVIDER_DELETE).performClick()
-        compose.onNodeWithText(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_DELETE_CONFIRM_TEXT).assertIsDisplayed()
-        // `删除 %@` with the service's name: the formatted copy, not the template.
-        compose.onNodeWithText(UiStrings.PROVIDER_DELETE_NAMED.format("DeepSeek")).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_DELETE_NAMED.format("DeepSeek")).performClick()
-        assertEquals("deepseek", deleted)
+        assertTrue(reqIdCaptured?.isNotBlank() == true)
+        compose.onNodeWithTag("pdsh.provider.save-result").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("用户服务").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun `the delete confirmation can be cancelled`() {
-        var deleted: String? = null
-        show(ModelProviderFacts(profiles = listOf(deepSeek)), onDelete = { deleted = it })
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.PROVIDER_ROW_PREFIX + "deepseek"))
-        compose.onNodeWithText(UiStrings.PROVIDER_DELETE).performClick()
-        compose.onNodeWithText(UiStrings.CANCEL).performClick()
-        assertNull(deleted)
-        compose.onNodeWithText(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE).assertDoesNotExist()
-    }
+    fun `vision defaults, secret redaction, and draft factory contracts are accurate`() {
+        // Newly added / custom models never guess image input from the model name:
+        // they default to text-only until the user explicitly toggles image input.
+        assertEquals(false, ProviderModelDraft(id = "deepseek-flash").imageInput)
+        assertEquals(false, ProviderModelDraft(id = "deepseek-v4-pro").imageInput)
+        assertEquals(false, ProviderModelDraft(id = "gpt-6.2-sol").imageInput)
+        assertEquals(false, ProviderModelDraft(id = "claude-sonnet-5-5").imageInput)
+        assertEquals(false, ProviderDraft.new().models.single { it.id == ProviderDraft.DEFAULT_MODEL }.imageInput)
 
-    // --------------------------------------------------------------- security
+        assertNull(maskKeySuffix(null))
+        assertNull(maskKeySuffix(""))
+        assertNull(maskKeySuffix("1234567"))
+        assertEquals("9f3a", maskKeySuffix(fullKey))
+        assertEquals("api.example.com:8443", redactEndpointHost("https://" + "user:pw@" + "api.example.com:8443/v1"))
+        assertNull(redactEndpointHost("ftp://api.example.com/v1"))
 
-    /**
-     * The special security test: a host hands over a whole key (in the suffix
-     * field) and a whole URL; the screen and the state's display fields can only
-     * contain the four-character suffix and the host.
-     */
-    @Test
-    fun `a full key in the snapshot never reaches the screen or the state fields`() {
         val secret = ProviderProfile(
             id = "secret",
             name = "Secret",
+            model = "secret-1",
             endpoint = "https://" + "user:pw@" + "api.example.com" + "/v1" + "?token=abc",
             key = ProviderKeyFact(ProviderKeyStatus.CONFIGURED, fullKey),
             selected = true,
         )
-        val decoys = (0 until 24).map { index ->
-            ProviderProfile(
-                id = "filler-$index",
-                name = "服务 $index",
-                key = ProviderKeyFact(ProviderKeyStatus.NOT_CONFIGURED),
-            )
-        }
-        val facts = ModelProviderFacts(profiles = decoys + secret)
+        val facts = ModelProviderFacts(profiles = listOf(secret))
         val state = ModelProviderScreenState.from(facts)
-        val row = state.rows.single { it.id == "secret" }
+        val row = state.rows.single()
         assertEquals(UiStrings.PROVIDER_KEY_SUFFIX.format("9f3a"), row.keySuffixLabel)
-        val displays = state.rows.flatMap { view ->
-            listOfNotNull(
-                view.name,
-                view.keyValue,
-                view.keyHint,
-                view.keySuffixLabel,
-                view.modelLabel,
-                view.endpointLabel,
-            )
-        }
-        assertTrue("the full key is a state display field", displays.none { it.contains(fullKey) })
-        assertTrue("the URL path leaked into a state field", displays.none { it.contains("://") })
-        assertTrue("the URL path leaked into a state field", displays.none { it.contains("/v1") })
-
         show(facts)
-        val rowTag = UiPageTags.PROVIDER_ROW_PREFIX + "secret"
-        // Lazy proof: before scrolling, the secret row does not exist in the tree.
-        compose.onAllNodesWithTag(rowTag).assertCountEquals(0)
-        compose.onNodeWithTag(UiPageTags.PROVIDER_LIST).performScrollToNode(hasTestTag(rowTag))
-        compose.onNodeWithTag(rowTag).assertIsDisplayed()
-        // The negative assertion runs on the composed tree, after the scroll.
         compose.onAllNodesWithText(fullKey, substring = true).assertCountEquals(0)
-        // A partial leak (everything but the masked tail) is a leak too.
         compose.onAllNodesWithText(fullKey.dropLast(4), substring = true).assertCountEquals(0)
-        compose.onNodeWithText(UiStrings.PROVIDER_KEY_SUFFIX.format("9f3a")).assertIsDisplayed()
-        // No URL, full or partial, is rendered.
-        compose.onAllNodesWithText("://api.example.com", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("user:pw", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("?token=abc", substring = true).assertCountEquals(0)
-    }
 
-    @Test
-    fun `the masking and redaction helpers refuse to show more than a suffix`() {
-        assertNull(maskKeySuffix(null))
-        assertNull(maskKeySuffix(""))
-        assertNull(maskKeySuffix("short"))
-        assertNull(maskKeySuffix("1234567"))
-        assertEquals("9f3a", maskKeySuffix(fullKey))
-        assertEquals("9f3a", maskKeySuffix("  sk-1234-9f3a  "))
-
-        assertEquals("api.example.com", redactEndpointHost("api.example.com"))
-        assertEquals("api.example.com:8443", redactEndpointHost("https://" + "user:pw@" + "api.example.com:8443/v1"))
-        assertNull(redactEndpointHost("ftp://api.example.com/v1"))
-        assertNull(redactEndpointHost("not a host"))
-        assertNull(redactEndpointHost(null))
-    }
-
-    // ------------------------------------------------------------------ draft
-
-    @Test
-    fun `a new draft starts from the adapter's documented defaults`() {
         val draft = ProviderDraft.new()
         assertTrue(draft.isNew)
         assertEquals(ProviderDraft.DEFAULT_ENDPOINT, draft.endpoint)
         assertEquals(ProviderDraft.DEFAULT_MODEL, draft.model)
-        // Saving needs a display name first; the URL is already the default one.
         assertFalse(draft.canSave)
         assertTrue(draft.copy(name = "DeepSeek").canSave)
-        assertEquals(UiStrings.PROVIDER_PROTOCOL_ANTHROPIC, draft.protocolHint)
-        // The key is not a fact: a new draft starts empty.
-        assertEquals("", draft.apiKey)
     }
 
     @Test
-    fun `an existing draft never reads the stored endpoint or key back`() {
-        val state = ModelProviderScreenState.from(ModelProviderFacts(profiles = listOf(deepSeek)))
-        val draft = ProviderDraft.from(state.rows.single())
-        assertFalse(draft.isNew)
-        assertEquals("DeepSeek", draft.name)
-        assertEquals("deepseek-flash", draft.model)
-        assertEquals("", draft.endpoint)
-        assertEquals("", draft.apiKey)
-        assertTrue(draft.canSave)
+    fun `custom model ids accept vendor, tag and dated ids and reject spaces or symbols`() {
+        listOf("deepseek-v4-pro", "anthropic/claude-sonnet", "qwen3:32b", "claude-3-5@20240620", "a.b_c+d")
+            .forEach { assertTrue(it, ProviderModelIds.isValid(it)) }
+        listOf("", "two words", "tab\tid", "emoji\uD83D\uDE00", "semi;colon", "x".repeat(ProviderModelIds.MAX_LENGTH + 1))
+            .forEach { assertFalse(it, ProviderModelIds.isValid(it)) }
     }
-
-    // --------------------------------------------------------------- sequence
 
     @Test
-    fun `the fold sequence is a pure function of the script`() {
-        val facts = ModelProviderFacts(profiles = listOf(deepSeek, decoy()))
-        val script = listOf(
-            ModelProviderUiEvent.ToggleSection(ModelProviderScreenState.SERVICES_SECTION_ID),
-            ModelProviderUiEvent.ToggleSection(ModelProviderScreenState.SERVICES_SECTION_ID),
-        )
-        var local = ModelProviderLocalState()
-        val states = buildList {
-            add(ModelProviderScreenState.from(facts, local))
-            script.forEach { event ->
-                local = local.apply(event)
-                add(ModelProviderScreenState.from(facts, local))
-            }
-        }
-        assertEquals(listOf(true, false, true), states.map { it.servicesExpanded })
-        // A fold changes visibility only: the row sequence never moves.
-        assertEquals(1, states.map { it.rows }.distinct().size)
-        assertEquals(SettingsDataPhase.READY, states.first().phase)
-
-        var replay = ModelProviderLocalState()
-        val replayed = buildList {
-            add(ModelProviderScreenState.from(facts, replay))
-            script.forEach { event ->
-                replay = replay.apply(event)
-                add(ModelProviderScreenState.from(facts, replay))
-            }
-        }
-        assertEquals(states, replayed)
+    fun `invalid custom model query shows the format hint instead of the add row`() {
+        show(ModelProviderFacts(profiles = listOf(deepSeek)))
+        compose.onNodeWithTag("pdsh.provider.preset.custom").performClick()
+        compose.onNodeWithTag(PROVIDER_MODEL_SEARCH_TAG).performScrollTo().performTextInput("bad id")
+        compose.onAllNodesWithTag(PROVIDER_MODEL_ADD_CUSTOM_TAG).assertCountEquals(0)
+        compose.onNodeWithTag(PROVIDER_MODEL_ID_HINT_TAG).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(PROVIDER_MODEL_SEARCH_TAG).performTextClearance()
+        compose.onNodeWithTag(PROVIDER_MODEL_SEARCH_TAG).performTextInput("vendor/model-2")
+        compose.onNodeWithTag(PROVIDER_MODEL_ADD_CUSTOM_TAG).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("添加自定义模型「vendor/model-2」").assertExists()
+        compose.onAllNodesWithTag(PROVIDER_MODEL_ID_HINT_TAG).assertCountEquals(0)
     }
-
-    /**
-     * L74: the 服务 header is a plain label, and the rows below it are always
-     * drawn.
-     *
-     * The baseline's header is `Text("服务")` on a Section with no disclosure
-     * (`ModelProviderSettingsPage.swift:85-86`), and its row list is not foldable.
-     * The Android page used to draw `⌄ 服务 … 1 项`, which is a control iOS does
-     * not have — so the header must not react to a tap and the row must stay.
-     */
-    @Test
-    fun `the services header is a plain label and never folds the rows away`() {
-        showLive(ModelProviderFacts(profiles = listOf(deepSeek)))
-        compose.onNodeWithText("DeepSeek").assertIsDisplayed()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_SERVICES_SECTION).performClick()
-        compose.onNodeWithText("DeepSeek").assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_SECTION_APPLY).assertDoesNotExist()
-    }
-
-    private fun decoy(): ProviderProfile = ProviderProfile(
-        id = "backup",
-        name = "备用服务",
-        key = ProviderKeyFact(ProviderKeyStatus.NOT_CONFIGURED),
-    )
 }

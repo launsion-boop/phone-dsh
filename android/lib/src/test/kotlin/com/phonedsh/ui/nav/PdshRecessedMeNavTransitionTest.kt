@@ -3,14 +3,26 @@
 package com.phonedsh.ui.nav
 
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.UiTags
+import com.phonedsh.ui.page.FactState
+import com.phonedsh.ui.page.ModelProviderFacts
+import com.phonedsh.ui.page.ProviderConnectionTestFact
+import com.phonedsh.ui.page.ProviderKeyFact
+import com.phonedsh.ui.page.ProviderKeyStatus
+import com.phonedsh.ui.page.ProviderModelDraft
+import com.phonedsh.ui.page.ProviderProfile
 import com.phonedsh.ui.page.SettingsScreenState
 import com.phonedsh.ui.page.UiPageTags
 import com.phonedsh.ui.theme.PdshTheme
@@ -169,6 +181,72 @@ class PdshRecessedMeNavTransitionTest {
                 toMeRevealed = false,
             ),
         )
+    }
+
+    @Test
+    fun `updating facts on ModelProvider route preserves open editor state without recreating composable`() {
+        val profile = ProviderProfile(
+            id = "ds",
+            name = "DeepSeek",
+            model = "deepseek-flash",
+            endpoint = "https://api.deepseek.com/anthropic",
+            key = ProviderKeyFact(ProviderKeyStatus.CONFIGURED, "sk-1234-9f3a"),
+            selected = true,
+            models = listOf(ProviderModelDraft(id = "deepseek-flash", imageInput = true)),
+        )
+        val factsState = mutableStateOf(
+            PdshNavFacts(
+                modelProvider = ModelProviderFacts(
+                    profiles = listOf(profile),
+                    engineStarted = FactState.YES,
+                    writable = FactState.YES,
+                ),
+            ),
+        )
+        compose.setContent {
+            PdshTheme(languageId = "zh") {
+                PdshNavHost(
+                    nav = PdshNavState(listOf(PdshRoute.Chat, PdshRoute.ModelProvider)),
+                    facts = factsState.value,
+                    onNavigate = {},
+                    onBack = {},
+                    onHome = {},
+                    onHostAction = {},
+                    home = { BasicText("home") },
+                    webSurface = {},
+                    meRevealed = true,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        // Single-page ModelProvider opens directly into the editor; edit provider name locally.
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_ROOT).assertIsDisplayed()
+        val nameField = compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}")
+        nameField.performTextClearance()
+        nameField.performTextInput("DeepSeek Edited")
+
+        // Simulate host facts refresh (connection test finishes).
+        compose.runOnIdle {
+            factsState.value = factsState.value.copy(
+                modelProvider = factsState.value.modelProvider.copy(
+                    connectionTest = ProviderConnectionTestFact(
+                        profileId = "ds",
+                        isNew = false,
+                        isTesting = false,
+                        succeeded = true,
+                        message = "连接正常",
+                    ),
+                ),
+            )
+        }
+        compose.waitForIdle()
+
+        // Editor must stay open with unsaved local text intact.
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_ROOT).assertIsDisplayed()
+        compose.onNodeWithTag("pdsh.provider.field.${UiStrings.PROVIDER_FIELD_NAME}")
+            .assertIsDisplayed()
+            .assertTextEquals("DeepSeek Edited")
     }
 
     @Test
