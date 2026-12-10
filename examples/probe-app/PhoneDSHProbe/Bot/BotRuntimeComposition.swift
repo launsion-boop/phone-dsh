@@ -155,9 +155,22 @@ final class BotPendingActionReplayCoordinator {
         }
         passes[botID] = Task { [weak self] in
             let report = await rows.replayPendingActions()
-            guard let self else { return }
+            guard !Task.isCancelled, let self else { return }
             self.finish(botID: botID, rows: rows, report: report, reason: reason)
         }
+    }
+
+    /// Drops a queued/in-flight replay for `botID` so an explicit user Stop
+    /// cannot be followed by a phantom replay on a later rebind.
+    func cancel(botID: String) {
+        rerun.remove(botID)
+        passes.removeValue(forKey: botID)?.cancel()
+    }
+
+    func cancelAll() {
+        rerun.removeAll()
+        for task in passes.values { task.cancel() }
+        passes.removeAll()
     }
 
     private func finish(botID: String, rows: BotProductionRowService,
@@ -624,6 +637,10 @@ final class BotRuntimeComposition {
         #endif
         #if DEBUG
         await XiaozhiFirmwareWiring.attach(runtime: runtime)
+        // metalio-elf-app-v1 §4: the Metalio ELF app tools are only listed for a
+        // `metalio:`-bound Bot, but the host must be installed on the runtime for
+        // `tools/list`/`execute` to find them at all.
+        await MetalioAppWiring.attach(runtime: runtime)
         #endif
         rosterModel.start()
         composition.startRosterObservation()
@@ -851,6 +868,10 @@ final class BotRuntimeComposition {
                     })
                 installTransportFailureHandler(for: unit, botID: botID)
                 schedulePendingActionReplay(for: unit, reason: "unit-start")
+                #if DEBUG
+                MetalioAppWiring.scheduleSDKMaterialization(
+                    botID: botID, remote: unit.remote, workspaceRoot: workspaceRoot)
+                #endif
             } catch {
                 let detached = await unit.detach(ifCurrent: lease)
                 if detached, units[botID] === unit {
@@ -1328,6 +1349,10 @@ final class BotRuntimeComposition {
         // before its remote turn can be replayed now. Detached: the bind must
         // not wait for a turn that may take minutes.
         schedulePendingActionReplay(for: unit, reason: "bind")
+        #if DEBUG
+        MetalioAppWiring.scheduleSDKMaterialization(
+            botID: botID, remote: unit.remote, workspaceRoot: workspaceRoot)
+        #endif
         try Task.checkCancellation()
     }
 
@@ -1338,6 +1363,13 @@ final class BotRuntimeComposition {
         // so a stale pending row never becomes an unsolicited turn at launch.
         guard BotPendingActionReplayPolicy.automaticReplay else { return }
         pendingActionReplay.schedule(botID: unit.botID, rows: unit.rows, reason: reason)
+    }
+
+    /// Cancels any queued or in-flight pending-action replay for `botID`
+    /// (called on explicit user Stop so a cancelled deferred turn cannot
+    /// phantom-replay on a subsequent rebind).
+    func cancelPendingActionReplay(for botID: String) {
+        pendingActionReplay.cancel(botID: botID)
     }
 
     private func routineOwnerBotIDs() async -> [String] {
@@ -1386,6 +1418,10 @@ final class BotRuntimeComposition {
         // Fence before any teardown: every suspended bind/phase application
         // now fails its epoch check, so it cannot undo the detach below.
         bindEpoch &+= 1
+        // No pending-action replay may survive a full teardown: its pass would
+        // hold this composition's row service and could dispatch into an
+        // already-detached transport.
+        pendingActionReplay.cancelAll()
         if let host { await host.setBackgroundTurnHoldProvider(nil) }
         botEgressPolicy?.installBotEgressApprover(nil)
         await runtime.installWorkbenchTurnProbe(nil)

@@ -51,6 +51,11 @@ enum DeviceAppLiveWiring {
             guard registry.boardName(forBot: botID) == nil else { return nil }
             // xiaozhi-firmware.md §4: a xiaozhi device Bot gets the §6 tools, never the device-app tools.
             guard registry.xiaozhiMAC(forBot: botID) == nil else { return nil }
+            // metalio-elf-app.md §5: a Metalio E-Ink Bot gets the Metalio* ELF app tools (and the
+            // Metalio authoring guide), never the MicroPython device-app tools or its guide.
+            guard !registry.isMetalioBot(botID) else { return nil }
+            // Android TV / LAN ADB Device Bot uses native android_* MCP tools, never BLE device-app tools.
+            guard !registry.isAndroidTVBot(botID) else { return nil }
             return registry.deviceID(forBot: botID)
         }
     }
