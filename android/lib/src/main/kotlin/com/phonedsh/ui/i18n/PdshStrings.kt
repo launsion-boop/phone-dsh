@@ -16,6 +16,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Central bilingual translation and formatting layer for `:lib` and `:app`.
@@ -268,14 +269,33 @@ public object PdshStrings {
         }
     }
 
+    private const val PATTERN_CACHE_MAX_SIZE: Int = 512
+    private val patternCache = ConcurrentHashMap<String, String>()
+
     /**
      * Translates known Chinese UI strings into English when [isEnglish] is `true`.
      * Returns [text] untouched when [isEnglish] is `false` or when [text] is user data.
      */
     public fun localize(text: String, isEnglish: Boolean): String {
         if (!isEnglish || text.isEmpty()) return text
+        // Fast path: every key in EXACT_ZH_TO_EN and every regex/prefix pattern contains
+        // at least one non-ASCII character, so pure ASCII strings (English copy, model
+        // names, URLs, timestamps, code) never match and skip regex evaluation entirely.
+        if (isPureAscii(text)) return text
         EXACT_ZH_TO_EN[text]?.let { return it }
-        return localizePattern(text) ?: text
+        patternCache[text]?.let { return it }
+        val translated = localizePattern(text) ?: text
+        if (patternCache.size < PATTERN_CACHE_MAX_SIZE) {
+            patternCache.putIfAbsent(text, translated)
+        }
+        return translated
+    }
+
+    private fun isPureAscii(text: String): Boolean {
+        for (i in 0 until text.length) {
+            if (text[i].code > 0x7F) return false
+        }
+        return true
     }
 
     private fun localizePattern(text: String): String? {

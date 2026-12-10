@@ -75,4 +75,7 @@ internal class AppBotRoutineRunner(
     }
 
     override fun close() = scope.cancel()
+
+    /** A routine session turn is live on the same Bot transport as chat turns. */
+    internal fun isTurnBusy(): Boolean = runtime.isAnyTurnBusy()
 }

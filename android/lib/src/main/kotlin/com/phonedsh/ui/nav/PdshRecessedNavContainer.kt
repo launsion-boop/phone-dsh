@@ -392,6 +392,20 @@ public fun PdshRecessedNavContainer(
             }
         }
 
+        // Stagger initial composition of hidden under-layers off frame 0 so cold
+        // launch does not pay for both drawers synchronously, while warming them
+        // shortly afterward (or immediately on reveal/drag) for jank-free swipes.
+        var leftWarmed by remember { mutableStateOf(revealedSide == PdshRevealSide.LEFT) }
+        var rightWarmed by remember { mutableStateOf(revealedSide == PdshRevealSide.RIGHT) }
+        if (revealedSide == PdshRevealSide.LEFT && !leftWarmed) leftWarmed = true
+        if (revealedSide == PdshRevealSide.RIGHT && !rightWarmed) rightWarmed = true
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(700L)
+            leftWarmed = true
+            kotlinx.coroutines.delay(300L)
+            rightWarmed = true
+        }
+
         val gestureModifier = if (gesturesEnabled && !snapHidden && maxTravelPx > 0f) {
             Modifier.pointerInput(maxTravelPx) {
                 awaitEachGesture {
@@ -453,11 +467,14 @@ public fun PdshRecessedNavContainer(
                             }
                         }
                         if (axisLocked == 1) {
-                            offsetPx = PdshRecessedSnapRule.clampOffset(
+                            val clamped = PdshRecessedSnapRule.clampOffset(
                                 candidatePx = baseOffset + totalDx,
                                 maxTravelPx = maxTravelPx,
                                 startSide = startSide,
                             )
+                            offsetPx = clamped
+                            if (clamped > 0.5f && !leftWarmed) leftWarmed = true
+                            if (clamped < -0.5f && !rightWarmed) rightWarmed = true
                             change.consume()
                         }
                     }
@@ -514,7 +531,9 @@ public fun PdshRecessedNavContainer(
                     CompositionLocalProvider(
                         com.phonedsh.ui.bot.fish.LocalBotFishPaused provides !leftSettled,
                     ) {
-                        leftUnderContent(dismissToChat)
+                        if (leftWarmed || leftSettled) {
+                            leftUnderContent(dismissToChat)
+                        }
                     }
                 }
                 Box(
@@ -545,7 +564,9 @@ public fun PdshRecessedNavContainer(
                             else Modifier.clearAndSetSemantics {},
                         ),
                 ) {
-                    rightUnderContent(dismissToChat)
+                    if (rightWarmed || rightSettled) {
+                        rightUnderContent(dismissToChat)
+                    }
                 }
             }
 

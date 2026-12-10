@@ -123,6 +123,7 @@ import com.phonedsh.probe.cloudtasks.CloudTaskPresenceRule
 import com.phonedsh.probe.cloudtasks.CloudTaskTargetPresence
 import com.phonedsh.probe.bot.AppBotMcpEgress
 import com.phonedsh.probe.bot.AppBotRuntime
+import com.phonedsh.probe.bot.BotMcpWorkerRecovery
 import com.phonedsh.probe.bot.BotPlatformConfig
 import com.phonedsh.probe.bot.DshBotSessionTransport
 import com.phonedsh.probe.outbox.ChatDeliveryFacts
@@ -1135,8 +1136,10 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             // the provider is read again on every page load, so a recovered port is
             // never a stale URL.
             botMcpEnvironment = {
-                appBotRuntime?.mcpEndpoint?.let { endpoint ->
-                    com.phonedsh.engine.BotMcpEnvironment(endpoint.mcpUrl(), httpEgress.install(endpoint))
+                val endpoint = appBotRuntime?.mcpEndpoint
+                activeWorkerBotMcpOrigin = endpoint?.origin ?: ""
+                endpoint?.let {
+                    com.phonedsh.engine.BotMcpEnvironment(it.mcpUrl(), httpEgress.install(it))
                 }
             },
             directModelOrigin = snapshot.directModelOrigin,
@@ -1734,6 +1737,68 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     }
 
     /**
+     * Bot MCP listener origin last injected into the active WebView Worker
+     * (`""` if the Worker booted without a live Bot MCP endpoint; `null` before first boot).
+     */
+    @Volatile
+    private var activeWorkerBotMcpOrigin: String? = null
+
+    /** The pending "restart once the turn settles" recovery, at most one at a time. */
+    private var botMcpRecoveryJob: Job? = null
+
+    /**
+     * Any turn that a Worker restart would cut: a main chat turn, or a Bot
+     * session turn over `DshBotSessionTransport` (`spec/bot/v1/mcp-endpoint.md`
+     * §10). An active Bot turn must defer the restart too, otherwise the page
+     * reload ends it as `worker_restarted` instead of draining it.
+     */
+    private fun isAnyTurnBusy(): Boolean =
+        turnRunning.get() || turn.value is AppTurnState.Running || mutableChat.value.running ||
+            // Never construct the Bot runtime from this guard on the main thread
+            // (SQLite + listener): a runtime that was never built holds no turn.
+            (appBotRuntimeDelegate.isInitialized() && appBotRuntime?.isAnyTurnBusy() == true)
+
+    /**
+     * Points the live Worker at the Bot MCP listener's current origin (spec §10).
+     *
+     * The Worker reads the provider on every page load, so a restart of the
+     * engine is the reload: the same path the runtime-config reload uses
+     * ([restartChatEngine]). A turn in flight is never cut — main chat or an
+     * active Bot session — so the restart waits until every turn settles and
+     * re-checks the origin first. Main thread only.
+     */
+    private fun recoverWorkerBotMcpEndpoint(liveOrigin: String?) {
+        val workerOrigin = activeWorkerBotMcpOrigin
+        val engineLive = when (engine.state.value) {
+            is EngineHostState.Starting,
+            is EngineHostState.Running,
+            -> true
+            else -> false
+        }
+        when (BotMcpWorkerRecovery.decide(workerOrigin, liveOrigin, engineLive, isAnyTurnBusy())) {
+            BotMcpWorkerRecovery.NONE -> Unit
+            BotMcpWorkerRecovery.RESTART_ENGINE -> {
+                botMcpRecoveryJob?.cancel()
+                botMcpRecoveryJob = null
+                Log.i(TAG_TURN, "Bot MCP endpoint changed ($workerOrigin -> $liveOrigin); reloading worker")
+                restartChatEngine()
+            }
+            BotMcpWorkerRecovery.RESTART_WHEN_IDLE -> {
+                if (botMcpRecoveryJob?.isActive == true) return
+                Log.i(TAG_TURN, "Bot MCP endpoint changed ($workerOrigin -> $liveOrigin) mid-turn; reloading worker when idle")
+                botMcpRecoveryJob = viewModelScope.launch {
+                    while (isAnyTurnBusy()) {
+                        turn.first { it !is AppTurnState.Running }
+                        if (isAnyTurnBusy()) delay(BOT_MCP_RECOVERY_IDLE_POLL_MILLIS)
+                    }
+                    botMcpRecoveryJob = null
+                    recoverWorkerBotMcpEndpoint(appBotRuntime?.mcpEndpoint?.origin)
+                }
+            }
+        }
+    }
+
+    /**
      * Foreground lifecycle hooks. The listener binds and probes a socket, so
      * both run off the main thread; `start` also publishes [botPlatformConfig]
      * by creating the lazy runtime for the first time.
@@ -1751,7 +1816,12 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                     .onFailure { error ->
                         Log.w(TAG_TURN, "Bot runtime start failed: ${error.javaClass.simpleName}")
                     }
+                val liveEndpoint = runCatching { appBotRuntime?.ensureMcpListening() }.getOrNull()
+                if (liveEndpoint != null) {
+                    httpEgress.install(liveEndpoint)
+                }
                 withContext(Dispatchers.Main) {
+                    recoverWorkerBotMcpEndpoint(liveEndpoint?.origin)
                     launchContentPrepared = true
                     startPreparedEngine()
                 }
@@ -1816,9 +1886,26 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         appForeground = false
         wakeScheduler.leaveForeground()
         if (!appBotRuntimeDelegate.isInitialized()) return
+        val engineLive = when (engine.state.value) {
+            is EngineHostState.Starting,
+            is EngineHostState.Running,
+            -> true
+            else -> false
+        }
         viewModelScope.launch(Dispatchers.IO) {
             botLifecycle.withLock {
-                if (!appForeground) runCatching { appBotRuntime?.stop() }
+                if (!appForeground) {
+                    // While the WebView Worker is booting or running, it still holds
+                    // PDSH_PHONE_MCP_URL pointing at the Bot MCP listener. Tearing down
+                    // the listener on brief screen sleep / app switches severs all Bot
+                    // MCP tools until reload; pause background routines instead and
+                    // probe/heal the listener on foreground return (spec §10).
+                    if (engineLive) {
+                        runCatching { appBotRuntime?.pauseRoutines() }
+                    } else {
+                        runCatching { appBotRuntime?.stop() }
+                    }
+                }
             }
         }
     }
@@ -2706,11 +2793,6 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             if (next == live.localQueueItems) live else live.copy(localQueueItems = next)
         }
     }
-
-    private fun isAnyTurnBusy(): Boolean =
-        turnRunning.get() ||
-            mutableChat.value.running ||
-            (appBotRuntimeDelegate.isInitialized() && appBotRuntime?.hasAnyBusyTurn() == true)
 
     private val runtimeLaunchHooks: RuntimeLaunchCoordinator.HostHooks by lazy {
         object : RuntimeLaunchCoordinator.HostHooks {
@@ -5603,6 +5685,7 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
 
         const val HOST_READY_TIMEOUT_MILLIS = 180_000L
         const val ENGINE_READY_TIMEOUT_MILLIS = 180_000L
+        const val BOT_MCP_RECOVERY_IDLE_POLL_MILLIS = 250L
 
         /** Local queue rows projected from the durable send outbox carry this id prefix. */
         const val OUTBOX_ROW_PREFIX = "outbox:"

@@ -77,7 +77,7 @@ class AppBotChatDriverTest {
         val result = driver.perform(action)
         assertTrue(result is BotActionResult.Accepted)
         val eventId = (result as BotActionResult.Accepted).eventID
-        assertNotNull(store.event(eventId))
+        assertNotNull(synchronized(sharedStoreLock) { store.event(eventId) })
 
         val page = awaitHistory { rows ->
             rows.any { row ->
@@ -102,7 +102,10 @@ class AppBotChatDriverTest {
             (first as BotActionResult.Accepted).eventID,
             (second as BotActionResult.Duplicate).eventID,
         )
-        assertEquals(1, store.events(0, 100).count { it.type == "conversation.user_message" })
+        assertEquals(
+            1,
+            synchronized(sharedStoreLock) { store.events(0, 100) }.count { it.type == "conversation.user_message" },
+        )
     }
 
     @Test
@@ -323,7 +326,7 @@ class AppBotChatDriverTest {
             assertTrue(results.all { it is BotActionResult.Accepted })
             assertEquals(
                 4,
-                store.events(0, 200).count { it.type == "conversation.user_message" },
+                synchronized(sharedStoreLock) { store.events(0, 200) }.count { it.type == "conversation.user_message" },
             )
         } finally {
             second.close()

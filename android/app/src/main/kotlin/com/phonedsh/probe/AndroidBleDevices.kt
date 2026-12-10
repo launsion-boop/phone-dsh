@@ -59,6 +59,7 @@ internal class AndroidBleDevices internal constructor(
     private val locationEnabledOverride: (() -> Boolean)? = null,
     private val sdkInt: Int = Build.VERSION.SDK_INT,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val scanPublishThrottleMs: Long = 0L,
     private val connectGattOp: (BluetoothDevice, Context, BluetoothGattCallback) -> BluetoothGatt? = { device, ctx, cb ->
         device.connectGatt(ctx, false, cb, BluetoothDevice.TRANSPORT_LE)
     },
@@ -98,6 +99,9 @@ internal class AndroidBleDevices internal constructor(
             reconcile()
         }
     }
+
+    private var lastScanPublishMs: Long = 0L
+    private var pendingScanPublish: Runnable? = null
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val mutable = MutableStateFlow(BluetoothFacts(available = false, status = "打开此页后可扫描"))
@@ -303,6 +307,7 @@ internal class AndroidBleDevices internal constructor(
         val current = page
         val wanted = (visibleRoutes > 0 || scanLeases.isNotEmpty()) && host != null
         if (current != null && (!wanted || current.host !== host)) {
+            pendingScanPublish?.let { main.removeCallbacks(it) }; pendingScanPublish = null
             conns.values.toList().forEach { close(it, "未连接") }
             conns.clear()
             pageJob?.cancel(); pageJob = null
@@ -318,6 +323,8 @@ internal class AndroidBleDevices internal constructor(
             page = opened
             pageJob = scope.launch {
                 opened.state.collect { next ->
+                    val phaseChanged = scan.phase != next.phase
+                    val countBefore = scan.candidates.size
                     scan = next
                     mutableScan.value = next
                     when {
@@ -326,7 +333,11 @@ internal class AndroidBleDevices internal constructor(
                         next.candidates.isNotEmpty() ->
                             retainedCandidates = next.candidates
                     }
-                    publish()
+                    if (phaseChanged || scanPublishThrottleMs <= 0L || (countBefore < 3 && next.candidates.size != countBefore)) {
+                        publish()
+                    } else {
+                        scheduleThrottledPublish()
+                    }
                 }
             }
         }
@@ -598,7 +609,25 @@ internal class AndroidBleDevices internal constructor(
         BleScanPhase.CLEANUP_REQUIRED -> "系统扫描未确认停止；请重启应用后再扫描"
     }
 
+    private fun scheduleThrottledPublish() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val elapsed = now - lastScanPublishMs
+        if (elapsed >= scanPublishThrottleMs) {
+            publish()
+            return
+        }
+        if (pendingScanPublish != null) return
+        val runnable = Runnable {
+            pendingScanPublish = null
+            publish()
+        }
+        pendingScanPublish = runnable
+        main.postDelayed(runnable, (scanPublishThrottleMs - elapsed).coerceAtLeast(16L))
+    }
+
     private fun publish() {
+        pendingScanPublish?.let { main.removeCallbacks(it) }; pendingScanPublish = null
+        lastScanPublishMs = android.os.SystemClock.elapsedRealtime()
         val candidates = effectiveCandidates()
         val shown = LinkedHashMap<String, BluetoothDeviceFact>()
         for ((id, conn) in conns) {
@@ -629,8 +658,15 @@ internal class AndroidBleDevices internal constructor(
         private const val GATT_INSUFFICIENT_AUTHENTICATION = 5
         private const val GATT_INSUFFICIENT_ENCRYPTION = 15
 
+        private const val PRODUCTION_SCAN_PUBLISH_THROTTLE_MS = 300L
+
         @Volatile private var instance: AndroidBleDevices? = null
         fun get(context: Context): AndroidBleDevices =
-            instance ?: synchronized(this) { instance ?: AndroidBleDevices(context.applicationContext).also { instance = it } }
+            instance ?: synchronized(this) {
+                instance ?: AndroidBleDevices(
+                    context = context.applicationContext,
+                    scanPublishThrottleMs = PRODUCTION_SCAN_PUBLISH_THROTTLE_MS,
+                ).also { instance = it }
+            }
     }
 }

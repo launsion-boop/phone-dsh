@@ -46,8 +46,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -68,6 +72,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.disclosure.PdshChevron
@@ -75,6 +80,8 @@ import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.nav.PdshBackLevel
 import com.phonedsh.ui.nav.RouteBackLevel
+import com.phonedsh.ui.surface.SettingsCardMargin
+import com.phonedsh.ui.surface.SettingsCardRadius
 import com.phonedsh.ui.surface.SettingsChevron
 import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsNavBar
@@ -416,39 +423,38 @@ private fun BluetoothDevicesListContent(
             .navigationBarsPadding()
             .testTag(UiPageTags.BLUETOOTH_LIST),
         contentPadding = PaddingValues(top = tokens.spacing.cardInset, bottom = HomeMetrics.bubbleRadius),
-        verticalArrangement = Arrangement.spacedBy(HomeMetrics.paragraphGap),
     ) {
             if (alertMessage != null) {
                 item(key = "ble.status.alert") {
-                    Column {
+                    Column(modifier = Modifier.padding(bottom = HomeMetrics.paragraphGap)) {
                         SettingsSectionLabel(
                             title = com.phonedsh.ui.i18n.pdshText("蓝牙状态", "Bluetooth status"),
                             indent = HomeMetrics.contentInset,
                         )
                         SettingsGroupCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(BLUETOOTH_STATUS_ALERT_TAG)
-                                .padding(horizontal = HomeMetrics.chromeInset, vertical = tokens.spacing.cardInset),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetH),
-                        ) {
-                            PdshIconView(
-                                icon = PdshIcon.WARNING,
-                                size = HomeMetrics.processIcon,
-                                tint = tokens.colors.pageWarning,
-                                contentDescription = null,
-                            )
-                            BasicText(
-                                text = alertMessage,
-                                style = type.listItem.copy(
-                                    fontWeight = FontWeight.Medium,
-                                    color = tokens.colors.pageWarning,
-                                ),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(BLUETOOTH_STATUS_ALERT_TAG)
+                                    .padding(horizontal = HomeMetrics.chromeInset, vertical = tokens.spacing.cardInset),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetH),
+                            ) {
+                                PdshIconView(
+                                    icon = PdshIcon.WARNING,
+                                    size = HomeMetrics.processIcon,
+                                    tint = tokens.colors.pageWarning,
+                                    contentDescription = null,
+                                )
+                                BasicText(
+                                    text = alertMessage,
+                                    style = type.listItem.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        color = tokens.colors.pageWarning,
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }
@@ -456,141 +462,153 @@ private fun BluetoothDevicesListContent(
 
             if (facts.message.isNotBlank()) {
                 item(key = "ble.message") {
-                    SettingsGroupCard {
-                        BasicText(
-                            text = facts.message,
-                            style = type.listItem.copy(
-                                color = tokens.colors.textPrimary,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(BLUETOOTH_MESSAGE_TAG)
-                                .padding(horizontal = HomeMetrics.chromeInset, vertical = tokens.spacing.cardInset),
-                        )
+                    Box(modifier = Modifier.padding(bottom = HomeMetrics.paragraphGap)) {
+                        SettingsGroupCard {
+                            BasicText(
+                                text = facts.message,
+                                style = type.listItem.copy(
+                                    color = tokens.colors.textPrimary,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(BLUETOOTH_MESSAGE_TAG)
+                                    .padding(horizontal = HomeMetrics.chromeInset, vertical = tokens.spacing.cardInset),
+                            )
+                        }
                     }
                 }
             }
 
             if (partition.myDevices.isNotEmpty()) {
-                item(key = "ble.section.my") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SettingsSectionLabel(title = "我的设备", indent = HomeMetrics.contentInset)
-                        SettingsGroupCard {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = tokens.spacing.jsonChevronGap),
-                            ) {
-                                partition.myDevices.forEach { device ->
-                                    MyDeviceRow(
-                                        device = device,
-                                        onClick = { onOpenDetail(device.id) },
-                                    )
-                                }
-                            }
-                        }
+                item(key = "ble.section.my.header") {
+                    SettingsSectionLabel(title = "我的设备", indent = HomeMetrics.contentInset)
+                }
+                itemsIndexed(
+                    items = partition.myDevices,
+                    key = { _, device -> "ble.my.${device.id}" },
+                ) { index, device ->
+                    val isLast = index == partition.myDevices.lastIndex
+                    GroupedLazyRowBox(
+                        isFirst = index == 0,
+                        isLast = isLast,
+                        bottomGap = if (isLast) HomeMetrics.paragraphGap else null,
+                    ) {
+                        MyDeviceRow(
+                            device = device,
+                            onClick = { onOpenDetail(device.id) },
+                        )
                     }
                 }
             }
 
             if (partition.discovered.isNotEmpty()) {
-                item(key = "ble.section.discovered") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SettingsSectionLabel(title = "发现的设备", indent = HomeMetrics.contentInset)
-                        SettingsGroupCard {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = tokens.spacing.jsonChevronGap),
-                            ) {
-                                partition.discovered.forEachIndexed { index, device ->
-                                    DiscoveredDeviceRow(
-                                        device = device,
-                                        connectTag = if (index == 0) {
-                                            UiPageTags.BLUETOOTH_CONNECT
-                                        } else {
-                                            "${UiPageTags.BLUETOOTH_CONNECT}.${device.id}"
-                                        },
-                                        onConnect = { onConnect(device.id) },
-                                    )
-                                }
-                            }
-                        }
+                item(key = "ble.section.discovered.header") {
+                    SettingsSectionLabel(title = "发现的设备", indent = HomeMetrics.contentInset)
+                }
+                itemsIndexed(
+                    items = partition.discovered,
+                    key = { _, device -> "ble.disc.${device.id}" },
+                ) { index, device ->
+                    val isLast = index == partition.discovered.lastIndex
+                    GroupedLazyRowBox(
+                        isFirst = index == 0,
+                        isLast = isLast,
+                        bottomGap = if (isLast) HomeMetrics.paragraphGap else null,
+                    ) {
+                        DiscoveredDeviceRow(
+                            device = device,
+                            connectTag = if (index == 0) {
+                                UiPageTags.BLUETOOTH_CONNECT
+                            } else {
+                                "${UiPageTags.BLUETOOTH_CONNECT}.${device.id}"
+                            },
+                            onConnect = { onConnect(device.id) },
+                        )
                     }
                 }
             } else if (partition.myDevices.isEmpty()) {
                 item(key = "ble.section.empty") {
-                    BluetoothEmptyCard(
-                        available = facts.available,
-                        scanning = facts.scanning,
-                        onStartScan = { onScan(true) },
-                    )
+                    Box(modifier = Modifier.padding(bottom = HomeMetrics.paragraphGap)) {
+                        BluetoothEmptyCard(
+                            available = facts.available,
+                            scanning = facts.scanning,
+                            onStartScan = { onScan(true) },
+                        )
+                    }
                 }
             }
 
             if (partition.other.isNotEmpty()) {
-                item(key = "ble.section.other") {
-                    val primaryConnectOccupied = partition.discovered.isNotEmpty()
-                    SettingsGroupCard {
-                        Column(
+                val primaryConnectOccupied = partition.discovered.isNotEmpty()
+                item(key = "ble.section.other.header") {
+                    GroupedLazyRowBox(
+                        isFirst = true,
+                        isLast = !showOtherDevices,
+                        bottomGap = if (!showOtherDevices) HomeMetrics.paragraphGap else null,
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = tokens.spacing.jsonChevronGap),
+                                .defaultMinSize(minHeight = HomeMetrics.homePrimaryButtonHeight)
+                                .clickable(role = Role.Button, onClick = onToggleOtherDevices)
+                                .testTag(BLUETOOTH_OTHER_DISCLOSURE_TAG)
+                                .padding(horizontal = HomeMetrics.chromeInset, vertical = tokens.spacing.badgeInsetH),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = HomeMetrics.homePrimaryButtonHeight)
-                                    .clickable(role = Role.Button, onClick = onToggleOtherDevices)
-                                    .testTag(BLUETOOTH_OTHER_DISCLOSURE_TAG)
-                                    .padding(horizontal = HomeMetrics.chromeInset, vertical = tokens.spacing.badgeInsetH),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
+                            DeviceIconBadge(
+                                icon = PdshIcon.DEVICE_RADIO,
+                                tint = tokens.colors.textSecondary,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(tokens.spacing.codeBlockOuterInsetV),
                             ) {
-                                DeviceIconBadge(
-                                    icon = PdshIcon.DEVICE_RADIO,
-                                    tint = tokens.colors.textSecondary,
+                                BasicText(
+                                    text = UiStrings.BLE_OTHER_DEVICES_COUNT.format(partition.other.size),
+                                    style = type.processBody.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        color = tokens.colors.textPrimary,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(tokens.spacing.codeBlockOuterInsetV),
-                                ) {
-                                    BasicText(
-                                        text = UiStrings.BLE_OTHER_DEVICES_COUNT.format(partition.other.size),
-                                        style = type.processBody.copy(
-                                            fontWeight = FontWeight.Medium,
-                                            color = tokens.colors.textPrimary,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    BasicText(
-                                        text = "未识别到已知设备能力",
-                                        style = type.caption.copy(
-                                            color = tokens.colors.textSecondary,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                PdshChevron(
-                                    expanded = showOtherDevices,
-                                    tint = tokens.colors.textPlaceholder,
+                                BasicText(
+                                    text = "未识别到已知设备能力",
+                                    style = type.caption.copy(
+                                        color = tokens.colors.textSecondary,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (showOtherDevices) {
-                                partition.other.forEachIndexed { index, device ->
-                                    DiscoveredDeviceRow(
-                                        device = device,
-                                        connectTag = if (!primaryConnectOccupied && index == 0) {
-                                            UiPageTags.BLUETOOTH_CONNECT
-                                        } else {
-                                            "${UiPageTags.BLUETOOTH_CONNECT}.${device.id}"
-                                        },
-                                        onConnect = { onConnect(device.id) },
-                                    )
-                                }
-                            }
+                            PdshChevron(
+                                expanded = showOtherDevices,
+                                tint = tokens.colors.textPlaceholder,
+                            )
+                        }
+                    }
+                }
+                if (showOtherDevices) {
+                    itemsIndexed(
+                        items = partition.other,
+                        key = { _, device -> "ble.other.${device.id}" },
+                    ) { index, device ->
+                        val isLast = index == partition.other.lastIndex
+                        GroupedLazyRowBox(
+                            isFirst = false,
+                            isLast = isLast,
+                            bottomGap = if (isLast) HomeMetrics.paragraphGap else null,
+                        ) {
+                            DiscoveredDeviceRow(
+                                device = device,
+                                connectTag = if (!primaryConnectOccupied && index == 0) {
+                                    UiPageTags.BLUETOOTH_CONNECT
+                                } else {
+                                    "${UiPageTags.BLUETOOTH_CONNECT}.${device.id}"
+                                },
+                                onConnect = { onConnect(device.id) },
+                            )
                         }
                     }
                 }
@@ -642,6 +660,39 @@ private fun BluetoothDevicesListContent(
                 }
             }
         }
+}
+
+@Composable
+private fun GroupedLazyRowBox(
+    isFirst: Boolean,
+    isLast: Boolean,
+    bottomGap: Dp? = null,
+    content: @Composable () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val radius = CornerSize(SettingsCardRadius)
+    val shape = RoundedCornerShape(
+        topStart = if (isFirst) radius else ZeroCornerSize,
+        topEnd = if (isFirst) radius else ZeroCornerSize,
+        bottomStart = if (isLast) radius else ZeroCornerSize,
+        bottomEnd = if (isLast) radius else ZeroCornerSize,
+    )
+    var mod = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = SettingsCardMargin)
+    if (bottomGap != null) {
+        mod = mod.padding(bottom = bottomGap)
+    }
+    mod = mod.background(tokens.colors.surface, shape)
+    if (isFirst) {
+        mod = mod.padding(top = tokens.spacing.jsonChevronGap)
+    }
+    if (isLast) {
+        mod = mod.padding(bottom = tokens.spacing.jsonChevronGap)
+    }
+    Column(modifier = mod) {
+        content()
+    }
 }
 
 @Composable

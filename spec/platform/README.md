@@ -18,7 +18,7 @@ Status: P0 骨架（方案 §5.2、§10），契约 `platform-whitelist 1`，MIT
 | 文件 | 内容 |
 |---|---|
 | [README.md](README.md) | 本文件：定位、字段、枚举、覆盖契约、checker 规则、维护流程。 |
-| [whitelist.json](whitelist.json) | 白名单本体：一个数组，每条是一项合法差异（31 条，见 §6）。 |
+| [whitelist.json](whitelist.json) | 白名单本体：一个数组，每条是一项合法差异（34 条，见 §6）。 |
 | [schema/whitelist.schema.json](schema/whitelist.schema.json) | 白名单的 JSON Schema；自足，不用 `$ref`/`$defs`/`anyOf`/`allOf`。 |
 | [schema/divergence-class.schema.json](schema/divergence-class.schema.json) | `divergence_class` 的取值域，枚举与三类定义同文件，防止枚举和定义漂移。 |
 | [golden/](golden/) | 5 条示例：3 条合法（含 1 条 `baseline: not-applicable`）、2 条被拒（各带 `reason` 说明为何被拒）。 |
@@ -157,8 +157,10 @@ Swift 侧**无法承载**的平台机制走例外通道（方案 §5.3-1）：�
 | §9.4 第 3 行 WebView 版本门槛 | `platform.webview-version-gate` | 第 3 行含三个子项，Keystore 子项由 §3.2/§7.3 覆盖，这里新增两条。 |
 | §7.7 `POST_NOTIFICATIONS` 降级 | `platform.post-notifications-degraded` | 拒绝通知只降级呈现，不使承诺失效。 |
 
-另有 1 条不属于必填清单的登记：`platform.battery-exemption-policy`（§7.5，Play 版不申请电池优化
-豁免）。它是 `policy-forbidden` 的唯一实例，保留它是因为「三类枚举」不应有一类是空的。
+另有 2 条不属于必填清单的登记：`platform.battery-exemption-policy`（§7.5，Play 版不申请电池优化
+豁免，`policy-forbidden` 的唯一实例，保留它是因为「三类枚举」不应有一类是空的）；
+`platform.bot-mcp-listener-background`（Bot MCP loopback 监听在 Android 后台/锁屏期间仍可应答，
+iOS 挂起时不可达，见 `spec/bot/v1/mcp-endpoint.md` §10）。
 
 ## 8. checker 强制项
 

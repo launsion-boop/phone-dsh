@@ -207,6 +207,7 @@ internal object ProviderDraftRules {
  */
 internal class ProviderConfigStore(
     private val file: File,
+    private val cacheReads: Boolean = false,
     /**
      * Where a stable failure label goes; the app passes logcat, the JVM suite
      * passes a collector so it can assert the state *and* not touch `android.util.Log`
@@ -214,6 +215,8 @@ internal class ProviderConfigStore(
      */
     private val log: (String) -> Unit = { message -> Log.w(TAG, message) },
 ) {
+    @Volatile
+    private var cachedRead: ProviderStoreRead? = null
 
     /**
      * A fresh install has no model service, so the gateway allow-list was empty and a
@@ -242,6 +245,17 @@ internal class ProviderConfigStore(
 
     /** Reads the document; every failure is its own state, never an empty one. */
     fun read(): ProviderStoreRead {
+        if (cacheReads) {
+            cachedRead?.let { return it }
+        }
+        val result = readFromDisk()
+        if (cacheReads) {
+            cachedRead = result
+        }
+        return result
+    }
+
+    private fun readFromDisk(): ProviderStoreRead {
         if (!file.isFile) return ProviderStoreRead.Empty
         val properties = Properties()
         try {
@@ -466,6 +480,7 @@ internal class ProviderConfigStore(
         if (file.isFile && !file.delete()) {
             ProviderWriteOutcome.Unavailable
         } else {
+            cachedRead = null
             ProviderWriteOutcome.Deleted
         }
     } catch (error: Exception) {
@@ -487,6 +502,7 @@ internal class ProviderConfigStore(
                 log("provider record rename failed")
                 ProviderWriteOutcome.Unavailable
             } else {
+                cachedRead = null
                 ProviderWriteOutcome.Saved
             }
         } catch (error: Exception) {
@@ -570,7 +586,10 @@ internal class ProviderConfigStore(
         @Synchronized
         fun install(context: Context): ProviderConfigStore {
             installed.get()?.let { return it }
-            val created = ProviderConfigStore(File(context.applicationContext.filesDir, FILE_NAME))
+            val created = ProviderConfigStore(
+                file = File(context.applicationContext.filesDir, FILE_NAME),
+                cacheReads = true,
+            )
             installed.set(created)
             return created
         }
