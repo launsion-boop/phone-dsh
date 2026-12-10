@@ -7,7 +7,7 @@ package com.phonedsh.domain.connector.ble
  * This target-only codec does not establish a GATT connection, negotiate the
  * device-task profile, authenticate a peer, or grant access to any tool.
  */
-internal object BleLinkCodec {
+public object BleLinkCodec {
     const val MAX_ENVELOPE = 512
     const val MAX_BODY = 505
     private const val MAX_ATT_VALUE = 244
