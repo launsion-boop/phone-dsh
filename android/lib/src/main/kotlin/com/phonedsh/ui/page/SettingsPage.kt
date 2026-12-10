@@ -1227,6 +1227,16 @@ public fun SettingsPage(
     }
     val permissionSummary = state.phonePermissionSummary ?: UiStrings.UNKNOWN
 
+    if (page == SettingsIndexPage.XIAOZHI_FIRMWARE) {
+        XiaozhiFirmwarePage(
+            facts = XiaozhiFirmwareFacts(),
+            onBack = { page = SettingsIndexPage.ROOT },
+            languageId = preferences.language?.id,
+            modifier = modifier,
+        )
+        return
+    }
+
     androidx.compose.foundation.layout.Column(
         modifier = modifier
             .fillMaxSize()
@@ -1346,6 +1356,7 @@ public fun SettingsPage(
                 embedded = true,
             )
             SettingsIndexPage.LICENSES -> LicensesPage(entries = licenseEntries, embedded = true, onBack = { page = SettingsIndexPage.ROOT })
+            SettingsIndexPage.XIAOZHI_FIRMWARE -> Unit
         }
     }
 }
@@ -1355,7 +1366,8 @@ private enum class SettingsIndexPage(val titleZh: String, val titleEn: String) {
     FONT_SIZE("字号", UiStrings.SETTINGS_ROW_FONT_SIZE_EN),
     CONVERSATION(UiStrings.SETTINGS_ROW_WORK_DETAILS, UiStrings.SETTINGS_ROW_WORK_DETAILS_EN),
     PERMISSION_DEFAULTS(UiStrings.PERMISSION_DEFAULTS_TITLE, UiStrings.PERMISSION_DEFAULTS_TITLE_EN),
-    LICENSES(UiStrings.ABOUT_LICENSES, "Open-source licenses");
+    LICENSES(UiStrings.ABOUT_LICENSES, "Open-source licenses"),
+    XIAOZHI_FIRMWARE("小智固件（仅 DEBUG）", "Xiaozhi firmware (DEBUG)");
 
     fun title(languageId: String?): String = UiStrings.settingsNativeText(languageId, titleZh, titleEn)
 }
@@ -1478,8 +1490,13 @@ private fun SettingsIndexList(
             SettingsIndexEntry("bluetooth", native("蓝牙设备", "Bluetooth devices"), com.phonedsh.ui.icon.PdshIcon.NETWORK, callback = { onNavigate(SettingsDestination.BLUETOOTH) }),
             SettingsIndexEntry("androidAdb", native("Android ADB", "Android ADB"), com.phonedsh.ui.icon.PdshIcon.DEVICE, callback = { onNavigate(SettingsDestination.ANDROID_ADB) }),
             SettingsIndexEntry("xiaozhiFirmware", native("小智固件（仅 DEBUG）", "Xiaozhi firmware (DEBUG)"), com.phonedsh.ui.icon.PdshIcon.NETWORK,
-                value = if (onOpenXiaozhiFirmware == null) UiStrings.UNAVAILABLE else null,
-                enabled = onOpenXiaozhiFirmware != null, callback = onOpenXiaozhiFirmware),
+                callback = {
+                    if (onOpenXiaozhiFirmware != null) {
+                        onOpenXiaozhiFirmware()
+                    } else {
+                        onOpenLocalPage(SettingsIndexPage.XIAOZHI_FIRMWARE)
+                    }
+                }),
         )),
         SettingsIndexSection("conversation", native(UiStrings.SETTINGS_SECTION_CONVERSATION, UiStrings.SETTINGS_SECTION_CONVERSATION_EN), listOf(
             SettingsIndexEntry.menu("appearance", native("外观", UiStrings.SETTINGS_ROW_APPEARANCE_EN), com.phonedsh.ui.icon.PdshIcon.GEAR, appearance,

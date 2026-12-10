@@ -92,7 +92,7 @@ class BotChatPageTest {
         return Harness(model, driver, mutableListOf(), mutableListOf(), mutableListOf())
     }
 
-    private fun fixturesWithApprovalScope(scope: String): JsonObject {
+    private fun fixturesWithApprovalScope(scope: String?): JsonObject {
         val exported = fixtures.members["exported"] as JsonArray
         val rows = exported.values.map { scenarioValue ->
             val scenario = scenarioValue as JsonObject
@@ -103,7 +103,11 @@ class BotChatPageTest {
                 val rowMembers = LinkedHashMap(row.members)
                 val body = row.members["body"] as JsonObject
                 rowMembers["body"] = JsonObject(LinkedHashMap(body.members).apply {
-                    this["alwaysScope"] = JsonString(scope)
+                    if (scope == null) {
+                        remove("alwaysScope")
+                    } else {
+                        this["alwaysScope"] = JsonString(scope)
+                    }
                 })
                 JsonObject(rowMembers)
             }
@@ -351,6 +355,44 @@ class BotChatPageTest {
         compose.onNodeWithTag(BotChatTags.APPROVAL_ONCE).performClick()
         compose.waitForIdle()
         assertEquals(BotApprovalDecision.ALLOW_ONCE, harness.driver.performed.single().decision)
+    }
+
+    private fun assertOnceOnlyFallback(scope: String?) {
+        val driver = FixtureBotChatDriver.fromJson(
+            fixtures = fixturesWithApprovalScope(scope),
+            scenario = "approval",
+        )
+        val model = BotChatModel(
+            context = BotUiContext(botID = "main", botName = "主 Bot"),
+            driver = driver,
+            clock = { now },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            isMainBot = true,
+        )
+        model.start()
+        show(Harness(model, driver, mutableListOf(), mutableListOf(), mutableListOf()))
+        compose.onNodeWithText("此操作不支持持续授权，仅可允许一次或拒绝。").assertIsDisplayed()
+        compose.onNodeWithTag(BotChatTags.APPROVAL_ALWAYS).assertDoesNotExist()
+        val denyBounds = compose.onNodeWithTag(BotChatTags.APPROVAL_DENY).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val allowBounds = compose.onNodeWithTag(BotChatTags.APPROVAL_ONCE).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(allowBounds.left > denyBounds.left)
+    }
+
+    @Test
+    fun `missing alwaysScope falls back to once-only two-button layout`() {
+        assertOnceOnlyFallback(null)
+    }
+
+    @Test
+    fun `empty alwaysScope falls back to once-only two-button layout`() {
+        assertOnceOnlyFallback("")
+    }
+
+    @Test
+    fun `unrecognized alwaysScope falls back to once-only two-button layout`() {
+        assertOnceOnlyFallback("unknown-future-scope")
     }
 
     @Test

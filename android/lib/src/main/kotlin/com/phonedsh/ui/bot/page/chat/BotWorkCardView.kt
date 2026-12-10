@@ -590,7 +590,7 @@ private fun BotApprovalCardView(
     val detail = JsonSupport.string(row.body["detail"])
     val scope = firstString(row.body, "alwaysScope")
         ?: JsonSupport.string(ask["alwaysScope"])
-        ?: "until"
+        ?: "none"
     val key = BotActionKeys.approval(row.id)
     val busy = state.actionStates[key] is BotActionState.Pending
     val failed = state.actionStates[key] as? BotActionState.Failed
@@ -720,11 +720,12 @@ private fun BotApprovalCardView(
                     style = botBodyStyle().copy(color = tokens.colors.textSecondary),
                 )
             }
+            val onceOnly = scope !in setOf("until", "session")
             BasicText(
                 text = when (scope) {
                     "session" -> "始终允许仅对本次对话有效。"
-                    "none" -> "此操作不支持持续授权，仅可允许一次或拒绝。"
-                    else -> "始终允许会在同一授权范围内持续有效。"
+                    "until" -> "始终允许会在同一授权范围内持续有效。"
+                    else -> "此操作不支持持续授权，仅可允许一次或拒绝。"
                 },
                 style = botMetaStyle().copy(color = tokens.colors.textPlaceholder),
             )
@@ -741,7 +742,6 @@ private fun BotApprovalCardView(
                     style = botMetaStyle().copy(color = tokens.colors.pageDanger),
                 )
             }
-            val onceOnly = scope == "none"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_4_PT.dp),
