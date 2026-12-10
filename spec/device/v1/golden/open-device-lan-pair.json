@@ -1,0 +1,249 @@
+{
+  "v": 1,
+  "contract": "pdsh-lan-pair-v1",
+  "schemas": {
+    "request": "spec/device/v1/schema/open-device-lan-pair-request.schema.json",
+    "poll": "spec/device/v1/schema/open-device-lan-pair-poll.schema.json",
+    "response": "spec/device/v1/schema/open-device-lan-pair-response.schema.json"
+  },
+  "request": [
+    {
+      "name": "valid-ascii",
+      "expect": "valid",
+      "payload": "{\"v\":1,\"clientName\":\"Alice iPhone\",\"pairSecret\":\"0123456789abcdef0123456789abcdef\"}",
+      "clientName": "Alice iPhone",
+      "pairSecret": "0123456789abcdef0123456789abcdef"
+    },
+    {
+      "name": "valid-unicode",
+      "expect": "valid",
+      "payload": "{\"v\":1,\"clientName\":\"小明的 iPhone\",\"pairSecret\":\"fedcba9876543210fedcba9876543210\"}",
+      "clientName": "小明的 iPhone",
+      "pairSecret": "fedcba9876543210fedcba9876543210"
+    },
+    {
+      "name": "valid-escapes",
+      "expect": "valid",
+      "payload": "{\"v\":1,\"clientName\":\"He said \\\"hi\\\" \\\\ ok\",\"pairSecret\":\"0123456789abcdef0123456789abcdef\"}",
+      "clientName": "He said \"hi\" \\ ok",
+      "pairSecret": "0123456789abcdef0123456789abcdef"
+    },
+    {
+      "name": "invalid-missing-secret",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"Alice\"}"
+    },
+    {
+      "name": "invalid-secret-uppercase",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"Alice\",\"pairSecret\":\"0123456789ABCDEF0123456789ABCDEF\"}"
+    },
+    {
+      "name": "invalid-secret-short",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"Alice\",\"pairSecret\":\"0123456789abcdef0123456789abcd\"}"
+    },
+    {
+      "name": "invalid-secret-long",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"Alice\",\"pairSecret\":\"0123456789abcdef0123456789abcdef00\"}"
+    },
+    {
+      "name": "invalid-secret-number",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"Alice\",\"pairSecret\":1234}"
+    },
+    {
+      "name": "invalid-extra-member",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"Alice\",\"pairSecret\":\"0123456789abcdef0123456789abcdef\",\"nonce\":\"00\"}"
+    },
+    {
+      "name": "invalid-version",
+      "expect": "invalid",
+      "payload": "{\"v\":2,\"clientName\":\"Alice\",\"pairSecret\":\"0123456789abcdef0123456789abcdef\"}"
+    },
+    {
+      "name": "invalid-client-name-empty",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"\",\"pairSecret\":\"0123456789abcdef0123456789abcdef\"}"
+    },
+    {
+      "name": "invalid-client-name-long",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"pairSecret\":\"0123456789abcdef0123456789abcdef\"}"
+    },
+    {
+      "name": "invalid-client-name-control",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"Alice\\nPhone\",\"pairSecret\":\"0123456789abcdef0123456789abcdef\"}"
+    },
+    {
+      "name": "invalid-duplicate-member",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"clientName\":\"Alice\",\"pairSecret\":\"0123456789abcdef0123456789abcdef\",\"pairSecret\":\"fedcba9876543210fedcba9876543210\"}"
+    },
+    {
+      "name": "invalid-top-level-string",
+      "expect": "invalid",
+      "payload": "\"request\""
+    }
+  ],
+  "poll": [
+    {
+      "name": "valid",
+      "expect": "valid",
+      "payload": "{\"v\":1,\"pairSecret\":\"0123456789abcdef0123456789abcdef\"}",
+      "pairSecret": "0123456789abcdef0123456789abcdef"
+    },
+    {
+      "name": "invalid-missing-secret",
+      "expect": "invalid",
+      "payload": "{\"v\":1}"
+    },
+    {
+      "name": "invalid-secret-uppercase",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"pairSecret\":\"0123456789ABCDEF0123456789ABCDEF\"}"
+    },
+    {
+      "name": "invalid-secret-short",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"pairSecret\":\"0123456789abcdef0123456789abcde\"}"
+    },
+    {
+      "name": "invalid-version",
+      "expect": "invalid",
+      "payload": "{\"v\":0,\"pairSecret\":\"0123456789abcdef0123456789abcdef\"}"
+    },
+    {
+      "name": "invalid-extra-member",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"pairSecret\":\"0123456789abcdef0123456789abcdef\",\"clientName\":\"Alice\"}"
+    },
+    {
+      "name": "invalid-duplicate-member",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"pairSecret\":\"0123456789abcdef0123456789abcdef\",\"pairSecret\":\"fedcba9876543210fedcba9876543210\"}"
+    },
+    {
+      "name": "invalid-empty-object",
+      "expect": "invalid",
+      "payload": "{}"
+    }
+  ],
+  "response": [
+    {
+      "name": "valid-request-pending",
+      "expect": "valid",
+      "payload": "{\"ok\":true,\"status\":\"pending\",\"expiresIn\":60}",
+      "status": "pending"
+    },
+    {
+      "name": "valid-poll-pending",
+      "expect": "valid",
+      "payload": "{\"ok\":true,\"status\":\"pending\"}",
+      "status": "pending"
+    },
+    {
+      "name": "valid-denied",
+      "expect": "valid",
+      "payload": "{\"ok\":true,\"status\":\"denied\"}",
+      "status": "denied"
+    },
+    {
+      "name": "valid-expired",
+      "expect": "valid",
+      "payload": "{\"ok\":true,\"status\":\"expired\"}",
+      "status": "expired"
+    },
+    {
+      "name": "valid-approved-default-port",
+      "expect": "valid",
+      "payload": "{\"ok\":true,\"status\":\"approved\",\"enrollment\":{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}}",
+      "status": "approved",
+      "host": "metalio-000001.local",
+      "port": 443,
+      "pins": [
+        "sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+      ]
+    },
+    {
+      "name": "valid-approved-custom-port",
+      "expect": "valid",
+      "payload": "{\"ok\":true,\"status\":\"approved\",\"enrollment\":{\"v\":1,\"url\":\"https://metalio-000001.local:8443/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\",\"sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}}",
+      "status": "approved",
+      "host": "metalio-000001.local",
+      "port": 8443,
+      "pins": [
+        "sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+        "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      ]
+    },
+    {
+      "name": "valid-error-pair-busy",
+      "expect": "valid",
+      "payload": "{\"ok\":false,\"code\":\"pair_busy\",\"message\":\"another pairing request is active\"}"
+    },
+    {
+      "name": "valid-error-pair-not-found",
+      "expect": "valid",
+      "payload": "{\"ok\":false,\"code\":\"pair_not_found\"}"
+    },
+    {
+      "name": "invalid-unknown-status",
+      "expect": "invalid",
+      "payload": "{\"ok\":true,\"status\":\"maybe\"}"
+    },
+    {
+      "name": "invalid-approved-missing-enrollment",
+      "expect": "invalid",
+      "payload": "{\"ok\":true,\"status\":\"approved\"}"
+    },
+    {
+      "name": "invalid-approved-short-token",
+      "expect": "invalid",
+      "payload": "{\"ok\":true,\"status\":\"approved\",\"enrollment\":{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"short\"}}"
+    },
+    {
+      "name": "invalid-approved-extra-enrollment-member",
+      "expect": "invalid",
+      "payload": "{\"ok\":true,\"status\":\"approved\",\"enrollment\":{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\",\"extra\":1}}"
+    },
+    {
+      "name": "invalid-approved-enrollment-as-string",
+      "expect": "invalid",
+      "payload": "{\"ok\":true,\"status\":\"approved\",\"enrollment\":\"{\\\"v\\\":1,\\\"url\\\":\\\"https://metalio-000001.local/mcp\\\",\\\"pins\\\":[\\\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\\\"],\\\"token\\\":\\\"pdsh_secret_token_0123456789ABCDEF!@#$%\\\"}\"}"
+    },
+    {
+      "name": "invalid-pending-extra-member",
+      "expect": "invalid",
+      "payload": "{\"ok\":true,\"status\":\"pending\",\"host\":\"x\"}"
+    },
+    {
+      "name": "invalid-ok-false-with-status",
+      "expect": "invalid",
+      "payload": "{\"ok\":false,\"status\":\"pending\"}"
+    },
+    {
+      "name": "invalid-error-unknown-code",
+      "expect": "invalid",
+      "payload": "{\"ok\":false,\"code\":\"boom\"}"
+    },
+    {
+      "name": "invalid-empty-object",
+      "expect": "invalid",
+      "payload": "{}"
+    },
+    {
+      "name": "invalid-status-number",
+      "expect": "invalid",
+      "payload": "{\"ok\":true,\"status\":1}"
+    },
+    {
+      "name": "invalid-duplicate-status",
+      "expect": "invalid",
+      "payload": "{\"ok\":true,\"status\":\"pending\",\"status\":\"denied\"}"
+    }
+  ]
+}

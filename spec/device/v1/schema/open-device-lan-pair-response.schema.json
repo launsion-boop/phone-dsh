@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pdsh-lan-pair-v1 POST /pair/request and POST /pair/poll responses",
+  "description": "Closed response objects (open-device.md sec 2.3.1): the request's pending acknowledgement, the poll's pending/denied/expired/approved status, or a pairing error. The approved enrollment member is the same closed pdsh-enroll-v1 object as spec/device/v1/schema/open-device-enrollment.schema.json; it is inlined here because the shared validator has no $ref.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "denied",
+            "expired"
+          ]
+        },
+        "expiresIn": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 300
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "enrollment"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        },
+        "status": {
+          "type": "string",
+          "const": "approved"
+        },
+        "enrollment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "v",
+            "url",
+            "pins",
+            "token"
+          ],
+          "properties": {
+            "v": {
+              "type": "integer",
+              "const": 1
+            },
+            "url": {
+              "type": "string",
+              "minLength": 12,
+              "maxLength": 260,
+              "pattern": "^https://[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?::(?!443/)[1-9][0-9]{0,4})?/mcp$"
+            },
+            "pins": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^sha256/[A-Za-z0-9+/]{43}=$"
+              }
+            },
+            "token": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "code"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": false
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "bad_request",
+            "unsupported_media_type",
+            "pair_busy",
+            "pair_not_found"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      }
+    }
+  ]
+}

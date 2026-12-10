@@ -1,0 +1,147 @@
+{
+  "v": 1,
+  "contract": "pdsh-enroll-v1",
+  "schema": "spec/device/v1/schema/open-device-enrollment.schema.json",
+  "maxPayloadBytes": 512,
+  "cases": [
+    {
+      "name": "valid-default-port",
+      "expect": "valid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}",
+      "host": "metalio-000001.local",
+      "port": 443,
+      "pins": [
+        "sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+      ],
+      "token": "pdsh_secret_token_0123456789ABCDEF!@#$%"
+    },
+    {
+      "name": "valid-custom-port",
+      "expect": "valid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local:8443/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\",\"sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}",
+      "host": "metalio-000001.local",
+      "port": 8443,
+      "pins": [
+        "sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+        "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      ],
+      "token": "pdsh_secret_token_0123456789ABCDEF!@#$%"
+    },
+    {
+      "name": "valid-multi-label-host",
+      "expect": "valid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-a1b2c3.dsh.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}",
+      "host": "metalio-a1b2c3.dsh.local",
+      "port": 443,
+      "pins": [
+        "sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+      ],
+      "token": "pdsh_secret_token_0123456789ABCDEF!@#$%"
+    },
+    {
+      "name": "invalid-extra-member",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\",\"extra\":1}"
+    },
+    {
+      "name": "invalid-missing-token",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"]}"
+    },
+    {
+      "name": "invalid-version-two",
+      "expect": "invalid",
+      "payload": "{\"v\":2,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-version-string",
+      "expect": "invalid",
+      "payload": "{\"v\":\"1\",\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-http-scheme",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"http://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-uppercase-host",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://Metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-ip-literal",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://192.168.1.5/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-explicit-443",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local:443/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-port-leading-zero",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local:08443/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-wrong-path",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/x\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-alabel",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://xn--metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-pin-prefix",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"md5/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-pin-unpadded",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuF\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-duplicate-pins",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\",\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-three-pins",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\",\"sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-short-token",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"short_token_0123456789ABCDEFGHI\"}"
+    },
+    {
+      "name": "invalid-token-with-space",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh secret token 0123456789ABCDEFGHIJ\"}"
+    },
+    {
+      "name": "invalid-oversized-payload",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+    },
+    {
+      "name": "invalid-duplicate-member",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pair\":0,\"pair\":0,\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\"}"
+    },
+    {
+      "name": "invalid-trailing-comma",
+      "expect": "invalid",
+      "payload": "{\"v\":1,\"url\":\"https://metalio-000001.local/mcp\",\"pins\":[\"sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\"],\"token\":\"pdsh_secret_token_0123456789ABCDEF!@#$%\",}"
+    },
+    {
+      "name": "invalid-top-level-array",
+      "expect": "invalid",
+      "payload": "[1]"
+    }
+  ]
+}
