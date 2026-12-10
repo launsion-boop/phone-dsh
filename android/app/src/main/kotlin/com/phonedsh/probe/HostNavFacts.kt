@@ -268,6 +268,8 @@ internal fun buildNavFacts(
         readings = readings.permissions,
         asked = readings.permissionAsks,
         inFlight = readings.permissionInFlight,
+        enabled = phoneCapabilityEnabled,
+        hiddenCapabilities = hiddenPhoneCapabilities,
     )
     val visibleStatuses = phonePermissions.statuses?.filterKeys { it !in hiddenPhoneCapabilities }
     val phonePermissionSummary = visibleStatuses?.takeIf { it.isNotEmpty() }?.let { statuses ->
@@ -404,6 +406,7 @@ internal fun buildNavFacts(
             versionName = BuildConfig.VERSION_NAME + " · " + BuildConfig.SIGNING_NOTICE,
             buildNumber = BuildConfig.VERSION_CODE.toString(),
             rawVersionName = BuildConfig.VERSION_NAME,
+            showShortcuts = showShortcuts,
             engineStarted = engineFact,
             // The platform appendix reads are the same three this file always had.
             platform = SettingsPlatformFacts(

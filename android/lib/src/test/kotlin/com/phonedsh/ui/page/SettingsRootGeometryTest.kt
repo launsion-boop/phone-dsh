@@ -57,32 +57,34 @@ class SettingsRootGeometryTest {
     @Test
     fun `root rows are 62 pt and the separator stays inside the row`() {
         show()
-        val model = compose.onNodeWithTag(row("modelProvider")).getUnclippedBoundsInRoot()
-        val tono = compose.onNodeWithTag(row("tonoAccount")).getUnclippedBoundsInRoot()
-        val presets = compose.onNodeWithTag(row("agentPresets")).getUnclippedBoundsInRoot()
+        val model = compose.onNodeWithTag(row("me.modelProvider")).getUnclippedBoundsInRoot()
+        val presets = compose.onNodeWithTag(row("me.agentPresets")).getUnclippedBoundsInRoot()
+        val plugins = compose.onNodeWithTag(row("me.pluginsTools")).getUnclippedBoundsInRoot()
 
         assertEquals(62.0f, (model.bottom - model.top).value, 0.01f)
-        assertEquals(62.0f, (tono.bottom - tono.top).value, 0.01f)
         assertEquals(62.0f, (presets.bottom - presets.top).value, 0.01f)
+        assertEquals(62.0f, (plugins.bottom - plugins.top).value, 0.01f)
         // The row pitch is the row height: the 1 pt separator is painted inside
         // the tagged node, not appended below it.
-        assertEquals(model.bottom.value, tono.top.value, 0.01f)
-        assertEquals(tono.bottom.value, presets.top.value, 0.01f)
+        assertEquals(model.bottom.value, presets.top.value, 0.01f)
+        assertEquals(presets.bottom.value, plugins.top.value, 0.01f)
     }
 
     @Test
     fun `a titled group starts 57 pt below the previous row`() {
         show()
-        val lastModelsRow = compose.onNodeWithTag(row("pluginsTools")).getUnclippedBoundsInRoot()
-        val firstPermissionsRow = compose.onNodeWithTag(row("permissionDefaults")).getUnclippedBoundsInRoot()
-        val header = compose.onNodeWithTag(SETTINGS_INDEX_GROUP_PREFIX + "permissionsPrivacy")
+        // Agent 浏览器 is the last row of 模型与智能体 (the built-in browser row
+        // kept from #256 sits after 插件与工具).
+        val lastModelsRow = compose.onNodeWithTag(row("me.builtInBrowser")).getUnclippedBoundsInRoot()
+        val firstDevicesRow = compose.onNodeWithTag(row("me.devices")).getUnclippedBoundsInRoot()
+        val header = compose.onNodeWithTag(SETTINGS_INDEX_GROUP_PREFIX + "me.devicesConnections")
             .getUnclippedBoundsInRoot()
 
-        assertEquals(57.0f, (firstPermissionsRow.top - lastModelsRow.bottom).value, 0.01f)
+        assertEquals(57.0f, (firstDevicesRow.top - lastModelsRow.bottom).value, 0.01f)
         // The header text lives inside that band, not above or below it.
         assertEquals(lastModelsRow.bottom.value, header.top.value, 0.01f)
-        assertEquals(firstPermissionsRow.top.value, header.bottom.value, 0.01f)
-        val headerText = compose.onNodeWithText(UiStrings.SETTINGS_SECTION_PERMISSIONS_PRIVACY)
+        assertEquals(firstDevicesRow.top.value, header.bottom.value, 0.01f)
+        val headerText = compose.onNodeWithText("设备与连接")
             .getUnclippedBoundsInRoot()
         assertTrue(headerText.top >= header.top)
         assertTrue(headerText.bottom <= header.bottom)
@@ -92,15 +94,13 @@ class SettingsRootGeometryTest {
     }
 
     @Test
-    fun `the first titled section keeps the measured first-section header block`() {
+    fun `the first titled section keeps the measured titled-section header block`() {
         show()
-        val header = compose.onNodeWithTag(SETTINGS_INDEX_GROUP_PREFIX + "modelsAgents")
+        val accountRow = compose.onNodeWithTag(row("me.tonoAccount")).getUnclippedBoundsInRoot()
+        val header = compose.onNodeWithTag(SETTINGS_INDEX_GROUP_PREFIX + "me.modelsAgents")
             .getUnclippedBoundsInRoot()
-        assertEquals(
-            SettingsMetrics.ROOT_FIRST_SECTION_HEIGHT_PT,
-            (header.bottom - header.top).value,
-            0.5f,
-        )
+        assertEquals(accountRow.bottom.value, header.top.value, 0.5f)
+        assertEquals(57.0f, (header.bottom - header.top).value, 0.5f)
     }
 
     @Test

@@ -418,14 +418,11 @@ public fun NativeWorkbenchPage(
         rootTag = UiPageTags.WORKBENCH_ROOT,
         modifier = modifier,
         actions = {
-            BasicText(
-                text = UiStrings.WORKBENCH_DONE,
-                style = type.listItem.copy(color = tokens.colors.pageAccent),
-                modifier = Modifier
-                    .testTag(UiPageTags.WORKBENCH_DONE)
-                    .clickable(role = Role.Button, onClick = onDone)
-                    .semantics { contentDescription = UiStrings.WORKBENCH_DONE }
-                    .padding(tokens.spacing.iconText),
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                onClick = onDone,
+                a11yLabel = UiStrings.WORKBENCH_DONE,
+                tag = UiPageTags.WORKBENCH_DONE,
             )
         },
     ) {
@@ -939,7 +936,6 @@ private val UiColors.sessionCodeBanner get() = codeBanner
 internal object NativeWorkbenchPageTokens {
     val refs: List<String> = listOf(
         "colors.borderList",
-        "colors.pageAccent",
         "colors.pageDanger",
         "colors.pageWarning",
         "colors.sessionCode",

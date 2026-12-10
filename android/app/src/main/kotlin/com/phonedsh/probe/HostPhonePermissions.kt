@@ -91,26 +91,16 @@ internal fun phonePermissionsFacts(
     readings: HostPermissionReadings,
     asked: Set<String> = emptySet(),
     inFlight: PhoneCapability? = null,
+    enabled: Set<PhoneCapability> = emptySet(),
+    hiddenCapabilities: Set<PhoneCapability> = emptySet(),
 ): PhonePermissionsFacts =
     PhonePermissionsFacts(
         statuses = phonePermissionStatuses(readings, asked),
-        // This host has no capability-enable store: the page's switch is the app's
-        // own on/off and nothing turns one on, so an empty set here means "nothing is
-        // enabled", not "nothing was read". A status that stops permitting use clears
-        // the toggle in the page's own projection.
-        enabled = emptySet(),
-        // The one real request this host can have in flight: `null` except between a
-        // 继续 and the platform's answer, which is exactly what the page's
-        // `requesting` means — and what disarms the row while the dialog is up.
+        enabled = enabled,
         requesting = inFlight,
-        // No capability-use audit on this host; see the file comment. `null` is the
-        // page's 宿主没有报告使用审计, which is a different statement from an empty
-        // list's 暂无使用记录.
         audit = null,
-        // The request half: for which of the 22 rows a system dialog can be raised at
-        // all. Reported for every capability (`PhonePermissionRequests.kt`), so a row
-        // with no request path can never render 请求.
         grantRoutes = phoneGrantRoutes(readings),
+        hiddenCapabilities = hiddenCapabilities,
     )
 
 /**

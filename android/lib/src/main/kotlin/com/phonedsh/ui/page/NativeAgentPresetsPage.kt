@@ -437,7 +437,7 @@ private fun AgentPresetsBody(
                 }
             }
             itemsIndexed(items = presets, key = { _, row -> row.id }) { index, row ->
-                if (index == 0) Spacer(Modifier.height(32.dp))
+                if (index == 0) Spacer(Modifier.height(com.phonedsh.ui.HomeMetrics.chromeInset * 2))
                 AgentPresetCard(
                     row = row,
                     first = index == 0, last = index == presets.lastIndex,
@@ -498,15 +498,16 @@ private fun AgentPresetCard(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val zeroDp = com.phonedsh.ui.HomeMetrics.BUBBLE_TOP_TRAILING_RADIUS_PT.dp
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(UiPageTags.AGENT_PRESETS_ROW_PREFIX + row.id)
             .background(tokens.colors.surface, RoundedCornerShape(
-                topStart = if (first) tokens.radius.card else 0.dp,
-                topEnd = if (first) tokens.radius.card else 0.dp,
-                bottomStart = if (last) tokens.radius.card else 0.dp,
-                bottomEnd = if (last) tokens.radius.card else 0.dp,
+                topStart = if (first) tokens.radius.card else zeroDp,
+                topEnd = if (first) tokens.radius.card else zeroDp,
+                bottomStart = if (last) tokens.radius.card else zeroDp,
+                bottomEnd = if (last) tokens.radius.card else zeroDp,
             ))
             .padding(tokens.spacing.cardInset),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
@@ -635,10 +636,10 @@ private fun PresetDocumentPanel(
                         .weight(1f)
                         .semantics { heading() },
                 )
-                SessionTextAction(
-                    label = UiStrings.SETTINGS_DONE,
+                com.phonedsh.ui.surface.SettingsNavIconAction(
+                    icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
                     onClick = onClose,
-                    tone = SessionActionTone.ACCENT,
+                    a11yLabel = UiStrings.SETTINGS_DONE,
                 )
             }
             Box(
@@ -677,8 +678,8 @@ internal object NativeAgentPresetsPageTokens {
     val refs: List<String> = listOf(
         UiTokenNames.COLORS_PRIMARY,
         UiTokenNames.COLORS_SECONDARY,
+        UiTokenNames.COLORS_SURFACE,
         UiTokenNames.COLORS_TERTIARY,
-        UiTokenNames.COLORS_BORDER,
         UiTokenNames.COLORS_ACCENT,
         UiTokenNames.COLORS_WARNING,
         UiTokenNames.COLORS_DANGER,
@@ -693,7 +694,6 @@ internal object NativeAgentPresetsPageTokens {
         UiTokenNames.SPACING_BADGE_INSET_V,
         UiTokenNames.SPACING_CARD_INSET,
         UiTokenNames.RADIUS_CARD,
-        UiTokenNames.STROKE_HAIRLINE,
         UiTokenNames.GEOMETRY_PAGE_OUTER_MARGIN_H,
         UiTokenNames.GEOMETRY_PAGE_ROW_MIN_HEIGHT,
         UiTokenNames.GEOMETRY_CARD_OUTER_MARGIN_V,

@@ -44,12 +44,7 @@ public fun PermissionDefaultsPage(
             item(key = "permission-defaults") {
                 Column {
                     com.phonedsh.ui.surface.SettingsSectionLabel(
-                        title = UiStrings.settingsNativeText(
-                            state.languageId,
-                            UiStrings.PERMISSION_DEFAULTS_NOTE,
-                            UiStrings.PERMISSION_DEFAULTS_SCOPE_EN,
-                        ),
-                        modifier = Modifier.testTag(PERMISSION_DEFAULTS_NOTE_TAG),
+                        title = com.phonedsh.ui.i18n.pdshText("默认权限", "Default permission"),
                     )
                     SettingsGroupCard {
                         state.statusMessage?.let { message ->
@@ -77,6 +72,14 @@ public fun PermissionDefaultsPage(
                             }
                         }
                     }
+                    SettingsFootnoteRow(
+                        text = UiStrings.settingsNativeText(
+                            state.languageId,
+                            UiStrings.PERMISSION_DEFAULTS_NOTE,
+                            UiStrings.PERMISSION_DEFAULTS_SCOPE_EN,
+                        ),
+                        modifier = Modifier.testTag(PERMISSION_DEFAULTS_NOTE_TAG),
+                    )
                 }
             }
         }

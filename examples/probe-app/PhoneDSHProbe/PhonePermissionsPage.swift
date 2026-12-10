@@ -31,8 +31,11 @@ struct PhonePermissionsPage: View {
                     .navigationTitle("手机权限")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("完成") { dismiss() }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button { dismiss() } label: {
+                                Image(systemName: "checkmark")
+                            }
+                            .accessibilityLabel("完成")
                         }
                     }
             }

@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -374,11 +375,10 @@ public fun WorkspaceFoldersPage(
             // white fill visible only through its shadow; title ink #2F5BFF =
             // `colors.pageAccent`). The empty state below carries the longer
             // 添加工作文件夹 call to action.
-            PageBarCapsule(
-                description = UiStrings.WORKSPACE_ADD,
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.PLUS,
                 onClick = onBeginCreate,
-                insetH = com.phonedsh.ui.SettingsMetrics.WORKSPACE_TOOLBAR_TEXT_INSET_H_PT.dp,
-                elevation = com.phonedsh.ui.SettingsMetrics.WORKSPACE_TOOLBAR_SHADOW_ELEVATION_PT.dp,
+                a11yLabel = UiStrings.WORKSPACE_ADD,
                 enabled = state.canWrite,
                 tag = UiPageTags.WORKSPACE_NEW,
             )
@@ -499,6 +499,7 @@ private fun EmptyWorkspace(
                 .fillMaxWidth()
                 .padding(top = tokens.spacing.badgeInsetV),
         )
+        val ctaShape = RoundedCornerShape(tokens.radius.card)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -511,7 +512,8 @@ private fun EmptyWorkspace(
                     end = tokens.geometry.pageOuterMarginH * 2,
                 )
                 .height(SessionsMetrics.ctaHeight)
-                .background(tokens.colors.pageAccent, RoundedCornerShape(tokens.radius.card))
+                .clip(ctaShape)
+                .background(tokens.colors.pageAccent, ctaShape)
                 .clickable(enabled = canWrite, role = Role.Button, onClick = onCreate)
                 .testTag(UiPageTags.WORKSPACE_ADD_FOLDER)
                 .semantics { contentDescription = UiStrings.WORKSPACE_ADD_FOLDER },
