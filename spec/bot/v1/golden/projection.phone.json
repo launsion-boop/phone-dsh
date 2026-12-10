@@ -2095,6 +2095,229 @@
             "type": "approval.requested"
           }
         ]
+      },
+      {
+        "expected": {
+          "cursor": 2,
+          "display": {
+            "card-dc-1": {
+              "renderable": true,
+              "surface": "device-connect-card",
+              "wire": {
+                "kind": "send-message",
+                "type": "widget"
+              }
+            }
+          },
+          "origins": {
+            "card-dc-1": {
+              "eventId": "evt-dc-1",
+              "kind": "ui"
+            }
+          },
+          "rows": [
+            {
+              "body": {
+                "candidates": [
+                  {
+                    "address": "192.168.1.22",
+                    "category": "tv",
+                    "connectable": true,
+                    "id": "tv:192.168.1.22:5555",
+                    "name": "卧室电视",
+                    "port": 5555,
+                    "transport": "adb"
+                  }
+                ],
+                "cardKey": "dc-refresh-1",
+                "cardType": "device_connect",
+                "connected": [],
+                "fallbackText": "发现附近设备：卧室电视。",
+                "scannedCategories": [
+                  "tv",
+                  "ble"
+                ],
+                "title": "发现附近设备",
+                "type": "widget"
+              },
+              "botID": "main",
+              "createdAt": 10000,
+              "id": "card-dc-1",
+              "kind": "sendMessage",
+              "provenance": {
+                "eventIDs": [
+                  "evt-dc-1",
+                  "evt-dc-2"
+                ],
+                "tainted": false,
+                "trust": "model"
+              },
+              "seq": 10000001,
+              "streaming": false,
+              "updatedSeq": 2
+            }
+          ],
+          "tombstones": []
+        },
+        "name": "device-connect-refresh-append-only",
+        "source": "spec/bot/v1/projection.md#8",
+        "uiEvents": [
+          {
+            "commitSeq": 1,
+            "data": {
+              "candidates": [],
+              "cardKey": "dc-refresh-1",
+              "cardType": "device_connect",
+              "connected": [],
+              "fallbackText": "暂未发现附近新设备。",
+              "id": "card-dc-1",
+              "scannedCategories": [
+                "tv",
+                "ble"
+              ],
+              "title": "发现附近设备",
+              "troubleshooting": [
+                {
+                  "action": "rescan",
+                  "code": "rescan",
+                  "label": "重新扫描"
+                }
+              ]
+            },
+            "eventId": "evt-dc-1",
+            "origin": {
+              "kind": "local",
+              "source": "mcp"
+            },
+            "principal": {
+              "botId": "main",
+              "capabilities": [],
+              "kind": "chat",
+              "sessionId": "gb-main"
+            },
+            "schemaVersion": 1,
+            "time": 10000,
+            "traceId": "trace-dc-1",
+            "type": "card.presented"
+          },
+          {
+            "commitSeq": 2,
+            "data": {
+              "candidates": [
+                {
+                  "address": "192.168.1.22",
+                  "category": "tv",
+                  "connectable": true,
+                  "id": "tv:192.168.1.22:5555",
+                  "name": "卧室电视",
+                  "port": 5555,
+                  "transport": "adb"
+                }
+              ],
+              "cardKey": "dc-refresh-1",
+              "cardType": "device_connect",
+              "connected": [],
+              "fallbackText": "发现附近设备：卧室电视。",
+              "id": "card-dc-refresh-2",
+              "scannedCategories": [
+                "tv",
+                "ble"
+              ],
+              "title": "发现附近设备"
+            },
+            "eventId": "evt-dc-2",
+            "ignorable": true,
+            "origin": {
+              "kind": "local",
+              "source": "card-bridge"
+            },
+            "principal": {
+              "botId": "main",
+              "capabilities": [],
+              "kind": "chat",
+              "sessionId": "gb-main"
+            },
+            "schemaVersion": 1,
+            "time": 15000,
+            "traceId": "trace-dc-2",
+            "type": "device_connect.refresh"
+          }
+        ]
+      },
+      {
+        "expected": {
+          "cursor": 1,
+          "display": {
+            "card-future-1": {
+              "renderable": true,
+              "surface": "bubble",
+              "wire": {
+                "kind": "send-message",
+                "type": "text"
+              }
+            }
+          },
+          "origins": {
+            "card-future-1": {
+              "eventId": "evt-future-card",
+              "kind": "ui"
+            }
+          },
+          "rows": [
+            {
+              "body": {
+                "fallbackText": "未来卡片的文本回退",
+                "text": "未来卡片的文本回退",
+                "title": "未来卡片",
+                "type": "text"
+              },
+              "botID": "main",
+              "createdAt": 20000,
+              "id": "card-future-1",
+              "kind": "sendMessage",
+              "provenance": {
+                "eventIDs": [
+                  "evt-future-card"
+                ],
+                "tainted": false,
+                "trust": "model"
+              },
+              "role": "assistant",
+              "seq": 20000001,
+              "streaming": false,
+              "updatedSeq": 1
+            }
+          ],
+          "tombstones": []
+        },
+        "name": "unknown-card-fallback-text",
+        "source": "spec/bot/v1/projection.md#6.3",
+        "uiEvents": [
+          {
+            "commitSeq": 1,
+            "data": {
+              "cardType": "future_widget_v2",
+              "fallbackText": "未来卡片的文本回退",
+              "id": "card-future-1",
+              "title": "未来卡片"
+            },
+            "eventId": "evt-future-card",
+            "origin": {
+              "kind": "local",
+              "source": "mcp"
+            },
+            "principal": {
+              "botId": "main",
+              "capabilities": [],
+              "kind": "chat",
+              "sessionId": "gb-main"
+            },
+            "schemaVersion": 1,
+            "time": 20000,
+            "traceId": "trace-future-card",
+            "type": "card.presented"
+          }
+        ]
       }
     ],
     "history": [

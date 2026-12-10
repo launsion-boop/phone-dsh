@@ -796,7 +796,7 @@ struct BotChatPage: View {
                 previewTarget = .workspaceFile(path)
             }
         }
-        return actions
+        return resolvedDeviceConnectActions(actions)
     }
 
     private var composerDock: some View {
@@ -1668,4 +1668,13 @@ private final class BotTranscriptScrollRequest {
     var target: AnyHashable = AnyHashable("bot-transcript-tail")
     var anchor: UnitPoint = .bottom
     var generation: UInt64 = 0
+}
+
+private extension BotChatPage {
+    func resolvedDeviceConnectActions(_ base: BotCardActions) -> BotCardActions {
+        var actions = base
+        if actions.selectBot == nil { actions.selectBot = onSelectBot }
+        if actions.openDeviceDiscover == nil { actions.openDeviceDiscover = onConnectDevice }
+        return actions
+    }
 }

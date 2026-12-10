@@ -1339,5 +1339,226 @@
         "error": "show_next_steps 需要 2–4 个有效 steps。"
       }
     }
-  ]
+  ],
+  "deviceConnect": {
+    "valid": [
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "query": "电视",
+          "categories": [
+            "tv",
+            "lan"
+          ],
+          "timeout_ms": 4000
+        },
+        "result": {
+          "ok": true,
+          "card": {
+            "cardType": "device_connect",
+            "title": "发现附近设备",
+            "fallbackText": "已连接 客厅电视；发现附近设备：卧室电视、Metalio E-Ink 4 Plus。",
+            "query": "电视",
+            "scannedCategories": [
+              "tv",
+              "lan"
+            ],
+            "connected": [
+              {
+                "id": "adb:192.168.1.10:5555",
+                "name": "客厅电视",
+                "category": "tv",
+                "transport": "adb",
+                "botId": "bot-tv-living",
+                "online": true,
+                "endpoint": "192.168.1.10:5555"
+              }
+            ],
+            "candidates": [
+              {
+                "id": "tv:192.168.1.22:5555",
+                "name": "卧室电视",
+                "category": "tv",
+                "transport": "adb",
+                "address": "192.168.1.22",
+                "port": 5555,
+                "connectable": true
+              },
+              {
+                "id": "lan:metalio-000001.local:8443",
+                "name": "Metalio E-Ink 4 Plus",
+                "category": "metalio",
+                "transport": "open_device",
+                "address": "metalio-000001.local",
+                "port": 8443,
+                "connectable": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "categories": [
+            "tv",
+            "ble"
+          ]
+        },
+        "result": {
+          "ok": true,
+          "card": {
+            "cardType": "device_connect",
+            "title": "发现附近设备",
+            "fallbackText": "暂未发现附近新设备。",
+            "scannedCategories": [
+              "tv",
+              "ble"
+            ],
+            "connected": [],
+            "candidates": [],
+            "troubleshooting": [
+              {
+                "code": "bluetooth",
+                "label": "确认设备已开机并开启手机蓝牙"
+              },
+              {
+                "code": "same_wifi",
+                "label": "确认与手机连接同一 Wi-Fi 并开启网络调试"
+              },
+              {
+                "code": "manual_ip",
+                "label": "手动输入 IP 连接",
+                "action": "open_manual_adb"
+              },
+              {
+                "code": "rescan",
+                "label": "重新扫描",
+                "action": "rescan"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "categories": [
+            "unsupported"
+          ]
+        },
+        "result": {
+          "ok": false,
+          "errorCode": "category_unsupported"
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "timeout_ms": 500
+        },
+        "result": {
+          "ok": false,
+          "errorCode": "timeout_out_of_range"
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "timeout_ms": 1500.5
+        },
+        "result": {
+          "ok": false,
+          "errorCode": "timeout_not_integer"
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "query": 123
+        },
+        "result": {
+          "ok": false,
+          "errorCode": "query_not_string"
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "result": {
+          "ok": false,
+          "errorCode": "query_too_long"
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "query": "📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺📺a"
+        },
+        "result": {
+          "ok": false,
+          "errorCode": "query_too_long"
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "categories": []
+        },
+        "result": {
+          "ok": false,
+          "errorCode": "categories_empty"
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {
+          "categories": "tv"
+        },
+        "result": {
+          "ok": false,
+          "errorCode": "categories_not_array"
+        }
+      }
+    ],
+    "schemaInvalid": [
+      {
+        "tool": "DiscoverDevices",
+        "args": {},
+        "result": {
+          "ok": true,
+          "card": {
+            "cardType": "device_connect",
+            "unknownField": true
+          }
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {},
+        "result": {
+          "ok": true,
+          "card": {
+            "title": "缺少 cardType"
+          }
+        }
+      },
+      {
+        "tool": "DiscoverDevices",
+        "args": {},
+        "result": {
+          "ok": true,
+          "card": {
+            "cardType": "device_connect",
+            "title": "空 fallbackText",
+            "fallbackText": ""
+          }
+        }
+      }
+    ]
+  }
 }

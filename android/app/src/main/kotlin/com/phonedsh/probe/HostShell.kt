@@ -1462,6 +1462,7 @@ internal fun HostShell(
                                 engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(id))
                             } else notice = "找不到这个 Bot"
                         },
+                        onRescanDeviceConnect = engine::refreshDeviceConnectCard,
                         botNextSteps = engine.botNextSteps,
                         botContext = botPlatform?.context
                             ?: com.phonedsh.ui.bot.state.BotUiContext(

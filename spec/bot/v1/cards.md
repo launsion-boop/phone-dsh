@@ -201,3 +201,39 @@ so the Worker's model-visible failure text does not fork. `<path>` is `options[<
   `SendToUser`. The flag itself never appears in the card payload or the `card.presented` event.
 - The durable `card.presented` event adds `card`, `id` (`card-<uuid>`), `tool` and `callId` around
   the same payload; a failed build writes no event (`BotMCPRuntime.swift:1368-1396`).
+
+## 10. `device_connect` (phone-only additive card, emitted by `DiscoverDevices`)
+
+- Owned by P26/P27 as a phone-only additive `cardType` (`isPhoneP0 = false`, excluded from upstream P0 golden counts so existing P0 vectors stay unchanged).
+- Built strictly by the host (`DiscoverDevices` execution or client-local `device_connect.refresh` — never model-constructed):
+  - `cardType`: `"device_connect"`
+  - `title`: non-empty string (default `"发现附近设备"`)
+  - `fallbackText`: **required** non-empty human-readable summary string derived deterministically from `(connected, candidates)` (lists up to 4 connected/candidate device names, or `"暂未发现附近新设备。"` when both are empty). Used for graceful text degradation on clients that do not recognize a widget card type and as the companion rollback fallback text.
+  - `cardKey`: optional stable card key (≤ 64 UTF-16 units) used by append-only `device_connect.refresh` events to update the card row in place on replay and restart.
+  - `query`: optional trimmed user query (≤ 80 UTF-16 units)
+  - `scannedCategories`: array of scanned category keys (`"tv"`, `"ble"`, `"lan"`)
+  - `connected`: array of at most 16 devices that currently have a **live active connection/transport** reported by the host's live connection registry (`{id, name, category, transport, botId?, bound?, online, endpoint?}`).
+  - `candidates`: array of at most 16 live-discovered reachable devices (`{id, name, category, transport, address?, port?, peripheralId?, bound?, online?, connectable}`).
+  - `troubleshooting`: optional array of at most 4 compact recovery items (`{code, label, action?}`, `label` ≤ 32 chars, `action` ∈ `["open_manual_adb", "open_discover", "open_ble_settings", "rescan"]`). Populated whenever `candidates` is empty (filtered to `scannedCategories`, always including `{code:"rescan", label:"重新扫描", action:"rescan"}` within the 4-item cap), OR whenever the host reports a blocking scan status such as missing BLE scan permission (`code: "permission_required"`, `action: "open_ble_settings"`).
+- **Explicit `bound` vs `connected` vs `online` semantics**:
+  - **`bound`**: the device has a paired Bot record in the host's device-Bot registry (optional `bound: true/false`, with `botId` populated when a dedicated device Bot exists). A bound device MAY be offline.
+  - **`connected`**: the device currently has an **active live transport or session** in the host's live connection registry (iOS `BLEDeviceStore` connected state / `DeviceSessionCoordinator.onlineDevices`; Android `AndroidBleDevices` `CONNECTED` / `AndroidAdbHost` active `Connected`). Offline bound devices MUST NOT be falsely placed in `connected[]`.
+  - **`online`**: the device is currently reachable / observed live (both iOS and Android cards MUST render the `online` dot indicator on `connected[]` rows). When an offline bound device is rediscovered live, it appears in `candidates[]` with `connectable: true` (and `bound: true` when known) so the user can reconnect it.
+- Allowed `category` values: `"tv"`, `"ble"`, `"lan"`, `"board"`, `"metalio"`.
+- Allowed `transport` values: `"adb"`, `"ble"`, `"lan_mcp"`, `"open_device"`.
+- Multi-device & live-scan invariant: `DiscoverDevices` MUST always execute live discovery across `scannedCategories` (including a real-time BLE scan lease on Android, reporting `permission_required` instead of an empty list when BLE scan permission or API ≤ 30 location is unavailable) even when matching devices are already connected, and emit both `connected[]` (`去对话` when `botId` is present) and `candidates[]` (`连接` via `connectRoute`) together on the same card without collapsing multiple devices of the same type.
+- Client-local interactive actions (no LLM turn):
+  - `去对话`: switches directly to the bound device Bot (`botId`).
+  - `连接`: routes through `BotDeviceConnectCardBuilder.connectRoute(category, transport, name, address)` (`direct_adb`, `direct_ble`, `open_metalio_qr`, `open_lan_mcp_connect`) into the native connection sheet/page.
+  - `重新扫描`: runs one client-local live scan via `BotDeviceDiscoveryHost` without burning an LLM turn, then appends **one** durable `device_connect.refresh` event (`ignorable: true`, `origin: {kind:"local", source:"card-bridge"}`, carrying the card's `id`/`cardKey` and updated card snapshot — never one event per scan tick) and updates the companion fallback row so replay and restart render the latest snapshot identically on iOS and Android.
+  - `手动输入 IP`: opens the native manual ADB IP connection form (`open_manual_adb`).
+- Stable validation error codes (`errorCode` in `card-payload.phone.json`; prose messages are non-normative for `DiscoverDevices` invalid vectors):
+  - `arguments_not_object`, `query_not_string`, `query_too_long`, `categories_not_array`, `categories_empty`, `category_unsupported`, `timeout_not_integer`, `timeout_out_of_range`.
+- Display projection (`BotDisplayContract`): `surface = "device-connect-card"`, `wireType = "widget"`, `hasData = true` whenever `connected`, `candidates`, or `troubleshooting` is non-empty.
+- Tool result & render-only text suppression:
+  - On success, `DiscoverDevices` returns fixed text `已显示附近设备卡片；回合应在此结束，等待用户选择。`, appends durable `card.presented` (`cardType: "device_connect"`, required `fallbackText`, `cardKey`), and appends a companion durable `ui.send_to_user` fallback row (`id: "fallback-<cardId>"`, `text: <fallbackText>`, `fallbackForCardID: <cardId>`).
+  - Trailing assistant text and the companion fallback row are kept durable (never erased from the log) and suppressed **at the UI render layer only** when the corresponding `device_connect` card with non-empty `fallbackText` is actually rendered.
+- Compatibility (no SQLite schema version bump; `BotRow` rows are NOT persisted to disk — they are re-projected from DSH session logs + durable `BotEvent`s on launch):
+  - **old data → new**: compatible; pre-existing sessions and durable events replay identically.
+  - **new → new**: both Swift and Kotlin emit and decode `cardType: "device_connect"`, `fallbackText`, and `device_connect.refresh`, and suppress the companion fallback row in UI only while the card renders.
+  - **new data → old (rollback to pre-`device_connect` builds)**: pre-`device_connect` builds do not crash on stored rows (rows are projected from events, not persisted), and their `uiBody` silently drops unknown `cardType: "device_connect"` events while ignoring `ignorable: true` `device_connect.refresh` events. Because `DiscoverDevices` also persists the companion `ui.send_to_user` fallback text row (which pre-`device_connect` builds project and render as a normal assistant text bubble), rolled-back builds render the human-readable `fallbackText` summary instead of an empty turn. Builds at or after this revision also project any future unknown `cardType` carrying a non-empty `fallbackText` directly as an assistant text row.

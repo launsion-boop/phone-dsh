@@ -251,6 +251,11 @@ public object BotDisplayContract {
                 hasData = BotJson.nonEmptyString(
                     input, listOf("name", "title", "teamBotName", "description")) != null
             }
+            "device_connect" -> {
+                surface = "device-connect-card"
+                wireType = "widget"
+                hasData = BotJson.hasItems(input, listOf("connected", "candidates", "troubleshooting"))
+            }
             else -> return projection(HIDDEN, false, BotWireRecord("send-message", "widget"))
         }
         if (profile == BotDisplayProfile.PHONE_P0 &&

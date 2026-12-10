@@ -379,7 +379,7 @@ struct BotProductionPage: View {
         self.openDrawer = openDrawer
     }
     @State private var infoRequest: BotInfoPresentationRequest?
-    @State private var showDeviceConnections = false
+    @State private var showDeviceConnections = false; @State private var deviceConnectSheet: BotDeviceConnectSheetTarget?
     @State private var deviceCoordinator = DeviceSessionCoordinator.shared
 
     var body: some View {
@@ -388,7 +388,7 @@ struct BotProductionPage: View {
                 VStack(spacing: 0) {
                     runtimeBanner
                     BotChatPage(model: model,
-                                isMainBot: hub.selectedIsMainBot,
+                                isMainBot: hub.selectedIsMainBot, cardActions: deviceConnectCardActions,
                                 onOpenInfo: { presentInfo(nil) },
                                 onOpenInfoSection: { presentInfo($0) },
                                 onSelectBot: { botID in
@@ -426,7 +426,7 @@ struct BotProductionPage: View {
                 }
                 .sheet(isPresented: $showDeviceConnections) {
                     NavigationStack { NativeDeviceConnectionPage() }.homeSheetChrome()
-                }
+                }.modifier(BotDeviceConnectSheetModifier(target: $deviceConnectSheet))
             } else if let error = hub.error {
                 unavailable(error)
             } else {
@@ -672,6 +672,93 @@ private struct BotAppearanceSheet: View {
             guard model == nil, loadError == nil else { return }
             do { model = try await hub.infoModel(for: botID) }
             catch { loadError = error.localizedDescription }
+        }
+    }
+}
+
+private enum BotDeviceConnectSheetTarget: String, Identifiable {
+    case adb
+    case bluetooth
+    case mcp
+
+    var id: String { rawValue }
+}
+
+private struct BotDeviceConnectSheetModifier: ViewModifier {
+    @Binding var target: BotDeviceConnectSheetTarget?
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $target) { destination in
+            NavigationStack {
+                switch destination {
+                case .adb:
+                    AndroidADBSettingsPage()
+                case .bluetooth:
+                    BluetoothDevicesPage()
+                case .mcp:
+                    MCPSettingsPage()
+                }
+            }
+            .homeSheetChrome()
+        }
+    }
+}
+
+private extension BotProductionPage {
+    var deviceConnectCardActions: BotCardActions {
+        var actions = BotCardActions()
+        actions.selectBot = { botID in
+            Task {
+                do { try await hub.select(botID) }
+                catch { report(error) }
+            }
+        }
+        actions.connectDeviceCandidate = { action in
+            switch action.route {
+            case .directADB:
+                deviceConnectSheet = .adb
+            case .directBLE:
+                deviceConnectSheet = .bluetooth
+            case .openMetalioQR, .openLANMCPConnect:
+                deviceConnectSheet = .mcp
+            }
+        }
+        actions.rescanDeviceConnect = { row in
+            await hub.refreshDeviceConnectCard(row: row)
+        }
+        actions.openManualADB = {
+            deviceConnectSheet = .adb
+        }
+        actions.openBluetoothSettings = {
+            deviceConnectSheet = .bluetooth
+        }
+        actions.openDeviceDiscover = {
+            showDeviceConnections = true
+        }
+        return actions
+    }
+}
+
+extension BotProductionHub {
+    /// Client-local `device_connect` rescan (`spec/bot/v1/cards.md` §10):
+    /// updates the card durably via `device_connect.refresh` without starting an LLM turn.
+    func refreshDeviceConnectCard(row: BotUIRow) async {
+        guard let composition else { return }
+        let categories = (row.body["scannedCategories"]?.array ?? [])
+            .compactMap(\.string)
+            .compactMap(BotDeviceDiscoveryCategory.init(rawValue:))
+        let query = row.body["query"]?.string
+        do {
+            try await composition.refreshDeviceConnectCard(
+                botID: row.botID,
+                cardRowID: row.id,
+                cardKey: row.body.cardKey,
+                categories: categories,
+                query: query
+            )
+            await pullRows(for: row.botID)
+        } catch {
+            self.error = "重新扫描失败：\(error.localizedDescription)"
         }
     }
 }

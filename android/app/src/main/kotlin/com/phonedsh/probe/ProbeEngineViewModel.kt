@@ -1781,6 +1781,27 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         }
     }
 
+    internal suspend fun refreshDeviceConnectCard(row: com.phonedsh.bot.rows.BotRow) {
+        withContext(Dispatchers.IO) {
+            val runtime = appBotRuntime ?: return@withContext
+            val categories = (row.body["scannedCategories"] as? JsonArray)?.values
+                ?.mapNotNull { (it as? JsonString)?.value }
+                .orEmpty()
+            val query = (row.body["query"] as? JsonString)?.value
+            runCatching {
+                runtime.refreshDeviceConnectCard(
+                    botId = row.botID,
+                    cardRowId = row.id,
+                    cardKey = row.body.cardKey,
+                    categories = categories,
+                    query = query,
+                )
+            }.onFailure { error ->
+                Log.w(TAG_TURN, "device_connect rescan failed: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+
     internal fun stopBotRuntime() {
         appForeground = false
         wakeScheduler.leaveForeground()

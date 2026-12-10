@@ -31,12 +31,13 @@ public enum BotWidgetCardType: String, Codable, Sendable, CaseIterable {
     case info
     case payload
     case library
+    case deviceConnect = "device_connect"
 
     public var isPhoneP0: Bool {
         switch self {
         case .question, .steps, .task, .document, .progress, .checklist, .link:
             return true
-        case .table, .callout, .info, .payload, .library:
+        case .table, .callout, .info, .payload, .library, .deviceConnect:
             return false
         }
     }

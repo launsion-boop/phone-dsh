@@ -161,6 +161,7 @@ public class BotSessionLogProjector {
         val hiddenTurns = HashSet<Long>()
         var hiddenFallback = false
         var awaitingCard = false
+        var awaitingDeviceConnectCard = false
         val toolNames = HashMap<String, String>()
         val calls = HashMap<String, ApprovalCall>()
         val seenEventIDs = HashSet<String>()
@@ -190,14 +191,16 @@ public class BotSessionLogProjector {
                     if (origin.hidden) {
                         if (turn > 0) hiddenTurns.add(turn) else hiddenFallback = true
                         awaitingCard = false
+                        awaitingDeviceConnectCard = false
                         continue
                     }
-                    awaitingCard = false
                     val injected = userSource == null && isInjected(rawText)
                     val eligible = role == "user" && surfaceOp == BotSurfaceOp.Append &&
                         visibleRawText.isNotEmpty() && !injected &&
                         (sourceKind == null || sourceKind == "user")
                     if (!eligible) continue
+                    awaitingCard = false
+                    awaitingDeviceConnectCard = false
                     if (origin.kind == BotTurnOriginKind.AGENT) continue
                     val visibleText = if (origin.held) {
                         stripHeldMessages(visibleRawText)
@@ -251,6 +254,9 @@ public class BotSessionLogProjector {
                     }))
                     val fields = linkedMapOf<String, JsonValue>("text" to JsonString(text))
                     if (reasoning.isNotEmpty()) fields["reasoning"] = JsonString(reasoning)
+                    if (awaitingDeviceConnectCard) {
+                        fields["suppressedByCardType"] = JsonString("device_connect")
+                    }
                     for (key in listOf("step", "turn")) {
                         record.data[key]?.let { fields[key] = it }
                     }
@@ -353,15 +359,18 @@ public class BotSessionLogProjector {
                         text.startsWith("已显示") || text.startsWith("Displayed")
                     val toolName = toolNames[callID]
                         ?: stringValue(record.data["name"]) ?: ""
-                    if (displayed &&
-                        (toolName.endsWith("ask_user") || toolName.endsWith("show_next_steps"))
-                    ) {
-                        awaitingCard = true
+                    if (displayed) {
+                        if (toolName.endsWith("ask_user") || toolName.endsWith("show_next_steps")) {
+                            awaitingCard = true
+                        } else if (toolName.endsWith("DiscoverDevices")) {
+                            awaitingDeviceConnectCard = true
+                        }
                     }
                 }
 
                 "turn/end" -> {
                     awaitingCard = false
+                    awaitingDeviceConnectCard = false
                     hiddenTurns.remove(turn)
                     hiddenFallback = false
                     val reason = objectValue(record.data["reason"])
@@ -700,7 +709,7 @@ public class BotSessionLogProjector {
     }
 
     private fun uiBody(payload: Map<String, JsonValue>, eventType: String): BotRowBody? {
-        if (eventType == "card.presented" || payload["cardType"] != null) {
+        if (eventType == "card.presented" || eventType == "device_connect.refresh" || payload["cardType"] != null) {
             val raw = nonEmpty(payload, "cardType") ?: return null
             if (raw == "attachment" || raw == "file") {
                 return BotRowBody(
@@ -710,12 +719,20 @@ public class BotSessionLogProjector {
                 )
             }
             val cardType = BotWidgetCardType.entries.firstOrNull { it.wire == raw }
-                ?: return null
+            if (cardType != null) {
+                return BotRowBody(
+                    type = BotRowBodyType.WIDGET,
+                    cardType = cardType,
+                    cardKey = nonEmpty(payload, "cardKey"),
+                    additionalProperties = fieldsFrom(payload),
+                )
+            }
+            val fallback = nonEmpty(payload, "fallbackText") ?: return null
+            val fields = fieldsFrom(payload)
+            fields["text"] = JsonString(fallback)
             return BotRowBody(
-                type = BotRowBodyType.WIDGET,
-                cardType = cardType,
-                cardKey = nonEmpty(payload, "cardKey"),
-                additionalProperties = fieldsFrom(payload),
+                type = BotRowBodyType.TEXT,
+                additionalProperties = fields,
             )
         }
         return when (nonEmpty(payload, "type") ?: "text") {
@@ -764,10 +781,15 @@ public class BotSessionLogProjector {
                     var id = input.id
                     var progressKey: String? = null
                     if (input.body.type == BotRowBodyType.WIDGET &&
-                        input.body.cardType == BotWidgetCardType.PROGRESS &&
+                        (input.body.cardType == BotWidgetCardType.PROGRESS ||
+                            input.body.cardType == BotWidgetCardType.DEVICE_CONNECT) &&
                         input.body.cardKey != null
                     ) {
-                        progressKey = "$botID:${input.body.cardKey}"
+                        progressKey = if (input.body.cardType == BotWidgetCardType.PROGRESS) {
+                            "$botID:${input.body.cardKey}"
+                        } else {
+                            "$botID:${input.body.cardType.wire}:${input.body.cardKey}"
+                        }
                         progressRows[progressKey]?.let { id = it }
                     }
                     if (tombstones[id] != null) continue
@@ -1038,7 +1060,7 @@ public class BotSessionLogProjector {
         )
 
         private val SUPPORTED_UI_TYPES: Set<String> = setOf(
-            "card.presented", "ui.send_to_user", "ui.notice", "ui.system_event",
+            "card.presented", "device_connect.refresh", "ui.send_to_user", "ui.notice", "ui.system_event",
             "agent.comm", "approval.requested", "approval.decided",
             "task.created", "task.started", "task.updated", "task.stop_requested",
             "task.settled", "task.resumed", "conversation.automation_run",

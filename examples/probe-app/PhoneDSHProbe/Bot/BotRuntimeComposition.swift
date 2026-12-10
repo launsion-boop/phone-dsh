@@ -254,6 +254,7 @@ final class BotRuntimeComposition {
     /// `EngineLaunchOrchestrator.shared.wake`. It never starts the engine here.
     private(set) var botWakeSource: BotChannelWakeSource?
     private var routineRouter: BotRoutineOutboxRouter?
+    private var deviceDiscoveryHost: DeviceDiscoveryWiring?
     private var host: PhoneDSHHost?
     private let hostReference = BotHostReference()
     private let workspaceRoot: URL
@@ -605,6 +606,9 @@ final class BotRuntimeComposition {
         composition.installDeviceTaskResultDelivery()
         await runtime.registerTeamTools(BotTeamTools(host: composition))
         await runtime.registerFishActionTool()
+        let discoveryHost = DeviceDiscoveryWiring(profileStore: profileStore)
+        composition.deviceDiscoveryHost = discoveryHost
+        await runtime.setDeviceDiscoveryTools(discoveryHost)
         #if canImport(PhoneDSHBLE) && canImport(UIKit)
         await DeviceAppLiveWiring.attach(runtime: runtime, domain: store)
         #endif
@@ -2359,6 +2363,70 @@ extension BotRuntimeComposition: BotTeamHost {
             try? await unit.wakeHeldMessages()
         }
         return enqueued
+    }
+
+    /// Client-local `device_connect` rescan (`spec/bot/v1/cards.md` §10):
+    /// performs live discovery without invoking the LLM, then appends a durable
+    /// `device_connect.refresh` event collapsing into the original card via
+    /// `cardKey` plus an updated companion rollback-safe fallback text row.
+    func refreshDeviceConnectCard(
+        botID: String,
+        cardRowID: String,
+        cardKey: String?,
+        categories: [BotDeviceDiscoveryCategory],
+        query: String?
+    ) async throws {
+        let host = deviceDiscoveryHost ?? DeviceDiscoveryWiring(profileStore: profileStore)
+        let request = BotDeviceDiscoveryRequest(
+            query: query,
+            categories: categories.isEmpty ? BotDeviceDiscoveryCategory.allCases : categories,
+            timeoutMilliseconds: BotDeviceDiscoveryRequest.defaultTimeoutMilliseconds
+        )
+        let snapshot = try await host.discover(request: request)
+        let effectiveKey = (cardKey?.isEmpty == false ? cardKey! : cardRowID)
+        let card = try BotDeviceConnectCardBuilder.buildCard(
+            request: request, snapshot: snapshot, cardKey: effectiveKey)
+        var fields = card.objectValue ?? [:]
+        fields["card"] = card
+        fields["id"] = .string(cardRowID)
+        fields["cardKey"] = .string(effectiveKey)
+        fields["tool"] = .string(BotDeviceDiscoveryToolNames.discoverDevices)
+        let now = botProductionNowMilliseconds()
+        let principal = BotPrincipal(botId: botID, sessionId: nil, kind: "chat")
+        let refreshEvent = BotEvent(
+            type: "device_connect.refresh",
+            eventId: "device-connect-refresh-\(UUID().uuidString.lowercased())",
+            time: now,
+            origin: .local(source: "card-bridge"),
+            traceId: "trace:\(cardRowID)",
+            principal: principal,
+            causationId: nil,
+            correlationId: cardRowID,
+            ignorable: true,
+            data: .object(fields)
+        )
+        _ = try await domain.append(refreshEvent)
+        if let fallbackText = card["fallbackText"]?.stringValue, !fallbackText.isEmpty {
+            let fallbackEvent = BotEvent(
+                type: "ui.send_to_user",
+                eventId: "device-connect-fallback-\(UUID().uuidString.lowercased())",
+                time: now,
+                origin: .local(source: "card-bridge"),
+                traceId: "trace:\(cardRowID)",
+                principal: principal,
+                causationId: refreshEvent.eventId,
+                correlationId: cardRowID,
+                data: .object([
+                    "id": .string("fallback-\(cardRowID)"),
+                    "type": .string("text"),
+                    "role": .string("assistant"),
+                    "text": .string(fallbackText),
+                    "content": .string(fallbackText),
+                    "fallbackForCardID": .string(cardRowID),
+                ])
+            )
+            _ = try await domain.append(fallbackEvent)
+        }
     }
 
     func recordAgentComm(_ record: BotTeamAgentCommRecord) async throws {
