@@ -149,6 +149,13 @@ final class BotChatModel: ObservableObject {
     /// Mirrors the roster's main-Bot pointer for the crown on the header and
     /// the empty state.
     @Published private(set) var isMainBot = false
+    /// True while a cold-switched shell model is hydrating its initial durable
+    /// rows from SQLite/JSONL, so `BotChatPage` shows a lightweight loading
+    /// placeholder instead of flashing the empty-welcome state.
+    @Published private(set) var loadingInitialRows = false
+    /// Optional async hook invoked if the user sends/answers during the brief
+    /// window before a cold-switched shell model's local driver has attached.
+    var ensureDriverReady: (() async -> Void)?
     /// Importing is an app-layer dependency: the fixture model leaves it nil and
     /// the production hub injects the real workspace importer.
     var attachmentImporter: (any BotAttachmentImporting)?
@@ -207,7 +214,8 @@ final class BotChatModel: ObservableObject {
 
     init(rows: [BotUIRow] = [], context: BotRuntimeContext,
          driver: BotChatDriver? = nil, fixtureHistory: [BotUIRow] = [],
-         fixtureActions: Bool = false, profileCenter: BotProfileCenter? = nil) {
+         fixtureActions: Bool = false, profileCenter: BotProfileCenter? = nil,
+         loadingInitialRows: Bool = false) {
         self.rows = rows.sorted { $0.seq < $1.seq }
         self.context = context
         self.driver = driver
@@ -215,6 +223,7 @@ final class BotChatModel: ObservableObject {
         self.fixtureHistory = fixtureHistory
         self.fixtureHistoryCursor = fixtureHistory.first?.id
         self.hasMoreHistory = driver != nil || !fixtureHistory.isEmpty
+        self.loadingInitialRows = loadingInitialRows && driver == nil
         self.botName = context.botName
         self.liveFish = BotLiveFishProjection(botID: context.botID)
         attach(profileCenter: profileCenter)
@@ -708,6 +717,9 @@ final class BotChatModel: ObservableObject {
     private func importAndSend(text: String, files: [URL], messageID: String,
                                nonce: String, localID: String,
                                checklist: BotChecklistSend?) async {
+        if driver == nil, !fixtureActions, let ensureDriverReady {
+            await ensureDriverReady()
+        }
         var imported: [BotAttachment] = []
         var notices: [String] = []
         if !files.isEmpty {
@@ -1480,9 +1492,44 @@ final class BotChatModel: ObservableObject {
     /// ``driver`` every iteration, so replacing it plus one forced resync is
     /// enough to re-subscribe instead of staying on the old observer.
     func replaceDriver(_ driver: BotChatDriver?) {
+        let hadDriver = self.driver != nil
         self.driver = driver
-        driverGeneration &+= 1
+        if driver != nil {
+            hasMoreHistory = true
+            loadingInitialRows = false
+            if !hadDriver { driverGeneration &+= 1 }
+        }
         forceResync(.rebind)
+    }
+
+    /// Hydrates a cold-switched shell model in place once its local durable
+    /// `BotProductionRowService` driver is ready, avoiding any `.id(botID)`
+    /// view teardown/rebuild.
+    func attachProductionDriver(
+        _ driver: BotChatDriver,
+        watchHealthProvider: (@Sendable () async -> BotFeedHealth)? = nil,
+        attachmentImporter: (any BotAttachmentImporting)? = nil,
+        onInteraction: (() -> Void)? = nil,
+        modelProviderPromptProvider: (() -> BotModelProviderPrompt?)? = nil,
+        initialBatch: BotUIRowBatch? = nil,
+        initialPresentation: BotRuntimePresentation? = nil
+    ) {
+        self.driver = driver
+        self.hasMoreHistory = true
+        self.watchHealthProvider = watchHealthProvider
+        self.attachmentImporter = attachmentImporter
+        self.onInteraction = onInteraction
+        self.modelProviderPromptProvider = modelProviderPromptProvider
+        self.ensureDriverReady = nil
+        if let initialBatch { apply(initialBatch) }
+        if let initialPresentation { applyDurablePresentation(initialPresentation) }
+        self.loadingInitialRows = false
+        self.driverGeneration &+= 1
+        if pageActive { forceResync(.sceneActive) }
+    }
+
+    func finishInitialLoadIfNeeded() {
+        if loadingInitialRows { loadingInitialRows = false }
     }
 
     /// Mirrors the row service's verdict onto the model and the header line.
@@ -1720,6 +1767,11 @@ final class BotChatModel: ObservableObject {
     }
 
     private func perform(_ action: BotUIUserAction, key: String, localRowID: String?) async {
+        if driver == nil, !fixtureActions, let ensureDriverReady {
+            // A cold-switched shell model may not have its local durable driver
+            // yet; hydrate before the action instead of rejecting the tap.
+            await ensureDriverReady()
+        }
         let result: BotUIActionResult
         if let driver {
             actionLog.append(action.logLabel)

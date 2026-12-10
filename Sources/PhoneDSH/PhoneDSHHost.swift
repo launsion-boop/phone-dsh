@@ -3908,11 +3908,12 @@ public actor PhoneDSHHost: PhoneDSHHosting {
             do {
                 log = try WorkspaceLog(configuration: logConfiguration, bootID: bootData)
                 recovery = try await log.recover()
-            } catch let error as LogError where error.isMaterializedDivergence {
-                // Killed after a materialized write, before the manifest
-                // watermark advanced: the materialized tree is the durable
-                // output and the retained WAL cannot prove a repair. Adopt the
-                // tree, drop the unprovable tail, and boot. Loud, not silent.
+            } catch let error as LogError where error.isRecoverableByAdoptingMaterializedTree {
+                // Killed mid-epoch or after a materialized write (a jetsam kill,
+                // an overwrite-install while an uncommitted tail WAL was being
+                // written): the materialized tree is the durable output and the
+                // retained WAL cannot prove a clean replay. Adopt the tree, drop
+                // the unprovable tail, and boot. Loud, not silent.
                 let watermark = try RecoveryReset.adoptMaterializedTree(
                     root: configuration.workspaceRoot)
                 NSLog("phone-dsh: adopted the materialized tree at mseq %llu after %@",

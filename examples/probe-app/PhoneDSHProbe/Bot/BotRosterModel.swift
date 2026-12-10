@@ -158,14 +158,29 @@ final class BotRosterModel {
         }
     }
 
-    func select(_ botID: String) async {
+    /// Frame-1 synchronous selection update: moves the sidebar highlight and
+    /// persists `UserDefaults` immediately, so a drawer close never lingers on
+    /// the previous Bot while the durable/binding work happens off-frame.
+    func setSelectedOptimistically(_ botID: String) {
         guard roster.bots.contains(where: { $0.id == botID }) else { return }
         selectedBotID = botID
         defaults.set(botID, forKey: selectedKey)
-        await selectionStore.set(botID)
         actionError = nil
+    }
+
+    /// The durable half of a selection: the shared selection store and the
+    /// read marker. Called once the frame that shows the new Bot is up.
+    func commitSelectionPersistence(_ botID: String) async {
+        guard roster.bots.contains(where: { $0.id == botID }) else { return }
+        await selectionStore.set(botID)
         do { try await store.markRead(id: botID) }
         catch { actionError = "标记已读失败：\(error.localizedDescription)" }
+    }
+
+    /// Selects and persists in one step (callers that do not own a page model).
+    func select(_ botID: String) async {
+        setSelectedOptimistically(botID)
+        await commitSelectionPersistence(botID)
     }
 
     func markRead(_ botID: String) async {

@@ -235,6 +235,12 @@ final class BotRuntimeComposition {
     private(set) var workerEnvironment: [String: String] = [:]
 
     private var units: [String: BotRuntimeUnit] = [:]
+    /// In-flight local-unit creation per Bot, so two callers share one
+    /// `BotRuntimeUnit.make` instead of racing two stores for one Bot.
+    private var pendingUnits: [String: Task<BotRuntimeUnit, Error>] = [:]
+    /// In-flight `unit.start` per Bot, so an eager selection and a background
+    /// `scheduleUnitStart` never attach the same unit twice.
+    private var pendingUnitStarts: [String: Task<Void, Error>] = [:]
     /// Optional scheduler test seam. Both stay nil in production, so every
     /// `RoutineScheduler` keeps its wall-clock default. The eval runner injects
     /// a controllable clock/sleeper through `prepare(...)`.
@@ -803,11 +809,88 @@ final class BotRuntimeComposition {
         units[botID]?.noteInteraction()
     }
 
+    /// Ensures a local `BotRuntimeUnit` exists for `botID` (reading persisted
+    /// SQLite/JSONL history and wiring the Phase A durable outbox) WITHOUT
+    /// blocking on Worker RPCs (`session/page`, `unarchiveSession`,
+    /// `selectModel`) or `UNUserNotificationCenter` XPC.
+    ///
+    /// The instant Bot switch paints a shell page model and hydrates from this
+    /// unit, so selection must never wait for the transport.
+    @discardableResult
+    func ensureLocalUnit(for botID: String) async throws -> BotRuntimeUnit {
+        if let existing = units[botID] { return existing }
+        if let inFlight = pendingUnits[botID] {
+            return try await inFlight.value
+        }
+        let task = Task<BotRuntimeUnit, Error> { @MainActor [weak self] in
+            guard let self else { throw CancellationError() }
+            return try await self.createLocalUnit(for: botID)
+        }
+        pendingUnits[botID] = task
+        defer {
+            if pendingUnits[botID] == task { pendingUnits.removeValue(forKey: botID) }
+        }
+        return try await task.value
+    }
+
+    /// Ensures the unit exists AND is attached to the active Worker host (when
+    /// `started == true`). Coalesces concurrent start attempts per Bot.
+    @discardableResult
+    func ensureUnitStarted(for botID: String, reason: String = "selected") async throws -> BotRuntimeUnit {
+        let unit = try await ensureLocalUnit(for: botID)
+        guard started, let host, !unit.started else { return unit }
+        if let inFlight = pendingUnitStarts[botID] {
+            try await inFlight.value
+            return unit
+        }
+        let task = Task<Void, Error> { @MainActor [weak self] in
+            guard let self else { throw CancellationError() }
+            try await self.attachUnitToHost(unit, botID: botID, host: host, reason: reason)
+        }
+        pendingUnitStarts[botID] = task
+        defer {
+            if pendingUnitStarts[botID] == task { pendingUnitStarts.removeValue(forKey: botID) }
+        }
+        try await task.value
+        return unit
+    }
+
+    /// Starts attaching `botID` to the active Worker host in the background
+    /// without blocking the sidebar selection. A message sent before
+    /// `unit.start` completes queues durably in the Phase A outbox and replays
+    /// automatically on `unit-start`.
+    func scheduleUnitStart(
+        for botID: String,
+        reason: String = "selected",
+        onError: (@MainActor (Error) -> Void)? = nil
+    ) {
+        guard started, host != nil else { return }
+        if let existing = units[botID], existing.started { return }
+        if pendingUnitStarts[botID] != nil { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                _ = try await self.ensureUnitStarted(for: botID, reason: reason)
+            } catch is CancellationError {
+                return
+            } catch {
+                ChatModel.appendDiagnostic(
+                    "bot-unit-start-bg bot=\(botID) reason=\(reason) failed: \(NativeLogRedaction.error(error))")
+                onError?(error)
+            }
+        }
+    }
+
     @discardableResult
     func ensureUnit(for botID: String, reason: String = "selected") async throws -> BotRuntimeUnit {
-        // Guard: an existing unit is returned untouched. Re-attaching it here
-        // (as a selection side effect) would swap a live transport and cut the
-        // unit's running turn, so a switch must never reach transport creation.
+        // Guard: an existing started unit is returned untouched. Re-attaching it
+        // here (as a selection side effect) would swap a live transport and cut
+        // the unit's running turn, so a switch must never reach transport creation.
+        if let existing = units[botID], existing.started || !started { return existing }
+        return try await ensureUnitStarted(for: botID, reason: reason)
+    }
+
+    private func createLocalUnit(for botID: String) async throws -> BotRuntimeUnit {
         if let existing = units[botID] { return existing }
         let profile = try await profileStore.profile(id: botID)
         guard let profile else { throw BotTeamHostError.botNotFound(botID) }
@@ -837,51 +920,59 @@ final class BotRuntimeComposition {
             try await eraser.erase(request)
         }
         rosterModel.setRuntimeState(BotRosterRuntimeState(runtimeState: state), for: botID)
-        if started, let host {
-            // Mint the unit-local lease before the first await. The catch below
-            // can then clean up only the attempt this selection still owns: a
-            // bind/newer start that took over while the transport was being
-            // created makes `detach(ifCurrent:)` a no-op instead of tearing
-            // the newer start down.
-            let bindingEpoch = bindEpoch
-            let lease = unit.beginStart()
-            do {
-                let channelDetail = BotRebindDiagnostics.channelDetail(
-                    await host.channelSelection())
-                try Task.checkCancellation()
-                guard started, self.host === host, bindEpoch == bindingEpoch else {
-                    throw CancellationError()
-                }
-                let transport = try await host.makeTransport()
-                try Task.checkCancellation()
-                guard started, self.host === host, bindEpoch == bindingEpoch else {
-                    throw CancellationError()
-                }
-                try await unit.start(
-                    transport: transport, attempt: 0,
-                    channelDetail: channelDetail,
-                    lease: lease,
-                    isOuterBindCurrent: { [weak self] in
-                        guard let self else { return false }
-                        return self.started && self.host === host
-                            && self.bindEpoch == bindingEpoch
-                    })
-                installTransportFailureHandler(for: unit, botID: botID)
-                schedulePendingActionReplay(for: unit, reason: "unit-start")
-                #if DEBUG
-                MetalioAppWiring.scheduleSDKMaterialization(
-                    botID: botID, remote: unit.remote, workspaceRoot: workspaceRoot)
-                #endif
-            } catch {
-                let detached = await unit.detach(ifCurrent: lease)
-                if detached, units[botID] === unit {
-                    units.removeValue(forKey: botID)
-                    await runtime.detachTaskExecutor(botID: botID)
-                }
-                throw error
-            }
-        }
         return unit
+    }
+
+    private func attachUnitToHost(
+        _ unit: BotRuntimeUnit,
+        botID: String,
+        host: PhoneDSHHost,
+        reason: String
+    ) async throws {
+        guard started, self.host === host, !unit.started else { return }
+        // Mint the unit-local lease before the first await. The catch below
+        // can then clean up only the attempt this selection still owns: a
+        // bind/newer start that took over while the transport was being
+        // created makes `detach(ifCurrent:)` a no-op instead of tearing
+        // the newer start down.
+        let bindingEpoch = bindEpoch
+        let lease = unit.beginStart()
+        do {
+            let channelDetail = BotRebindDiagnostics.channelDetail(
+                await host.channelSelection())
+            try Task.checkCancellation()
+            guard started, self.host === host, bindEpoch == bindingEpoch else {
+                throw CancellationError()
+            }
+            let transport = try await host.makeTransport()
+            try Task.checkCancellation()
+            guard started, self.host === host, bindEpoch == bindingEpoch else {
+                throw CancellationError()
+            }
+            try await unit.start(
+                transport: transport, attempt: 0,
+                channelDetail: channelDetail,
+                lease: lease,
+                isOuterBindCurrent: { [weak self] in
+                    guard let self else { return false }
+                    return self.started && self.host === host
+                        && self.bindEpoch == bindingEpoch
+                })
+            installTransportFailureHandler(for: unit, botID: botID)
+            schedulePendingActionReplay(for: unit, reason: "unit-start")
+            #if DEBUG
+            MetalioAppWiring.scheduleSDKMaterialization(
+                botID: botID, remote: unit.remote, workspaceRoot: workspaceRoot)
+            #endif
+        } catch {
+            // Keep the local unit in `units[botID]` (detached / offline) so an
+            // already-mounted page keeps its persisted transcript and Phase A
+            // offline queueing, and the next rebind or retry attaches it
+            // cleanly. Its task executor stays registered with the unit for the
+            // same reason; only the delete cascade detaches both.
+            _ = await unit.detach(ifCurrent: lease)
+            throw error
+        }
     }
 
     /// The hub calls this when the user switches Bots: attach the unit first so
@@ -1839,7 +1930,7 @@ final class BotRuntimeComposition {
                 Int64(Date().timeIntervalSince1970 * 1_000)
             }
             let created = BotApprovalNotificationReconciler(
-                scheduling: UNUserNotificationApprovalScheduling(), now: now)
+                scheduling: ResilientApprovalNotificationScheduling(), now: now)
             approvalNotifications = created
             reconciler = created
         }

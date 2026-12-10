@@ -716,7 +716,18 @@ struct BotChatPage: View {
             historySentinel(proxy: proxy, expandWindow: false,
                             anchor: model.visibleRows.first?.id)
         }
-        if isEmpty {
+        if model.loadingInitialRows && model.displayRows.isEmpty && !hasVisibleLiveContent {
+            // A cold-switched shell model is hydrating its durable rows: show a
+            // lightweight placeholder instead of the empty-welcome state.
+            VStack {
+                ProgressView()
+            }
+            .frame(maxWidth: .infinity)
+            .containerRelativeFrame(.vertical) { height, _ in
+                max(0, height - HomeSpec.blockGap - 16)
+            }
+            .accessibilityIdentifier("bot.chat.loading")
+        } else if isEmpty {
             // The old outer `GeometryReader` made the whole transcript subtree
             // depend on the keyboard/safe-area height just for this empty
             // state. `containerRelativeFrame` measures the container without
@@ -983,7 +994,7 @@ struct BotChatPage: View {
     }
 
     private var isEmpty: Bool {
-        model.displayRows.isEmpty && !hasVisibleLiveContent
+        !model.loadingInitialRows && model.displayRows.isEmpty && !hasVisibleLiveContent
     }
 
     private var hasVisibleLiveContent: Bool {

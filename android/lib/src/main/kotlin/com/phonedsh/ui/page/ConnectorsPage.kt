@@ -42,9 +42,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,17 +61,21 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.phonedsh.lib.R
 import com.phonedsh.ui.ConnectorsMetrics
 import com.phonedsh.ui.HomeMetrics
@@ -532,6 +541,21 @@ public object ConnectorsPageTags {
 }
 
 /**
+ * Inline Android TV / ADB host actions used by the single-page
+ * `DiscoverDevice.ANDROID_TV` view inside [ConnectorsPage]: scan the LAN,
+ * connect/cancel one candidate, and save/check/cancel a manual address
+ * without leaving 发现 for the standalone `AndroidADBSettingsPage`.
+ */
+public class AndroidAdbInlineActions(
+    public val onScan: () -> Unit,
+    public val onConnect: (AndroidAdbCandidate) -> Unit,
+    public val onCancelConnection: () -> Unit,
+    public val onSave: (AndroidAdbDraft) -> Unit,
+    public val onCheck: (AndroidAdbDraft) -> Unit,
+    public val onCancel: () -> Unit,
+)
+
+/**
  * The 发现 page: top segmented tab switcher (left = 设备, right = 连接器).
  *
  * @param onOpen a connector row was tapped; the host pushes that connector's
@@ -539,6 +563,10 @@ public object ConnectorsPageTags {
  * @param onOpenPluginsTools 更多 › 插件与工具 (`NativeConfigurationPage`).
  * @param languageId the stored language preference, for the bilingual copy.
  * @param connected Connectors with a saved account; their pill reads 已连接.
+ * @param androidAdbActions when present, the `Android TV / ADB` device page
+ *   scans/connects inline instead of dropping to the standalone ADB page.
+ * @param onOpenTvMotionController the bound TV's motion-remote entry point,
+ *   shown as one quick action on the same page.
  */
 @Composable
 public fun ConnectorsPage(
@@ -568,6 +596,8 @@ public fun ConnectorsPage(
     /** Metalio 2-step on-device pairing (no verification code is ever displayed). */
     metalioPairingStatus: String? = null,
     onCancelMetalioPairing: (() -> Unit)? = null,
+    androidAdbActions: AndroidAdbInlineActions? = null,
+    onOpenTvMotionController: (() -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
@@ -600,6 +630,8 @@ public fun ConnectorsPage(
             onSecondaryAction = onDiscoverSecondary?.let { secondary -> { secondary(selectedDevice) } },
             metalioPairingStatus = metalioPairingStatus,
             onCancelMetalioPairing = onCancelMetalioPairing,
+            androidAdbActions = androidAdbActions,
+            onOpenTvMotionController = onOpenTvMotionController,
         )
         return
     }
@@ -909,26 +941,13 @@ private fun DiscoverDeviceRow(
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
     ) {
         DiscoverDeviceIcon(device = device, size = HomeMetrics.sendButton)
-        Column(
+        BasicText(
+            text = device.title(languageId),
+            style = type.body.copy(color = tokens.colors.textPrimary, fontWeight = FontWeight.Medium),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(end = tokens.geometry.bubbleBadgeGap),
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.codeBlockOuterInsetV),
-        ) {
-            BasicText(
-                text = device.title(languageId),
-                style = type.body.copy(color = tokens.colors.textPrimary, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            BasicText(
-                text = device.subtitle(languageId),
-                style = type.caption.copy(
-                    color = tokens.colors.textPlaceholder,
-                    fontSize = ConnectorsMetrics.subtitleSize,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
         StatusBadgeTrailing(badge = badge)
     }
 }
@@ -1037,14 +1056,32 @@ private fun DiscoverDeviceGuideView(
     onSecondaryAction: (() -> Unit)? = null,
     metalioPairingStatus: String? = null,
     onCancelMetalioPairing: (() -> Unit)? = null,
+    androidAdbActions: AndroidAdbInlineActions? = null,
+    onOpenTvMotionController: (() -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     val multiHardware = device.isMultiHardwareCategory
+    // The Android TV device page scans and connects inline (`D-22`) instead of
+    // sending the user to the standalone ADB settings page.
+    val inlineAdb = device == DiscoverDevice.ANDROID_TV && androidAdbActions != null
+    val adbFacts = deviceStatus.androidAdb
     val badge = guideLiveSummary(device, deviceStatus, languageId)
     val statusRows = if (multiHardware) emptyList() else deviceStatusRows(device, deviceStatus, languageId)
     var guideExpanded by rememberSaveable(device.name) { mutableStateOf(!multiHardware) }
     var pendingDeleteBotId by rememberSaveable(device.name) { mutableStateOf<String?>(null) }
+    var showManualAdbDialog by rememberSaveable(device.name) { mutableStateOf(false) }
+    var hasAutoScannedAdb by rememberSaveable(device.name) { mutableStateOf(false) }
+    LaunchedEffect(inlineAdb, adbFacts.available) {
+        // One automatic scan when the TV page opens with nothing discovered yet;
+        // the explicit 重新扫描 row stays available afterwards.
+        if (inlineAdb && !hasAutoScannedAdb && adbFacts.available &&
+            adbFacts.candidates.isEmpty() && !adbFacts.scanning
+        ) {
+            hasAutoScannedAdb = true
+            androidAdbActions?.onScan?.invoke()
+        }
+    }
     val pendingDelete = pendingDeleteBotId?.let { id -> boundUnits.firstOrNull { it.botId == id } }
 
     Column(
@@ -1137,6 +1174,23 @@ private fun DiscoverDeviceGuideView(
                     )
                 }
 
+                if (inlineAdb) {
+                    item(key = "inline_android_adb") {
+                        DiscoverInlineAndroidAdbSection(
+                            facts = adbFacts,
+                            languageId = languageId,
+                            onOpenTvMotionController = onOpenTvMotionController,
+                            onScan = {
+                                hasAutoScannedAdb = true
+                                androidAdbActions?.onScan?.invoke()
+                            },
+                            onConnect = { candidate -> androidAdbActions?.onConnect?.invoke(candidate) },
+                            onCancelConnection = { androidAdbActions?.onCancelConnection?.invoke() },
+                            onOpenManualDialog = { showManualAdbDialog = true },
+                        )
+                    }
+                }
+
                 if (device.isMetalio) {
                     item(key = "metalioOneTap") {
                         SettingsGroupCard {
@@ -1171,7 +1225,7 @@ private fun DiscoverDeviceGuideView(
                                 onClick = onPrimaryAction,
                                 tag = ConnectorsPageTags.DEVICE_GUIDE_PRIMARY,
                             )
-                            if (onSecondaryAction != null) {
+                            if (onSecondaryAction != null && !inlineAdb) {
                                 DiscoverSecondaryAction(
                                     label = if (device.isMetalio) {
                                         "手动输入地址"
@@ -1181,6 +1235,17 @@ private fun DiscoverDeviceGuideView(
                                         "蓝牙与控制设置"
                                     },
                                     onClick = onSecondaryAction,
+                                    tag = ConnectorsPageTags.DEVICE_GUIDE_SECONDARY,
+                                )
+                            }
+                            if (inlineAdb) {
+                                DiscoverSecondaryAction(
+                                    label = UiStrings.settingsNativeText(
+                                        languageId,
+                                        "手动添加电视 / ADB 地址",
+                                        "Add a TV / ADB address",
+                                    ),
+                                    onClick = { showManualAdbDialog = true },
                                     tag = ConnectorsPageTags.DEVICE_GUIDE_SECONDARY,
                                 )
                             }
@@ -1409,6 +1474,20 @@ private fun DiscoverDeviceGuideView(
                 }
             }
         }
+    }
+
+    if (showManualAdbDialog && inlineAdb) {
+        ManualAndroidAdbDialog(
+            facts = adbFacts,
+            languageId = languageId,
+            onDismiss = { showManualAdbDialog = false },
+            onSave = { draft ->
+                showManualAdbDialog = false
+                androidAdbActions?.onSave?.invoke(draft)
+            },
+            onCheck = { draft -> androidAdbActions?.onCheck?.invoke(draft) },
+            onCancel = { androidAdbActions?.onCancel?.invoke() },
+        )
     }
 
     if (pendingDelete != null && onDeleteBoundUnit != null) {
@@ -2308,6 +2387,465 @@ private fun DiscoverBoundHardwareSection(
                     }
                     if (index < instances.lastIndex) {
                         SettingsHairline(modifier = Modifier.padding(horizontal = inset))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Inline Android TV / ADB scan + connect rows for the `Android TV / ADB` device
+ * page (`D-22`). Mirrors `AndroidADBSettingsPage`'s candidate row without
+ * leaving 发现; the standalone page stays reachable from the primary action.
+ */
+@Composable
+private fun DiscoverInlineAndroidAdbSection(
+    facts: AndroidAdbFacts,
+    languageId: String?,
+    onOpenTvMotionController: (() -> Unit)?,
+    onScan: () -> Unit,
+    onConnect: (AndroidAdbCandidate) -> Unit,
+    onCancelConnection: () -> Unit,
+    onOpenManualDialog: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    val inset = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp
+    val anyConnecting = facts.connectionPhases.values.any { it.inProgress }
+    val primary = facts.candidates.filter { it.controllable || it.kind == AndroidAdbCandidateKind.ANDROID_TV }
+    val canScan = facts.available && !facts.scanning && !facts.busy && !anyConnecting
+    Column(modifier = Modifier.testTag(ConnectorsPageTags.NEARBY_SECTION)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = tokens.spacing.cardInset, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SettingsSectionLabel(
+                title = UiStrings.settingsNativeText(languageId, "附近的电视", "Nearby TVs"),
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = canScan, role = Role.Button, onClick = onScan)
+                    .testTag(ConnectorsPageTags.NEARBY_RESCAN)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = if (facts.scanning) {
+                        UiStrings.settingsNativeText(languageId, "扫描中", "Scanning")
+                    } else {
+                        UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan")
+                    },
+                    style = type.caption.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (canScan) tokens.colors.accent else tokens.colors.textPlaceholder,
+                    ),
+                )
+            }
+        }
+        SettingsGroupCard {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (primary.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = inset, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (facts.scanning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = tokens.colors.accent,
+                            )
+                        }
+                        BasicText(
+                            text = if (facts.scanning) {
+                                UiStrings.settingsNativeText(
+                                    languageId,
+                                    "正在搜索同一局域网设备…",
+                                    "Searching devices on LAN…",
+                                )
+                            } else {
+                                UiStrings.settingsNativeText(languageId, "未发现附近电视", "No nearby TVs found")
+                            },
+                            style = type.caption.copy(fontSize = 13.sp, color = tokens.colors.textSecondary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                primary.forEachIndexed { index, candidate ->
+                    if (index > 0) SettingsHairline(modifier = Modifier.padding(horizontal = inset))
+                    InlineAdbCandidateRow(
+                        candidate = candidate,
+                        phase = facts.connectionPhases[candidate.id],
+                        canConnect = facts.available && !facts.busy && !anyConnecting,
+                        onConnect = { onConnect(candidate) },
+                        onCancelConnection = onCancelConnection,
+                    )
+                }
+                if (onOpenTvMotionController != null) {
+                    SettingsHairline(modifier = Modifier.padding(horizontal = inset))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button, onClick = onOpenTvMotionController)
+                            .testTag(ConnectorsPageTags.DEVICE_GUIDE_SECONDARY + ".tvMotion")
+                            .padding(horizontal = inset, vertical = 14.dp),
+                    ) {
+                        BasicText(
+                            text = UiStrings.settingsNativeText(languageId, "电视遥控器", "TV remote"),
+                            style = type.body.copy(fontSize = 15.sp, color = tokens.colors.accent),
+                        )
+                    }
+                }
+                SettingsHairline(modifier = Modifier.padding(horizontal = inset))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClick = onOpenManualDialog)
+                        .padding(horizontal = inset, vertical = 14.dp),
+                ) {
+                    BasicText(
+                        text = UiStrings.settingsNativeText(
+                            languageId,
+                            "手动添加电视 / ADB 地址",
+                            "Add a TV / ADB address manually",
+                        ),
+                        style = type.body.copy(fontSize = 15.sp, color = tokens.colors.accent),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineAdbCandidateRow(
+    candidate: AndroidAdbCandidate,
+    phase: AndroidAdbConnectPhase?,
+    canConnect: Boolean,
+    onConnect: () -> Unit,
+    onCancelConnection: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    val inset = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp
+    val endpoint = "${candidate.host}:${candidate.port}"
+    val showEndpoint = !candidate.displayName.contains(candidate.host, ignoreCase = true)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = inset, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            BasicText(
+                text = candidate.displayName,
+                style = type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = tokens.colors.textPrimary),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (showEndpoint) {
+                BasicText(
+                    text = endpoint,
+                    style = type.caption.copy(fontSize = 12.sp, color = tokens.colors.textSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (phase != null) {
+                val (phaseText, phaseColor) = when (phase) {
+                    AndroidAdbConnectPhase.Probing ->
+                        com.phonedsh.ui.i18n.pdshText("正在连接…", "Connecting…") to
+                            tokens.colors.textSecondary
+                    is AndroidAdbConnectPhase.AwaitingAuthorization ->
+                        com.phonedsh.ui.i18n.pdshText(
+                            "请在电视上允许调试（已等待 ${phase.elapsedSeconds} 秒）",
+                            "Allow debugging on TV (${phase.elapsedSeconds}s)",
+                        ) to tokens.colors.accent
+                    is AndroidAdbConnectPhase.Connected ->
+                        com.phonedsh.ui.i18n.pdshText(
+                            "已连接：${phase.model}",
+                            "Connected: ${phase.model}",
+                        ) to tokens.colors.success
+                    is AndroidAdbConnectPhase.Failed ->
+                        phase.message to tokens.colors.danger
+                }
+                BasicText(
+                    text = phaseText,
+                    style = type.caption.copy(fontSize = 12.sp, lineHeight = 17.sp, color = phaseColor),
+                )
+            }
+        }
+        if (candidate.controllable) {
+            if (phase?.inProgress == true) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(tokens.colors.danger.copy(alpha = 0.12f))
+                        .clickable(role = Role.Button, onClick = onCancelConnection)
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = com.phonedsh.ui.i18n.pdshText("取消", "Cancel"),
+                        style = type.caption.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.colors.danger,
+                        ),
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(tokens.colors.accent.copy(alpha = if (canConnect) 0.14f else 0.06f))
+                        .clickable(enabled = canConnect, role = Role.Button, onClick = onConnect)
+                        .alpha(if (canConnect) 1f else 0.45f)
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = com.phonedsh.ui.i18n.pdshText("连接", "Connect"),
+                        style = type.caption.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.colors.accent,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManualAndroidAdbDialog(
+    facts: AndroidAdbFacts,
+    languageId: String?,
+    onDismiss: () -> Unit,
+    onSave: (AndroidAdbDraft) -> Unit,
+    onCheck: (AndroidAdbDraft) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    var enabled by remember(facts.revision) { mutableStateOf(facts.enabled) }
+    var host by remember(facts.revision) { mutableStateOf(facts.host) }
+    var port by remember(facts.revision) { mutableStateOf(facts.port.toString()) }
+    val draft = AndroidAdbDraft(enabled = enabled, host = host, port = port)
+    val anyConnecting = facts.connectionPhases.values.any { it.inProgress }
+    val canMutate = facts.available && !facts.busy && !anyConnecting
+    val canCheck = canMutate && enabled && host.trim().isNotEmpty()
+    val fieldBg = if (LocalUiDarkTheme.current) Color(0x1FFFFFFF) else Color(0x0D000000)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .background(tokens.colors.surface)
+                    .clickable(enabled = false) {}
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        text = UiStrings.settingsNativeText(languageId, "手动添加 Android ADB", "Manual Android ADB"),
+                        style = type.body.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.colors.textPrimary,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    BasicText(
+                        text = UiStrings.settingsNativeText(languageId, "关闭", "Close"),
+                        style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textSecondary),
+                        modifier = Modifier
+                            .clickable(role = Role.Button, onClick = onDismiss)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        text = UiStrings.settingsNativeText(
+                            languageId,
+                            "允许控制 Android",
+                            "Allow controlling Android",
+                        ),
+                        style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPrimary),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { enabled = it },
+                        enabled = facts.available,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = tokens.colors.surface,
+                            checkedTrackColor = tokens.colors.accent,
+                        ),
+                    )
+                }
+
+                BasicTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    singleLine = true,
+                    textStyle = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPrimary),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    cursorBrush = SolidColor(tokens.colors.accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(fieldBg)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        if (host.isEmpty()) {
+                            BasicText(
+                                text = UiStrings.settingsNativeText(
+                                    languageId,
+                                    "Android IP 地址或主机名（如 192.0.2.25）",
+                                    "Android IP address or hostname (e.g. 192.0.2.25)",
+                                ),
+                                style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPlaceholder),
+                            )
+                        }
+                        inner()
+                    },
+                )
+
+                BasicTextField(
+                    value = port,
+                    onValueChange = { port = it },
+                    singleLine = true,
+                    textStyle = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPrimary),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    cursorBrush = SolidColor(tokens.colors.accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(fieldBg)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        if (port.isEmpty()) {
+                            BasicText(
+                                text = UiStrings.settingsNativeText(
+                                    languageId,
+                                    "ADB 端口（默认 5555）",
+                                    "ADB port (default 5555)",
+                                ),
+                                style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPlaceholder),
+                            )
+                        }
+                        inner()
+                    },
+                )
+
+                if (facts.status.isNotEmpty()) {
+                    BasicText(
+                        text = facts.status,
+                        style = type.caption.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = if (facts.failed) tokens.colors.danger else tokens.colors.textSecondary,
+                        ),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tokens.colors.accent.copy(alpha = if (canMutate) 0.14f else 0.06f))
+                            .clickable(enabled = canMutate, role = Role.Button) { onSave(draft) }
+                            .alpha(if (canMutate) 1f else 0.45f)
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            text = UiStrings.SAVE,
+                            style = type.body.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.colors.accent,
+                            ),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (canCheck) tokens.colors.accent else tokens.colors.accent.copy(alpha = 0.25f))
+                            .clickable(enabled = canCheck, role = Role.Button) { onCheck(draft) }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            text = UiStrings.settingsNativeText(languageId, "测试连接", "Test connection"),
+                            style = type.body.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            ),
+                        )
+                    }
+                }
+
+                if (facts.busy || anyConnecting) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(tokens.colors.danger.copy(alpha = 0.12f))
+                            .clickable(role = Role.Button, onClick = onCancel)
+                            .padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            text = UiStrings.settingsNativeText(
+                                languageId,
+                                "停止当前 Android 操作",
+                                "Stop the current Android operation",
+                            ),
+                            style = type.body.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = tokens.colors.danger,
+                            ),
+                        )
                     }
                 }
             }
