@@ -49,8 +49,7 @@ import com.phonedsh.ui.bot.driver.BotChatDriver
 import com.phonedsh.ui.bot.driver.BotLiveFrame
 import com.phonedsh.ui.bot.driver.BotTurnProcess
 import com.phonedsh.ui.bot.state.BotActivity
-import com.phonedsh.ui.bot.state.BotActivityCategory
-import com.phonedsh.ui.bot.state.BotActivityStatus
+import com.phonedsh.ui.bot.state.BotActivityReducer
 import com.phonedsh.ui.bot.state.BotRuntimePresentation
 import com.phonedsh.ui.bot.state.BotUIHistoryPage
 import com.phonedsh.bot.wake.HeldMessages
@@ -187,6 +186,7 @@ class AppBotChatDriver(
     private val actions = BotUserActionTransaction(store, outbox)
     private var activeTurnId: String? = null
     private var activity: BotActivity? = null
+    private val openTurnRecords = mutableListOf<BotSessionLogRecord>()
     // Local rows use a sequence domain far above DSH journal seqs: a live
     // optimistic row must never lose to an unrelated journal record merely
     // because their small integers happen to be equal before the journal has
@@ -736,33 +736,20 @@ class AppBotChatDriver(
                             runtime.mainSessionIdentifier()?.let { onTurnBoundary(it, true) }
                             val turn = (data["turn"] as? JsonNumber)?.asLongOrNull()?.toInt()
                             activeTurnId = turn?.let { "turn-$it" } ?: "turn"
-                            activity = BotActivity(
-                                status = BotActivityStatus.STREAMING,
-                                detail = "",
-                                category = BotActivityCategory.REPLYING,
-                                startedAt = time,
-                            )
+                            openTurnRecords.clear()
+                            openTurnRecords += record
+                            activity = BotActivityReducer.activity(openTurnRecords)
                         }
-                        "tool/call" -> {
-                            val name = (data["name"] as? JsonString)?.value.orEmpty()
-                            activity = BotActivity(
-                                status = BotActivityStatus.TOOL_RUNNING,
-                                detail = name,
-                                category = BotActivityCategory.GENERIC,
-                                startedAt = time,
-                            )
-                        }
-                        "assistant/message" -> {
-                            activity = BotActivity(
-                                status = BotActivityStatus.STREAMING,
-                                detail = "",
-                                category = BotActivityCategory.REPLYING,
-                                startedAt = time,
-                            )
+                        "step/start", "assistant/stream", "assistant/message", "tool/call", "tool/result" -> {
+                            if (activeTurnId != null) {
+                                openTurnRecords += record
+                                activity = BotActivityReducer.activity(openTurnRecords)
+                            }
                         }
                         "turn/end" -> {
                             runtime.mainSessionIdentifier()?.let { onTurnBoundary(it, false) }
                             activeTurnId = null
+                            openTurnRecords.clear()
                             activity = null
                         }
                     }

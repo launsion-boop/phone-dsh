@@ -43,7 +43,8 @@ struct BotActivityLine: View {
                 BotActivityShimmerText(
                     text: text,
                     quiet: quiet || problem,
-                    ink: problem ? BotActivityShimmerText.failureInk : BotActivityShimmerText.silver)
+                    ink: problem ? BotActivityShimmerText.failureInk : BotActivityShimmerText.silver,
+                    staticInk: problem ? BotActivityShimmerText.failureInk : BotActivityShimmerText.quietInk)
                     .frame(maxWidth: .infinity)
             }
             .frame(maxWidth: .infinity)
@@ -146,6 +147,7 @@ struct BotActivityShimmerText: View {
     let text: String
     let quiet: Bool
     let ink: Color
+    var staticInk: Color? = nil
     var fillsWidth = true
     var animatesSwap = true
     var height: CGFloat = 18
@@ -157,25 +159,28 @@ struct BotActivityShimmerText: View {
     @Environment(\.botPageActive) private var pageActive
     @State private var systemPrefersCrossFade = false
 
-    static let silver = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 195/255, green: 202/255, blue: 212/255, alpha: 1)
-            : UIColor(red: 83/255, green: 96/255, blue: 109/255, alpha: 1)
-    })
+    /// WCAG AA (`>= 4.5:1`) base ink during ambient shimmer (`#717171` light =
+    /// `4.88:1`, `#9C9CA2` dark = `6.23:1` against `HomeSpec.surface`).
+    static let silver = HomeSpec.textTertiary
+
+    /// Higher-contrast static ink (`#555555` light = `7.46:1`, `#B8B8BD` dark =
+    /// `8.61:1`) used when `!ambient` (`"等你确认"`, inactive page, Reduce Motion).
+    static let quietInk = HomeSpec.textSecondary
 
     static let failureInk = NativeParityTokens.color(light: 0xC0392B, dark: 0xF25A5A)
 
-    private static let highlight = NativeParityTokens.rgba(
-        light: 0xFFFFFF, lightAlpha: 0.12,
-        dark: 0xFFFFFF, darkAlpha: 0.30)
+    /// Peak comet-wave ink (`HomeSpec.textPrimary` sweeping over `silver`).
+    private static let highlight = HomeSpec.textPrimary
 
     private var animated: Bool { !reduceMotion && pageActive && !quiet }
     /// Shimmer and breathing only while the Bot is doing something.
     private var ambient: Bool { animated && !quiet }
     private var swaps: Bool { animated && animatesSwap }
+    private var resolvedBaseInk: Color { ambient ? ink : (staticInk ?? Self.quietInk) }
+    private var timerInk: Color { ambient ? Self.silver : (staticInk ?? Self.quietInk) }
 
     private var font: Font {
-        .system(size: fontSize, weight: legibilityWeight == .bold ? .bold : .medium)
+        .system(size: fontSize, weight: legibilityWeight == .bold ? .semibold : .regular)
     }
 
     private var swapTransition: AnyTransition {
@@ -189,22 +194,33 @@ struct BotActivityShimmerText: View {
     }
 
     var body: some View {
-        Text(text)
-        .font(font)
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .hidden()
-        .accessibilityHidden(true)
-        .frame(maxWidth: fillsWidth ? .infinity : nil,
-               minHeight: height, maxHeight: height)
-        .overlay(alignment: fillsWidth ? .center : .leading) {
-            ZStack(alignment: fillsWidth ? .center : .leading) {
-                line(text).id(text).transition(swapTransition)
+        let parts = BotActivityPhrases.splitDurationSuffix(text)
+        HStack(spacing: 0) {
+            Text(parts.body)
+                .font(font)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .hidden()
+                .accessibilityHidden(true)
+                .frame(maxWidth: fillsWidth ? .infinity : nil,
+                       minHeight: height, maxHeight: height)
+                .overlay(alignment: fillsWidth ? .center : .leading) {
+                    ZStack(alignment: fillsWidth ? .center : .leading) {
+                        line(parts.body).id(parts.body).transition(swapTransition)
+                    }
+                    .frame(maxWidth: .infinity, alignment: fillsWidth ? .center : .leading)
+                }
+                .clipped()
+                .animation(swaps ? .easeOut(duration: 0.22) : nil, value: parts.body)
+            if let suffix = parts.suffix {
+                Text(suffix)
+                    .font(font.monospacedDigit())
+                    .foregroundStyle(timerInk)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, alignment: fillsWidth ? .center : .leading)
         }
-        .clipped()
-        .animation(swaps ? .easeOut(duration: 0.22) : nil, value: text)
         .onAppear { systemPrefersCrossFade = UIAccessibility.prefersCrossFadeTransitions }
         .onReceive(NotificationCenter.default.publisher(
             for: UIAccessibility.prefersCrossFadeTransitionsStatusDidChange)) { _ in
@@ -221,7 +237,7 @@ struct BotActivityShimmerText: View {
             .font(font)
             .lineLimit(1)
             .truncationMode(.tail)
-            .foregroundStyle(ink)
+            .foregroundStyle(resolvedBaseInk)
             .overlay {
                 if ambient {
                     Text(value)
@@ -236,27 +252,25 @@ struct BotActivityShimmerText: View {
             }
     }
 
-    /// A full-width gradient whose 40–60% band is translated across the text.
-    /// The band position comes from the timeline, not from a state animation:
-    /// the line appears inside a transition, and a `repeatForever` animation
-    /// started in `onAppear` can be absorbed by that insertion and never run,
-    /// which leaves the highlight parked off-screen (the "glint disappeared"
-    /// report). A timeline is also layout-neutral: it only changes the mask's
-    /// offset, never the text's size or position.
+    /// Asymmetric comet gradient (`0% / 25% / 60% / 75% / 100%`) sweeping
+    /// left-to-right over 2.2s across `(-1.5 + 2.0 * u) * W` so both `u = 0`
+    /// and `u = 1` keep the active `[0.25, 0.75]` band strictly outside `[0, W]`
+    /// with zero wrap discontinuity.
     private var sweep: some View {
         GeometryReader { proxy in
             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !ambient)) { timeline in
                 LinearGradient(
                     stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.4),
-                        .init(color: .black, location: 0.6),
-                        .init(color: .clear, location: 1),
+                        .init(color: .clear, location: 0.00),
+                        .init(color: .clear, location: 0.25),
+                        .init(color: .black, location: 0.60),
+                        .init(color: .clear, location: 0.75),
+                        .init(color: .clear, location: 1.00),
                     ],
                     startPoint: .leading,
                     endPoint: .trailing)
-                .frame(width: proxy.size.width)
-                .offset(x: BotActivitySweep.phase(at: timeline.date) * proxy.size.width)
+                .frame(width: proxy.size.width * 2)
+                .offset(x: BotActivitySweep.cometOffsetMultiplier(at: timeline.date) * proxy.size.width)
             }
         }
     }

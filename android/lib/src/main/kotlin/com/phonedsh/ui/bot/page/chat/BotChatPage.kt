@@ -209,6 +209,7 @@ public fun BotChatPage(
 
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val activityVisible = state.presence.line != null
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -232,7 +233,7 @@ public fun BotChatPage(
                 state = transcriptState,
                 modifier = Modifier.fillMaxSize().testTag(BotChatTags.TRANSCRIPT),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    top = HomeMetrics.BLOCK_GAP_PT.dp + BotChatMetrics.TRANSCRIPT_TOP_EXTRA_PT.dp,
+                    top = HomeMetrics.BLOCK_GAP_PT.dp,
                     bottom = BotChatMetrics.TRANSCRIPT_BOTTOM_PAD_PT.dp,
                 ),
             ) {
@@ -297,32 +298,15 @@ public fun BotChatPage(
                 }
                 item(key = "transcript-bottom") { Spacer(Modifier.height(BotChatMetrics.GAP_1_PT.dp)) }
             }
-            if (state.presence.line != null && state.activityLine.text.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to tokens.colors.page,
-                                BotChatMetrics.ACTIVITY_FADE_SHARE to tokens.colors.page,
-                                1f to tokens.colors.page.copy(alpha = 0f),
-                            ),
-                        )
-                        .padding(
-                            top = BotChatMetrics.ACTIVITY_TOP_PAD_PT.dp,
-                            bottom = BotChatMetrics.ACTIVITY_BOTTOM_PAD_PT.dp,
-                        ),
-                ) {
-                    BotActivityLine(
-                        text = state.activityLine.text,
-                        quiet = state.presence.lineIsQuiet,
-                        problem = state.presence.lineIsProblem,
-                        pageActive = pageActive,
-                    )
-                }
-            }
         }
+        BotActivityBubbleBand(
+            visible = activityVisible,
+            text = state.activityLine.text,
+            category = state.presence.line?.category,
+            quiet = state.presence.lineIsQuiet,
+            problem = state.presence.lineIsProblem,
+            pageActive = pageActive,
+        )
         BotComposer(
             state = state,
             onDraftChange = onDraftChange,

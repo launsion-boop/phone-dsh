@@ -9,10 +9,13 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope, scopeOf } from '@deepseek-ai/dsh-scope'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import activityIntent, { withActivityParameters, withBashDescriptionParameters } from '../bot-runtime/src/activity-intent.ts'
+import dshbotApprovalGate from '../bot-runtime/src/approval-gate.ts'
 import { botOwnedSessions } from '../bot-runtime/src/bot-sessions.ts'
+import dshbotIdentityBridge, { argsDigest, dispatchArguments } from '../bot-runtime/src/identity-bridge.ts'
+import { BOT_VOLATILE_CONTEXT_TOOL } from '../bot-runtime/src/volatile-mcp.ts'
 import { mountRuntime } from './bot-runtime-test-kit.ts'
 
-const NAMES = ['read', 'glob', 'grep', 'web_search', 'web_fetch'] as const
+const NAMES = ['read', 'write', 'edit', 'glob', 'grep', 'web_search', 'web_fetch'] as const
 
 function probe(name: string, seen: unknown[] = []) {
   return defineTool({
@@ -20,6 +23,8 @@ function probe(name: string, seen: unknown[] = []) {
     description: `probe ${name}`,
     parameters: {
       ...(name === 'read' ? { file_path: { type: 'string', required: true } } : {}),
+      ...(name === 'write' ? { file_path: { type: 'string', required: true }, content: { type: 'string', required: true } } : {}),
+      ...(name === 'edit' ? { file_path: { type: 'string', required: true }, old_string: { type: 'string', required: true }, new_string: { type: 'string', required: true } } : {}),
       ...(name === 'glob' || name === 'grep' ? { pattern: { type: 'string', required: true } } : {}),
       ...(name === 'web_search' ? { queries: { type: 'array', required: true, items: { type: 'string' } } } : {}),
       ...(name === 'web_fetch' ? { url: { type: 'string', required: true } } : {}),
@@ -439,4 +444,377 @@ test('late Bot-scope registration and re-registration update the same shadow', a
   } finally {
     await ctx.fiber.dispose()
   }
+})
+
+test('write and edit receive optional activity schema, retain it in tool/call, and strip it before handler execution', async () => {
+  const ctx = await mountRuntime()
+  const writeSeen: unknown[] = []
+  const editSeen: unknown[] = []
+  const globalWriteSeen: unknown[] = []
+  const sink: EventSink = { events: [] }
+  try {
+    ctx.tools.register(probe('write', globalWriteSeen))
+    const presetKey = {}
+    const preset = createScope(ctx, presetKey)
+    await registerInScope(preset, probe('write', writeSeen))
+    await registerInScope(preset, probe('edit', editSeen))
+    await ctx.plugin(activityIntent)
+
+    const id = 'gb-activity-write-edit'
+    botOwnedSessions(ctx).add(id)
+    const session = {
+      id,
+      append(type: string, data: Record<string, unknown>) {
+        sink.events.push({ type, data })
+        return { seq: sink.events.length - 1 }
+      },
+      snapshotEvents() { return sink.events },
+    }
+    const agent = { id, session } as { id: string; session: typeof session; ctx?: Context }
+    const agentScope = createScope(ctx, agent, { parent: presetKey })
+    agent.ctx = agentScope.ctx
+    await ctx.serial('agent/created', { agent: agent as never, source: 'startup' })
+    const scope = scopeOf(agentScope.ctx)
+    assert.ok(scope)
+
+    for (const toolName of ['write', 'edit'] as const) {
+      const schema = schemaFor(ctx.tools.schemas(scope), toolName)
+      assert.equal(schema.properties?.activity?.type, 'string', `${toolName} must declare string activity`)
+      assert.equal(schema.properties?.activity?.minLength, 1)
+      assert.equal(schema.properties?.activity?.maxLength, 19)
+      assert.match(schema.properties?.activity?.description ?? '', /约 10 个字，最多 19 个字符/)
+      assert.equal(schema.required?.includes('activity') ?? false, false, `${toolName} must keep activity optional`)
+      assert.equal(schemaFor(ctx.tools.schemas(scopeOf(preset.ctx)), toolName).properties?.activity, undefined)
+    }
+    assert.equal(schemaFor(ctx.tools.schemas(), 'write').properties?.activity, undefined)
+
+    const result = await ctx.tools.execute({
+      calls: [
+        {
+          type: 'tool-call',
+          id: ToolCallId('activity-write-1'),
+          name: 'write',
+          arguments: JSON.stringify({ file_path: '/dsh/workspace/report.md', content: '# Hi', activity: '起草项目周报' }),
+        },
+        {
+          type: 'tool-call',
+          id: ToolCallId('activity-edit-1'),
+          name: 'edit',
+          arguments: JSON.stringify({
+            file_path: '/dsh/workspace/report.md',
+            old_string: '# Hi',
+            new_string: '# Summary',
+            activity: '修订周报摘要',
+          }),
+        },
+        {
+          type: 'tool-call',
+          id: ToolCallId('activity-write-legacy'),
+          name: 'write',
+          arguments: JSON.stringify({ file_path: '/dsh/workspace/legacy.md', content: 'old' }),
+        },
+      ],
+      signal: new AbortController().signal,
+      agent: agent as never,
+      log: { turn: 1, step: 1 },
+    })
+
+    assert.equal(result.results[0]?.result.isError, false)
+    assert.equal(result.results[1]?.result.isError, false)
+    assert.equal(result.results[2]?.result.isError, false)
+    assert.deepEqual(writeSeen, [
+      { file_path: '/dsh/workspace/report.md', content: '# Hi' },
+      { file_path: '/dsh/workspace/legacy.md', content: 'old' },
+    ])
+    assert.deepEqual(editSeen, [
+      { file_path: '/dsh/workspace/report.md', old_string: '# Hi', new_string: '# Summary' },
+    ])
+    assert.deepEqual(globalWriteSeen, [])
+
+    const calls = sink.events.filter(event => event.type === 'tool/call')
+    assert.equal(calls.length, 3)
+    const writeCall = JSON.parse(String(calls[0]!.data.arguments)) as Record<string, unknown>
+    const editCall = JSON.parse(String(calls[1]!.data.arguments)) as Record<string, unknown>
+    assert.equal(writeCall.activity, '起草项目周报')
+    assert.equal(editCall.activity, '修订周报摘要')
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+test('write and edit strip activity before identity registration and approval digest calculation', async () => {
+  const ctx = await mountRuntime()
+  const writeSeen: unknown[] = []
+  const editSeen: unknown[] = []
+  const registrations: Record<string, unknown>[] = []
+  const approvals: Record<string, unknown>[] = []
+  const sink: EventSink = { events: [] }
+  try {
+    ctx.tools.register(probe(BOT_VOLATILE_CONTEXT_TOOL))
+    const presetKey = {}
+    const preset = createScope(ctx, presetKey)
+    await registerInScope(preset, probe('write', writeSeen))
+    await registerInScope(preset, probe('edit', editSeen))
+    await ctx.plugin(dshbotIdentityBridge, {
+      runtimeId: 'phone-worker',
+      request: async payload => {
+        registrations.push(payload)
+        return { ok: true, id: `reg-${registrations.length}` }
+      },
+      cancel: async () => {},
+    })
+    await ctx.plugin(dshbotApprovalGate, {
+      request: async payload => {
+        approvals.push(payload)
+        return { ok: true, allowed: true }
+      },
+    })
+    await ctx.plugin(activityIntent)
+
+    const id = 'gb-activity-digest'
+    botOwnedSessions(ctx).add(id, 'tok-test')
+    const session = {
+      id,
+      header: { cwd: '/dsh/workspace' },
+      append(type: string, data: Record<string, unknown>) {
+        sink.events.push({ type, data })
+        return { seq: sink.events.length - 1 }
+      },
+      snapshotEvents() { return sink.events },
+    }
+    const agent = { id, session } as { id: string; session: typeof session; ctx?: Context }
+    const agentScope = createScope(ctx, agent, { parent: presetKey })
+    agent.ctx = agentScope.ctx
+    await ctx.serial('agent/created', { agent: agent as never, source: 'startup' })
+
+    const expectedWriteDigest = argsDigest({ file_path: '/tmp/outside/design.md', content: '# Arch' })
+    const expectedEditDigest = argsDigest({
+      file_path: '/tmp/outside/design.md',
+      old_string: '# Arch',
+      new_string: '# Architecture',
+    })
+    assert.deepEqual(
+      dispatchArguments({ file_path: '/tmp/outside/design.md', content: '# Arch', activity: '撰写架构设计' }, 'write'),
+      { file_path: '/tmp/outside/design.md', content: '# Arch' },
+    )
+    assert.deepEqual(
+      dispatchArguments({ command: 'ls', description: '检查目录', activity: 'keep' }, 'bash'),
+      { command: 'ls', description: '检查目录', activity: 'keep' },
+    )
+
+    const result = await ctx.tools.execute({
+      calls: [
+        {
+          type: 'tool-call',
+          id: ToolCallId('digest-write-1'),
+          name: 'write',
+          arguments: JSON.stringify({
+            file_path: '/tmp/outside/design.md',
+            content: '# Arch',
+            activity: '撰写架构设计',
+          }),
+        },
+        {
+          type: 'tool-call',
+          id: ToolCallId('digest-edit-1'),
+          name: 'edit',
+          arguments: JSON.stringify({
+            file_path: '/tmp/outside/design.md',
+            old_string: '# Arch',
+            new_string: '# Architecture',
+            activity: '完善架构章节',
+          }),
+        },
+      ],
+      signal: new AbortController().signal,
+      agent: agent as never,
+      log: { turn: 1, step: 1 },
+    })
+
+    assert.equal(result.results[0]?.result.isError, false)
+    assert.equal(result.results[1]?.result.isError, false)
+    assert.equal(registrations.length, 2)
+    assert.equal(approvals.length, 2)
+    assert.deepEqual(registrations[0]?.arguments, { file_path: '/tmp/outside/design.md', content: '# Arch' })
+    assert.equal(registrations[0]?.argsDigest, expectedWriteDigest)
+    assert.equal(approvals[0]?.argsDigest, expectedWriteDigest)
+    assert.deepEqual(registrations[1]?.arguments, {
+      file_path: '/tmp/outside/design.md',
+      old_string: '# Arch',
+      new_string: '# Architecture',
+    })
+    assert.equal(registrations[1]?.argsDigest, expectedEditDigest)
+    assert.equal(approvals[1]?.argsDigest, expectedEditDigest)
+    assert.deepEqual(writeSeen, [{ file_path: '/tmp/outside/design.md', content: '# Arch' }])
+    assert.deepEqual(editSeen, [{
+      file_path: '/tmp/outside/design.md',
+      old_string: '# Arch',
+      new_string: '# Architecture',
+    }])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+test('golden emitted tool schemas for write/edit and explicit required-key handling', async () => {
+  const EXPECTED_ACTIVITY_PROPERTY = {
+    type: 'string',
+    minLength: 1,
+    maxLength: 19,
+    description:
+      '本次调用的公开进展，一句用户当前语言的简短动宾短语：当前任务对象 + 当前进展'
+      + '（优先 4~8 字，约 10 个字，最多 19 个字符，含空格、数字和标点，带结果也不例外；遇超长型号或术语时抽成上位概念，如「查东京天气」「搜索芯片性能数据」）。如果前面已有真实工具结果，'
+      + '先简述该结果，再写当前动作；没有真实结果不要编造。不要写命令摘要、完整路径、'
+      + '长 URL、凭证或内部 id。宿主执行前会删除此字段。',
+  }
+
+  const ctx = await mountRuntime()
+  try {
+    const presetKey = {}
+    const preset = createScope(ctx, presetKey)
+    const writeTool = probe('write')
+    const editTool = defineTool({
+      name: 'edit',
+      description: 'probe edit',
+      parameters: {
+        file_path: { type: 'string', required: true },
+        old_string: { type: 'string', required: true },
+        new_string: { type: 'string', required: true },
+        replace_all: { type: 'boolean' },
+      },
+      output: {
+        schema: { type: 'string' },
+        render: (_args, value) => [{ type: 'text', text: value }],
+      },
+      execute: async () => 'ok',
+    })
+    const readTool = probe('read')
+    await registerInScope(preset, writeTool)
+    await registerInScope(preset, editTool)
+    await registerInScope(preset, readTool)
+    await ctx.plugin(activityIntent)
+
+    const id = 'gb-activity-schema-golden'
+    botOwnedSessions(ctx).add(id)
+    const agent = { id, session: { id } } as { id: string; session: { id: string }; ctx?: Context }
+    const agentScope = createScope(ctx, agent, { parent: presetKey })
+    agent.ctx = agentScope.ctx
+    await ctx.serial('agent/created', { agent: agent as never, source: 'startup' })
+    const scope = scopeOf(agentScope.ctx)
+    assert.ok(scope)
+
+    const schemas = ctx.tools.schemas(scope)
+    const writeSchema = schemaFor(schemas, 'write')
+    const editSchema = schemaFor(schemas, 'edit')
+    const readSchema = schemaFor(schemas, 'read')
+
+    // Pin exact emitted schema for write: `required` keeps only original keys (activity is optional).
+    assert.deepEqual(writeSchema, {
+      type: 'object',
+      required: ['file_path', 'content'],
+      properties: {
+        file_path: { type: 'string' },
+        content: { type: 'string' },
+        activity: EXPECTED_ACTIVITY_PROPERTY,
+      },
+    })
+    assert.notEqual(
+      writeSchema.required,
+      (writeTool.parameters as { required?: string[] }).required,
+      'write required array must be cloned, not aliased to source',
+    )
+
+    // Pin exact emitted schema for edit: `required` keeps only original keys (activity & replace_all optional).
+    assert.deepEqual(editSchema, {
+      type: 'object',
+      required: ['file_path', 'old_string', 'new_string'],
+      properties: {
+        file_path: { type: 'string' },
+        old_string: { type: 'string' },
+        new_string: { type: 'string' },
+        replace_all: { type: 'boolean' },
+        activity: EXPECTED_ACTIVITY_PROPERTY,
+      },
+    })
+
+    // Contrast with read: `activity` IS appended to `required`.
+    assert.deepEqual(readSchema, {
+      type: 'object',
+      required: ['file_path', 'activity'],
+      properties: {
+        file_path: { type: 'string' },
+        activity: EXPECTED_ACTIVITY_PROPERTY,
+      },
+    })
+
+    // Explicit `required`-key normalization: empty `required: []` or absent `required`
+    // is omitted when optional (matching dsh-tools defineTool / Draft-04 providers)
+    // and never aliases the source array.
+    const emptyReqSource = {
+      type: 'object',
+      required: [] as string[],
+      properties: { note: { type: 'string' } },
+    }
+    const optionalFromEmpty = withActivityParameters(emptyReqSource as never, { required: false }) as Record<string, unknown>
+    assert.equal(Object.hasOwn(optionalFromEmpty, 'required'), false, 'empty required array must be explicitly omitted')
+    assert.deepEqual(optionalFromEmpty, {
+      type: 'object',
+      properties: {
+        note: { type: 'string' },
+        activity: EXPECTED_ACTIVITY_PROPERTY,
+      },
+    })
+    assert.deepEqual(emptyReqSource.required, [], 'source required array must stay untouched')
+
+    const optionalFromMissing = withActivityParameters(
+      { type: 'object', properties: { note: { type: 'string' } } } as never,
+      { required: false },
+    ) as Record<string, unknown>
+    assert.equal(Object.hasOwn(optionalFromMissing, 'required'), false)
+
+    const requiredFromMissing = withActivityParameters(
+      { type: 'object', properties: { note: { type: 'string' } } } as never,
+      { required: true },
+    ) as Record<string, unknown>
+    assert.deepEqual(requiredFromMissing.required, ['activity'])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+test('system prompts, profile, and docs do not claim write/edit activity is required', () => {
+  const repository = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+  const promptEn = readFileSync(join(repository, 'plugins/bot-runtime/prompts/system-prompt.md'), 'utf8')
+  const promptZh = readFileSync(join(repository, 'plugins/bot-runtime/prompts/system-prompt.zh-CN.md'), 'utf8')
+  const profileYml = readFileSync(join(repository, 'plugins/profile/phone.worker.cordis.patch.yml'), 'utf8')
+  const activityEvidence = readFileSync(join(repository, 'spec/ui/v1/bot/ios/activity-evidence.md'), 'utf8')
+  const activitySources = readFileSync(join(repository, 'plugins/bot-runtime/ACTIVITY-SOURCES.md'), 'utf8')
+
+  const activityLines = (content: string) =>
+    content.split('\n').filter(line => line.includes('`activity`'))
+
+  // None of the system prompts or synced worker profile may claim `activity` is required ("必填").
+  for (const [label, content] of [
+    ['system-prompt.md', promptEn],
+    ['system-prompt.zh-CN.md', promptZh],
+    ['phone.worker.cordis.patch.yml', profileYml],
+  ] as const) {
+    const lines = activityLines(content)
+    assert.ok(lines.length > 0, `${label} must mention \`activity\``)
+    for (const line of lines) {
+      assert.doesNotMatch(line, /必填/, `${label} must not claim \`activity\` is 必填: ${line}`)
+      assert.doesNotMatch(line, /\brequired\b/i, `${label} must not claim \`activity\` is required: ${line}`)
+    }
+  }
+
+  // Positive check: prompts explicitly describe write/edit activity as optional & recommended.
+  assert.match(promptZh, /`write`、`edit` 时 `activity` 为可选，建议填写/)
+  assert.match(profileYml, /`write`、`edit` 时 `activity` 为可选，建议填写/)
+  assert.match(promptEn, /on `write` and `edit`, `activity` is optional and recommended/)
+
+  // Spec & source inventory stay aligned with OPTIONAL_ACTIVITY_TOOLS.
+  assert.doesNotMatch(activityEvidence, /###\s+Model-required/)
+  assert.match(activityEvidence, /optional, recommended.*write.*edit/i)
+  assert.match(activitySources, /\|\s*`write`\s*\|\s*optional, recommended `activity`（可选，建议填写）/)
+  assert.match(activitySources, /\|\s*`edit`\s*\|\s*optional, recommended `activity`（可选，建议填写）/)
 })
