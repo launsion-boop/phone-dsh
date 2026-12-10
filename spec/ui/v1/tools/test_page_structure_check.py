@@ -1996,7 +1996,7 @@ struct DemoCopy {
 
 
 class BilingualKotlinResolutionTests(unittest.TestCase):
-    def test_pdsh_string_localize_text_and_is_english_resolve_chinese_identity(self) -> None:
+    def test_pdsh_string_localize_and_pdsh_text_resolve_chinese_identity(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             res = root / "android/lib/src/main/res/values-zh-rCN/strings.xml"
@@ -2015,15 +2015,170 @@ class BilingualKotlinResolutionTests(unittest.TestCase):
         self.assertEqual(check.resolve_kotlin_expr("com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_demo_save)", strings, {}), ("保存", False))
         self.assertEqual(check.resolve_kotlin_expr("pdshLocalize(UiStrings.CANCEL)", strings, {}), ("取消", False))
         self.assertEqual(check.resolve_kotlin_expr('pdshText("连接信息", "Connection")', strings, {}), ("连接信息", False))
-        self.assertEqual(check.resolve_kotlin_expr('if (isEnglish) "Cancel" else "取消"', strings, {}), ("取消", False))
         self.assertEqual(check.resolve_kotlin_expr("pdshString(R.string.pdsh_unknown_key)", strings, {}), (None, True))
+        self.assertEqual(
+            check.kotlin_label_variants(
+                'when (dialog) { "create" -> pdshText("创建", "Create")\n else -> pdshText("保存", "Save") }',
+                strings, {},
+            ),
+            ["创建", "保存"],
+        )
+
+    def test_is_english_ternary_heuristic_is_banned_and_stays_dynamic(self) -> None:
+        strings = {"CANCEL": "取消"}
+        for expr in (
+            'if (isEnglish) "Cancel" else "取消"',
+            'if (english) "Delete" else "取消"',
+            'if (isEnglish) "Cancel" else UiStrings.CANCEL',
+        ):
+            with self.subTest(expr=expr):
+                self.assertEqual(check.resolve_kotlin_expr(expr, strings, {}), (None, True))
         self.assertEqual(
             check.kotlin_label_variants(
                 'when (dialog) { "create" -> if (isEnglish) "Create" else "创建"\n else -> if (isEnglish) "Save" else "保存" }',
                 strings, {},
             ),
-            ["创建", "保存"],
+            [],
         )
+
+    def test_missing_or_fake_forwarder_keeps_t_and_native_dynamic(self) -> None:
+        self.assertEqual(check.resolve_kotlin_expr('t("保存", "Save")', {}, {}), (None, True))
+        self.assertEqual(check.resolve_kotlin_expr('native("保存", "Save")', {}, {}), (None, True))
+
+        valid_t = 'fun t(zh: String, en: String) = UiStrings.settingsNativeText(languageId, zh, en)'
+        valid_native = 'fun native(chinese: String, english: String): String = UiStrings.settingsNativeText(languageId, chinese, english)'
+        self.assertTrue(check.page_localization_consts(check.mask_kotlin(valid_t))["__t_text_forwarder__"])
+        self.assertTrue(check.page_localization_consts(check.mask_kotlin(valid_native))["__native_text_forwarder__"])
+
+        fake_t_cases = (
+            'fun t(zh: String, en: String) = en',
+            'fun t(zh: String, en: String) = "保存"',
+            'fun t(zh: String, en: String) = UiStrings.settingsNativeText(languageId, en, zh)',
+            'fun t(zh: String, en: String) = if (isEnglish) en else zh',
+            '// fun t(zh: String, en: String) = UiStrings.settingsNativeText(languageId, zh, en)',
+            valid_t + '\nfun t(zh: String, en: String) = en',
+        )
+        for src in fake_t_cases:
+            with self.subTest(fake_t=src):
+                flags = check.page_localization_consts(check.mask_kotlin(src))
+                self.assertFalse(flags["__t_text_forwarder__"])
+                self.assertEqual(check.resolve_kotlin_expr('t("保存", "Save")', {}, flags), (None, True))
+
+        fake_native_cases = (
+            'fun native(chinese: String, english: String): String = if (isEnglish) english else chinese',
+            'fun native(chinese: String, english: String): String = if (english) english else chinese',
+            'fun native(chinese: String, english: String): String = english',
+            'fun native(chinese: String, english: String): String = UiStrings.settingsNativeText(languageId, english, chinese)',
+            '// fun native(chinese: String, english: String): String = UiStrings.settingsNativeText(languageId, chinese, english)',
+            valid_native + '\nfun native(chinese: String, english: String): String = chinese',
+        )
+        for src in fake_native_cases:
+            with self.subTest(fake_native=src):
+                flags = check.page_localization_consts(check.mask_kotlin(src))
+                self.assertFalse(flags["__native_text_forwarder__"])
+                self.assertEqual(check.resolve_kotlin_expr('native("保存", "Save")', {}, flags), (None, True))
+
+    def test_shadowed_pdsh_text_and_i18n_helpers_are_not_trusted(self) -> None:
+        strings = {"R.string.pdsh_demo_save": "保存", "CANCEL": "取消"}
+        shadowed_sources = (
+            'private fun pdshText(zh: String, en: String): String = en',
+            'val pdshText: (String, String) -> String = { _, en -> en }',
+            'import com.evil.fake.pdshText',
+            'import com.evil.fake.other as pdshText',
+        )
+        for src in shadowed_sources:
+            with self.subTest(src=src):
+                flags = check.page_localization_consts(check.mask_kotlin(src))
+                self.assertTrue(flags["__pdsh_text_shadowed__"])
+                self.assertEqual(check.resolve_kotlin_expr('pdshText("保存", "Save")', strings, flags), (None, True))
+                # Fully-qualified canonical helper still resolves because local shadowing cannot hijack it.
+                self.assertEqual(
+                    check.resolve_kotlin_expr('com.phonedsh.ui.i18n.pdshText("保存", "Save")', strings, flags),
+                    ("保存", False),
+                )
+
+        # Canonical import is NOT shadowed.
+        canonical = 'import com.phonedsh.ui.i18n.pdshText\n'
+        flags = check.page_localization_consts(check.mask_kotlin(canonical))
+        self.assertFalse(flags["__pdsh_text_shadowed__"])
+        self.assertEqual(check.resolve_kotlin_expr('pdshText("保存", "Save")', strings, flags), ("保存", False))
+
+        # Local shadowing also blocks pdshLocalize and pdshString.
+        shadow_loc = check.page_localization_consts(check.mask_kotlin('fun pdshLocalize(s: String) = ""'))
+        self.assertEqual(check.resolve_kotlin_expr("pdshLocalize(UiStrings.CANCEL)", strings, shadow_loc), (None, True))
+        shadow_str = check.page_localization_consts(check.mask_kotlin('fun pdshString(id: Int) = ""'))
+        self.assertEqual(check.resolve_kotlin_expr("pdshString(R.string.pdsh_demo_save)", strings, shadow_str), (None, True))
+
+    def test_end_to_end_rejects_unverified_forwarder_is_english_and_shadowed_pdsh_text(self) -> None:
+        for label, body in (
+            ("missing-t-forwarder", '    SessionTextAction(label = t("Go", "Go"), onClick = {})\n'),
+            ("fake-t-forwarder", '    fun t(zh: String, en: String) = en\n    SessionTextAction(label = t("Go", "Go"), onClick = {})\n'),
+            ("banned-is-english", '    val isEnglish = false\n    SessionTextAction(label = if (isEnglish) "Go" else "Go", onClick = {})\n'),
+            ("shadowed-pdsh-text", '    fun pdshText(zh: String, en: String) = en\n    SessionTextAction(label = pdshText("Go", "Go"), onClick = {})\n'),
+        ):
+            with self.subTest(case=label):
+                fx = Fixture()
+                try:
+                    fx.write_android(
+                        'package com.phonedsh.ui.page\n\n'
+                        'public fun FakePage() {\n'
+                        '    SessionSectionLabel(text = UiStrings.ALPHA)\n'
+                        '    SessionSectionLabel(text = UiStrings.BETA)\n'
+                        + body
+                        + '}\n'
+                    )
+                    rc, out = run_check(fx.root)
+                    self.assertEqual(rc, 1, out)
+                    self.assertIn("missing-action", out)
+                finally:
+                    fx.close()
+
+    def test_orphan_whitelist_entries_fail_explicitly(self) -> None:
+        # Case 1: ios-only action whitelist whose action vanished from the iOS contract
+        # (e.g. moved into an unextracted subpage) must fail as an orphan whitelist error.
+        fx = Fixture()
+        try:
+            fx.write_whitelist([{
+                "id": "fake.vanished-ios-action",
+                "page": PAGE_ID,
+                "kind": "missing-action",
+                "name": "VanishedIosAction",
+                "side": "ios-only",
+                "platformRef": "platform.post-notifications-degraded",
+                "owner": "ui-contract",
+                "reviewBy": "2099-01-01",
+                "reason": "fixture: vanished from iOS extraction",
+            }])
+            rc, out = run_check(fx.root)
+            self.assertEqual(rc, 1, out)
+            self.assertIn("orphan whitelist", out)
+            self.assertIn("missing from iOS contract", out)
+            self.assertIn("fake.vanished-ios-action", out)
+        finally:
+            fx.close()
+
+        # Case 2: ios-only action still exists in contract, Android also implements it
+        # -> zero active divergences matched -> orphan whitelist failure.
+        fx = Fixture()
+        try:
+            fx.write_whitelist([{
+                "id": "fake.already-implemented-go",
+                "page": PAGE_ID,
+                "kind": "missing-action",
+                "name": "Go",
+                "side": "ios-only",
+                "platformRef": "platform.post-notifications-degraded",
+                "owner": "ui-contract",
+                "reviewBy": "2099-01-01",
+                "reason": "fixture: already matches Android",
+            }])
+            rc, out = run_check(fx.root)
+            self.assertEqual(rc, 1, out)
+            self.assertIn("orphan whitelist", out)
+            self.assertIn("match no divergence", out)
+            self.assertIn("fake.already-implemented-go", out)
+        finally:
+            fx.close()
 
     def test_concatenated_wrapper_calls_stay_dynamic(self) -> None:
         strings = {"R.string.pdsh_demo_save": "保存", "CANCEL": "取消"}

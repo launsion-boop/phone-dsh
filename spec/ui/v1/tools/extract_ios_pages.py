@@ -1061,6 +1061,7 @@ class PageExtractor:
             self._link_presentations()
             if self.depth == 0:
                 self._inline_presented_actions()
+                self._inline_private_subpage_ios_only_navigation()
                 if self.name == "ChatPage":
                     self._inline_verified_chat_helpers()
         return {
@@ -2163,6 +2164,82 @@ class PageExtractor:
             for action in sub_page["actions"]:
                 inlined = dict(action)
                 inlined["presentedBy"] = presentation["id"]
+                self._add_action(inlined)
+
+    def _reachable_private_subpages(self) -> list[str]:
+        """Same-file private View structs reachable from this page via NavigationLink
+        or `.navigationDestination(...)` / `.sheet(...)` (including one-hop member
+        route helpers such as `SettingsPage.subpageDestination(_:)`), excluding
+        structs that own a standalone page contract."""
+        private_views = {
+            st["name"]: st for st in view_structs(self.source)
+            if st["private"] and st["name"] != self.name
+            and not self._has_own_contract(st["name"])
+        }
+        if not private_views:
+            return []
+        reachable: set[str] = set()
+        for action in self.actions:
+            if action.get("kind") == "navigation":
+                dest = action.get("destination")
+                if dest in private_views:
+                    reachable.add(dest)
+        masked = self.source.masked
+        lines = masked.splitlines(keepends=True)
+        line_starts = [0]
+        for ln in lines:
+            line_starts.append(line_starts[-1] + len(ln))
+        for pres in self.presentations:
+            if pres.get("kind") not in ("navigationDestination", "sheet"):
+                continue
+            span = pres.get("span") or []
+            if len(span) != 2:
+                continue
+            s_line, e_line = span
+            if not (1 <= s_line <= len(lines) and 1 <= e_line <= len(lines)):
+                continue
+            chunk = masked[line_starts[s_line - 1]: line_starts[e_line]]
+            for name in private_views:
+                if re.search(rf"\b{re.escape(name)}\s*\(", chunk):
+                    reachable.add(name)
+            for member_name, member in self.members.items():
+                if member_name == "body" or member_name not in self.reachable:
+                    continue
+                if re.search(rf"\b{re.escape(member_name)}\s*\(", chunk):
+                    mbody = masked[member["body_start"]: member["body_end"]]
+                    for name in private_views:
+                        if re.search(rf"\b{re.escape(name)}\s*\(", mbody):
+                            reachable.add(name)
+        return [st["name"] for st in view_structs(self.source) if st["name"] in reachable]
+
+    def _inline_private_subpage_ios_only_navigation(self) -> None:
+        """Surface NavigationLinks inside private same-file subpages targeting an
+        iOS-only `*Page` (`android.match == 'missing'`).
+
+        Moving NavigationLinks into private embedded subpages (for example
+        `DeveloperFirmwareSettingsPage` in `SettingsPage.swift` or
+        `BluetoothDeviceDetailPage` in `BluetoothDevicesPage.swift`) must not
+        make iOS-only destinations vanish from the parent page contract and turn
+        `_whitelist.json` entries into false 'resolved' removals. Restricting this
+        pass to destinations that lack an Android screen avoids duplicating
+        implemented subpage links onto the parent contract and causes zero churn
+        on unrelated pages."""
+        for sub_name in self._reachable_private_subpages():
+            try:
+                sub_page = PageExtractor(self.source, sub_name, depth=self.depth + 1).run([])
+            except ExtractError:
+                continue
+            for action in sub_page["actions"]:
+                if action.get("kind") != "navigation" or not action.get("label"):
+                    continue
+                dest = action.get("destination") or ""
+                if not dest.endswith("Page"):
+                    continue
+                mapping = _cached_android_mapping(self.source.root, dest)
+                if mapping["match"] != "missing":
+                    continue
+                inlined = dict(action)
+                inlined["subpage"] = sub_name
                 self._add_action(inlined)
 
     def _inline_verified_chat_helpers(self) -> None:

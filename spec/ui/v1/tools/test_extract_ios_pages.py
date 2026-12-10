@@ -1427,3 +1427,111 @@ struct DemoPage: View {
             source = E.Source(source_path, root)
             page = E.PageExtractor(source, "DemoPage").run(E.page_structs(source))
         self.assertIn("手机权限", [a["label"] for a in page["actions"]])
+
+
+class PrivateSubpageIosOnlyNavigationTests(unittest.TestCase):
+    def _extract_with_android_pages(self, swift: str, page_name: str, android_pages: list[str]) -> dict:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            probe_dir = root / E.PROBE_REL
+            probe_dir.mkdir(parents=True)
+            android_dir = root / E.ANDROID_PAGE_REL
+            android_dir.mkdir(parents=True)
+            for name in android_pages:
+                (android_dir / f"{name}.kt").write_text(f"public fun {name}() {{}}\n", encoding="utf-8")
+            source_path = probe_dir / f"{page_name}.swift"
+            source_path.write_text(swift, encoding="utf-8")
+            E._cached_android_mapping.cache_clear()
+            source = E.Source(source_path, root)
+            return E.PageExtractor(source, page_name).run(E.page_structs(source))
+
+    def test_navigation_destination_route_helper_surfaces_only_ios_only_destinations(self) -> None:
+        swift = """import SwiftUI
+struct SettingsPage: View {
+    var body: some View {
+        List {
+            Section("开发者") {
+                NavigationLink(value: Route.firmware) { Text("板子与固件工具") }
+            }
+        }
+        .navigationDestination(for: Route.self) { route in
+            subpageDestination(route)
+        }
+    }
+    @ViewBuilder
+    private func subpageDestination(_ route: Route) -> some View {
+        switch route {
+        case .firmware: DeveloperFirmwareSettingsPage()
+        }
+    }
+}
+
+private struct DeveloperFirmwareSettingsPage: View {
+    var body: some View {
+        List {
+            Section("硬件板子工具") {
+                NavigationLink { TonoLinkUSBOTAPage() } label: {
+                    SettingsRowLabel(title: NativeText("板子固件（USB）", "Board firmware (USB)"), icon: "cable")
+                }
+                NavigationLink { FirmwareBuilderPage() } label: {
+                    SettingsRowLabel(title: NativeText("固件构建", "Firmware builder"), icon: "hammer")
+                }
+                NavigationLink { XiaozhiFirmwarePage() } label: {
+                    SettingsRowLabel(title: NativeText("小智固件（仅 DEBUG）", "Xiaozhi firmware"), icon: "antenna")
+                }
+            }
+        }
+    }
+}
+
+private struct UnreachablePrivatePage: View {
+    var body: some View {
+        List {
+            NavigationLink { GhostIosOnlyPage() } label: { Text("幽灵入口") }
+        }
+    }
+}
+"""
+        page = self._extract_with_android_pages(swift, "SettingsPage", ["SettingsPage", "XiaozhiFirmwarePage"])
+        sub_actions = {a["label"]: a for a in page["actions"] if a.get("subpage")}
+        self.assertEqual(set(sub_actions), {"板子固件（USB）", "固件构建"})
+        self.assertEqual(sub_actions["板子固件（USB）"]["destination"], "TonoLinkUSBOTAPage")
+        self.assertEqual(sub_actions["板子固件（USB）"]["subpage"], "DeveloperFirmwareSettingsPage")
+        self.assertEqual(sub_actions["固件构建"]["destination"], "FirmwareBuilderPage")
+        self.assertNotIn("小智固件（仅 DEBUG）", sub_actions)
+        self.assertNotIn("幽灵入口", sub_actions)
+
+    def test_inline_navigation_link_into_private_detail_surfaces_ios_only_destination(self) -> None:
+        swift = """import SwiftUI
+struct BluetoothDevicesPage: View {
+    var body: some View {
+        List {
+            Section("我的设备") {
+                NavigationLink {
+                    BluetoothDeviceDetailPage()
+                } label: {
+                    Text("设备")
+                }
+            }
+        }
+    }
+}
+
+private struct BluetoothDeviceDetailPage: View {
+    var body: some View {
+        List {
+            Section {
+                NavigationLink {
+                    DeviceEntryPage()
+                } label: {
+                    Label(flag ? "打开设备应用" : "打开设备面板", systemImage: "slider.horizontal.3")
+                }
+            }
+        }
+    }
+}
+"""
+        page = self._extract_with_android_pages(swift, "BluetoothDevicesPage", ["BluetoothDevicesPage"])
+        sub_actions = [a for a in page["actions"] if a.get("subpage") == "BluetoothDeviceDetailPage"]
+        self.assertEqual([a["label"] for a in sub_actions], ["打开设备应用"])
+        self.assertEqual(sub_actions[0]["destination"], "DeviceEntryPage")

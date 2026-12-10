@@ -654,6 +654,48 @@ def is_chrome_label(value: str) -> bool:
             and not any(ch.isalnum() for ch in stripped))
 
 
+LOCAL_NATIVE_FORWARDER_RE = re.compile(
+    r"\bfun\s+native\s*\(\s*chinese\s*:\s*String\s*,\s*english\s*:\s*String\s*\)\s*:\s*String\s*=\s*"
+    r"UiStrings\.settingsNativeText\(\s*languageId\s*,\s*chinese\s*,\s*english\s*\)"
+)
+LOCAL_T_FORWARDER_RE = re.compile(
+    r"\bfun\s+t\s*\(\s*zh\s*:\s*String\s*,\s*en\s*:\s*String\s*\)\s*(?::\s*String\s*)?=\s*"
+    r"UiStrings\.settingsNativeText\(\s*languageId\s*,\s*zh\s*,\s*en\s*\)"
+)
+
+
+def _has_verified_forwarder(masked: str, name: str, pattern: re.Pattern) -> bool:
+    """True only when every `fun <name>(` declaration in `masked` matches `pattern`."""
+    decls = list(re.finditer(rf"\bfun\s+{re.escape(name)}\s*\(", masked))
+    if not decls:
+        return False
+    return all(pattern.match(masked, decl.start()) is not None for decl in decls)
+
+
+def _is_shadowed_i18n_helper(masked: str, name: str) -> bool:
+    """True if a page shadows `com.phonedsh.ui.i18n.<name>` locally or via foreign import."""
+    if re.search(rf"\b(?:fun|val|var)\s+(?:<[^>\n]+>\s+)?{re.escape(name)}\b", masked):
+        return True
+    for imp in re.finditer(r"^\s*import\s+([^\n;]+)", masked, re.M):
+        spec = imp.group(1).strip()
+        if re.search(rf"\bas\s+{re.escape(name)}\b", spec):
+            return True
+        if spec.endswith(f".{name}") and spec != f"com.phonedsh.ui.i18n.{name}":
+            return True
+    return False
+
+
+def page_localization_consts(masked: str) -> dict:
+    """Localization-trust flags derived strictly from a page's masked Kotlin source."""
+    return {
+        "__native_text_forwarder__": _has_verified_forwarder(masked, "native", LOCAL_NATIVE_FORWARDER_RE),
+        "__t_text_forwarder__": _has_verified_forwarder(masked, "t", LOCAL_T_FORWARDER_RE),
+        "__pdsh_text_shadowed__": _is_shadowed_i18n_helper(masked, "pdshText"),
+        "__pdsh_localize_shadowed__": _is_shadowed_i18n_helper(masked, "pdshLocalize"),
+        "__pdsh_string_shadowed__": _is_shadowed_i18n_helper(masked, "pdshString"),
+    }
+
+
 def _match_single_call(text: str, prefix_pattern: str) -> tuple[re.Match, str] | None:
     """Match `<prefix>(<args>)` only when its `(` balances at the end of `text`.
 
@@ -702,12 +744,12 @@ def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) ->
         return consts[m.group(1)], False
     # `pdshLocalize(expr)` translates a canonical Chinese wording only when English
     # is active; its contract identity is the inner expression.
-    loc = _match_single_call(text, r"(?:com\.phonedsh\.ui\.i18n\.)?pdshLocalize")
-    if loc:
+    loc = _match_single_call(text, r"(com\.phonedsh\.ui\.i18n\.)?pdshLocalize")
+    if loc and (loc[0].group(1) or not consts.get("__pdsh_localize_shadowed__")):
         return resolve_kotlin_expr(loc[1], strings, consts)
     # `pdshString(R.string.<key>, ...)` resolves the Chinese resource in values-zh-rCN.
-    pstr = _match_single_call(text, r"(?:com\.phonedsh\.ui\.i18n\.)?pdshString")
-    if pstr:
+    pstr = _match_single_call(text, r"(com\.phonedsh\.ui\.i18n\.)?pdshString")
+    if pstr and (pstr[0].group(1) or not consts.get("__pdsh_string_shadowed__")):
         rm = re.fullmatch(
             r"\s*(?:com\.phonedsh\.lib\.)?R\.string\.([a-z0-9_]+)(?:\s*,.*)?",
             pstr[1], re.S)
@@ -715,7 +757,8 @@ def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) ->
             return strings[f"R.string.{rm.group(1)}"], False
     # NativeText-style localization preserves the Chinese contract identity.
     # Only these known APIs and the verified local forwarder resolve; arbitrary
-    # wrappers/conditionals remain dynamic and cannot hide missing controls.
+    # wrappers/conditionals (including `if (isEnglish) ... else ...`) remain
+    # dynamic and cannot hide missing controls.
     localized = _match_single_call(
         text, r"(UiStrings\.settingsNativeText|native|t|(?:com\.phonedsh\.ui\.i18n\.)?pdshText)")
     if localized:
@@ -730,18 +773,12 @@ def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) ->
         verified = (
             (consts.get("__native_text_forwarder__") is True) if name == "native"
             else (consts.get("__t_text_forwarder__") is True) if name == "t"
+            else (not consts.get("__pdsh_text_shadowed__")) if name == "pdshText"
             else True
         )
         if len(parts) == expected and verified:
             start, end = parts[1 if expected == 3 else 0]
             return resolve_kotlin_expr(body[start:end], strings, consts)
-    # Bilingual locale ternary `if (isEnglish) <en> else <zh>` preserves the
-    # canonical Chinese wording on the `else` branch.
-    m = re.fullmatch(r"if\s*\(\s*(?:isEnglish|english)\s*\)\s*(.+?)\s*else\s+(.+)", text, re.S)
-    if m:
-        zh_val, zh_dyn = resolve_kotlin_expr(m.group(2), strings, consts)
-        if not zh_dyn and zh_val:
-            return zh_val, False
     # A conditional that falls back to `null` still names a label when it is shown.
     m = re.fullmatch(r"if\s*\((.+)\)\s*(.+?)\s*else\s+null", text, re.S)
     if m:
@@ -809,7 +846,12 @@ def kotlin_label_variants(expr: str, strings: dict, consts: dict,
     if when:
         body = when.group(1)
         branch_atom = r'(?:"(?:[^"\\]|\\.)*"|UiStrings\.[A-Z][A-Z0-9_]*)'
-        bilingual_branch = rf"if\s*\(\s*(?:isEnglish|english)\s*\)\s*{branch_atom}\s*else\s*{branch_atom}"
+        bilingual_branch = (
+            rf"(?:(?:com\.phonedsh\.ui\.i18n\.)?pdshText|native|t)\s*\(\s*{branch_atom}\s*,\s*{branch_atom}\s*,?\s*\)"
+            rf"|(?:com\.phonedsh\.ui\.i18n\.)?pdshLocalize\s*\(\s*{branch_atom}\s*\)"
+            rf"|(?:com\.phonedsh\.ui\.i18n\.)?pdshString\s*\(\s*(?:com\.phonedsh\.lib\.)?R\.string\.[a-z0-9_]+\s*\)"
+            rf"|UiStrings\.settingsNativeText\s*\([^()]*,\s*{branch_atom}\s*,\s*{branch_atom}\s*,?\s*\)"
+        )
         branches = re.findall(rf"->\s*({bilingual_branch}|{branch_atom})", body)
         if len(branches) != body.count("->"):
             return []
@@ -2681,8 +2723,54 @@ def load_whitelist(root: Path, contracts: dict, platform_ids: set) -> list:
     return entries
 
 
-def apply_whitelist(report: Report, entries: list) -> None:
-    """Remove whitelisted findings; an entry that matches nothing is stale."""
+def validate_whitelist_contracts(contracts: dict, entries: list) -> None:
+    """Fail if an `ios-only` whitelist entry no longer appears in its iOS page contract.
+
+    Without this check, moving an iOS control into an unextracted private subpage
+    makes the whitelist entry look 'resolved' and tempts deleting it — silently
+    shrinking coverage instead of fixing extraction.
+    """
+    orphans = []
+    for entry in entries:
+        if entry.get("side") != "ios-only" or entry.get("name") == "<android-screen>":
+            continue
+        contract = contracts.get(entry["page"])
+        if contract is None:
+            continue
+        target = normalize(entry["name"])
+        kind = entry["kind"]
+        if kind == "missing-action":
+            dead_ids = {p["id"] for p in contract.get("presentations", []) if p.get("deadUi")}
+            live_actions = [
+                a for a in contract.get("actions", [])
+                if not a.get("androidOnly")
+                and a.get("presentedBy") not in dead_ids
+                and a.get("deadPresentation") not in dead_ids
+            ]
+            wordings = {normalize(w) for a in live_actions for w in action_wording(a)}
+            if target not in wordings:
+                orphans.append(f"{entry['id']} ({entry['page']} {kind} {entry['name']!r})")
+        elif kind == "missing-section":
+            titles = {
+                normalize(s.get("title") or s.get("titleTemplate") or "")
+                for s in contract.get("sections", [])
+                if not s.get("suppressed") and not s.get("androidOnly")
+                and (s.get("title") or s.get("titleTemplate"))
+            }
+            if target not in titles:
+                orphans.append(f"{entry['id']} ({entry['page']} {kind} {entry['name']!r})")
+    if orphans:
+        raise CheckError(
+            "orphan whitelist entries missing from iOS contract "
+            "(do not silently drop coverage; fix extraction or update contract): "
+            + ", ".join(sorted(orphans))
+        )
+
+
+def apply_whitelist(report: Report, entries: list, contracts: dict | None = None) -> None:
+    """Remove whitelisted findings; an entry that matches nothing is an orphan."""
+    if contracts is not None:
+        validate_whitelist_contracts(contracts, entries)
     by_key = {}
     for entry in entries:
         by_key.setdefault((entry["page"], entry["kind"], normalize(entry["name"])), []).append(entry)
@@ -2699,7 +2787,10 @@ def apply_whitelist(report: Report, entries: list) -> None:
     report.findings = kept
     stale = [entry["id"] for entries in by_key.values() for entry in entries]
     if stale:
-        raise CheckError("whitelist entries match no divergence (promote or delete them): " + ", ".join(sorted(stale)))
+        raise CheckError(
+            "orphan whitelist entries match no divergence (promote or delete them): "
+            + ", ".join(sorted(stale))
+        )
 
 
 def load_baseline(path: Path) -> dict:
@@ -2862,16 +2953,7 @@ def compare(root: Path, contract: dict, report: Report, strings: dict, shared_co
         summary["findings"] = 1
         return summary
 
-    consts = {**shared_consts, **local_constants(text)}
-    consts["__native_text_forwarder__"] = bool(re.search(
-        r"fun\s+native\s*\(\s*chinese\s*:\s*String\s*,\s*english\s*:\s*String\s*\)\s*:\s*String\s*=\s*"
-        r"(?:UiStrings\.settingsNativeText\(\s*languageId\s*,\s*chinese\s*,\s*english\s*\)"
-        r"|if\s*\(\s*(?:isEnglish|english)\s*\)\s*english\s+else\s+chinese)", text,
-    ))
-    consts["__t_text_forwarder__"] = bool(re.search(
-        r"fun\s+t\s*\(\s*zh\s*:\s*String\s*,\s*en\s*:\s*String\s*\)\s*(?::\s*String\s*)?=\s*"
-        r"UiStrings\.settingsNativeText\(\s*languageId\s*,\s*zh\s*,\s*en\s*\)", text,
-    ))
+    consts = {**shared_consts, **local_constants(text), **page_localization_consts(masked)}
     section_positions, action_positions = [], []
     # A fold header whose wording is the action's alternative is still that action's
     # header, so the fold test reads every wording, not only the primary one.
@@ -3256,7 +3338,7 @@ def run(root: Path, strict: bool, baseline_path: Path | None, write_baseline: Pa
     apply_unrecognized(report, registry)
 
     # Rule 4: platform-forced differences are the only accepted ones.
-    apply_whitelist(report, entries)
+    apply_whitelist(report, entries, contracts=contracts)
 
     # Rule 5: the ratchet.
     new_findings, stale_baseline = [], []
