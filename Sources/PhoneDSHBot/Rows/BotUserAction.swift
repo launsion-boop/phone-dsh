@@ -231,7 +231,7 @@ enum BotPendingActionOutcome {
         "unknown_card", "unknown_option", "digest_mismatch",
         "missing_text", "missing_card_id", "missing_card_answer", "missing_thread_id",
         "unexpected_attachments", "too_many_attachments", "unexpected_card_answer_field",
-        "only_question_cards_can_be_dismissed", "untrusted_action", "cancelled",
+        "only_question_cards_can_be_dismissed", "untrusted_action", "cancelled", "aborted",
     ]
 
     static func isTerminal(_ result: BotActionResult) -> Bool {

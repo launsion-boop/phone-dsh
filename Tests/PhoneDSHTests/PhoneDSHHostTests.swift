@@ -13,6 +13,7 @@ import PhoneDSHController
 import PhoneDSHEngine
 import PhoneDSHLoopback
 import PhoneDSHLog
+import PhoneDSHWire
 import PhoneDSHShell
 import PhoneDSHAgentCore
 
@@ -2065,6 +2066,37 @@ final class PhoneDSHHostTests: XCTestCase {
         try await host.stop()
     }
 
+    func testPlannedRestartHonorsExplicitShortDrainTimeout() async throws {
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+        let engine = MockEngine(worker: MockWorker())
+        let host = try makeHost(fixture, engine: engine)
+        try await host.start()
+        let before = await host.diagnostics()
+        let held = await host.holdInboundWriteForTesting()
+        XCTAssertTrue(held)
+
+        let started = Date()
+        let releaseTask = Task {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            await host.releaseInboundWriteForTesting()
+        }
+        defer { releaseTask.cancel() }
+
+        try await host.plannedRestart(reason: "bot-transport-stall:test", drainTimeout: 0.2)
+        let elapsed = Date().timeIntervalSince(started)
+        await host.releaseInboundWriteForTesting()
+
+        let after = await host.diagnostics()
+        XCTAssertLessThan(elapsed, 2.0,
+                          "short drainTimeout must recover a stalled Worker without waiting the full 20s drainDeadline")
+        XCTAssertEqual(engine.bootCount, 2)
+        XCTAssertGreaterThan(after.workerHelloCount, before.workerHelloCount)
+        let state = await host.state
+        XCTAssertEqual(state, .running)
+        try await host.stop()
+    }
+
     func testPlannedRestartPublishesExactlyOneRestartedEvent() async throws {
         let fixture = try FacadeFixture()
         defer { fixture.cleanup() }
@@ -2385,6 +2417,480 @@ final class PhoneDSHHostTests: XCTestCase {
         return text.split(separator: "\n").last.map(String.init)
     }
 
+    func testVFSPathPruningRejectsUnsafePaths() {
+        XCTAssertTrue(VFSPathPruning.isAllowedPath(
+            "/dsh/home/sessions/--dsh-workspace-.dshbot-agents-agent-deadbeef--"))
+        XCTAssertTrue(VFSPathPruning.isAllowedPath(
+            "/dsh/workspace/.dshbot/agents/agent-deadbeef"))
+        XCTAssertTrue(VFSPathPruning.isAllowedPath(
+            "/dsh/home/storages/session_projcache/sessions/gb-agent-deadbeef.json"))
+
+        XCTAssertFalse(VFSPathPruning.isAllowedPath(""))
+        XCTAssertFalse(VFSPathPruning.isAllowedPath("/dsh/home/sessions"))
+        XCTAssertFalse(VFSPathPruning.isAllowedPath("/dsh/home/sessions/"))
+        XCTAssertFalse(VFSPathPruning.isAllowedPath("/dsh/workspace"))
+        XCTAssertFalse(VFSPathPruning.isAllowedPath("/dsh/workspace/"))
+        XCTAssertFalse(VFSPathPruning.isAllowedPath("/dsh/home/sessions/../etc"))
+        XCTAssertFalse(VFSPathPruning.isAllowedPath("/dsh/home/sessions/a//b"))
+        XCTAssertFalse(VFSPathPruning.isAllowedPath("/dsh/home/sessions/a/"))
+        XCTAssertFalse(VFSPathPruning.isAllowedPath("/dsh/tmp/foo"))
+        XCTAssertFalse(VFSPathPruning.isAllowedPath("/dsh/home/other/file"))
+    }
+
+    func testStartPrunesInactiveVFSPathsAndFreesSessionQuota() async throws {
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+
+        let orphanDir = "/dsh/home/sessions/--dsh-workspace-.dshbot-agents-agent-dead0001--"
+        let orphanFile = orphanDir + "/gb-agent-dead0001/session.v4.jsonl"
+        let activeDir = "/dsh/home/sessions/--dsh-workspace-.dshbot-agents-agent-live0001--"
+        let activeFile = activeDir + "/gb-agent-live0001/session.v4.jsonl"
+
+        let quota = VfsQuota(
+            logicalBytes: 128 * 1024,
+            workspaceBytes: 64 * 1024,
+            sessionBytes: 16 * 1024,
+            tmpBytes: 16 * 1024)
+        do {
+        var seedConfig = WorkspaceLogConfiguration(root: fixture.workspace)
+        seedConfig.vfsQuota = quota
+        let seedBoot = Data((0..<16).map { UInt8($0) })
+        let seedLog = try WorkspaceLog(configuration: seedConfig, bootID: seedBoot)
+        _ = try await seedLog.recover()
+        _ = try await seedLog.append(VfsMutationBody(
+            op: .write, mode: 0o644, path: orphanFile,
+            data: Data(repeating: 0x61, count: 12 * 1024)))
+        _ = try await seedLog.append(VfsMutationBody(
+            op: .write, mode: 0o644, path: activeFile,
+            data: Data(repeating: 0x62, count: 4 * 1024)))
+        // Confirm the session quota is currently saturated (next write refuses with ENOSPC).
+        do {
+            _ = try await seedLog.append(VfsMutationBody(
+                op: .write, mode: 0o644, path: activeFile,
+                data: Data(repeating: 0x63, count: 6 * 1024)))
+            XCTFail("expected vfsQuotaExceeded before pruning")
+        } catch let error as LogError {
+            guard case .vfsQuotaExceeded(_, let bucket, _, _) = error else {
+                return XCTFail("unexpected LogError: \(error)")
+            }
+            XCTAssertEqual(bucket, "sessions")
+        }
+        _ = try await seedLog.closeEpoch()
+        }
+
+        let tightBudgets = BudgetTable(
+            engineHeapBytes: 256 * 1024,
+            vfsLogicalBytes: 128 * 1024,
+            workspaceBytes: 64 * 1024,
+            sessionBytes: 16 * 1024,
+            tmpBytes: 16 * 1024,
+            singleFileBytes: 16 * 1024,
+            wasiHotInstanceBytes: 128 * 1024,
+            appProcessBytes: 256 * 1024,
+            peakFraction: 0.5,
+            maxSubAgents: 1,
+            thermalFairSubAgents: 1,
+            loopbackRoundTripP95Milliseconds: 5,
+            plannedRestartIntervalSeconds: 24 * 60 * 60,
+            recoveryBaseSeconds: 3,
+            recoverySecondsPerMegabyte: 0.05,
+            maximumSingleFileBytes: 16 * 1024)
+        var configuration = try fixture.configuration(budgets: tightBudgets)
+        configuration.inactiveVFSPathsToPrune = { [orphanDir] }
+
+        let engine = MockEngine(worker: MockWorker())
+        let host = try makeHost(fixture, engine: engine, configuration: configuration)
+        try await host.start()
+
+        let paths = WorkspacePaths(root: fixture.workspace)
+        let orphanURL = paths.materializedHomeDirectory
+            .appendingPathComponent("sessions/--dsh-workspace-.dshbot-agents-agent-dead0001--")
+        let activeURL = paths.materializedHomeDirectory
+            .appendingPathComponent("sessions/--dsh-workspace-.dshbot-agents-agent-live0001--/gb-agent-live0001/session.v4.jsonl")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: activeURL.path))
+
+        let diagnostics = await host.diagnostics()
+        XCTAssertLessThanOrEqual(diagnostics.budget?.sessionBytesUsed ?? Int.max, 4 * 1024)
+        XCTAssertEqual(diagnostics.vfsRefusals, 0)
+        try await host.stop()
+    }
+
+    func testColdStartSettlesOrphanDispatchedStepSoFirstParkDoesNotAbort() async throws {
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+
+        // Seed a prior-incarnation non-terminal D13 `tool_dispatched` step on disk,
+        // matching a crash before any terminal journal record was written.
+        let sessionID = "gb-agent-3e64717609153f28"
+        let toolKey = "xl1-8b236f27f68ac868e31aff79a65f8f04"
+        do {
+            let seeded = try StepMachine(root: fixture.workspace)
+            let recordData = try JSONSerialization.data(
+                withJSONObject: producerJournalRecord(
+                    "dispatched", key: toolKey, callID: "call-orphan-1"))
+            _ = try await seeded.observeJournal(
+                JournalBody(jseq: 4, sessionID: sessionID, record: recordData))
+            let before = await seeded.record(sessionID: sessionID, stepKey: toolKey)
+            XCTAssertEqual(before?.state, .toolDispatched)
+        }
+
+        let configuration = try fixture.configuration(helloTimeout: 0.4, drainDeadline: 1.5)
+        let engine = MockEngine(worker: MockWorker())
+        let host = try makeHost(fixture, engine: engine, configuration: configuration)
+        try await host.start()
+
+        // Cold start must settle the prior-incarnation orphan before opening admission.
+        let afterStart = try StepMachine(root: fixture.workspace)
+        let settled = await afterStart.record(sessionID: sessionID, stepKey: toolKey)
+        XCTAssertEqual(settled?.state, .abandoned)
+        XCTAssertEqual(settled?.settledReason, "cold-start-recovery")
+
+        // The first park() must succeed quickly without aborting on the dead step.
+        let parkStart = Date()
+        try await host.park()
+        XCTAssertLessThan(Date().timeIntervalSince(parkStart), 1.5)
+        let diag = await host.diagnostics()
+        XCTAssertEqual(diag.hostState, HostState.parked)
+        try await host.stop()
+    }
+
+    func testResumeRecoversLiveHostFromBackoffAfterParkAbortAndPrunesInactivePaths() async throws {
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+
+        // Seed an orphaned Bot session directory to confirm backoff recovery prunes it too.
+        let orphanDir = "/dsh/home/sessions/--dsh-workspace-.dshbot-agents-agent-dead9999--"
+        let orphanFile = orphanDir + "/gb-agent-dead9999/session.v4.jsonl"
+        do {
+            let seedLog = try WorkspaceLog(
+                configuration: WorkspaceLogConfiguration(root: fixture.workspace),
+                bootID: Data((0..<16).map { UInt8($0) }))
+            _ = try await seedLog.recover()
+            _ = try await seedLog.append(VfsMutationBody(
+                op: .write, mode: 0o644, path: orphanFile,
+                data: Data(repeating: 0x78, count: 4096)))
+            _ = try await seedLog.closeEpoch()
+        }
+
+        final class AtomicBoolBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value = false
+            func get() -> Bool { lock.lock(); defer { lock.unlock() }; return value }
+            func set(_ v: Bool) { lock.lock(); value = v; lock.unlock() }
+        }
+        let shouldPrune = AtomicBoolBox()
+        var configuration = try fixture.configuration(helloTimeout: 1.0, drainDeadline: 0.6)
+        configuration.inactiveVFSPathsToPrune = { shouldPrune.get() ? [orphanDir] : [] }
+        let engine = MockEngine(worker: MockWorker())
+        let host = try makeHost(fixture, engine: engine, configuration: configuration)
+        try await host.start()
+
+        // Open a session on the harness so `park()` drains it, then inject a live
+        // in-flight `tool_dispatched` step with no completion so `park()` aborts
+        // into transient `HostState.backoff` (facade `.starting`, `admission == .closed`).
+        let harness = try await host.harness()
+        let opened = try await harness.openSession(HarnessSessionRequest())
+        let sessionID = opened.id
+        let toolKey = "xl1-" + String(repeating: "c", count: 32)
+        let jseq = try await engine.worker.sendJournal(
+            sessionID: sessionID,
+            record: producerJournalRecord("dispatched", key: toolKey, callID: "call-live-1"))
+        try await engine.worker.waitForJournalAck(sessionID: sessionID, jseq: jseq)
+
+        do {
+            try await host.park()
+            XCTFail("expected park() to abort on unsettled live D13 step")
+        } catch {
+            // Expected transient drain timeout abort.
+        }
+        let backoffDiag = await host.diagnostics()
+        XCTAssertEqual(backoffDiag.hostState, HostState.backoff)
+        XCTAssertEqual(backoffDiag.admission, Admission.closed)
+        XCTAssertEqual(backoffDiag.state, PhoneDSHState.starting)
+
+        // Calling resume() before the backoff deadline throws backoffNotElapsed(deadline).
+        var deadline: Date?
+        do {
+            try await host.resume()
+            XCTFail("expected backoffNotElapsed before deadline")
+        } catch let phoneError as PhoneDSHError {
+            guard case .backoffNotElapsed(let until) = phoneError else {
+                return XCTFail("unexpected PhoneDSHError: \(phoneError)")
+            }
+            deadline = until
+        }
+
+        // Wait past the backoff deadline, enable orphan pruning, and verify resume() recovers cleanly.
+        shouldPrune.set(true)
+        let waitSeconds = max(0, (deadline ?? Date()).timeIntervalSinceNow) + 0.15
+        try await Task.sleep(nanoseconds: UInt64(waitSeconds * 1_000_000_000))
+        try await host.resume()
+
+        let recoveredDiag = await host.diagnostics()
+        XCTAssertEqual(recoveredDiag.hostState, HostState.running)
+        XCTAssertEqual(recoveredDiag.admission, Admission.open)
+        let orphanURL = WorkspacePaths(root: fixture.workspace)
+            .materializedHomeDirectory
+            .appendingPathComponent("sessions/--dsh-workspace-.dshbot-agents-agent-dead9999--")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanURL.path))
+        try await host.stop()
+    }
+
+    func testRecoveredJournaledStepIsPreservedUntilRunningEpochCloseThenPruned() async throws {
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+
+        let sessionID = "recovered-journal-prune-session"
+        let toolKey = "xl1-" + String(repeating: "d", count: 32)
+        let dispatched = try JSONSerialization.data(
+            withJSONObject: producerJournalRecord(
+                "dispatched", key: toolKey, callID: "call-rec-1"))
+        let completed = try JSONSerialization.data(
+            withJSONObject: producerJournalRecord(
+                "completed", key: toolKey, callID: "call-rec-1"))
+
+        // Simulate a prior process that journaled + completed a step and
+        // wrote its StepMachine projection before exiting without pruning.
+        do {
+            let logConfig = WorkspaceLogConfiguration(root: fixture.workspace)
+            let journalLog = try JournalLog(
+                configuration: logConfig,
+                bootID: Data((0..<16).map { UInt8($0) }))
+            let body1 = JournalBody(jseq: 1, sessionID: sessionID, record: dispatched)
+            let body2 = JournalBody(jseq: 2, sessionID: sessionID, record: completed)
+            _ = try await journalLog.append(body1)
+            _ = try await journalLog.append(body2)
+            let steps = try StepMachine(root: fixture.workspace)
+            _ = try await steps.observeJournal(body1)
+            _ = try await steps.observeJournal(body2)
+            _ = try await steps.fsyncPendingLogs()
+        }
+
+        let stepFile = fixture.workspace
+            .appendingPathComponent("steps", isDirectory: true)
+            .appendingPathComponent(sessionID, isDirectory: true)
+            .appendingPathComponent("\(toolKey).json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stepFile.path))
+
+        // Cold boot into Running: prior-process journal records must NOT be
+        // pruned before a running level-2 epoch close completes.
+        let engine = MockEngine(worker: MockWorker())
+        let host = try makeHost(fixture, engine: engine)
+        try await host.start()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stepFile.path),
+                      "recovered step must survive cold start before a running epoch close")
+
+        // Write a VFS mutation on an unrelated path so the periodic epoch close
+        // seals a real epoch while `recovered-journal-prune-session` emits zero
+        // new JournalAck frames in this process.
+        try await engine.worker.writeFile(
+            path: "/dsh/workspace/unrelated.txt",
+            data: Data("ok".utf8))
+        try await engine.worker.waitForAck(1)
+        let outcome = await host.performPeriodicEpochCloseForTesting()
+        guard case .closed = outcome else {
+            return XCTFail("expected periodic epoch close to close epoch, got \(outcome)")
+        }
+
+        // Now `log.journalDurableJseq` covers the recovered session after F_FULLFSYNC
+        // while `state == .running`, so the epoch-close observer prunes the terminal step.
+        try await waitUntil {
+            !FileManager.default.fileExists(atPath: stepFile.path)
+        }
+        try await host.stop()
+    }
+
+    func testPlannedRestartStrictOrderClosesOldEngineBeforePrepareAndVFSCleanup() async throws {
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+
+        final class StepOrderRecorder: @unchecked Sendable {
+            private let lock = NSLock()
+            private var steps: [String] = []
+            func append(_ step: String) {
+                lock.lock()
+                steps.append(step)
+                lock.unlock()
+            }
+            func snapshot() -> [String] {
+                lock.lock()
+                defer { lock.unlock() }
+                return steps
+            }
+        }
+
+        let order = StepOrderRecorder()
+        let orphanDir = "/dsh/home/sessions/--dsh-workspace-.dshbot-agents-agent-deadorder--"
+        let orphanFile = orphanDir + "/gb-agent-deadorder/session.v4.jsonl"
+
+        var configuration = try fixture.configuration(helloTimeout: 2.0, drainDeadline: 1.0)
+        let engine = MockEngine(worker: MockWorker())
+        let box = WeakHostBox()
+        let shouldPrune = AtomicFlagBox()
+        configuration.inactiveVFSPathsToPrune = { [order, engine, box, shouldPrune] in
+            guard shouldPrune.get() else { return [] }
+            let activeConnections = await box.host?.activeChannelConnectionCountForTesting() ?? -1
+            order.append("vfs-prune(terminateCount=\(engine.terminateCount),bootCount=\(engine.bootCount),conns=\(activeConnections))")
+            return [orphanDir]
+        }
+
+        let host = try makeHost(fixture, engine: engine, configuration: configuration)
+        box.set(host)
+        try await host.start()
+        XCTAssertEqual(engine.bootCount, 1)
+        XCTAssertEqual(engine.terminateCount, 0)
+
+        _ = try await engine.worker.writeFile(path: orphanFile, data: Data(repeating: 0x61, count: 2048))
+        try await engine.worker.waitForAck(1)
+
+        shouldPrune.set(true)
+        await host.setPrepareForRebootProbeForTesting { [order, engine] in
+            order.append("prepareForReboot(terminateCount=\(engine.terminateCount),bootCount=\(engine.bootCount))")
+        }
+        engine.setRestartHook { [order, engine] in
+            order.append("bootReplacement(terminateCount=\(engine.terminateCount),bootCount=\(engine.bootCount))")
+        }
+
+        try await host.plannedRestart(reason: "strict-order-test")
+        await host.setPrepareForRebootProbeForTesting(nil)
+        engine.setRestartHook(nil)
+
+        XCTAssertEqual(order.snapshot(), [
+            "prepareForReboot(terminateCount=1,bootCount=1)",
+            "vfs-prune(terminateCount=1,bootCount=1,conns=0)",
+            "bootReplacement(terminateCount=1,bootCount=1)",
+        ])
+        XCTAssertEqual(engine.terminateCount, 1)
+        XCTAssertEqual(engine.bootCount, 2)
+        let orphanURL = WorkspacePaths(root: fixture.workspace)
+            .materializedHomeDirectory
+            .appendingPathComponent("sessions/--dsh-workspace-.dshbot-agents-agent-deadorder--")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanURL.path))
+        try await host.stop()
+    }
+
+    func testPlannedRestartDoesNotBootReplacementWhenPrepareForRebootFails() async throws {
+        enum PrepareError: Error { case simulatedFailure }
+
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+        let pruneCalled = AtomicFlagBox()
+        var configuration = try fixture.configuration(helloTimeout: 2.0, drainDeadline: 1.0)
+        let started = AtomicFlagBox()
+        configuration.inactiveVFSPathsToPrune = { [pruneCalled, started] in
+            if started.get() { pruneCalled.set(true) }
+            return []
+        }
+
+        let engine = MockEngine(worker: MockWorker())
+        let host = try makeHost(fixture, engine: engine, configuration: configuration)
+        try await host.start()
+        started.set(true)
+        XCTAssertEqual(engine.bootCount, 1)
+
+        await host.setPrepareForRebootProbeForTesting {
+            throw PrepareError.simulatedFailure
+        }
+
+        do {
+            try await host.plannedRestart(reason: "prepare-failure")
+            XCTFail("expected plannedRestart to fail when prepareForReboot fails")
+        } catch {
+            // Expected failure
+        }
+
+        XCTAssertEqual(engine.terminateCount, 1, "old engine must have been closed before prepareForReboot")
+        XCTAssertEqual(engine.bootCount, 1, "replacement engine must NOT be booted blindly after prepareForReboot fails")
+        XCTAssertFalse(pruneCalled.get(), "VFS cleanup must not run after prepareForReboot fails")
+        try? await host.stop()
+    }
+
+    func testPlannedRestartDoesNotBootReplacementWhenOldEngineCloseFails() async throws {
+        enum CloseError: Error { case terminateRefused }
+
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+        let prepareCalled = AtomicFlagBox()
+        let engine = MockEngine(worker: MockWorker())
+        let host = try makeHost(fixture, engine: engine)
+        try await host.start()
+        XCTAssertEqual(engine.bootCount, 1)
+
+        engine.setStopError(CloseError.terminateRefused)
+        await host.setPrepareForRebootProbeForTesting { [prepareCalled] in
+            prepareCalled.set(true)
+        }
+
+        do {
+            try await host.plannedRestart(reason: "close-old-engine-failure")
+            XCTFail("expected plannedRestart to fail when closing old engine fails")
+        } catch {
+            // Expected failure
+        }
+
+        XCTAssertEqual(engine.terminateCount, 1)
+        XCTAssertFalse(prepareCalled.get(), "prepareForReboot must not run when closing old engine failed")
+        XCTAssertEqual(engine.bootCount, 1, "replacement engine must NOT boot if old engine failed to close")
+        engine.setStopError(nil)
+        try? await host.stop()
+    }
+
+    func testStaleEngineEpochRejectsLateWritesAndIgnoresLateEngineCallbacks() async throws {
+        let fixture = try FacadeFixture()
+        defer { fixture.cleanup() }
+        let engine = MockEngine(worker: MockWorker())
+        let host = try makeHost(fixture, engine: engine)
+        try await host.start()
+
+        let initialEngineEpoch = await host.currentEngineEpochForTesting()
+        let initialChannelEpoch = await host.currentChannelEpochForTesting()
+        XCTAssertGreaterThan(initialEngineEpoch, 0)
+        XCTAssertGreaterThan(initialChannelEpoch, 0)
+
+        // 1. Late engine callback carrying a stale epoch (< current) must be ignored
+        // and must NOT trigger termination recovery or advance bootCount.
+        await host.injectEngineEventForTesting(.terminated(99), epoch: initialEngineEpoch - 1)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let diagAfterStaleEvent = await host.diagnostics()
+        XCTAssertEqual(diagAfterStaleEvent.state, .running)
+        XCTAssertEqual(diagAfterStaleEvent.webContentTerminations, 0)
+        XCTAssertEqual(engine.bootCount, 1)
+
+        // 2. Closing the channel epoch fences existing connections: a late write
+        // from the already-connected stale Worker must be rejected with `.fenceStale`
+        // and never materialize on disk.
+        let closedEpoch = await host.closeCurrentChannelEpochForTesting()
+        XCTAssertGreaterThan(closedEpoch, initialChannelEpoch)
+
+        _ = try await engine.worker.writeFile(
+            path: "/dsh/workspace/stale-epoch.txt",
+            data: Data("must-not-land".utf8))
+        try await waitUntil {
+            await host.staleEpochRejectedWriteCountForTesting() >= 1
+        }
+        let staleFile = fixture.materializedFile("workspace/stale-epoch.txt")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staleFile.path),
+                       "stale-epoch write must be rejected before reaching the WAL/materialized tree")
+        let ackedAfterStale = await engine.worker.acknowledgedMseq()
+        XCTAssertEqual(ackedAfterStale, 0, "rejected stale-epoch write must not advance acked mseq")
+
+        // 3. Planned restart opens a fresh epoch; a freshly booted Worker starts
+        // from the acknowledged WAL tail and succeeds on the new epoch.
+        await engine.worker.syncMseqToAcked()
+        try await host.plannedRestart(reason: "epoch-advance")
+        let nextChannelEpoch = await host.currentChannelEpochForTesting()
+        XCTAssertGreaterThan(nextChannelEpoch, closedEpoch)
+
+        let freshMseq = try await engine.worker.writeFile(
+            path: "/dsh/workspace/fresh-epoch.txt",
+            data: Data("ok".utf8))
+        try await engine.worker.waitForAck(freshMseq)
+        let freshFile = fixture.materializedFile("workspace/fresh-epoch.txt")
+        try await waitUntil { (try? Data(contentsOf: freshFile)) == Data("ok".utf8) }
+        try await host.stop()
+    }
+
     private func writePersistedHostState(_ fixture: FacadeFixture, state: String,
                                          updatedAt: Date) throws {
         let milliseconds = Int64((updatedAt.timeIntervalSince1970 * 1000).rounded())
@@ -2405,6 +2911,36 @@ final class PhoneDSHHostTests: XCTestCase {
 /// engine strongly would defeat the assertion.
 private final class WeakEngineBox {
     weak var engine: MockEngine?
+}
+
+private final class WeakHostBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private weak var storage: PhoneDSHHost?
+    func set(_ host: PhoneDSHHost) {
+        lock.lock()
+        storage = host
+        lock.unlock()
+    }
+    var host: PhoneDSHHost? {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+}
+
+private final class AtomicFlagBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    func get() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+    func set(_ newValue: Bool) {
+        lock.lock()
+        value = newValue
+        lock.unlock()
+    }
 }
 
 /// Creates fresh engines for the leak regression and records weak references

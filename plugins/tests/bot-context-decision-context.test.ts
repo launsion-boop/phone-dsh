@@ -520,7 +520,7 @@ test('workspace refs use canonical percent-encoded paths and keep raw path', () 
       reason: undefined,
       ...overrides,
     })
-  const valid = [
+  const valid: Array<[string, string]> = [
     ['docs/Meeting Notes.md', 'docs/Meeting%20Notes.md'],
     ['docs/照片 1.txt', 'docs/%E7%85%A7%E7%89%87%201.txt'],
     ['docs/a@b', 'docs/a%40b'],
@@ -640,7 +640,7 @@ test('query extraction ignores runtime-context snapshots', () => {
   assert.ok(query.includes(current), 'current inquiry must survive the query budget')
   assert.equal(query.includes('ONBOARDING_MARKER'), false, 'held onboarding must not enter the query')
   assert.ok(query.length <= 600)
-  assert.equal(currentTurnMessage(messages)?.source?.rpcId, 'user-action:current')
+  assert.equal((currentTurnMessage(messages)?.source as { rpcId?: string } | undefined)?.rpcId, 'user-action:current')
 })
 
 test('an agent- session composed phone-bot is Bot material', () => {

@@ -268,6 +268,13 @@ public struct PhoneDSHConfiguration: Equatable, Sendable {
     /// seconds. The default leaves room for a slow first token and a long tool
     /// run while still surfacing a stall inside the scenario wall budget.
     public var turnInactivityTimeout: TimeInterval
+    /// Optional host-only VFS paths to remove via WAL `.remove` records whenever
+    /// no Worker is running (after WAL recovery on `start()` and before repacking
+    /// a replacement Worker's overlay on `resume()` / `plannedRestart()`).
+    /// Returned paths must be strict descendants of `/dsh/home/sessions/`,
+    /// `/dsh/workspace/`, or `/dsh/home/storages/session_projcache/sessions/`;
+    /// missing paths are skipped.
+    public var inactiveVFSPathsToPrune: (@Sendable () async -> [String])? = nil
 
     /// Identity of the credential provider used by ``Equatable``; provider
     /// instances are not value-comparable.

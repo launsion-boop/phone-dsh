@@ -136,6 +136,137 @@ extension SQLiteDomainStore {
         }
     }
 
+    /// Deletes every pending action belonging to one Bot (used during Bot
+    /// deletion so removed Bots never leave orphaned rows behind).
+    @discardableResult
+    public func clearPendingActions(botID: String) throws -> Int {
+        try ensureOpen()
+        guard !botID.isEmpty else { return 0 }
+        return try withTransaction {
+            try database.executeReturningChanges(
+                "DELETE FROM bot_pending_actions WHERE bot_id = ?",
+                bindings: [.text(botID)])
+        }
+    }
+
+    /// Removes pending rows belonging to Bots that are no longer in the live
+    /// roster. An empty `retainingBotIDs` set is a no-op so a transient empty
+    /// snapshot can never clear the outbox.
+    @discardableResult
+    public func pruneOrphanedPendingActions(retainingBotIDs: Set<String>) throws -> Int {
+        try ensureOpen()
+        guard !retainingBotIDs.isEmpty else { return 0 }
+        let retained = retainingBotIDs.sorted()
+        let maxBindBatch = 900
+        return try withTransaction {
+            if retained.count <= maxBindBatch {
+                let placeholders = Array(repeating: "?", count: retained.count).joined(separator: ", ")
+                return try database.executeReturningChanges(
+                    "DELETE FROM bot_pending_actions WHERE bot_id NOT IN (\(placeholders))",
+                    bindings: retained.map(SQLiteValue.text))
+            }
+            let orphanBotIDs = try database.query(
+                "SELECT DISTINCT bot_id FROM bot_pending_actions")
+                .compactMap { $0["bot_id"]?.text }
+                .filter { !retainingBotIDs.contains($0) }
+            guard !orphanBotIDs.isEmpty else { return 0 }
+            var removed = 0
+            for start in stride(from: 0, to: orphanBotIDs.count, by: maxBindBatch) {
+                let chunk = orphanBotIDs[start..<min(start + maxBindBatch, orphanBotIDs.count)]
+                let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
+                removed += try database.executeReturningChanges(
+                    "DELETE FROM bot_pending_actions WHERE bot_id IN (\(placeholders))",
+                    bindings: chunk.map(SQLiteValue.text))
+            }
+            return removed
+        }
+    }
+
+    /// Prunes stale pending rows whose `(bot_id, nonce)` is already durably
+    /// committed in `bot_user_action_nonces`.
+    ///
+    /// Per `store.md §10.2/§10.5`:
+    /// - Non-`cardAnswer` actions (`chat`, `approval`, `cardDismiss`, `stopTask`)
+    ///   are complete once committed, so any leftover pending row is always pruned.
+    /// - Committed `cardAnswer` rows are pruned only when their prompt has
+    ///   already been delivered (`deliveredCardAnswerNonces`) or their timestamp
+    ///   is older than `cardAnswerOlderThanMS` (past the automatic replay window).
+    /// - Rows with undecodable payloads are left untouched rather than silently
+    ///   dropped.
+    @discardableResult
+    public func pruneCommittedPendingActions(
+        botID: String? = nil,
+        cardAnswerOlderThanMS: Int64? = nil,
+        deliveredCardAnswerNonces: Set<String> = []
+    ) throws -> Int {
+        try ensureOpen()
+        return try withTransaction {
+            let sql: String
+            let bindings: [SQLiteValue]
+            if let botID {
+                sql = """
+                    SELECT p.bot_id, p.nonce, p.payload, p.created_at_ms
+                    FROM bot_pending_actions p
+                    INNER JOIN bot_user_action_nonces n
+                        ON n.bot_id = p.bot_id AND n.nonce = p.nonce
+                    WHERE p.bot_id = ?
+                    """
+                bindings = [.text(botID)]
+            } else {
+                sql = """
+                    SELECT p.bot_id, p.nonce, p.payload, p.created_at_ms
+                    FROM bot_pending_actions p
+                    INNER JOIN bot_user_action_nonces n
+                        ON n.bot_id = p.bot_id AND n.nonce = p.nonce
+                    """
+                bindings = []
+            }
+            let rows = try database.query(sql, bindings: bindings)
+            var targets: [(botID: String, nonce: String)] = []
+            targets.reserveCapacity(rows.count)
+            for row in rows {
+                guard let rowBotID = row["bot_id"]?.text,
+                      let nonce = row["nonce"]?.text,
+                      let payload = row["payload"]?.blob,
+                      let createdAtMS = row["created_at_ms"]?.integer else { continue }
+                guard let action = try? BotPendingActionCodec.decode(payload, nonce: nonce) else {
+                    continue
+                }
+                let shouldPrune: Bool
+                if action.kind != .cardAnswer {
+                    shouldPrune = true
+                } else if deliveredCardAnswerNonces.contains(nonce) {
+                    shouldPrune = true
+                } else if let cutoff = cardAnswerOlderThanMS, createdAtMS < cutoff {
+                    shouldPrune = true
+                } else {
+                    shouldPrune = false
+                }
+                if shouldPrune {
+                    targets.append((botID: rowBotID, nonce: nonce))
+                }
+            }
+            guard !targets.isEmpty else { return 0 }
+            let maxPairBatch = 450
+            var removed = 0
+            for start in stride(from: 0, to: targets.count, by: maxPairBatch) {
+                let chunk = targets[start..<min(start + maxPairBatch, targets.count)]
+                let predicates = Array(repeating: "(bot_id = ? AND nonce = ?)", count: chunk.count)
+                    .joined(separator: " OR ")
+                var deleteBindings: [SQLiteValue] = []
+                deleteBindings.reserveCapacity(chunk.count * 2)
+                for target in chunk {
+                    deleteBindings.append(.text(target.botID))
+                    deleteBindings.append(.text(target.nonce))
+                }
+                removed += try database.executeReturningChanges(
+                    "DELETE FROM bot_pending_actions WHERE \(predicates)",
+                    bindings: deleteBindings)
+            }
+            return removed
+        }
+    }
+
     /// Counts one failed dispatch attempt for a still-pending action and
     /// returns the new count (nil when the row is already gone). The count is
     /// diagnostic and survives reopen; replay does not use it as a hard limit,

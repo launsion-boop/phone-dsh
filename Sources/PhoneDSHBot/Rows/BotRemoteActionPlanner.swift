@@ -116,6 +116,7 @@ public actor BotRemoteActionPlanner: BotUserActionPlanning {
             let result = try await remote.sendUserMessage(
                 option.value, requestId: BotTurnOrigin.cardAnswerRequestId(nonce: action.nonce))
             guard result.status == "completed" else {
+                if result.status == "cancelled" { return .rejected(reason: "cancelled") }
                 return .rejected(reason: result.error ?? "turn_not_completed")
             }
             return .commit(plan)
@@ -154,6 +155,7 @@ public actor BotRemoteActionPlanner: BotUserActionPlanning {
     private func complete(_ action: BotUserAction,
                           result: BotRemoteTurnResult) async throws -> BotUserActionPlanOutcome {
         guard result.status == "completed" else {
+            if result.status == "cancelled" { return .rejected(reason: "cancelled") }
             return .rejected(reason: result.error ?? "turn_not_completed")
         }
         return try await accept(action, turnID: result.turnId)

@@ -63,6 +63,12 @@ public struct BotLiveTurnFrame: Sendable {
         case streamStart
         /// A visible `text-delta` chunk.
         case textDelta(String)
+        /// In-process signal that the model started emitting `reasoning-delta` chunks
+        /// (raw thinking text is never forwarded).
+        case reasoningStarted
+        /// In-process throttled progress while the model streams a `tool-call-delta`
+        /// argument payload (only tool name + cumulative UTF-8 bytes; never raw source).
+        case toolCallProgress(name: String, bytes: Int)
         /// A durable DSH session event: `turn/start`, `step/start`,
         /// `assistant/message`, `tool/call`, `tool/result` or `turn/end`.
         case event(BotJSONValue)
@@ -165,6 +171,12 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         let admission: BotAdmissionGate
         var cancelRequested: Bool
         var promptAccepted: Bool
+        /// Set as soon as `turn/end` lands (or the collector exits/fails),
+        /// BEFORE `opened.close()` suspends. Prevents back-to-back prompts
+        /// arriving during the `mux.close()` RTT from steering into a finished
+        /// turn and returning Turn A's result without opening a `follow` stream
+        /// for Turn B.
+        var terminal: Bool = false
         /// Set by `attachTransport` when the Worker transport this attempt was
         /// collecting from was replaced (or by the bounded adopt wait). The
         /// attempt settles as an explicit `interrupted` result with this reason
@@ -195,8 +207,8 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
     private var transport: any DSHRemoteTransport
     private let runtime: BotMCPRuntime
     private let botId: String
-    private let model: String
-    private let providerName: String
+    private var model: String
+    private var providerName: String
     private let botDataDirectory: String
     private let onSessionRegistered: (@Sendable (String) -> Void)?
     private let now: @Sendable () -> Int64
@@ -344,6 +356,17 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
     /// coordinator owns the decision; the scheduler owns the run.
     public func approvalStatus(approvalId: String) async -> BotDurableApprovalState.Status {
         await runtime.approvals.durableStatus(approvalId: approvalId)
+    }
+
+    /// Updates the fallback model/provider attributed to `ledger.usage_recorded`
+    /// when DSH `assistant/message` events omit explicit model metadata.
+    public func updateActiveModel(_ model: String, provider: String? = nil) {
+        let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedModel.isEmpty { self.model = trimmedModel }
+        if let provider {
+            let trimmedProvider = provider.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedProvider.isEmpty { self.providerName = trimmedProvider }
+        }
     }
 
     /// True while a real Worker transport is attached. False before the unit's
@@ -735,7 +758,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         // A message arriving in the pre-accept window is still a steer target:
         // it must not stage held background as if it were opening a new turn.
         let activeVisibleChat = coordinators[sessionId].map {
-            $0.generation == transportGeneration && $0.kind == .chat && !$0.hidden
+            $0.generation == transportGeneration && $0.kind == .chat && !$0.hidden && !$0.terminal
         } ?? false
         let steer = canSteer(sessionId: sessionId) || activeVisibleChat
         var body = text
@@ -2384,14 +2407,24 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
             } else {
                 recoveredCwd = await remoteSessionCwd(recovered.sessionId)
             }
-            if recoveredCwd == root, try await validateRemoteSession(recovered.sessionId, attempts: 100) {
-                // The transport may have been replaced while the validation
-                // request was outstanding; never claim against the new Worker
-                // from a recovery that belonged to the old one.
-                try Task.checkCancellation()
-                let principal = try await issueAndClaimSession(recovered.sessionId, kind: .chat)
-                try await recordRuntimeStarted(recovered.sessionId, principal: principal, cwd: root)
-                return recovered.sessionId
+            if recoveredCwd == root {
+                let validation = try await validateRemoteSessionStatus(recovered.sessionId, attempts: 100)
+                if validation.valid {
+                    // The transport may have been replaced while the validation
+                    // request was outstanding; never claim against the new Worker
+                    // from a recovery that belonged to the old one.
+                    try Task.checkCancellation()
+                    // Self-heal a living Bot's active main session only when the
+                    // remote page actually reports it archived (avoiding extra
+                    // `workspace/unarchiveSession` RPCs on normal recovery, which
+                    // P26 session-lifecycle golden vectors assert remain empty).
+                    if validation.archived {
+                        _ = await unarchiveRemoteSession(recovered.sessionId)
+                    }
+                    let principal = try await issueAndClaimSession(recovered.sessionId, kind: .chat)
+                    try await recordRuntimeStarted(recovered.sessionId, principal: principal, cwd: root)
+                    return recovered.sessionId
+                }
             }
             // The old chat session belongs to another cwd (the pre-root
             // `/dsh/workspace`, or a damaged/legacy header). DSH has no
@@ -2573,8 +2606,27 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         userSourceRefs[sessionId]
     }
 
+    /// Builds a D6-safe (`<= 64` chars) rolled main session ID. Normal IDs
+    /// (`main`, `agent-<16hex>`) keep the frozen `gb-<botId>-<uuid>` format;
+    /// longer IDs (e.g. a 36-char UUID) compact the suffix to 12 hex chars so
+    /// the resulting identifier never exceeds the 64-character D6 limit.
+    internal static func makeRebuiltMainSessionID(botId: String,
+                                                  suffix: String = UUID().uuidString) -> String {
+        let safe = BotWorkspaceLayout.safePathComponent(botId)
+        let loweredSuffix = suffix.lowercased()
+        let full = "gb-\(safe)-\(loweredSuffix)"
+        if full.count <= 64 {
+            return full
+        }
+        let compactSuffix = String(
+            loweredSuffix.replacingOccurrences(of: "-", with: "").prefix(12))
+        let maxPrefix = max(1, 64 - 3 - 1 - compactSuffix.count)
+        let prefix = String(safe.prefix(maxPrefix))
+        return "gb-\(prefix)-\(compactSuffix)"
+    }
+
     private func rebuiltMainSessionID() -> String {
-        "gb-\(BotWorkspaceLayout.safePathComponent(botId))-\(UUID().uuidString.lowercased())"
+        Self.makeRebuiltMainSessionID(botId: botId)
     }
 
     /// Whether the Worker still knows this session. A bounded transport stall
@@ -2582,6 +2634,10 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
     /// swallowing it into `false` would hide the retryable cause behind a
     /// "could not resume" rebuild.
     private func validateRemoteSession(_ sessionId: String, attempts: Int = 1) async throws -> Bool {
+        try await validateRemoteSessionStatus(sessionId, attempts: attempts).valid
+    }
+
+    private func validateRemoteSessionStatus(_ sessionId: String, attempts: Int = 1) async throws -> (valid: Bool, archived: Bool) {
         for attempt in 0..<max(1, attempts) {
             do {
                 let page = try await boundedTransportCall("session/page", args: .object(["request": .object([
@@ -2589,23 +2645,29 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
                     "throughSeq": .number(-1), "maxMessages": .number(1),
                 ])]), sessionId: sessionId,
                     defaultMilliseconds: BotTransportDeadline.recoveryMilliseconds)
+                let archivedFlag = (page["archived"]?.boolValue ?? false)
+                    || (page["session"]?["archived"]?.boolValue ?? false)
+                    || (page["isArchived"]?.boolValue ?? false)
+                    || (page["session"]?["isArchived"]?.boolValue ?? false)
+                    || (page["archivedAt"] != nil && page["archivedAt"] != .null)
+                    || (page["session"]?["archivedAt"] != nil && page["session"]?["archivedAt"] != .null)
                 if let returned = page["sessionId"]?.stringValue ?? page["session"]?["sessionId"]?.stringValue {
-                    return returned == sessionId
+                    return (returned == sessionId, archivedFlag)
                 }
-                return true
+                return (true, archivedFlag)
             } catch let error as BotMCPError {
                 throw error
             } catch let error as DSHRemoteError where error.code == "session/not-found" && attempt + 1 < attempts {
                 do {
                     try await Task.sleep(nanoseconds: 50_000_000)
                 } catch {
-                    return false
+                    return (false, false)
                 }
             } catch {
-                return false
+                return (false, false)
             }
         }
-        return false
+        return (false, false)
     }
 
     private func ensureRoutineSession(_ routineId: String) async throws -> String {
@@ -2895,7 +2957,8 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         // by `enqueueSteer` before this check.
         guard let active = coordinators[sessionId],
               active.generation == transportGeneration,
-              active.promptAccepted, !active.cancelRequested, active.kind == .chat, !active.hidden else { return false }
+              active.promptAccepted, !active.cancelRequested, !active.terminal,
+              active.kind == .chat, !active.hidden else { return false }
         return true
     }
 
@@ -3055,7 +3118,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
               current.attemptId == attemptId,
               current.generation == transportGeneration,
               current.generation == generation,
-              current.promptAccepted, !current.cancelRequested,
+              current.promptAccepted, !current.cancelRequested, !current.terminal,
               current.kind == .chat, !current.hidden else { return false }
         return true
     }
@@ -3161,6 +3224,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         if allowSteer, kind == .chat, !hidden,
            let active = coordinators[sessionId],
            active.generation == transportGeneration,
+           !active.terminal,
            active.kind == .chat, !active.hidden {
             do {
                 try await enqueueSteer(
@@ -3367,6 +3431,10 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
             await coordinators[sessionId]?.admission.open()
             let result = try await collectTurn(
                 mux: opened, sessionId: sessionId, kind: kind, hidden: hidden, attemptId: attemptId)
+            // Mark terminal BEFORE any post-turn suspension (`rebuildMainSessionOnce`,
+            // `opened.close()`) so back-to-back prompts queue for a fresh `follow`
+            // instead of steering into this already-ended turn.
+            await markTurnTerminal(sessionId: sessionId, attemptId: attemptId)
             // The visible main turn never opened: the session is sealed or
             // dead. Rebuild it here, before the result reaches anyone waiting
             // on this attempt, so every supplemental message observes the one
@@ -3387,6 +3455,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
             await finishCoordinatedTurn(sessionId: sessionId, attemptId: attemptId)
             return result
         } catch {
+            await markTurnTerminal(sessionId: sessionId, attemptId: attemptId)
             if let mux { await mux.close() }
             // A transport replacement, or the bounded adoption wait, ends the
             // attempt with an explicit interruption. That is not a lost turn:
@@ -3416,9 +3485,18 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         }
     }
 
+    private func markTurnTerminal(sessionId: String, attemptId: String) async {
+        guard var current = coordinators[sessionId], current.attemptId == attemptId else { return }
+        if !current.terminal {
+            current.terminal = true
+            coordinators[sessionId] = current
+            await current.admission.fail()
+        }
+    }
+
     private func finishCoordinatedTurn(sessionId: String, attemptId: String) async {
         guard coordinators[sessionId]?.attemptId == attemptId else { return }
-        await coordinators[sessionId]?.admission.fail()
+        await markTurnTerminal(sessionId: sessionId, attemptId: attemptId)
         await runtime.endTurn(sessionId: sessionId)
         coordinators.removeValue(forKey: sessionId)
     }
@@ -3466,6 +3544,8 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         var sawTurnStart = false
         var stepStartedAt: Int64?
         var firstDeltaAt: Int64?
+        var headerModel: String?
+        var headerProvider: String?
         var texts: [String] = []
         var resultTexts: [String] = []
         var toolNames: [String: String] = [:]
@@ -3477,6 +3557,10 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         var currentUserSourceRef: String?
         var recordRefs: [String] = []
         var suppressWrapUp = false
+        var streamReasoningEmitted = false
+        var streamToolName = ""
+        var streamToolBytes = 0
+        var streamToolLastReportedKB = -1
         let live = kind == .chat && !hidden
         func publish(_ frameKind: BotLiveTurnFrame.Kind) {
             guard live else { return }
@@ -3558,13 +3642,63 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
             let value = frame["value"] ?? .null
             if value["type"]?.stringValue == "assistant-stream" {
                 if coordinators[sessionId]?.cancelRequested == true { continue }
-                if value["frame"]?["type"]?.stringValue == "start" { publish(.streamStart) }
-                if let text = value["frame"]?["chunk"]?["text"]?.stringValue,
-                   !text.isEmpty, value["frame"]?["chunk"]?["type"]?.stringValue == "text-delta" {
-                    if firstDeltaAt == nil {
-                        firstDeltaAt = Int64((value["time"]?.numberValue ?? Double(now())).rounded())
+                let streamFrame = value["frame"]
+                if streamFrame?["type"]?.stringValue == "start" {
+                    streamReasoningEmitted = false
+                    streamToolName = ""
+                    streamToolBytes = 0
+                    streamToolLastReportedKB = -1
+                    publish(.streamStart)
+                }
+                if let chunk = streamFrame?["chunk"],
+                   let chunkType = chunk["type"]?.stringValue {
+                    switch chunkType {
+                    case "text-delta":
+                        if let text = chunk["text"]?.stringValue, !text.isEmpty {
+                            if firstDeltaAt == nil {
+                                firstDeltaAt = Int64((value["time"]?.numberValue ?? Double(now())).rounded())
+                            }
+                            if !suppressWrapUp { publish(.textDelta(text)) }
+                        }
+                    case "reasoning-delta":
+                        if let text = chunk["text"]?.stringValue, !text.isEmpty, !streamReasoningEmitted {
+                            streamReasoningEmitted = true
+                            publish(.reasoningStarted)
+                        }
+                    case "block-start":
+                        let blockType = chunk["blockType"]?.stringValue?.lowercased() ?? ""
+                        if blockType == "reasoning", !streamReasoningEmitted {
+                            streamReasoningEmitted = true
+                            publish(.reasoningStarted)
+                        } else if ["tool_call", "tool-call", "tool_use", "tool-use"].contains(blockType) {
+                            let blockName = chunk["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                            if !blockName.isEmpty && blockName != streamToolName {
+                                streamToolName = blockName
+                                streamToolBytes = 0
+                                streamToolLastReportedKB = 0
+                                publish(.toolCallProgress(name: streamToolName, bytes: 0))
+                            }
+                        }
+                    case "tool-call-delta":
+                        let incomingName = chunk["name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let deltaText = chunk["argumentsDelta"]?.stringValue ?? chunk["delta"]?.stringValue ?? ""
+                        let deltaLen = deltaText.utf8.count
+                        if !incomingName.isEmpty && incomingName != streamToolName {
+                            streamToolName = incomingName
+                            streamToolBytes = deltaLen
+                            streamToolLastReportedKB = streamToolBytes / 1024
+                            publish(.toolCallProgress(name: streamToolName, bytes: streamToolBytes))
+                        } else {
+                            streamToolBytes += deltaLen
+                            let kb = streamToolBytes / 1024
+                            if !streamToolName.isEmpty && kb > streamToolLastReportedKB {
+                                streamToolLastReportedKB = kb
+                                publish(.toolCallProgress(name: streamToolName, bytes: streamToolBytes))
+                            }
+                        }
+                    default:
+                        break
                     }
-                    if !suppressWrapUp { publish(.textDelta(text)) }
                 }
                 continue
             }
@@ -3599,10 +3733,31 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
                 _ = await watchdog.startUnit(
                     kind: watchdogKind(kind), id: "\(sessionId):\(unit)",
                     botId: botId, sessionId: sessionId, startedAt: eventTime, at: eventTime)
+            case "request/header":
+                if let config = data["header"]?["config"] {
+                    if let parsedModel = config["model"]?.stringValue?
+                        .trimmingCharacters(in: .whitespacesAndNewlines),
+                       !parsedModel.isEmpty {
+                        headerModel = parsedModel
+                        if kind == .chat { model = parsedModel }
+                    }
+                    if let parsedProvider = config["provider"]?.stringValue?
+                        .trimmingCharacters(in: .whitespacesAndNewlines),
+                       !parsedProvider.isEmpty {
+                        headerProvider = parsedProvider
+                        if kind == .chat { providerName = parsedProvider }
+                    }
+                }
             case "step/start":
                 stepStartedAt = eventTime
                 firstDeltaAt = nil
             case "user/message":
+                if data["source"]?["kind"]?.stringValue == "user" {
+                    if suppressWrapUp {
+                        suppressWrapUp = false
+                        await runtime.unsuppressText(sessionId: sessionId)
+                    }
+                }
                 await runtime.observeUserMessage(
                     sessionId: sessionId, seq: seq, source: data["source"]?.objectValue)
                 if let injected = BotDecisionContextInjectionDetector.detect(
@@ -3629,8 +3784,8 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
                     ts: BotLLMLedgerRecord.timestamp(Date(timeIntervalSince1970: Double(eventTime) / 1_000)),
                     botId: botId, sessionId: sessionId,
                     purpose: Self.ledgerPurpose(for: kind),
-                    model: data["model"]?.stringValue ?? model,
-                    provider: data["provider"]?.stringValue ?? providerName,
+                    model: data["model"]?.stringValue ?? headerModel ?? model,
+                    provider: data["provider"]?.stringValue ?? headerProvider ?? providerName,
                     inputTokens: usage?["inputTokens"]?.intValue ?? 0,
                     outputTokens: usage?["outputTokens"]?.intValue ?? 0,
                     cacheReadTokens: usage?["cacheReadTokens"]?.intValue ?? 0,
@@ -3739,15 +3894,24 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
                         ]), principalKind: kind, time: eventTime, attemptId: attemptId)
                 }
             case "turn/end":
+                await markTurnTerminal(sessionId: sessionId, attemptId: attemptId)
                 await watchdog.finishUnit(kind: watchdogKind(kind), id: "\(sessionId):\(currentTurn ?? "unknown")")
                 let reason = data["reason"]?["kind"]?.stringValue ?? "completed"
                 let cancelled = coordinators[sessionId]?.cancelRequested == true
                     || reason == "aborted" || reason == "interrupted"
                 let status = cancelled ? "cancelled" : reason == "completed" ? "completed" : "failed"
+                let errorReason: String?
+                if status == "completed" {
+                    errorReason = nil
+                } else if status == "cancelled" {
+                    errorReason = "cancelled"
+                } else {
+                    errorReason = data["reason"]?["error"]?["message"]?.stringValue ?? reason
+                }
                 return BotRemoteTurnResult(
                     sessionId: sessionId, turnId: currentTurn ?? eventTurn, status: status,
                     text: kind == .chat && hidden ? "" : resultTexts.joined(),
-                    error: status == "completed" ? nil : data["reason"]?["error"]?["message"]?.stringValue ?? reason,
+                    error: errorReason,
                     recordRefs: recordRefs, finalText: resultTexts.last)
             default:
                 continue
