@@ -109,7 +109,6 @@ class MCPEditorPageTest {
     }
 
     private fun clickSave() {
-        scrollTo(UiPageTags.MCP_EDITOR_SAVE)
         compose.onNodeWithTag(UiPageTags.MCP_EDITOR_SAVE).performClick()
     }
 
@@ -131,7 +130,6 @@ class MCPEditorPageTest {
         compose.onNodeWithTag(UiPageTags.MCP_EDITOR_NAME_ERROR).assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.MCP_EDITOR_URL_ERROR).assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.MCP_EDITOR_ERRORS).assertDoesNotExist()
-        scrollTo(UiPageTags.MCP_EDITOR_SAVE)
         compose.onNodeWithTag(UiPageTags.MCP_EDITOR_SAVE).assertIsDisplayed()
     }
 
@@ -198,7 +196,7 @@ class MCPEditorPageTest {
         // where the secret goes once there is a row to explain it for.
         scrollTo(UiPageTags.MCP_EDITOR_ADD_HEADER)
         compose.onNodeWithText(UiStrings.MCP_ACTION_ADD_HEADER).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.MCP_AUTH_FOOTER).assertIsDisplayed()
+        compose.onNodeWithText(UiStrings.MCP_AUTH_FOOTER).assertDoesNotExist()
     }
 
     @Test
@@ -274,7 +272,7 @@ class MCPEditorPageTest {
         show(MCPEditorFacts(server = stored), onDelete = { deleted += 1 })
         scrollTo(UiPageTags.MCP_EDITOR_DELETE)
         compose.onNodeWithText(UiStrings.MCP_ACTION_DELETE_SERVER).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.MCP_DELETE_HINT).assertIsDisplayed()
+        compose.onNodeWithText(UiStrings.MCP_DELETE_HINT).assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.MCP_EDITOR_DELETE).performClick()
         assertEquals(1, deleted)
     }

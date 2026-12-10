@@ -391,8 +391,8 @@
       "labelAlternatives": []
     },
     {
-      "id": "button-123",
-      "label": null,
+      "id": "保存",
+      "label": "保存",
       "labelExpr": null,
       "kind": "button",
       "trigger": "toolbar",
@@ -400,9 +400,9 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:123",
-      "anchor": "Button { save() } label: {",
-      "extraction": "manual"
+      "provenance": "AndroidADBSettingsPage.swift:127",
+      "anchor": ".accessibilityLabel(NativeText(\"保存\", \"Save\"))",
+      "extraction": "syntax"
     },
     {
       "id": "connect",
@@ -416,7 +416,12 @@
       "condition": null,
       "provenance": "AndroidADBSettingsPage.swift:191",
       "anchor": "Button(isAlreadyBound ? NativeText(\"重新连接\", \"Reconnect\") : NativeText(\"连接\", \"Conn",
-      "extraction": "syntax"
+      "extraction": "syntax",
+      "labelAlternatives": [
+        "重新连接",
+        "Reconnect",
+        "连接"
+      ]
     },
     {
       "id": "取消",

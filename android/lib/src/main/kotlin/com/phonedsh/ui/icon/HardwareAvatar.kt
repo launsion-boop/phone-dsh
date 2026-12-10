@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phonedsh.lib.R
+import com.phonedsh.ui.page.DiscoverDevice
 import com.phonedsh.ui.theme.LocalUiDarkTheme
 
 /**
@@ -84,6 +85,15 @@ public data class HardwareAvatarSpec(
     public val seedKey: String = "",
 ) {
     public companion object {
+        /** Maps a Discover device tile to its official hardware logo spec. */
+        public fun forDiscoverDevice(device: DiscoverDevice): HardwareAvatarSpec = when (device) {
+            DiscoverDevice.XIAOZHI_LINK -> HardwareAvatarSpec(HardwareAvatarBrand.XIAOZHI_LINK, "小智Link", "XZ", "discover:xiaozhi")
+            DiscoverDevice.ANDROID_TV -> HardwareAvatarSpec(HardwareAvatarBrand.ANDROID_TV, "Android TV", "TV", "discover:androidtv")
+            DiscoverDevice.BLUETOOTH_PERIPHERALS -> HardwareAvatarSpec(HardwareAvatarBrand.BLUETOOTH, "Bluetooth", "BT", "discover:bluetooth")
+            DiscoverDevice.COMPUTER -> HardwareAvatarSpec(HardwareAvatarBrand.COMPUTER, "Computer", "PC", "discover:computer")
+            DiscoverDevice.SSH_HOST -> HardwareAvatarSpec(HardwareAvatarBrand.SSH_HOST, "SSH", ">_", "discover:ssh")
+        }
+
         /**
          * Resolves a hardware avatar for a Bluetooth/LAN/Link device by its
          * optional bound [deviceKey] and display [name].

@@ -28,15 +28,6 @@ struct GitHubAgentSettingsPage: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .textContentType(.password)
-                Button {
-                    save()
-                } label: {
-                    HStack {
-                        Text(NativeText("保存 token", "Save token"))
-                        if saving { Spacer(); ProgressView() }
-                    }
-                }
-                .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
                 if hasToken {
                     Button(NativeText("删除 token", "Delete token"), role: .destructive) {
                         delete()
@@ -44,10 +35,6 @@ struct GitHubAgentSettingsPage: View {
                 }
             } header: {
                 Text(NativeText("Agent GitHub token", "Agent GitHub token"))
-            } footer: {
-                Text(NativeText(
-                    "读取与代码搜索需要 token；写入还需要打开下面的开关，且 token 要有 Contents: write 与 Pull requests: write。Discover 里的只读连接器不会授权写入。",
-                    "Reads and code search use this token; writes also need the switch below, and the token needs Contents: write and Pull requests: write. The read-only Discover connector never grants writes."))
             }
 
             Section {
@@ -57,10 +44,6 @@ struct GitHubAgentSettingsPage: View {
                         UserDefaults.standard.set(value, forKey: GitHubAgentSettings.allowWritesKey)
                         message = NativeText("重启引擎后生效", "Restart the engine to apply")
                     }
-            } footer: {
-                Text(NativeText(
-                    "关闭时 github 仍可读取和搜索，但 commit / branch / pr 会被拒绝。",
-                    "When off, github can still read and search; commit / branch / pr are refused."))
             }
 
             Section {
@@ -81,6 +64,22 @@ struct GitHubAgentSettingsPage: View {
         .homeGroupedList()
         .navigationTitle(NativeText("GitHub Agent", "GitHub agent"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    save()
+                } label: {
+                    if saving {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "checkmark")
+                    }
+                }
+                .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
+                .accessibilityLabel(NativeText("保存 token", "Save token"))
+            }
+        }
         .task { reload() }
     }
 

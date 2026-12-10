@@ -50,13 +50,23 @@ internal class GmailConnectorHost private constructor(context: Context) {
     @Volatile
     private var lastEmail: String? = null
 
+    @Volatile
+    private var currentLanguageId: String? = null
+
+    /** Updates the active app language preference for connector status notices. */
+    fun setLanguage(languageId: String?) {
+        currentLanguageId = languageId
+    }
+
     init {
         val authorizer = GoogleGmailAuthorizer(
             context = context,
             isConfigured = BuildConfig.PDSH_GMAIL_ENABLED,
             connectedEmail = { lastEmail },
         )
-        mailbox = GmailMailbox(authorizer, GmailApi(), scope) { zh, en -> text(zh, en) }
+        mailbox = GmailMailbox(authorizer, GmailApi(), scope) { zh, en ->
+            UiStrings.settingsNativeText(currentLanguageId, zh, en)
+        }
         scope.launch {
             mailbox.snapshot.collect { snapshot ->
                 (snapshot.account as? GmailAccount.Connected)?.let { lastEmail = it.email }
@@ -162,12 +172,6 @@ internal class GmailConnectorHost private constructor(context: Context) {
     companion object {
         @Volatile
         private var instance: GmailConnectorHost? = null
-
-        /** The stored language preference; the host writes it before the first action. */
-        @Volatile
-        var languageId: String? = null
-
-        fun text(zh: String, en: String): String = UiStrings.settingsNativeText(languageId, zh, en)
 
         fun get(context: Context): GmailConnectorHost =
             instance ?: synchronized(this) {

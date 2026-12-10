@@ -13,7 +13,7 @@
   "source": {
     "file": "NativeDeviceConnectionPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeDeviceConnectionPage.swift",
-    "lines": 174,
+    "lines": 177,
     "structLine": 75,
     "renderedFrom": [
       "body",
@@ -190,8 +190,8 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeDeviceConnectionPage.swift:131",
-      "anchor": "Button(\"完成\") { dismiss() }.fontWeight(.semibold)",
+      "provenance": "NativeDeviceConnectionPage.swift:134",
+      "anchor": ".accessibilityLabel(\"完成\")",
       "extraction": "syntax"
     }
   ],

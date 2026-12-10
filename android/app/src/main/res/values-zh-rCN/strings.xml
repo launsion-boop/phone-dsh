@@ -4,6 +4,8 @@
     <string name="app_name">DSH Bot</string>
     <string name="pdsh_signing_notice_debug">调试签名，不可发布</string>
     <string name="pdsh_signing_notice_release">正式签名，可发布</string>
+    <string name="pdsh_accessibility_service_label">DSH Bot 屏幕控制</string>
+    <string name="pdsh_accessibility_service_description">仅在用户明确发起的任务运行期间执行可视化屏幕操作（点击、滑动、文本输入与截图）。可随时在应用内停止任何任务。</string>
     <string name="pdsh_ubuntu_approval_title_real">允许使用真实本地 Ubuntu 环境？</string>
     <string name="pdsh_ubuntu_approval_title_mock">允许使用本地 Ubuntu 环境（MOCK）？</string>
     <string name="pdsh_ubuntu_approval_allow">允许</string>

@@ -95,12 +95,43 @@ public fun GitHubAgentSettingsPage(
     val tokenDraft = token.trim()
     val saveEnabled = tokenDraft.isNotEmpty() && !saving
 
+    val saveAction: () -> Unit = {
+        val value = token.trim()
+        if (value.isEmpty() || value.any { it == '\n' || it == '\r' }) {
+            errorText = UiStrings.GITHUB_AGENT_INVALID_TOKEN
+        } else {
+            saving = true
+            val saved = try {
+                onSaveToken(value)
+            } finally {
+                saving = false
+            }
+            if (saved) {
+                token = ""
+                hasToken = true
+                errorText = null
+                message = UiStrings.GITHUB_AGENT_SAVED
+            } else {
+                errorText = UiStrings.GITHUB_AGENT_WRITE_FAILED
+            }
+        }
+    }
+
     SettingsSubPageFrame(
         backGlyph = SETTINGS_CLOSE_GLYPH,
         largeTitle = UiStrings.GITHUB_AGENT_TITLE,
         onBack = onBack,
         rootTag = UiPageTags.GITHUB_AGENT_ROOT,
         modifier = modifier,
+        trailing = {
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                onClick = saveAction,
+                a11yLabel = UiStrings.GITHUB_AGENT_TOKEN_SAVE,
+                tag = UiPageTags.GITHUB_AGENT_SAVE,
+                enabled = saveEnabled,
+            )
+        },
     ) {
         LazyColumn(modifier = Modifier.fillMaxSize().testTag(UiPageTags.GITHUB_AGENT_LIST)) {
             item(key = "token.header") {
@@ -110,35 +141,6 @@ public fun GitHubAgentSettingsPage(
                 TokenField(
                     value = token,
                     onValueChange = { token = it },
-                )
-            }
-            item(key = "token.save") {
-                InfoRow(
-                    title = UiStrings.GITHUB_AGENT_TOKEN_SAVE,
-                    value = null,
-                    enabled = saveEnabled,
-                    modifier = Modifier.testTag(UiPageTags.GITHUB_AGENT_SAVE),
-                    onClick = {
-                        val value = token.trim()
-                        if (value.isEmpty() || value.any { it == '\n' || it == '\r' }) {
-                            errorText = UiStrings.GITHUB_AGENT_INVALID_TOKEN
-                        } else {
-                            saving = true
-                            val saved = try {
-                                onSaveToken(value)
-                            } finally {
-                                saving = false
-                            }
-                            if (saved) {
-                                token = ""
-                                hasToken = true
-                                errorText = null
-                                message = UiStrings.GITHUB_AGENT_SAVED
-                            } else {
-                                errorText = UiStrings.GITHUB_AGENT_WRITE_FAILED
-                            }
-                        }
-                    },
                 )
             }
             if (hasToken) {
@@ -158,9 +160,6 @@ public fun GitHubAgentSettingsPage(
                         },
                     )
                 }
-            }
-            item(key = "token.footer") {
-                SettingsFootnoteRow(text = UiStrings.GITHUB_AGENT_TOKEN_FOOTER)
             }
             item(key = "writes.toggle") {
                 Row(
@@ -189,9 +188,6 @@ public fun GitHubAgentSettingsPage(
                     )
                     SettingsSwitch(checked = allowWrites)
                 }
-            }
-            item(key = "writes.footer") {
-                SettingsFootnoteRow(text = UiStrings.GITHUB_AGENT_ALLOW_WRITES_FOOTER)
             }
             item(key = "restart.action") {
                 InfoRow(

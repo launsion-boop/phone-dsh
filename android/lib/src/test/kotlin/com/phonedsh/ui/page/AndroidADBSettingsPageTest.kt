@@ -84,7 +84,6 @@ class AndroidADBSettingsPageTest {
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_HOST).performTextReplacement("192.0.2.7")
         scrollTo(UiPageTags.ANDROID_ADB_PORT)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_PORT).performTextReplacement("5556")
-        scrollTo(UiPageTags.ANDROID_ADB_SAVE)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_SAVE).performClick()
         scrollTo(UiPageTags.ANDROID_ADB_CHECK)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CHECK).assertIsEnabled().performClick()
@@ -98,7 +97,6 @@ class AndroidADBSettingsPageTest {
     @Test
     fun busyDisablesSaveAndCheckAndTheStatusSectionAppears() {
         show(AndroidAdbFacts(available = true, enabled = true, host = "192.0.2.7", busy = true, status = "请查看 Android 上的调试授权提示。"))
-        scrollTo(UiPageTags.ANDROID_ADB_SAVE)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_SAVE).assertIsNotEnabled()
         scrollTo(UiPageTags.ANDROID_ADB_CHECK)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CHECK).assertIsNotEnabled()
@@ -114,7 +112,6 @@ class AndroidADBSettingsPageTest {
         show(AndroidAdbFacts(available = false))
         scrollTo(UiPageTags.ANDROID_ADB_SCAN)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_SCAN).assertIsNotEnabled()
-        scrollTo(UiPageTags.ANDROID_ADB_SAVE)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_SAVE).assertIsNotEnabled()
         scrollTo(UiPageTags.ANDROID_ADB_CHECK)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CHECK).assertIsNotEnabled()
@@ -278,7 +275,6 @@ class AndroidADBSettingsPageTest {
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_HOST).assertExists()
         scrollTo(UiPageTags.ANDROID_ADB_PORT)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_PORT).assertExists()
-        scrollTo(UiPageTags.ANDROID_ADB_SAVE)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_SAVE).assertExists()
         scrollTo(UiPageTags.ANDROID_ADB_CHECK)
         compose.onNodeWithTag(UiPageTags.ANDROID_ADB_CHECK).assertExists()

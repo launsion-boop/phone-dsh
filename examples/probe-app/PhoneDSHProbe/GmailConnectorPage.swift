@@ -373,7 +373,10 @@ private struct GmailMessagePage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(NativeText("完成", "Done")) { dismiss() }
+                Button { dismiss() } label: {
+                    Image(systemName: "checkmark")
+                }
+                .accessibilityLabel(NativeText("完成", "Done"))
             }
         }
         .task(id: attempt) {
