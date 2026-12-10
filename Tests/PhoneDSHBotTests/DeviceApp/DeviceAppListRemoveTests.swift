@@ -488,9 +488,9 @@ final class DeviceAppListRemoveTests: XCTestCase {
 
     func testAuthoringGuideTellsTheBotItCanListAndRemove() {
         let text = DeviceAppAuthoringGuide.text
-        XCTAssertEqual(DeviceAppAuthoringGuide.version, 4)
+        XCTAssertEqual(DeviceAppAuthoringGuide.version, 6)
         XCTAssertLessThanOrEqual(text.unicodeScalars.count, DeviceAppAuthoringGuide.maxScalars)
-        for needle in ["【设备应用作者指南 v4】", "DeviceAppList", "DeviceAppRemove", "2 分钟", "允许",
+        for needle in ["【设备应用作者指南 v6】", "DeviceAppList", "DeviceAppRemove", "2 分钟", "允许",
                        "不能恢复", "name", "绝不要用 DeviceAppStage+DeviceAppInstall", "卸载"] {
             XCTAssertTrue(text.contains(needle), needle)
         }

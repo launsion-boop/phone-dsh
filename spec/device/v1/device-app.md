@@ -353,10 +353,17 @@ must each run the same file through their real functions.
 - **List and remove text.** List: `设备上现在有 N 个设备应用：` and one line `「<标题>」` per app, with
   `（正在运行）` appended to a running one; none: `设备上现在没有设备应用。`. Remove success:
   `已从设备上删除「<应用名>」。` or, when the app was open, `已把「<应用名>」停掉并从设备上删除。`.
-- **Authoring guide (v3, was v2).** The guide gains a section telling the Bot it can list and remove (names
-  come from the list, the confirmation card appears, only `ok` means done). Before `DeviceAppStage` the Bot says that a confirmation card will appear
-  and to tap 允许 within 2 minutes; after the install it says the app is open and how to quit; it
-  never says digest, error code or tool name to the customer.
+- **Authoring guide (v6; v3 added list/remove, v4 clarified `DeviceAppList` JSON `name` for remove, v5 added `kit` and exact firmware API signatures, v6 added `lcd.blit`/`lcd.blit_mono` zero-flicker sprite animation rules).**
+  The guide tells the Bot it can list and remove (delete/uninstall always uses `DeviceAppRemove`, taking
+  `name` from `DeviceAppList`'s JSON rather than reinstalling; the confirmation card appears; only `ok`
+  means done). Before `DeviceAppStage` the Bot says that a confirmation card will appear and to tap 允许
+  within 2 minutes; after the install it says the app is open and how to quit; it never says digest,
+  error code, app `name` or tool name to the customer. For code generation, v5/v6 document the frozen `kit`
+  component library, exact `lcd`/`ui`/`audio`/`battery`/`time` signatures (including `lcd.text_center(s, y, ...)`,
+  `lcd.blit(buf, x, y, w, h, swap=True)`, `lcd.blit_mono(buf, x, y, w, h, fg, bg, scale=1)`, and `K.big_number`
+  height), the `y=24..299` safe area, zero-flicker padded-sprite `blit` and single-pass per-object animation rules
+  (forbidding bulk erase-all → physics → draw-all loops and stationary redraws), and 2D 3-key axis-toggle
+  interaction, while staying within the 6,000-scalar persona budget.
 
 ## 13. The device-apps page (device-app-v1.6, iOS)
 
