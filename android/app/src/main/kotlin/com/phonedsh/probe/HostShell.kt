@@ -1279,6 +1279,7 @@ internal fun HostShell(
     // handed the same resolved answer below). `system` follows the platform.
     PdshTheme(
         darkTheme = preferences.darkTheme(systemDark),
+        languageId = preferences.language?.id,
         typePreferences = UiTypePreferences(
             textSizePt = preferences.textFontSize.toFloat(),
             codeSizePt = preferences.codeFontSize.toFloat(),

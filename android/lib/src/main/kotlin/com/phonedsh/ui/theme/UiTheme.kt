@@ -23,6 +23,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -32,6 +33,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.phonedsh.ui.i18n.LocalAppLocale
+import com.phonedsh.ui.i18n.LocalLocalizedResources
+import com.phonedsh.ui.i18n.LocalizedContextWrapper
+import com.phonedsh.ui.i18n.resolvePdshAppLocale
+import com.phonedsh.ui.i18n.withPdshLocale
 import com.phonedsh.ui.theme.generated.TokenType
 import com.phonedsh.ui.theme.generated.UiTokenData
 import kotlin.math.max
@@ -250,14 +256,31 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  * There is deliberately no MaterialTheme wrapper: the spec's chrome is drawn
  * from the token table, and a Material colour scheme would silently introduce a
  * second source of colour for the page role.
+ *
+ * The tree also receives the resolved app locale: [LocalAppLocale] for
+ * `pdshText`/`pdshIsEnglish` and the locale-pinned `Resources` behind
+ * `pdshString`, so one host preference decides every label, menu and dialog.
  */
 @Composable
 public fun PdshTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     typePreferences: UiTypePreferences = UiTypePreferences(),
+    languageId: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val viewportWidth = LocalConfiguration.current.screenWidthDp.dp
+    val baseConfig = LocalConfiguration.current
+    val baseContext = LocalContext.current
+    val systemLocale = baseConfig.locales.takeIf { !it.isEmpty }?.get(0) ?: java.util.Locale.getDefault()
+    val appLocale = remember(languageId, systemLocale) {
+        resolvePdshAppLocale(languageId, systemLocale)
+    }
+    val localizedConfig = remember(baseConfig, appLocale.locale) {
+        baseConfig.withPdshLocale(appLocale.locale)
+    }
+    val localizedContext = remember(baseContext, localizedConfig) {
+        LocalizedContextWrapper(baseContext, baseContext.createConfigurationContext(localizedConfig))
+    }
+    val viewportWidth = baseConfig.screenWidthDp.dp
     val tokens = remember(darkTheme, viewportWidth) { UiTokens.resolve(darkTheme, viewportWidth) }
     val type = remember(typePreferences) { UiType.fromSpec().applyPreferences(typePreferences) }
     val view = LocalView.current
@@ -272,6 +295,10 @@ public fun PdshTheme(
         LocalUiTokens provides tokens,
         LocalUiType provides type,
         LocalUiDarkTheme provides darkTheme,
+        LocalAppLocale provides appLocale,
+        LocalLocalizedResources provides localizedContext.resources,
+        LocalConfiguration provides localizedConfig,
+        LocalContext provides localizedContext,
         content = content,
     )
 }
