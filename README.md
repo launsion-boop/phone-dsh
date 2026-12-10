@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/assets/logo.png" alt="Phone DSH" width="168">
+  <img src="docs/assets/logo.png" alt="DSH Bot" width="168">
 </p>
 
-<h1 align="center">Phone DSH</h1>
+<h1 align="center">DSH Bot</h1>
 
 <p align="center">
   <strong>运行在 iPhone 与 Android 手机本地的 AI Agent 运行时与开放硬件接入中枢</strong><br>
@@ -26,9 +26,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshot-bot-chat.png" width="256" alt="Phone DSH 对话界面">
+  <img src="docs/assets/screenshot-bot-chat.png" width="256" alt="DSH Bot 对话界面">
   &nbsp;&nbsp;
-  <img src="docs/assets/screenshot-bot-info.png" width="256" alt="Phone DSH 助手详情界面">
+  <img src="docs/assets/screenshot-bot-info.png" width="256" alt="DSH Bot 助手详情界面">
 </p>
 
 > **说明**：本项目为社区开源项目，与 DeepSeek 官方无隶属或背书关系。项目在手机端原样装载官方 DeepSeek Harness（当前锁定版本 [`0.2.2-rc.1`](plugins/dsh-pin.json)，不修改、不拷贝上游源码），通过标准插件与本地回环协议补齐移动端系统能力与开放硬件接入层。吉祥物形象属社区同人创作，不在 MIT 授权范围内（详见 [NOTICE](NOTICE)）。
@@ -39,7 +39,7 @@
 
 做一款带 AI 能力的硬件（ESP32 开发板、蓝牙传感器、电子墨水屏、桌面小车），或者想让手机上的 AI 控制家里的电视与局域网设备，传统方案通常绕不开两座大山：**要么每做一款硬件都得重头开发 iOS / Android 双端配网 App 并维护云端中转后台，要么只能把手机做成薄薄一层聊天网页套壳，既管不了手机本地文件，也连不上身边的蓝牙和局域网硬件。**
 
-Phone DSH 的定位很直接：
+DSH Bot 的定位很直接：
 1. **在手机本地运行完整的 DeepSeek Harness（DSH）Agent 内核**（具备多步工具编排、本地持久工作区、Rust 原生命令行加速、多角色 Bot 协作与安全审批门禁）；
 2. **参考 [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) 的 MCP 硬件控制思想，把手机变成随身的本地 MCP Client、发现配网器与原生控制面板**——任何 ESP32、蓝牙外设、树莓派/局域网服务或现成的 Android 电视，只要按本文公开的协议广播并暴露工具，就能被手机上的 Bot 自动发现、安全绑定并用自然语言直接操控，**无需自研手机 App，也无需经过任何云端服务器中转**。
 
@@ -47,41 +47,26 @@ Phone DSH 的定位很直接：
 
 ## 一、产品架构（iOS & Android）
 
-Phone DSH 采用**「一套跨端协议契约（[`spec/`](spec/README.md)），iOS 与 Android 原生双端对等实现」**的架构。两端共用同一份官方 DSH Worker 运行时镜像、同一套 TypeScript 插件树与同一个 Rust 原生工具核（`xz-shell`），而把文件系统落盘、密钥管理、蓝牙/局域网通信与系统权限交给各自平台的原生宿主。
+DSH Bot 采用**「一套跨端协议契约（[`spec/`](spec/README.md)），iOS 与 Android 原生双端对等实现」**的架构。两端共用同一份官方 DSH Worker 运行时镜像、同一套 TypeScript 插件树与同一个 Rust 原生工具核（`xz-shell`），而把文件系统落盘、密钥管理、蓝牙/局域网通信与系统权限交给各自平台的原生宿主。
 
-![Phone DSH 系统架构图](docs/assets/architecture-zh.svg)
+![DSH Bot 系统架构图](docs/assets/architecture-zh.svg)
 
 ### 1.1 四层运行拓扑与数据流
 
 ```mermaid
 flowchart TB
-    subgraph UI["1. 原生交互层（iOS SwiftUI / Android Jetpack Compose）"]
-        Chat["多 Bot 流式对话 · 语音输入播报 · 一次性审批确认卡 · 设备连接卡"]
-        Panel["JSON Schema 自动原生控制面板 · 60Hz 电视体感飞鼠 · 发现与设置"]
-    end
-
-    subgraph Host["2. 原生宿主层（Swift 6 / Kotlin）"]
-        WAL["预写日志持久化（WAL）<br/>实时落盘 Worker 内存 VFS 变更"]
-        GW["127.0.0.1 本地回环总线与安全出网网关<br/>Keychain / Keystore 凭据隔离与精确域名注入"]
-        Life["移动端生命周期控制器<br/>前后台排空恢复 · 内存/温控水位保护 · 工具副作用门禁"]
-    end
-
-    subgraph Runtime["3. Agent 执行层"]
-        Worker["无界面 Web Worker（WKWebView / Android WebView）<br/>原样运行官方 DSH 0.2.2-rc.1 + Phone 插件树"]
-        Rust["Rust 原生只读加速器 xz-shell（C ABI / JNI）<br/>rg 全文搜索 · jaq/jq · tree-sitter · 端侧 WASI LLVM"]
-    end
-
-    subgraph Plane["4. 硬件与连接器平面（/mcp/native & Bot MCP 路由）"]
-        BLE["蓝牙外设栈<br/>标准 GATT + ble-link-v1 分片工具通道"]
-        LAN["局域网开放硬件栈<br/>mDNS 发现 + SPKI 公钥固定 HTTPS MCP"]
-        ADB["Android 电视直连栈<br/>手机原生 RSA 认证 TCP/IP ADB"]
-        Conn["手机与办公连接器<br/>手机系统工具 · IMAPS/SMTPS 邮箱 · OAuth MCP · 内置浏览器 · SSH · PCLink"]
-    end
+    UI["原生交互层：iOS SwiftUI / Android Jetpack Compose"]
+    Host["原生宿主层：回环网关 · WAL 持久化 · 生命周期与审批门禁"]
+    Worker["Web Worker 运行时：官方 DSH 0.2.2-rc.1 + 插件树"]
+    Rust["Rust 原生只读加速器：xz-shell"]
+    Plane["硬件与连接器平面：BLE · 局域网 HTTPS MCP · 电视 ADB · 办公连接器"]
+    Cloud["模型服务与远程 MCP"]
 
     UI <--> Host
-    Host <-->|"有序二进制帧（VFS/EXEC/JOURNAL）+ 流式 HTTP"| Worker
+    Host <-->|"HTTP + 有序二进制 WebSocket"| Worker
     Worker <--> Rust
     Host <--> Plane
+    Host -->|"凭据隔离注入"| Cloud
 ```
 
 ### 1.2 核心架构设计
@@ -129,15 +114,15 @@ flowchart TB
 ## 三、开放硬件连接协议与发现机制
 
 > **本节是面向硬件、嵌入式与物联网开发者的接入指南。**  
-> 只要你的设备（ESP32、nRF52、STM32、树莓派、NAS/局域网服务或智能家电）按本节公开的广播签名与接口接入，就能直接被 Phone DSH 的「发现页」和 Bot 自动搜到、配对并接管控制。完整规范文档位于 [`spec/device/v1/`](spec/device/v1/)。
+> 只要你的设备（ESP32、nRF52、STM32、树莓派、NAS/局域网服务或智能家电）按本节公开的广播签名与接口接入，就能直接被 DSH Bot 的「发现页」和 Bot 自动搜到、配对并接管控制。完整规范文档位于 [`spec/device/v1/`](spec/device/v1/)。
 
 ### 3.1 接入路径总览：你的设备该走哪条协议？
 
-Phone DSH 的发现引擎**只展示明确匹配受支持协议的硬件**（自动过滤周围无关的杂乱蓝牙和网段主机）。请按设备硬件形态选择下表中的任一协议，并确保广播了对应的**发现签名**：
+DSH Bot 的发现引擎**只展示明确匹配受支持协议的硬件**（自动过滤周围无关的杂乱蓝牙和网段主机）。请按设备硬件形态选择下表中的任一协议，并确保广播了对应的**发现签名**：
 
 | 设备类型 | 推荐协议 | **怎么让手机和 Bot 发现你？（精确广播签名）** | 配对与安全机制 | 适用场景与规范 |
 | :--- | :--- | :--- | :--- | :--- |
-| **已联网 Wi-Fi 硬件 / 局域网服务**<br>（ESP32-C3/S3/S31、树莓派、Linux/Python/Go 服务、墨水屏） | **局域网 HTTPS MCP**<br>`open-device-v1`<br>`lan-mcp-v1` | 发布 mDNS 服务 **`_pdsh-mcp._tcp.local.`**<br>SRV 指向 `<主机名>.local:<端口>`（如 `8443`）<br>TXT 记录含 **`profile=pdsh-mcp-1`** | 自签 ECDSA P-256 TLS 1.2+ 证书 **SPKI 公钥指纹固定** + `Bearer` Token（支持屏幕 6 位验证码免扫码配对 / 二维码） | 高带宽工具调用、传文件/图片、无线装应用、OTA<br>规范：[`lan-mcp.md`](spec/device/v1/lan-mcp.md) |
+| **已联网 Wi-Fi 硬件 / 局域网服务**<br>（ESP32-C3/S3/S31、树莓派、Linux/Python/Go 服务、墨水屏） | **局域网 HTTPS MCP**<br>`open-device-v1`<br>`lan-mcp-v1` | 发布 mDNS 服务 **`_pdsh-mcp._tcp.local.`**<br>SRV 指向 `<主机名>.local:<端口>`（如 `8443`）<br>TXT 记录含 **`profile=pdsh-mcp-1`** | 自签 ECDSA P-256 TLS 1.2+ 证书 **SPKI 公钥指纹固定** + `Bearer` Token（支持设备端确认免扫码配对 / 二维码） | 高带宽工具调用、传文件/图片、无线装应用、OTA<br>规范：[`lan-mcp.md`](spec/device/v1/lan-mcp.md) |
 | **未配网的 Wi-Fi + BLE 双模硬件**<br>（新出厂 ESP32 开发板） | **Improv BLE 配网 + 注册包伴随特征** | 蓝牙广播标准 **Improv Wi-Fi Service**：<br>`00004677-0000-1000-8000-00805f9b34fb`（`0x4677`） | 物理按键确认 → BLE 下发路由器密码 → 从加密特征 `5DBD7001-9E78-42D4-854F-DE5EBBFFA363` 一次性读取 TLS 注册包后切入局域网 | 新设备首次零门槛上电配网即绑定 |
 | **纯蓝牙自定义工具硬件**<br>（无 Wi-Fi 的 ESP32、nRF52、电池节点、随身配件） | **纯蓝牙分片工具协议**<br>`ble-link-v1` | 蓝牙广播 **PDSH Link Service UUID**：<br>`6e400100-7f1b-4c5a-9a1e-786c696e6b00`<br>（不广播 `0x4677`；广播名以 `PDSH` / `PhoneAgent` / `TonoLink` 开头时置顶免折叠） | BLE 加密绑定链路 + `HELLO` 双向协商扩展能力位 + NVS 16 槽写操作幂等回执 | **零配网即连**、户外/移动低功耗控制<br>规范：[`ble-link.md`](spec/device/v1/ble-link.md) |
 | **标准蓝牙传感器 / 防丢提醒器**<br>（现成 BLE 外设或极简单片机） | **标准 BLE GATT** | 暴露标准 GATT Service：<br>电量 `0x180F` · 环境温湿度 `0x181A`<br>设备信息 `0x180A` · 即时提醒 `0x1802` | 系统蓝牙连接 + App 内逐设备开启「允许读取 / 允许提醒」开关 | 免 JSON/MCP 解析，几十行 GATT 即可被 Agent 读取或触发蜂鸣闪光<br>说明：[`docs/ble-devices.md`](docs/ble-devices.md) |
@@ -147,23 +132,22 @@ Phone DSH 的发现引擎**只展示明确匹配受支持协议的硬件**（自
 
 ### 3.2 局域网设备怎么接入？（Wi-Fi ESP32 / 树莓派 / 任意局域网设备）
 
-任何连入局域网的硬件或服务，只需满足以下 **4 步最小接入清单**，就能成为一台标准的 Phone DSH 开放硬件：
+任何连入局域网的硬件或服务，只需满足以下 **4 步最小接入清单**，就能成为一台标准的 DSH Bot 开放硬件：
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Dev as 你的局域网硬件 (MCP Server)<br/>mDNS + HTTPS :8443/mcp
-    participant Phone as Phone DSH 原生宿主<br/>发现 · 配对 · 安全网关
-    participant Bot as 专属设备 Bot<br/>DSH Agent
+    participant Dev as 局域网硬件
+    participant Phone as DSH Bot 原生宿主
+    participant Bot as 专属设备 Bot
 
-    Dev->>Phone: 1. mDNS 广播 _pdsh-mcp._tcp.local. (TXT: profile=pdsh-mcp-1)
-    Note over Phone: 用户打开「发现 → 设备」或对「我的设备」Bot 说“附近有哪些设备”<br/>自动调用 DiscoverDevices 并在对话中弹出 device_connect 连接卡
-    Phone->>Dev: 2. 首次配对：屏幕 6 位验证码核对 / Improv BLE / 二维码<br/>保存 {url, pins: ["sha256/..."], token} 到系统 Keychain/Keystore
-    Phone->>Dev: 3. POST /mcp → initialize + tools/list + tools/call("device.meta")
-    Dev-->>Phone: 返回设备标题、芯片类型、矢量图标与全部工具 JSON Schema
-    Phone-->>Bot: 自动创建 1:1 专属设备 Bot + 渲染原生开关/滑块控制面板
-    Bot->>Phone: 4. 用户自然语言下达指令 → 模型生成工具调用
-    Phone->>Dev: POST /mcp (校验 SPKI 证书指纹 + Authorization: Bearer <token>)<br/>tools/call {name, arguments}
+    Dev->>Phone: 1. mDNS 广播 _pdsh-mcp._tcp.local. (profile=pdsh-mcp-1)
+    Phone->>Dev: 2. 首次配对：设备端确认 / Improv BLE / 二维码，保存 Pin 与 Token
+    Phone->>Dev: 3. POST /mcp 调用 initialize、tools/list 与 device.meta
+    Dev-->>Phone: 返回设备标题、芯片类型、矢量图标与工具 Schema
+    Phone-->>Bot: 自动创建 1:1 专属设备 Bot 与原生控制面板
+    Bot->>Phone: 4. 用户自然语言指令触发工具调用
+    Phone->>Dev: POST /mcp（校验 SPKI Pin 与 Bearer Token）
     Dev-->>Bot: 执行硬件动作并返回 JSON 结果
 ```
 
@@ -313,7 +297,7 @@ void start_esp32_lamp_server(void) {
 **端到端运行效果**：
 - **自动发现与绑定**：ESP32 上电后广播 `_pdsh-mcp._tcp`。你在手机「我的设备」Bot 里说一句 *「帮我看看附近有什么新硬件」*，聊天窗立刻弹出 `书桌智能台灯` 连接卡；配对完成后侧边栏自动创建 **「书桌智能台灯」专属 Bot**。
 - **双模操控**：点开设备面板，**电源开关、1–100 亮度滑块、三档色温选择器**已自动生成；或者直接对它说 *「我要看书了，把灯开到 85% 中性光」*、*「每晚 23:30 自动把台灯调成 15% 暖黄光」*，Bot 自动调用 `lamp.set` 或结合定时例行任务执行。
-- **进阶端侧编译案例（ESP32-S31 RISC-V 墨水屏）**：在墨水屏设备上同样复用 `pdsh_open_device` 注册应用管理 MCP 工具与 `/metalio/apps/upload` 二进制路由，即可实现**局域网 6 位验证码免扫码配对 + 对 Bot 说「写一个番茄钟应用装到墨水屏上」→ 手机本地 WASI LLVM 约 90ms 离线编译出 RISC-V `.elf` → 用户在确认卡点「允许」后无线写入设备 SD 卡即刻运行**。
+- **进阶端侧编译案例（ESP32-S31 RISC-V 墨水屏）**：在墨水屏设备上同样复用 `pdsh_open_device` 注册应用管理 MCP 工具与 `/metalio/apps/upload` 二进制路由，即可实现**局域网设备端确认免扫码配对 + 对 Bot 说「写一个番茄钟应用装到墨水屏上」→ 手机本地 WASI LLVM 约 90ms 离线编译出 RISC-V `.elf` → 用户在确认卡点「允许」后无线写入设备 SD 卡即刻运行**。
 
 #### 方案 B：ESP32 纯蓝牙无 Wi-Fi 接入与控制（[`firmware/esp32-reference`](firmware/esp32-reference/)）
 在没有路由器的场景下，直接编译刷入仓库内置的 NimBLE 参考工程：
@@ -328,7 +312,7 @@ idf.py build flash monitor
 
 ### 3.5 接入案例二：客厅 Android 电视控制案例
 
-家里的 Android 电视、机顶盒或投影仪**无需改固件、无需在电视上预装受控 App，也不需要电脑运行 `adb server` 中转**——Phone DSH 在 iOS（`Sources/PhoneDSHADB`）和 Android（`android/net`）客户端内均用原生 Socket 实现了带 RSA 认证的 **TCP/IP ADB 协议栈（`shell_v2`）**。
+家里的 Android 电视、机顶盒或投影仪**无需改固件、无需在电视上预装受控 App，也不需要电脑运行 `adb server` 中转**——DSH Bot 在 iOS（`Sources/PhoneDSHADB`）和 Android（`android/net`）客户端内均用原生 Socket 实现了带 RSA 认证的 **TCP/IP ADB 协议栈（`shell_v2`）**。
 
 #### 1. 接入准备（仅首次一次）
 将手机与电视接入同一局域网 Wi-Fi，在电视「设置 → 开发者选项 / 账号与安全」中打开 **ADB 调试 / 网络 ADB**（监听 `TCP 5555`；若部分电视系统未提供网络调试开关，首次用电脑执行一次 `adb tcpip 5555` 即可，之后完全脱离电脑）。
@@ -455,5 +439,5 @@ phone-dsh/
 - **项目交流 QQ 群：`714985308`**（搜索群号或扫码加入）
 
 <p align="center">
-  <img src="docs/assets/qq-group-714985308.png" alt="Phone DSH 交流 QQ 群 714985308" width="280">
+  <img src="docs/assets/qq-group-714985308.png" alt="DSH Bot 交流 QQ 群 714985308" width="280">
 </p>
