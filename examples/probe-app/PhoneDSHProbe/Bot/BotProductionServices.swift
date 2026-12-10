@@ -904,15 +904,23 @@ actor BotProductionRowService {
         // (and even when the engine is offline), so a stopped turn can never
         // phantom-replay on a later rebind.
         let botID = environment.botID
+        // The hostless test targets do not compile `ChatModel.swift`; there the
+        // durable clear below is the behaviour under test.
+        #if !PDSH_PROBE_HOSTLESS_TESTS
         await MainActor.run {
             _ = ChatModel.shared.botRuntime?.cancelPendingActionReplay(for: botID)
         }
+        #endif
         let cleared = (try? await environment.domain.clearPendingActions(botID: botID)) ?? 0
+        #if !PDSH_PROBE_HOSTLESS_TESTS
         if cleared > 0 {
             await MainActor.run {
                 ChatModel.appendDiagnostic("bot-stop-clear-pending bot=\(botID) cleared=\(cleared)")
             }
         }
+        #else
+        _ = cleared
+        #endif
         guard let stopping = await environment.currentTurnStopping() else {
             throw BotProductionError.brainUnavailable
         }

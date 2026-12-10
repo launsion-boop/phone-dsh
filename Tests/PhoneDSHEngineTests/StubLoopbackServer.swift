@@ -21,6 +21,9 @@ final class StubLoopbackServer {
         /// heartbeat. Navigating to `about:blank` must destroy that Worker;
         /// the heartbeat is the observable proof on a real WKWebView.
         case dedicatedWorker
+        /// The page loads no bootstrap at all, so it never reports ready and a
+        /// boot-ready wait can only end by cancellation or timeout.
+        case neverReady
     }
 
     private final class StartState: @unchecked Sendable {
@@ -170,6 +173,11 @@ final class StubLoopbackServer {
             status = "204 No Content"
             contentType = "text/plain; charset=utf-8"
             body = ""
+        case "/hang":
+            // Test hook: accept the request and never answer it, so the caller
+            // keeps one navigation pending until it cancels or the engine
+            // shuts down. `stop()` cancels the connection.
+            return
         default:
             status = "404 Not Found"
             contentType = "text/plain; charset=utf-8"
@@ -190,7 +198,18 @@ final class StubLoopbackServer {
     }
 
     private var html: String {
-        """
+        // `neverReady` serves the page without the bootstrap script: navigation
+        // finishes, but nothing ever reports boot-ready.
+        if bootMode == .neverReady {
+            return """
+            <!doctype html>
+            <html lang="en">
+            <head><meta charset="utf-8"><title>stub idle</title></head>
+            <body><p id="status">idle</p></body>
+            </html>
+            """
+        }
+        return """
         <!doctype html>
         <html lang="en">
         <head><meta charset="utf-8"><title>stub booting</title></head>
@@ -256,6 +275,9 @@ final class StubLoopbackServer {
               }
             })();
             """
+        case .neverReady:
+            // The page for this mode never references `boot.js`.
+            return ""
         }
     }
 

@@ -19,8 +19,12 @@ final class ConnectorAPIDeltaTests: XCTestCase {
         XCTAssertEqual(delta.messages.map(\.sender), ["QA <qa@example.com>", "", "Ops <ops@example.com>"])
         XCTAssertEqual(delta.messages.first?.subject, "Fixture one")
         XCTAssertEqual(GmailDeltaRecorder.shared.fullBodyRequests, 0)
-        XCTAssertEqual(GmailDeltaRecorder.shared.metadataRequests,
+        // The recorder logs request arrival order, but `metadataSummaries` fetches
+        // the ids concurrently; production restores the request order (asserted
+        // above), so this evidence is a set, not a sequence.
+        XCTAssertEqual(Set(GmailDeltaRecorder.shared.metadataRequests),
                        ["message1", "message3", "message4"])
+        XCTAssertEqual(GmailDeltaRecorder.shared.metadataRequests.count, 3)
         let listing = try XCTUnwrap(GmailDeltaRecorder.shared.listingQuery)
         XCTAssertEqual(listing["startHistoryId"], "1000")
         XCTAssertEqual(listing["historyTypes"], "messageAdded")

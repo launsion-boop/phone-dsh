@@ -374,7 +374,14 @@ final class OfficeTests: XCTestCase {
             ["limit": 51], "limit", default: 20, minimum: 1, maximum: 50))
 
         let composite = CompositePhoneToolBridge(office: OfficeToolBridge(), phone: bridge)
-        XCTAssertEqual(composite.handles.count, 50)
+        // The composite exposes exactly the union of both sides. `location.geofence`
+        // was retired from `PhoneToolCatalog.routes` (85bb9d4f6); derive the
+        // expectation from the catalog so the next retirement cannot silently
+        // desynchronise this test again.
+        XCTAssertEqual(composite.handles,
+                       OfficeToolBridge().handles.union(PhoneToolCatalog.routes.keys))
+        XCTAssertEqual(composite.handles.count, 49)
+        XCTAssertFalse(composite.handles.contains("location.geofence"))
         XCTAssertTrue(composite.handles.contains("files.list"))
         XCTAssertTrue(composite.handles.contains("info"))
         XCTAssertTrue(composite.handles.contains("device.status"))
