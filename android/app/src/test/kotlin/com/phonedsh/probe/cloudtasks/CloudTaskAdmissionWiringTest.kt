@@ -25,6 +25,7 @@ import com.phonedsh.probe.admission.ExternalAdmissionJournal
 import com.phonedsh.probe.admission.OutboxAdmissionDispatcher
 import com.phonedsh.probe.admission.TestClock
 import com.phonedsh.probe.outbox.SendOutbox
+import com.phonedsh.ui.page.TonoCloudTasksStatus
 import java.io.File
 import java.nio.file.Files
 import org.junit.After
@@ -514,7 +515,10 @@ class CloudTaskAdmissionWiringTest {
         val deviceId = fresh.string(CloudTaskIdentity.DEVICE_ID_KEY)!!
         assertTrue(cloud.devices.containsKey(deviceId))
         assertEquals(1, cloud.count("GET", "/v1/phone/tasks/pull"))
-        assertEquals(CloudTaskUiFacts(enabled = true, status = CloudTaskStatusText.ON), service.facts.value)
+        assertEquals(
+            CloudTaskUiFacts(enabled = true, status = CloudTaskStatusText.ON, statusKind = TonoCloudTasksStatus.ON),
+            service.facts.value,
+        )
 
         service.setEnabled(false)
 
@@ -534,6 +538,7 @@ class CloudTaskAdmissionWiringTest {
         service.setEnabled(false)
 
         assertEquals(CloudTaskStatusText.TURNED_OFF_PENDING, service.facts.value.status)
+        assertEquals(TonoCloudTasksStatus.TURNED_OFF_PENDING, service.facts.value.statusKind)
         assertTrue(cloud.devices.containsKey(TEST_DEVICE_ID))
 
         assertEquals(CloudTaskPassStatus.DISABLED, service.runPass().status)

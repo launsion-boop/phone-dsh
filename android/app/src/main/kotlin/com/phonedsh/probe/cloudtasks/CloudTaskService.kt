@@ -26,6 +26,7 @@ import com.phonedsh.cloudtasks.CloudTaskTransport
 import com.phonedsh.probe.admission.AdmissionRecord
 import com.phonedsh.probe.admission.AdmissionTarget
 import com.phonedsh.probe.admission.ExternalAdmissionJournal
+import com.phonedsh.ui.page.TonoCloudTasksStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.update
 internal data class CloudTaskUiFacts(
     val enabled: Boolean = false,
     val status: String = CloudTaskStatusText.OFF,
+    val statusKind: TonoCloudTasksStatus = TonoCloudTasksStatus.OFF,
     val busy: Boolean = false,
 )
 
@@ -50,30 +52,53 @@ internal object CloudTaskStatusText {
     const val FAILED: String = "暂时连不上云端，下次回到前台时重试"
     const val TURNED_OFF_PENDING: String = "已关闭；云端的登记会在下次联网时删除"
 
+    fun textFor(kind: TonoCloudTasksStatus): String = when (kind) {
+        TonoCloudTasksStatus.OFF -> OFF
+        TonoCloudTasksStatus.ON -> ON
+        TonoCloudTasksStatus.ON_NOT_CHECKED -> ON_NOT_CHECKED
+        TonoCloudTasksStatus.SIGNED_OUT -> SIGNED_OUT
+        TonoCloudTasksStatus.UNAVAILABLE -> UNAVAILABLE
+        TonoCloudTasksStatus.DEVICE_LIMIT -> DEVICE_LIMIT
+        TonoCloudTasksStatus.STORE_UNAVAILABLE -> STORE_UNAVAILABLE
+        TonoCloudTasksStatus.FAILED -> FAILED
+        TonoCloudTasksStatus.TURNED_OFF_PENDING -> TURNED_OFF_PENDING
+    }
+
     /** [report] is the last finished pass, or null when none ran since the state changed. */
-    fun describe(enabled: Boolean, signedIn: Boolean, report: CloudTaskPassReport?): String {
-        if (!enabled) return OFF
-        if (!signedIn) return SIGNED_OUT
+    fun describeKind(enabled: Boolean, signedIn: Boolean, report: CloudTaskPassReport?): TonoCloudTasksStatus {
+        if (!enabled) return TonoCloudTasksStatus.OFF
+        if (!signedIn) return TonoCloudTasksStatus.SIGNED_OUT
         return when (report?.status) {
-            null, CloudTaskPassStatus.BUSY -> ON_NOT_CHECKED
-            CloudTaskPassStatus.COMPLETED -> ON
-            CloudTaskPassStatus.DISABLED -> OFF
-            CloudTaskPassStatus.NO_CREDENTIAL -> SIGNED_OUT
-            CloudTaskPassStatus.UNAVAILABLE -> UNAVAILABLE
-            CloudTaskPassStatus.KEY_STORE_UNAVAILABLE -> STORE_UNAVAILABLE
-            CloudTaskPassStatus.REFUSED -> if (report.refusedCode == "device_limit") DEVICE_LIMIT else FAILED
+            null, CloudTaskPassStatus.BUSY -> TonoCloudTasksStatus.ON_NOT_CHECKED
+            CloudTaskPassStatus.COMPLETED -> TonoCloudTasksStatus.ON
+            CloudTaskPassStatus.DISABLED -> TonoCloudTasksStatus.OFF
+            CloudTaskPassStatus.NO_CREDENTIAL -> TonoCloudTasksStatus.SIGNED_OUT
+            CloudTaskPassStatus.UNAVAILABLE -> TonoCloudTasksStatus.UNAVAILABLE
+            CloudTaskPassStatus.KEY_STORE_UNAVAILABLE -> TonoCloudTasksStatus.STORE_UNAVAILABLE
+            CloudTaskPassStatus.REFUSED -> if (report.refusedCode == "device_limit") {
+                TonoCloudTasksStatus.DEVICE_LIMIT
+            } else {
+                TonoCloudTasksStatus.FAILED
+            }
             CloudTaskPassStatus.UNREACHABLE,
             CloudTaskPassStatus.PROTOCOL_ERROR,
             CloudTaskPassStatus.NO_DEVICE_ID,
-            -> FAILED
+            -> TonoCloudTasksStatus.FAILED
         }
     }
 
+    /** [report] is the last finished pass, or null when none ran since the state changed. */
+    fun describe(enabled: Boolean, signedIn: Boolean, report: CloudTaskPassReport?): String =
+        textFor(describeKind(enabled, signedIn, report))
+
     /** What the cloud did when the switch was turned off. */
-    fun describeTurnedOff(reply: CloudTaskReply<Unit>): String = when (reply) {
-        is CloudTaskReply.Ok, CloudTaskReply.NoCredential -> OFF
-        else -> TURNED_OFF_PENDING
+    fun describeTurnedOffKind(reply: CloudTaskReply<Unit>): TonoCloudTasksStatus = when (reply) {
+        is CloudTaskReply.Ok, CloudTaskReply.NoCredential -> TonoCloudTasksStatus.OFF
+        else -> TonoCloudTasksStatus.TURNED_OFF_PENDING
     }
+
+    /** What the cloud did when the switch was turned off. */
+    fun describeTurnedOff(reply: CloudTaskReply<Unit>): String = textFor(describeTurnedOffKind(reply))
 }
 
 internal class CloudTaskService(
@@ -155,7 +180,8 @@ internal class CloudTaskService(
             } else {
                 val reply = coordinator.disable()
                 deletePending = reply !is CloudTaskReply.Ok && reply != CloudTaskReply.NoCredential
-                state.update { it.copy(enabled = false, status = CloudTaskStatusText.describeTurnedOff(reply)) }
+                val kind = CloudTaskStatusText.describeTurnedOffKind(reply)
+                state.update { it.copy(enabled = false, status = CloudTaskStatusText.textFor(kind), statusKind = kind) }
             }
         } finally {
             state.update { it.copy(enabled = coordinator.isEnabled, busy = false) }
@@ -207,6 +233,7 @@ internal class CloudTaskService(
     private fun publish(report: CloudTaskPassReport?) {
         val enabled = coordinator.isEnabled
         val signedIn = account() != CloudTaskAccount.SignedOut
-        state.update { it.copy(enabled = enabled, status = CloudTaskStatusText.describe(enabled, signedIn, report)) }
+        val kind = CloudTaskStatusText.describeKind(enabled, signedIn, report)
+        state.update { it.copy(enabled = enabled, status = CloudTaskStatusText.textFor(kind), statusKind = kind) }
     }
 }

@@ -27,7 +27,11 @@ class TonoAccountPageTest {
     private val footer = "开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。" +
         "任务在这台手机上运行，需要权限时仍会照常询问你。"
 
-    private fun show(facts: TonoAccountFacts, onSetCloudTasks: (Boolean) -> Unit = {}) {
+    private fun show(
+        facts: TonoAccountFacts,
+        onSetCloudTasks: (Boolean) -> Unit = {},
+        languageId: String? = "zh",
+    ) {
         compose.setContent {
             PdshTheme {
                 TonoAccountPage(
@@ -37,6 +41,7 @@ class TonoAccountPageTest {
                     onSignIn = {},
                     onSignOut = {},
                     onSetCloudTasks = onSetCloudTasks,
+                    languageId = languageId,
                 )
             }
         }
@@ -47,10 +52,11 @@ class TonoAccountPageTest {
     }
 
     @Test
-    fun `the cloud task switch is off by default and its status says so`() {
+    fun `the cloud task switch is off by default and its status defaults to localized off`() {
         val defaults = TonoAccountFacts()
         assertEquals(false, defaults.cloudTasksEnabled)
-        assertEquals("未开启", defaults.cloudTasksStatus)
+        assertEquals(null, defaults.cloudTasksStatus)
+        assertEquals(null, defaults.cloudTasksStatusKind)
     }
 
     @Test
@@ -76,7 +82,7 @@ class TonoAccountPageTest {
         show(
             TonoAccountFacts(
                 available = true, signedIn = true, phoneHint = "1234",
-                cloudTasksEnabled = true, cloudTasksStatus = "已开启",
+                cloudTasksEnabled = true, cloudTasksStatusKind = TonoCloudTasksStatus.ON,
             ),
             onSetCloudTasks = { asked += it },
         )
@@ -99,5 +105,72 @@ class TonoAccountPageTest {
         compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_TOGGLE).performClick()
 
         assertEquals(emptyList<Boolean>(), asked)
+    }
+
+    @Test
+    fun `english mode renders localized CTA buttons and default cloud tasks status when signed out`() {
+        show(TonoAccountFacts(available = true, codeSent = true), languageId = "en")
+        compose.onNodeWithText("Tono Account").assertExists()
+        compose.onNodeWithText("Phone Sign-In").assertExists()
+        compose.onNodeWithText("Get Code").assertExists()
+        compose.onNodeWithText("Sign In").assertExists()
+        scrollTo("Off")
+        compose.onNodeWithText("Cloud Tasks").assertExists()
+        compose.onNodeWithText("Status").assertExists()
+        compose.onNodeWithText("Off").assertExists()
+        compose.onNodeWithText("未开启").assertDoesNotExist()
+    }
+
+    @Test
+    fun `english mode renders localized claim credits and sign out when signed in`() {
+        show(
+            TonoAccountFacts(
+                available = true,
+                signedIn = true,
+                phoneHint = "1234",
+                creditsShown = true,
+                creditsAvailable = "10.00",
+                creditsClaimable = true,
+            ),
+            languageId = "en",
+        )
+        compose.onNodeWithText("Current Account").assertExists()
+        compose.onNodeWithText("Claim Credits").assertExists()
+        scrollTo("Sign Out")
+        compose.onNodeWithText("Sign Out").assertExists()
+    }
+
+    @Test
+    fun `english mode renders structured cloud tasks status enum without matching Chinese strings`() {
+        show(
+            TonoAccountFacts(
+                available = true,
+                signedIn = true,
+                phoneHint = "1234",
+                cloudTasksEnabled = true,
+                cloudTasksStatus = "已开启",
+                cloudTasksStatusKind = TonoCloudTasksStatus.ON,
+            ),
+            languageId = "en",
+        )
+        scrollTo("On")
+        compose.onNodeWithText("On").assertExists()
+        compose.onNodeWithText("已开启").assertDoesNotExist()
+    }
+
+    @Test
+    fun `english mode renders structured failed cloud tasks status`() {
+        show(
+            TonoAccountFacts(
+                available = true,
+                signedIn = true,
+                phoneHint = "1234",
+                cloudTasksEnabled = true,
+                cloudTasksStatusKind = TonoCloudTasksStatus.FAILED,
+            ),
+            languageId = "en",
+        )
+        scrollTo("Cannot reach the cloud right now; will retry when returning to foreground")
+        compose.onNodeWithText("Cannot reach the cloud right now; will retry when returning to foreground").assertExists()
     }
 }
