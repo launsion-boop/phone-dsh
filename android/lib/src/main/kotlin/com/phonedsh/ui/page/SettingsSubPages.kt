@@ -537,6 +537,15 @@ public fun DeveloperFirmwareSettingsPage(
         val tokens = LocalUiTokens.current
         val resolvedLang = languageId ?: LocalAppLocale.current.languageId
         fun t(zh: String, en: String) = UiStrings.settingsNativeText(resolvedLang, zh, en)
+        var showingXiaozhi by remember { mutableStateOf(false) }
+        if (showingXiaozhi) {
+            XiaozhiFirmwarePage(
+                facts = XiaozhiFirmwareFacts(),
+                onBack = { showingXiaozhi = false },
+                languageId = resolvedLang,
+            )
+            return@WithSettingsLocale
+        }
         val sections = listOf(
             SettingsIndexSection(
                 id = "developer.boards",
@@ -546,7 +555,13 @@ public fun DeveloperFirmwareSettingsPage(
                         id = "developer.xiaozhiFirmware",
                         title = t("小智固件（仅 DEBUG）", "Xiaozhi firmware (DEBUG)"),
                         icon = PdshIcon.DEVICE_RADIO,
-                        callback = { onOpenXiaozhiFirmware?.invoke() },
+                        callback = {
+                            if (onOpenXiaozhiFirmware != null) {
+                                onOpenXiaozhiFirmware()
+                            } else {
+                                showingXiaozhi = true
+                            }
+                        },
                     ),
                     SettingsIndexEntry(
                         id = "developer.tools",

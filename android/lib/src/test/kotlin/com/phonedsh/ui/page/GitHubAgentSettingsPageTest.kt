@@ -83,8 +83,11 @@ class GitHubAgentSettingsPageTest {
                 )
             }
         }
-        val row = UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "githubAgent"
-        compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(hasTestTag(row))
+        val hubRow = UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.remoteConnections"
+        compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(hasTestTag(hubRow))
+        compose.onNodeWithTag(hubRow).performClick()
+        val row = UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "remote.githubAgent"
+        compose.onNodeWithTag(SettingsSubPageTags.REMOTE_CONNECTIONS_LIST).performScrollToNode(hasTestTag(row))
         compose.onNodeWithTag(row).performClick()
         assertEquals(SettingsDestination.GITHUB_AGENT, navigated)
     }

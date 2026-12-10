@@ -64,28 +64,41 @@ class SettingsModesAndConnectorsTest {
     }
 
     @Test
-    fun `the me tab draws the profile, schedules, devices and settings rows without done`() {
+    fun `the me tab draws Plan A refined layered groups without duplicate profile card or split settings row`() {
         val opened = mutableListOf<SettingsDestination>()
         showSettings(SettingsPageMode.TAB, onNavigate = { opened += it }, scheduleCount = 3)
 
         compose.onNodeWithText("我的").assertIsDisplayed()
         compose.onNodeWithTag(UiPageTags.SETTINGS_DONE).assertDoesNotExist()
-        compose.onNodeWithTag(row("me.profile")).performClick()
+        compose.onNodeWithTag(row("me.profile")).assertDoesNotExist()
+        compose.onNodeWithTag(row("me.settings")).assertDoesNotExist()
+        compose.onNodeWithTag(row("me.modelProvider")).performClick()
+        scrollTo(row("me.devices"))
+        compose.onNodeWithTag(row("me.devices")).performClick()
+        scrollTo(row("me.remoteConnections"))
+        compose.onNodeWithTag(row("me.remoteConnections")).performClick()
+        scrollTo(row("me.schedules"))
         compose.onNodeWithTag(row("me.schedules")).performClick()
         compose.onNodeWithText("3").assertIsDisplayed()
-        compose.onNodeWithTag(row("me.devices")).performClick()
-        scrollTo(row("me.settings"))
-        compose.onNodeWithTag(row("me.settings")).performClick()
+        scrollTo(row("me.generalDisplay"))
+        compose.onNodeWithTag(row("me.generalDisplay")).performClick()
+        scrollTo(row("me.engineRuntime"))
+        compose.onNodeWithTag(row("me.engineRuntime")).performClick()
+        scrollTo(row("me.about"))
+        compose.onNodeWithTag(row("me.about")).performClick()
         assertEquals(
             listOf(
-                SettingsDestination.RUNTIME_DETAILS,
-                SettingsDestination.SCHEDULES,
+                SettingsDestination.MODEL_PROVIDER,
                 SettingsDestination.BLUETOOTH,
-                SettingsDestination.MORE_SETTINGS,
+                SettingsDestination.REMOTE_CONNECTIONS,
+                SettingsDestination.SCHEDULES,
+                SettingsDestination.GENERAL_DISPLAY,
+                SettingsDestination.ENGINE_RUNTIME,
+                SettingsDestination.ABOUT_HUB,
             ),
             opened,
         )
-        // The six titled groups belong to the sheet and the pushed 设置 page.
+        // The sheet-only untagged group id still belongs to SHEET / MORE, not TAB.
         compose.onNodeWithTag(UiPageTags.SETTINGS_INDEX_GROUP_PREFIX + "modelsAgents").assertDoesNotExist()
     }
 
@@ -94,7 +107,7 @@ class SettingsModesAndConnectorsTest {
         val opened = mutableListOf<SettingsDestination>()
         showSettings(SettingsPageMode.TAB, onNavigate = { opened += it }, tonoAccount = TonoAccountFacts(available = true))
 
-        compose.onNodeWithText("未登录 · 点此登录").assertIsDisplayed()
+        compose.onNodeWithText("未登录").assertIsDisplayed()
         compose.onNodeWithTag(row("me.tonoAccount")).performClick()
         assertEquals(listOf(SettingsDestination.TONO_ACCOUNT), opened)
     }
@@ -107,7 +120,7 @@ class SettingsModesAndConnectorsTest {
     }
 
     @Test
-    fun `the pushed settings page has a back and leaves out the tab's rows`() {
+    fun `the pushed settings page has a back and shares the unified Plan A groups`() {
         var backs = 0
         showSettings(SettingsPageMode.MORE, onBack = { backs += 1 })
 
@@ -115,9 +128,8 @@ class SettingsModesAndConnectorsTest {
         compose.onNodeWithTag(UiPageTags.SETTINGS_DONE).assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.SETTINGS_MORE_BACK).performClick()
         assertEquals(1, backs)
-        compose.onNodeWithTag(row("agentPresets")).assertIsDisplayed()
-        compose.onNodeWithTag(row("modelProvider")).assertDoesNotExist()
-        compose.onNodeWithTag(row("phonePermissions")).assertDoesNotExist()
+        compose.onNodeWithTag(row("me.modelProvider")).assertIsDisplayed()
+        compose.onNodeWithTag(row("me.agentPresets")).assertIsDisplayed()
         compose.onNodeWithTag(row("me.profile")).assertDoesNotExist()
     }
 
@@ -128,8 +140,25 @@ class SettingsModesAndConnectorsTest {
 
         compose.onNodeWithTag(UiPageTags.SETTINGS_DONE).performClick()
         assertEquals(1, backs)
-        compose.onNodeWithTag(row("modelProvider")).assertIsDisplayed()
+        compose.onNodeWithTag(row("me.modelProvider")).assertIsDisplayed()
         compose.onNodeWithTag(row("me.profile")).assertDoesNotExist()
+    }
+
+    @Test
+    fun `DeveloperFirmwareSettingsPage opens XiaozhiFirmwarePage fallback when callback is null`() {
+        compose.setContent {
+            PdshTheme {
+                DeveloperFirmwareSettingsPage(
+                    onOpenDeveloperTools = null,
+                    onOpenXiaozhiFirmware = null,
+                    onBack = {},
+                    languageId = "zh",
+                )
+            }
+        }
+        compose.onNodeWithTag(row("developer.xiaozhiFirmware")).performClick()
+        compose.onNodeWithText("小智固件").assertIsDisplayed()
+        compose.onNodeWithTag(XiaozhiFirmwarePageTags.RELAY_TOGGLE).assertIsDisplayed()
     }
 
     @Test
