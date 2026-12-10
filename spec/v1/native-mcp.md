@@ -174,6 +174,82 @@ semantics remain unchanged.
 Shared task and invalid-argument examples are in
 [`golden/native-mcp/iphone-agent-volume-policy.json`](golden/native-mcp/iphone-agent-volume-policy.json).
 
+## Built-in browser tools (implemented on iOS and Android)
+
+The existing authenticated `/mcp/native` endpoint (and the Bot MCP listener forwarding to it)
+may additionally expose an additive family of 20 built-in browser tools controlling a hidden,
+persistent-session native WebView environment (`WKWebView` on iOS, Android System `WebView` on
+Android) combining Via Browser's lightweight single-canvas UI with ego-lite's semantic page
+control model:
+
+- Navigation & waits: `browser_navigate`, `browser_back`, `browser_forward`, `browser_reload`,
+  `browser_wait_for` (wait for `selector`, `urlContains`, JS `expression`, or bounded delay)
+- Inspection: `browser_snapshot` (`scope`: `viewport` | `full_page`; returns active tab metadata,
+  bounded visible text, `moreBelow` flag, and visible interactive elements tagged with ephemeral
+  `@1`..`@N` refs), `browser_screenshot` (returns an MCP `image` block plus page metadata text)
+- Interaction: `browser_click`, `browser_fill`, `browser_press`, `browser_select_option`,
+  `browser_scroll`, `browser_fetch` (runs in-page `window.fetch` using the page's logged-in
+  cookies), `browser_eval`. Element targets accept `@N` / `ref=N` snapshot refs, `text=...` /
+  `text="..."`, `loc=role:<role>[name='...']`, `loc=href:...`, `xpath=...`, or CSS selectors
+  (including open shadow roots).
+- Tabs & session: `browser_tabs`, `browser_new_tab`, `browser_switch_tab`, `browser_close_tab`,
+  `browser_clear_data`
+- Human handoff: `browser_handoff` (`{reason, url?, tabId?, timeoutSeconds?}`)
+
+Isolation and security boundaries:
+- The built-in browser uses an isolated WebView instance with zero host JS bridge handlers
+  attached and no `file://` or `content://` access.
+- Both tool arguments (`browser_navigate`, `browser_new_tab`, `browser_fetch`, `browser_handoff`)
+  and WebView navigation delegates MUST reject non-HTTP(S) schemes (other than `about:blank` or
+  same-origin relative paths for `browser_fetch`) and loopback/unspecified hosts (`localhost`,
+  `*.localhost`, `localhost.localdomain`, `127.0.0.0/8` including shorthand/octal/hex/decimal
+  IPv4 forms, `0.0.0.0`, and every IPv6 literal parsed canonically — blocking unspecified `::` /
+  `0::0`, loopback `::1` / `0::1` / `0000::0001`, IPv4-mapped/compatible loopback and unspecified
+  addresses such as `::ffff:127.0.0.1`, `::ffff:7f00:1`, `::127.0.0.1`, `::ffff:0:0`, and any
+  unparsable `:` literal), preventing untrusted pages from reaching phoneDSH's loopback origin or
+  `/mcp/native`. Shared policy vectors live in
+  [golden/native-mcp/browser-url-policy.json](golden/native-mcp/browser-url-policy.json).
+- DNS rebinding boundary: on Android, `WebViewClient.shouldInterceptRequest` (running off the UI
+  thread) resolves non-literal hostnames and rejects requests if any resolved `InetAddress` maps
+  to a blocked loopback or unspecified address. On iOS, `WKWebView` / `WKNavigationDelegate`
+  evaluates host strings only and exposes no pre-connect resolved-IP hook; a public DNS name that
+  rebinds to loopback is therefore a known iOS WebKit limitation (mitigated in depth by the
+  loopback server's per-run Bearer token and strict origin/egress checks).
+- Password protection: `browser_snapshot` masks `input[type=password]` values as `••••••`, and
+  `browser_fill` refuses `input[type=password]` targets (both selector-level and runtime DOM
+  check, returning `status: "password_field_blocked"`) and directs the agent to call
+  `browser_handoff` so the user enters credentials directly.
+- Bot runtime approval policy (frozen in
+  [bot/v1/golden/tool-effects.phone.json](../bot/v1/golden/tool-effects.phone.json), `browser-mcp-v1.3`):
+  - **Auto (`policy: "auto"`, no card — 19 tools)**:
+    - Read-only / inspection / navigation / handoff (`mutability: "read"`): `browser_snapshot`,
+      `browser_screenshot`, `browser_tabs`, `browser_wait_for`, `browser_back`, `browser_forward`,
+      `browser_reload`, `browser_scroll`, `browser_switch_tab`, `browser_handoff`.
+    - Page navigation, interaction, script, and in-page fetch (`mutability: "write"`):
+      `browser_navigate`, `browser_new_tab`, `browser_click`, `browser_fill`,
+      `browser_select_option`, `browser_press`, `browser_close_tab`, `browser_fetch`,
+      `browser_eval`.
+  - **Ask every time (`policy: "ask"`, `mutability: "destructive"`, no `grantResource` /
+    `alwaysScope: "none"` — 1 tool)**: `browser_clear_data` (clears saved browser cookies or all
+    site data and signs the user out of logged-in sites).
+- The browser stays hidden off-screen by default while retaining persistent cookies, web storage,
+  and live tabs; opening it from Settings or a handoff card attaches the same live WebView
+  without reloading, and closing returns it off-screen without destroying session state.
+- `browser_handoff` surfaces an interactive handoff card in the active chat (`打开浏览器`,
+  `已完成`, `取消`) and blocks until the user completes or cancels (or timeout/MCP
+  `notifications/cancelled` arrives), returning `{status: "completed"|"cancelled"|"timeout",
+  tabId, url, title}`. Long waits over the Bot listener rely on Bot MCP SSE keepalives
+  ([mcp-endpoint.md](../bot/v1/mcp-endpoint.md) §2); direct `/mcp/native` buffered calls remain
+  subject to GAP-36.
+- Operations are serialized inside the browser server; cancellation via `notifications/cancelled`
+  aborts the active browser request cleanly.
+
+Status: implemented on iOS (`Sources/PhoneDSHLoopback/{BrowserURLPolicy,BrowserToolCatalog,BrowserMCPServer}.swift` +
+`examples/probe-app/PhoneDSHProbe/AppBrowserController.swift`) and Android
+(`android/net/src/main/kotlin/com/phonedsh/browser/{BrowserUrlPolicy,BrowserToolCatalog,BrowserMcpServer}.kt` +
+`android/app/src/main/kotlin/com/phonedsh/probe/browser/AndroidBrowserHost.kt`), recorded in
+[PC-20261209-browser-mcp](../../docs/protocol-changes/PC-20261209-browser-mcp.md).
+
 ## MCP egress capability (phoneDSH App/Worker)
 
 The `/mcp/native` route above bypasses `/v1/http`; it is not gated by the MCP egress token. Every other exact MCP route (the four Bot paths and each user-configured connector in `PhoneMCPAccessSettings`) travels through `/v1/http` and requires `X-PDSH-MCP-Egress` equal to the host-generated `PDSH_MCP_EGRESS_TOKEN` before the host resolves or injects a credential. Missing, empty, wrong, placeholder and case-shifted values answer HTTP 403 with `X-PDSH-Proxy-Error: mcp_egress_forbidden` and body `{"error":{"code":"mcp_egress_forbidden","message":"the MCP egress credential is missing or invalid"}}`; no credential is resolved, no upstream request is made and nothing is logged. The header is stripped before the upstream request. The host keeps the raw value in memory only; the Worker receives it through `?env=` for its trusted MCP clients, and model-written subprocesses cannot read it because names containing `TOKEN` are scrubbed. Owning endpoint clauses: [bot/v1/mcp-endpoint.md](../bot/v1/mcp-endpoint.md) §1.1; phone-only vectors: [mcp-egress.phone.json](../bot/v1/golden/mcp-egress.phone.json). Android and HarmonyOS have no Bot runtime and do not implement this extension (`not started`).

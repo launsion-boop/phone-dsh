@@ -7,14 +7,14 @@
   "sectionNote": null,
   "title": {
     "text": "已归档会话",
-    "provenance": "SettingsPage.swift:599",
+    "provenance": "SettingsPage.swift:612",
     "anchor": ".navigationTitle(NativeText(\"已归档会话\", \"Archived sessions\"))"
   },
   "source": {
     "file": "SettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SettingsPage.swift",
-    "lines": 669,
-    "structLine": 552,
+    "lines": 682,
+    "structLine": 565,
     "renderedFrom": [
       "body"
     ],
@@ -27,7 +27,7 @@
   },
   "sections": [
     {
-      "id": "section-558",
+      "id": "section-571",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -47,7 +47,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:560",
+          "provenance": "SettingsPage.swift:573",
           "anchor": "Text(NativeText(\"没有已归档的会话\", \"No archived sessions\"))",
           "extraction": "syntax"
         },
@@ -62,22 +62,22 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:563",
+          "provenance": "SettingsPage.swift:576",
           "anchor": "Text(NativeText(\"在侧边栏长按会话选「归档」，会话会收到这里，随时可以恢复。\",",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:558",
+      "provenance": "SettingsPage.swift:571",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "没有已归档的会话",
-        "provenance": "SettingsPage.swift:560"
+        "provenance": "SettingsPage.swift:573"
       }
     },
     {
-      "id": "section-571",
+      "id": "section-584",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -87,7 +87,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-575",
+          "id": "text-588",
           "label": null,
           "labelExpr": "DrawerTitles.sessionTitle(session.title, index: 1)",
           "kind": "text",
@@ -97,13 +97,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:575",
+          "provenance": "SettingsPage.swift:588",
           "anchor": "Text(DrawerTitles.sessionTitle(session.title, index: 1))",
           "extraction": "manual",
           "collection": "management.archivedSessions"
         },
         {
-          "id": "text-579",
+          "id": "text-592",
           "label": null,
           "labelExpr": "SessionTime.relative(session.updatedAt)",
           "kind": "text",
@@ -113,7 +113,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:579",
+          "provenance": "SettingsPage.swift:592",
           "anchor": "Text(SessionTime.relative(session.updatedAt))",
           "extraction": "manual",
           "collection": "management.archivedSessions"
@@ -129,24 +129,24 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:584",
+          "provenance": "SettingsPage.swift:597",
           "anchor": "Button(NativeText(\"恢复\", \"Restore\")) {",
           "extraction": "syntax",
           "collection": "management.archivedSessions"
         }
       ],
-      "provenance": "SettingsPage.swift:571",
+      "provenance": "SettingsPage.swift:584",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "恢复",
-        "provenance": "SettingsPage.swift:584"
+        "provenance": "SettingsPage.swift:597"
       },
       "footer": {
         "text": "恢复后，会话回到原来的文件夹。",
         "labelExpr": null,
-        "provenance": "SettingsPage.swift:594",
+        "provenance": "SettingsPage.swift:607",
         "anchor": "Text(NativeText(\"恢复后，会话回到原来的文件夹。\", \"Restored sessions return to their folder.\"))"
       }
     }
@@ -162,7 +162,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:584",
+      "provenance": "SettingsPage.swift:597",
       "anchor": "Button(NativeText(\"恢复\", \"Restore\")) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -177,15 +177,15 @@
         {
           "renders": "没有已归档的会话",
           "when": "management.archivedSessions.isEmpty",
-          "provenance": "SettingsPage.swift:560",
+          "provenance": "SettingsPage.swift:573",
           "anchor": "Text(NativeText(\"没有已归档的会话\", \"No archived sessions\"))"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 558 | untitled section at 571",
+          "renders": "untitled section at 571 | untitled section at 584",
           "when": null,
-          "provenance": "SettingsPage.swift:552",
+          "provenance": "SettingsPage.swift:565",
           "anchor": "private struct ArchivedSessionsPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -243,49 +243,49 @@
     },
     {
       "name": "FontSizeSettingsPage",
-      "line": 465,
+      "line": 478,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:465"
+      "provenance": "SettingsPage.swift:478"
     },
     {
       "name": "ConversationSettingsPage",
-      "line": 503,
+      "line": 516,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "工作步骤",
-          "provenance": "SettingsPage.swift:508"
+          "provenance": "SettingsPage.swift:521"
         },
         {
           "title": "发送与用量",
-          "provenance": "SettingsPage.swift:527"
+          "provenance": "SettingsPage.swift:540"
         }
       ],
-      "provenance": "SettingsPage.swift:503"
+      "provenance": "SettingsPage.swift:516"
     },
     {
       "name": "PermissionDefaultsPage",
-      "line": 614,
+      "line": 627,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "只影响之后新开的会话，当前会话保持不变。",
-          "provenance": "SettingsPage.swift:619"
+          "provenance": "SettingsPage.swift:632"
         }
       ],
-      "provenance": "SettingsPage.swift:614"
+      "provenance": "SettingsPage.swift:627"
     },
     {
       "name": "LicensesPage",
-      "line": 652,
+      "line": 665,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:652"
+      "provenance": "SettingsPage.swift:665"
     }
   ],
   "unreachable": [],

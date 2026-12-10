@@ -406,6 +406,8 @@ internal fun HostShell(
     val dshApprovals by engine.dshApprovals.collectAsState()
     val nextStepsUsage by engine.nextStepsUsage.collectAsState()
     val context = LocalContext.current
+    val browserHost = remember(context) { com.phonedsh.probe.browser.AndroidBrowserHost.get(context) }
+    val browserShellState by browserHost.shellState.collectAsState()
     // The composition root owns the Bot driver/store/channel; this shell only
     // passes plain values into `:lib`. A construction failure leaves the tab
     // absent rather than rendering a fake conversation.
@@ -1930,6 +1932,8 @@ internal fun HostShell(
                         // reads the real materialized workspace; this is what tells
                         // it which of those files this session's turns wrote.
                         artifacts = artifactFacts,
+                        onOpenBuiltInBrowser = { browserHost.openBrowserUi() },
+                        builtInBrowserSummary = browserShellState.summaryLabel,
                     )
                     }
                 }
@@ -2172,6 +2176,28 @@ internal fun HostShell(
                             navigateFromDrawer(PdshRoute.PcSessionHistory(machineId, sessionId, title))
                         }
                     },
+                )
+            }
+            val activeBrowserHandoff = browserShellState.activeHandoff
+            if (activeBrowserHandoff != null && !browserShellState.isPresented) {
+                Box(
+                    modifier = Modifier
+                        .align(androidx.compose.ui.Alignment.BottomCenter)
+                        .padding(bottom = 96.dp),
+                ) {
+                    com.phonedsh.probe.browser.BrowserHandoffChatCard(
+                        handoff = activeBrowserHandoff,
+                        languageId = preferences.language?.id,
+                        onOpenBrowser = { browserHost.openBrowserUi() },
+                        onComplete = { browserHost.completeHandoff() },
+                        onCancel = { browserHost.cancelHandoff() },
+                    )
+                }
+            }
+            if (browserShellState.isPresented) {
+                com.phonedsh.probe.browser.BuiltInBrowserOverlay(
+                    host = browserHost,
+                    languageId = preferences.language?.id,
                 )
             }
         }

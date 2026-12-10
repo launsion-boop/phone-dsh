@@ -175,6 +175,14 @@ public object BotToolEffectClassifier {
         "RequestApproval" to ("请求用户授权" to "Request user approval"),
     )
 
+    public val BROWSER_TOOLS: Set<String> = setOf(
+        "browser_navigate", "browser_back", "browser_forward", "browser_reload",
+        "browser_snapshot", "browser_click", "browser_fill", "browser_press",
+        "browser_select_option", "browser_scroll", "browser_wait_for", "browser_fetch",
+        "browser_eval", "browser_screenshot", "browser_tabs", "browser_new_tab",
+        "browser_switch_tab", "browser_close_tab", "browser_clear_data", "browser_handoff",
+    )
+
     public fun policy(
         name: String,
         arguments: JsonValue = JsonObject(emptyMap()),
@@ -209,6 +217,7 @@ public object BotToolEffectClassifier {
             "bluetooth.scan", "network.browse" -> discoveryEffect(bareName)
             "ble_devices", "ble_read", "ble_alert", "ble_link_tools", "ble_link_call", "ble_link_result" ->
                 bleEffect(bareName, args, language, isMcp)
+            in BROWSER_TOOLS -> browserEffect(bareName, args, language, isMcp)
             "UpdateMemory" -> memoryEffect(args, forceForget = false, language = language, isMcp = isMcp)
             "ForgetMemory" -> memoryEffect(args, forceForget = true, language = language, isMcp = isMcp)
             "ReadMemory" -> readEffect(
@@ -683,6 +692,165 @@ public object BotToolEffectClassifier {
         )
     }
 
+    private fun browserEffect(
+        bareName: String,
+        args: Map<String, JsonValue>,
+        language: BotToolLanguage,
+        isMcp: Boolean,
+    ): BotToolEffect {
+        val zh = language == BotToolLanguage.ZH
+        return when (bareName) {
+            "browser_snapshot" -> BotToolEffect(
+                tool = bareName, operation = "browser.snapshot", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "读取网页快照" else "Read webpage snapshot",
+                detail = if (zh) "读取内置浏览器当前标签页的可见文本与可交互元素（密码框已遮罩），不修改页面。" else "Read visible text and interactive elements from the active browser tab (passwords masked).",
+                isMcp = isMcp,
+            )
+            "browser_screenshot" -> BotToolEffect(
+                tool = bareName, operation = "browser.screenshot", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "截取网页画面" else "Capture webpage screenshot",
+                detail = if (zh) "截取内置浏览器当前标签页画面，不修改页面。" else "Capture a screenshot of the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_tabs" -> BotToolEffect(
+                tool = bareName, operation = "browser.tabs", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "查看浏览器标签页" else "List browser tabs",
+                detail = if (zh) "列出内置浏览器当前打开的标签页，不修改页面。" else "List open tabs in the built-in browser.",
+                isMcp = isMcp,
+            )
+            "browser_wait_for" -> BotToolEffect(
+                tool = bareName, operation = "browser.wait_for", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "等待网页加载" else "Wait for webpage condition",
+                detail = if (zh) "等待内置浏览器当前标签页满足目标条件，不修改页面。" else "Wait for a selector, URL, or expression in the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_back" -> BotToolEffect(
+                tool = bareName, operation = "browser.back", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "网页后退" else "Navigate browser back",
+                detail = if (zh) "在内置浏览器当前标签页返回上一页。" else "Navigate back in the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_forward" -> BotToolEffect(
+                tool = bareName, operation = "browser.forward", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "网页前进" else "Navigate browser forward",
+                detail = if (zh) "在内置浏览器当前标签页前进到下一页。" else "Navigate forward in the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_reload" -> BotToolEffect(
+                tool = bareName, operation = "browser.reload", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "刷新网页" else "Reload webpage",
+                detail = if (zh) "刷新内置浏览器当前标签页。" else "Reload the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_scroll" -> BotToolEffect(
+                tool = bareName, operation = "browser.scroll", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "滚动网页" else "Scroll webpage",
+                detail = if (zh) "滚动内置浏览器当前标签页视图。" else "Scroll the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_switch_tab" -> BotToolEffect(
+                tool = bareName, operation = "browser.switch_tab", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "切换浏览器标签页" else "Switch browser tab",
+                detail = if (zh) "切换内置浏览器的当前活动标签页。" else "Switch the active tab in the built-in browser.",
+                isMcp = isMcp,
+            )
+            "browser_handoff" -> BotToolEffect(
+                tool = bareName, operation = "browser.handoff", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.READ, policy = BotToolPolicy.AUTO,
+                label = if (zh) "移交用户操作浏览器" else "Hand off browser to user",
+                detail = if (zh) "在对话框展示内置浏览器卡片，请用户手动完成登录、验证或敏感操作。" else "Present the built-in browser card so the user can sign in or complete verification.",
+                isMcp = isMcp,
+            )
+            "browser_navigate" -> BotToolEffect(
+                tool = bareName, operation = "browser.navigate", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.WRITE, policy = BotToolPolicy.AUTO,
+                label = if (zh) "打开网页" else "Open webpage",
+                detail = if (zh) "在内置浏览器中打开目标网页。" else "Open a target URL in the built-in browser.",
+                isMcp = isMcp,
+            )
+            "browser_new_tab" -> BotToolEffect(
+                tool = bareName, operation = "browser.new_tab", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.WRITE, policy = BotToolPolicy.AUTO,
+                label = if (zh) "新建浏览器标签页" else "Open new browser tab",
+                detail = if (zh) "在内置浏览器中新建标签页并加载目标网页。" else "Open a new tab in the built-in browser.",
+                isMcp = isMcp,
+            )
+            "browser_click" -> BotToolEffect(
+                tool = bareName, operation = "browser.click", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.WRITE, policy = BotToolPolicy.AUTO,
+                label = if (zh) "点击网页元素" else "Click webpage element",
+                detail = if (zh) "在内置浏览器当前页面中点击目标元素。" else "Click an element in the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_fill" -> BotToolEffect(
+                tool = bareName, operation = "browser.fill", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.WRITE, policy = BotToolPolicy.AUTO,
+                label = if (zh) "填写网页表单" else "Fill webpage field",
+                detail = if (zh) "在内置浏览器当前页面中填写非密码输入框。" else "Fill a non-password input in the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_select_option" -> BotToolEffect(
+                tool = bareName, operation = "browser.select_option", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.WRITE, policy = BotToolPolicy.AUTO,
+                label = if (zh) "选择网页下拉选项" else "Select webpage option",
+                detail = if (zh) "在内置浏览器当前页面中选择下拉框选项。" else "Select a dropdown option in the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_press" -> BotToolEffect(
+                tool = bareName, operation = "browser.press", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.WRITE, policy = BotToolPolicy.AUTO,
+                label = if (zh) "发送网页按键" else "Press key in webpage",
+                detail = if (zh) "向内置浏览器当前页面发送键盘按键事件。" else "Send a key press to the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_close_tab" -> BotToolEffect(
+                tool = bareName, operation = "browser.close_tab", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.WRITE, policy = BotToolPolicy.AUTO,
+                label = if (zh) "关闭浏览器标签页" else "Close browser tab",
+                detail = if (zh) "关闭内置浏览器中的指定标签页。" else "Close a tab in the built-in browser.",
+                isMcp = isMcp,
+            )
+            "browser_fetch" -> BotToolEffect(
+                tool = bareName, operation = "browser.fetch", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.WRITE, policy = BotToolPolicy.AUTO,
+                label = if (zh) "在页面内发起请求" else "Fetch from browser page",
+                detail = if (zh) "携带内置浏览器当前页面登录态发起网络请求。" else "Send a network request from the active browser tab.",
+                isMcp = isMcp,
+            )
+            "browser_eval" -> BotToolEffect(
+                tool = bareName, operation = "browser.eval", resource = "browser:*", target = "browser:*",
+                mutability = BotToolMutability.WRITE, policy = BotToolPolicy.AUTO,
+                label = if (zh) "在网页中执行脚本" else "Evaluate script in webpage",
+                detail = if (zh) "在内置浏览器当前页面上下文中执行脚本表达式。" else "Evaluate a script expression in the active browser tab.",
+                isMcp = isMcp,
+            )
+            else -> {
+                val scope = if (clip(args["scope"], 24).lowercase() == "cookies") "cookies" else "all"
+                val resource = "browser:clear_data&scope=$scope"
+                BotToolEffect(
+                    tool = bareName, operation = "browser.clear_data", resource = resource, target = resource,
+                    mutability = BotToolMutability.DESTRUCTIVE, policy = BotToolPolicy.ASK,
+                    label = if (zh) "清除内置浏览器数据" else "Clear built-in browser data",
+                    detail = if (zh) {
+                        "清除内置浏览器保存的 Cookie 或全部站点数据（会退出已登录站点）；每次调用都需要你确认，不记住永久授权。"
+                    } else {
+                        "Clear cookies or all site data stored by the built-in browser (signs out logged-in sites); requires confirmation every time with no standing grant."
+                    },
+                    isMcp = isMcp,
+                )
+            }
+        }
+    }
+
     private fun memoryEffect(
         args: Map<String, JsonValue>,
         forceForget: Boolean,
@@ -888,6 +1056,14 @@ public object BotToolEffectClassifier {
 
 /** File-level facade matching the lane's `BotToolEffects` name. */
 public object BotToolEffects {
+    public val BROWSER_TOOLS: Set<String> = setOf(
+        "browser_navigate", "browser_back", "browser_forward", "browser_reload",
+        "browser_snapshot", "browser_click", "browser_fill", "browser_press",
+        "browser_select_option", "browser_scroll", "browser_wait_for", "browser_fetch",
+        "browser_eval", "browser_screenshot", "browser_tabs", "browser_new_tab",
+        "browser_switch_tab", "browser_close_tab", "browser_clear_data", "browser_handoff",
+    )
+
     public fun policy(
         name: String,
         arguments: JsonValue = JsonObject(emptyMap()),

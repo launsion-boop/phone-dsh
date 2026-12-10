@@ -38,6 +38,7 @@ struct BotChatPage: View {
 
     @State private var sourceRow: BotUIRow?
     @State private var documentRow: BotUIRow?
+    @State private var builtInBrowser = AppBrowserController.shared
     /// The attachment card's native preview. A path the host cannot resolve
     /// never reaches this state: `canOpenPath` hides the button instead.
     @State private var previewTarget: PreviewTarget?
@@ -84,6 +85,7 @@ struct BotChatPage: View {
     /// focused after the responder resigned and not reopen on the next tap.
     @FocusState private var composerFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.botPageActive) private var botPageActive
     @ScaledMetric(relativeTo: .callout) private var activityLineHeight = BotActivityBubble.lineHeight
 
     init(model: BotChatModel, isMainBot: Bool = false,
@@ -484,6 +486,19 @@ struct BotChatPage: View {
             .onChange(of: model.hasMoreHistory) { _, hasMore in
                 if !hasMore { historyAutoLoadScheduled = false }
             }
+            .onChange(of: builtInBrowser.activeHandoff?.id) { _, id in
+                guard id != nil else { return }
+                followNewestContent(proxy: proxy)
+            }
+            .onAppear {
+                builtInBrowser.isBotChatActive = botPageActive
+            }
+            .onChange(of: botPageActive) { _, active in
+                builtInBrowser.isBotChatActive = active
+            }
+            .onDisappear {
+                builtInBrowser.isBotChatActive = false
+            }
         }
         // Same as DSH: a tap anywhere in the transcript, blank space
         // included, hands the keyboard back and wakes an idle fish.
@@ -561,6 +576,22 @@ struct BotChatPage: View {
         ForEach(sections.trailing) { row in
             transcriptRow(row)
                 .id(row.id)
+        }
+        if let handoff = builtInBrowser.activeHandoff, !builtInBrowser.isPresented {
+            BotContentWidth {
+                BrowserHandoffChatCard(
+                    handoff: handoff,
+                    onOpenBrowser: { builtInBrowser.openBrowserUI() },
+                    onComplete: { builtInBrowser.completeHandoff() },
+                    onCancel: { builtInBrowser.cancelHandoff() }
+                )
+                .environment(\.botCardTheme, BotCardTheme(appearance: model.appearance))
+                .tint(BotCardTheme(appearance: model.appearance).accent)
+            }
+            .padding(.horizontal, HomeSpec.contentInset)
+            .padding(.vertical, HomeSpec.blockGap / 2)
+            .id("browser-handoff-\(handoff.id)")
+            .transition(.opacity)
         }
         // One-point tail probe: its minY in the scroll container's coordinate
         // space tells the page whether the reader is still at the tail. It

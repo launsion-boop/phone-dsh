@@ -327,14 +327,26 @@ class McpOAuthCallbackActivity : android.app.Activity() {
 
 // MARK: the /mcp/native chain
 
-/** mail_* → tencent_docs__* → android_* (each answers its own tools and passes the rest on). */
+/** mail_* → tencent_docs__* → browser_* → android_* (each answers its own tools and passes the rest on). */
 internal object NativeMcpChain {
     @Volatile private var chain: NativeMcpServing? = null
+    @Volatile private var browserServer: com.phonedsh.browser.BrowserMcpServer? = null
+
+    fun browser(context: Context): com.phonedsh.browser.BrowserMcpServer {
+        browserServer?.let { return it }
+        get(context)
+        return requireNotNull(browserServer) { "NativeMcpChain failed to initialize BrowserMcpServer" }
+    }
 
     fun get(context: Context): NativeMcpServing = chain ?: synchronized(this) {
         chain ?: run {
             val app = context.applicationContext
-            val docs = TencentDocsConnectorHost.get(app).nativeServer(AndroidAdbHost.get(app).server)
+            val browser = com.phonedsh.browser.BrowserMcpServer(
+                fallback = AndroidAdbHost.get(app).server,
+                driver = com.phonedsh.probe.browser.AndroidBrowserHost.get(app),
+            )
+            browserServer = browser
+            val docs = TencentDocsConnectorHost.get(app).nativeServer(browser)
             val mail = MailConnectorHost.get(app)
             MailMcpServer(
                 fallback = docs,

@@ -342,6 +342,11 @@ struct SettingsPage: View {
         }
         Section {
             link(NativeText("模型服务", "Model providers"), icon: "cpu") { ModelProviderSettingsPage() }
+            Button { AppBrowserController.shared.openBrowserUI() } label: {
+                SettingsRowLabel(title: NativeText("Agent 浏览器", "Agent Browser"), icon: "safari",
+                                 value: builtInBrowserSummary)
+            }
+            .accessibilityIdentifier("settings.row.builtInBrowser")
             Button { showSchedules = true } label: {
                 SettingsRowLabel(title: NativeText("定时任务", "Scheduled tasks"), icon: "clock",
                                  value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
@@ -361,6 +366,14 @@ struct SettingsPage: View {
             }
             aboutLink
         }
+    }
+
+    private var builtInBrowserSummary: String? {
+        let browser = AppBrowserController.shared
+        guard let active = browser.activeTab, active.url != "about:blank", !active.url.isEmpty else {
+            return nil
+        }
+        return URL(string: active.url)?.host ?? (browser.tabs.count > 1 ? "\(browser.tabs.count)" : nil)
     }
 
     private var connectedComputerValue: String {

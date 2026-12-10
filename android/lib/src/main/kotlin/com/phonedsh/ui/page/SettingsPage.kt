@@ -1183,6 +1183,10 @@ public fun SettingsPage(
     connectedComputerValue: String? = null,
     /** Opens ConnectedComputer (`SettingsPage.swift:353`); `null` leaves the row read-only. */
     onOpenConnectedComputer: (() -> Unit)? = null,
+    /** Opens the built-in Agent Web Browser overlay (`SettingsPage.swift`); `null` omits the row. */
+    onOpenBuiltInBrowser: (() -> Unit)? = null,
+    /** Live tab/handoff summary for the built-in Agent Web Browser row. */
+    builtInBrowserSummary: String? = null,
 ) {
     // The old tab enum is retained as the deep-link vocabulary used by the host.
     // A non-General incoming tab is still rendered as the requested pushed page.
@@ -1293,6 +1297,8 @@ public fun SettingsPage(
                 permissionSummary = permissionSummary,
                 connectedComputerValue = connectedComputerValue,
                 onOpenConnectedComputer = onOpenConnectedComputer,
+                onOpenBuiltInBrowser = onOpenBuiltInBrowser,
+                builtInBrowserSummary = builtInBrowserSummary,
                 onNavigate = { destination ->
                     when (destination) {
                         SettingsDestination.PERMISSION_DEFAULTS -> page = SettingsIndexPage.PERMISSION_DEFAULTS
@@ -1371,6 +1377,8 @@ private fun SettingsIndexList(
     permissionSummary: String,
     connectedComputerValue: String?,
     onOpenConnectedComputer: (() -> Unit)?,
+    onOpenBuiltInBrowser: (() -> Unit)?,
+    builtInBrowserSummary: String?,
     onNavigate: (SettingsDestination) -> Unit,
     onSelectPreference: ((SettingsPreferenceChoice) -> Unit)?,
     onOpenAgentPresets: (() -> Unit)?,
@@ -1422,15 +1430,26 @@ private fun SettingsIndexList(
                 },
                 callback = { onNavigate(SettingsDestination.TONO_ACCOUNT) }),
         ), modes = TAB_ONLY),
-        // Models, schedules and devices (`:302-314`).
-        SettingsIndexSection("me.common", "", listOf(
-            SettingsIndexEntry("me.modelProvider", native("模型服务", UiStrings.MODEL_PROVIDER_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.CPU, providerValue, callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) }),
-            SettingsIndexEntry("me.schedules", native("定时任务", "Scheduled tasks"), com.phonedsh.ui.icon.PdshIcon.LIST,
+        // Models, built-in browser, schedules and devices (`:302-314`).
+        SettingsIndexSection("me.common", "", buildList {
+            add(SettingsIndexEntry("me.modelProvider", native("模型服务", UiStrings.MODEL_PROVIDER_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.CPU, providerValue, callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) }))
+            if (onOpenBuiltInBrowser != null) {
+                add(
+                    SettingsIndexEntry(
+                        id = "me.builtInBrowser",
+                        title = native("Agent 浏览器", "Agent Browser"),
+                        icon = com.phonedsh.ui.icon.PdshIcon.COMPASS,
+                        value = builtInBrowserSummary,
+                        callback = onOpenBuiltInBrowser,
+                    ),
+                )
+            }
+            add(SettingsIndexEntry("me.schedules", native("定时任务", "Scheduled tasks"), com.phonedsh.ui.icon.PdshIcon.LIST,
                 value = state.scheduleCount?.takeIf { it > 0 }?.toString(),
-                callback = { onNavigate(SettingsDestination.SCHEDULES) }),
-            SettingsIndexEntry("me.devices", native("设备连接", "Devices"), com.phonedsh.ui.icon.PdshIcon.NETWORK,
-                value = native("蓝牙", "Bluetooth"), callback = { onNavigate(SettingsDestination.BLUETOOTH) }),
-        ), modes = TAB_ONLY),
+                callback = { onNavigate(SettingsDestination.SCHEDULES) }))
+            add(SettingsIndexEntry("me.devices", native("设备连接", "Devices"), com.phonedsh.ui.icon.PdshIcon.NETWORK,
+                value = native("蓝牙", "Bluetooth"), callback = { onNavigate(SettingsDestination.BLUETOOTH) }))
+        }, modes = TAB_ONLY),
         // Phone permissions and the archive (`:315-318`).
         SettingsIndexSection("me.phone", "", listOf(
             SettingsIndexEntry("me.phonePermissions", native("手机权限", UiStrings.PHONE_PERMISSIONS_TITLE_EN), com.phonedsh.ui.icon.PdshIcon.HAND, permissionSummary,

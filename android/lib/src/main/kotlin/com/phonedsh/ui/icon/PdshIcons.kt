@@ -72,6 +72,8 @@ public enum class PdshIcon(
     /** ChatPage's two-stroke HomeSpec menu artwork (`ChatPage.swift:207-211`). */
     CHAT_DRAWER("line.2.horizontal"),
     DEVICE("iphone"),
+    DESKTOP_COMPUTER("desktopcomputer"),
+    COMPASS("safari"),
     DEVICE_RADIO("dot.radiowaves.left.and.right"),
     CHAT_BUBBLE("bubble.left"),
     MAIL("envelope.fill"),
@@ -230,6 +232,14 @@ public object PdshIcons {
             IconPath("M3 8h18M3 16h12", width = 2.4f),
         ),
         PdshIcon.DEVICE to listOf(IconPath("M7 2.8h10c1 0 1.8.8 1.8 1.8v14.8c0 1-.8 1.8-1.8 1.8H7c-1 0-1.8-.8-1.8-1.8V4.6c0-1 .8-1.8 1.8-1.8ZM10 5.5h4M10.5 18h3")),
+        PdshIcon.DESKTOP_COMPUTER to listOf(
+            IconPath("M3.5 5.2c0-.9.7-1.7 1.7-1.7h13.6c.9 0 1.7.7 1.7 1.7v9.3c0 .9-.7 1.7-1.7 1.7H5.2c-.9 0-1.7-.7-1.7-1.7V5.2Z", width = 1.6f),
+            IconPath("M12 16.2v3.8M8 20h8", width = 1.6f),
+        ),
+        PdshIcon.COMPASS to listOf(
+            IconPath("M12 3.2a8.8 8.8 0 1 0 0 17.6a8.8 8.8 0 0 0 0 -17.6Z", width = 1.7f),
+            IconPath("M15.8 8.2L13.6 13.6L8.2 15.8L10.4 10.4Z", width = 1.5f),
+        ),
         PdshIcon.DEVICE_RADIO to listOf(IconPath("M12 13v.1M8.5 9.5a5 5 0 0 0 0 7M15.5 9.5a5 5 0 0 1 0 7M5.5 6.5a9.2 9.2 0 0 0 0 13M18.5 6.5a9.2 9.2 0 0 1 0 13")),
         PdshIcon.CHAT_BUBBLE to listOf(IconPath("M4 5.5c0-1.1.9-2 2-2h12c1.1 0 2 .9 2 2v9c0 1.1-.9 2-2 2h-8l-5 4v-4.2c-.6-.4-1-1-1-1.8v-9Z")),
         PdshIcon.MAIL to listOf(

@@ -9,7 +9,7 @@
   "source": {
     "file": "SettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SettingsPage.swift",
-    "lines": 669,
+    "lines": 682,
     "structLine": 52,
     "renderedFrom": [
       "body",
@@ -709,6 +709,21 @@
           "extraction": "syntax"
         },
         {
+          "id": "agent-浏览器",
+          "label": "Agent 浏览器",
+          "labelExpr": null,
+          "kind": "action",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": false,
+          "condition": null,
+          "provenance": "SettingsPage.swift:346",
+          "anchor": "SettingsRowLabel(title: NativeText(\"Agent 浏览器\", \"Agent Browser\"), icon: \"safari\"",
+          "extraction": "syntax"
+        },
+        {
           "id": "定时任务",
           "label": "定时任务",
           "labelExpr": null,
@@ -719,7 +734,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:346",
+          "provenance": "SettingsPage.swift:351",
           "anchor": "SettingsRowLabel(title: NativeText(\"定时任务\", \"Scheduled tasks\"), icon: \"clock\",",
           "extraction": "syntax"
         },
@@ -734,7 +749,7 @@
           "destination": "BluetoothDevicesPage",
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:349",
+          "provenance": "SettingsPage.swift:354",
           "anchor": "link(NativeText(\"设备连接\", \"Devices\"), icon: \"dot.radiowaves.left.and.right\",",
           "extraction": "syntax"
         }
@@ -749,7 +764,7 @@
       }
     },
     {
-      "id": "section-352",
+      "id": "section-357",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -789,7 +804,7 @@
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:352",
+      "provenance": "SettingsPage.swift:357",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
@@ -799,7 +814,7 @@
       }
     },
     {
-      "id": "section-356",
+      "id": "section-361",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -819,7 +834,7 @@
           "destination": "ConnectedComputerPage",
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:357",
+          "provenance": "SettingsPage.swift:362",
           "anchor": "link(NativeText(\"已连接的电脑\", \"Connected computer\"), icon: \"desktopcomputer\",",
           "extraction": "syntax"
         },
@@ -834,7 +849,7 @@
           "destination": "SettingsPage",
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:359",
+          "provenance": "SettingsPage.swift:364",
           "anchor": "link(NativeText(\"设置\", \"Settings\"), icon: \"gearshape\") {",
           "extraction": "syntax"
         },
@@ -854,13 +869,13 @@
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:356",
+      "provenance": "SettingsPage.swift:361",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "已连接的电脑",
-        "provenance": "SettingsPage.swift:357"
+        "provenance": "SettingsPage.swift:362"
       }
     }
   ],
@@ -1303,6 +1318,21 @@
       "extraction": "syntax"
     },
     {
+      "id": "agent-浏览器",
+      "label": "Agent 浏览器",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ AppBrowserController.shared.openBrowserUI()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "SettingsPage.swift:346",
+      "anchor": "SettingsRowLabel(title: NativeText(\"Agent 浏览器\", \"Agent Browser\"), icon: \"safari\"",
+      "extraction": "syntax",
+      "labelAlternatives": []
+    },
+    {
       "id": "定时任务",
       "label": "定时任务",
       "labelExpr": null,
@@ -1312,7 +1342,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:346",
+      "provenance": "SettingsPage.swift:351",
       "anchor": "SettingsRowLabel(title: NativeText(\"定时任务\", \"Scheduled tasks\"), icon: \"clock\",",
       "extraction": "syntax",
       "labelAlternatives": [],
@@ -1328,7 +1358,7 @@
       "writes": false,
       "destination": "BluetoothDevicesPage",
       "condition": null,
-      "provenance": "SettingsPage.swift:349",
+      "provenance": "SettingsPage.swift:354",
       "anchor": "link(NativeText(\"设备连接\", \"Devices\"), icon: \"dot.radiowaves.left.and.right\",",
       "extraction": "syntax"
     },
@@ -1342,7 +1372,7 @@
       "writes": false,
       "destination": "ConnectedComputerPage",
       "condition": null,
-      "provenance": "SettingsPage.swift:357",
+      "provenance": "SettingsPage.swift:362",
       "anchor": "link(NativeText(\"已连接的电脑\", \"Connected computer\"), icon: \"desktopcomputer\",",
       "extraction": "syntax"
     },
@@ -1356,7 +1386,7 @@
       "writes": false,
       "destination": "SettingsPage",
       "condition": null,
-      "provenance": "SettingsPage.swift:359",
+      "provenance": "SettingsPage.swift:364",
       "anchor": "link(NativeText(\"设置\", \"Settings\"), icon: \"gearshape\") {",
       "extraction": "syntax"
     },
@@ -1417,13 +1447,13 @@
         {
           "renders": "还没有配置模型服务",
           "when": null,
-          "provenance": "SettingsPage.swift:389",
+          "provenance": "SettingsPage.swift:402",
           "anchor": "return NativeText(\"还没有配置模型服务\", \"No model provider yet\")"
         }
       ],
       "data": [
         {
-          "renders": "模型与智能体 | 权限与隐私 | 对话 | 会话与文件 | 引擎 | 关于 | untitled section at 296 | untitled section at 334 | untitled section at 340 | untitled section at 343 | untitled section at 352 | untitled section at 356",
+          "renders": "模型与智能体 | 权限与隐私 | 对话 | 会话与文件 | 引擎 | 关于 | untitled section at 296 | untitled section at 334 | untitled section at 340 | untitled section at 343 | untitled section at 357 | untitled section at 361",
           "when": null,
           "provenance": "SettingsPage.swift:52",
           "anchor": "struct SettingsPage: View {",
@@ -1448,7 +1478,7 @@
         {
           "renders": "未设置",
           "when": null,
-          "provenance": "SettingsPage.swift:420",
+          "provenance": "SettingsPage.swift:433",
           "anchor": "guard let id = configuration.defaultPermissionMode else { return NativeText(\"未设置"
         }
       ],
@@ -1468,57 +1498,57 @@
   "subpages": [
     {
       "name": "FontSizeSettingsPage",
-      "line": 465,
+      "line": 478,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:465"
+      "provenance": "SettingsPage.swift:478"
     },
     {
       "name": "ConversationSettingsPage",
-      "line": 503,
+      "line": 516,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "工作步骤",
-          "provenance": "SettingsPage.swift:508"
+          "provenance": "SettingsPage.swift:521"
         },
         {
           "title": "发送与用量",
-          "provenance": "SettingsPage.swift:527"
+          "provenance": "SettingsPage.swift:540"
         }
       ],
-      "provenance": "SettingsPage.swift:503"
+      "provenance": "SettingsPage.swift:516"
     },
     {
       "name": "ArchivedSessionsPage",
-      "line": 552,
+      "line": 565,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:552"
+      "provenance": "SettingsPage.swift:565"
     },
     {
       "name": "PermissionDefaultsPage",
-      "line": 614,
+      "line": 627,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "只影响之后新开的会话，当前会话保持不变。",
-          "provenance": "SettingsPage.swift:619"
+          "provenance": "SettingsPage.swift:632"
         }
       ],
-      "provenance": "SettingsPage.swift:614"
+      "provenance": "SettingsPage.swift:627"
     },
     {
       "name": "LicensesPage",
-      "line": 652,
+      "line": 665,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:652"
+      "provenance": "SettingsPage.swift:665"
     }
   ],
   "unreachable": [],
