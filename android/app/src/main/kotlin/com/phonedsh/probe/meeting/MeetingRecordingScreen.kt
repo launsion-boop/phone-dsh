@@ -111,6 +111,17 @@ internal object MeetingUiStrings {
         } else {
             text(languageId, "正在录音 · $clock", "Recording · $clock")
         }
+
+    fun savedMeetingSubtitle(
+        languageId: String?,
+        clock: String,
+        totalFrames: Long,
+        markCount: Int,
+    ): String = text(
+        languageId,
+        "$clock · $totalFrames 帧 · 打点 $markCount",
+        "$clock · $totalFrames frames · $markCount marks",
+    )
 }
 
 @Composable
@@ -734,9 +745,11 @@ private fun SavedMeetingRow(
             )
             Spacer(modifier = Modifier.height(3.dp))
             BasicText(
-                text = t(
-                    "${MeetingSummaryBuilder.formatClock(session.durationMs)} · ${session.totalFrames} 帧 · 打点 ${session.marks.size}",
-                    "${MeetingSummaryBuilder.formatClock(session.durationMs)} · ${session.totalFrames} frames · ${session.marks.size} marks",
+                text = MeetingUiStrings.savedMeetingSubtitle(
+                    languageId = languageId,
+                    clock = MeetingSummaryBuilder.formatClock(session.durationMs),
+                    totalFrames = session.totalFrames,
+                    markCount = session.marks.size,
                 ),
                 style = TextStyle(fontSize = 12.sp, color = Color(0xFF6B7280)),
             )

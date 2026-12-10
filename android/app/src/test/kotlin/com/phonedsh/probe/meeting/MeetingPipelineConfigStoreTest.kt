@@ -146,6 +146,7 @@ class MeetingPipelineConfigStoreTest {
             MeetingUiStrings.keepRecordingButton(en),
             MeetingUiStrings.activeIndicatorLabel(en, paused = false, clock = "01:23"),
             MeetingUiStrings.activeIndicatorLabel(en, paused = true, clock = "01:23"),
+            MeetingUiStrings.savedMeetingSubtitle(en, clock = "01:23", totalFrames = 420L, markCount = 3),
             MeetingUiStrings.audioPrivacyDisclosure(en, "https://asr.example.test/v1/audio/transcriptions"),
             MeetingUiStrings.audioPrivacyDisclosure(en, ""),
         )
@@ -158,6 +159,14 @@ class MeetingPipelineConfigStoreTest {
             assertTrue("Expected non-blank English string", sample.isNotBlank())
             assertFalse("Unexpected CJK character in English mode: $sample", cjkRegex.containsMatchIn(sample))
         }
+        assertEquals(
+            "01:23 · 420 frames · 3 marks",
+            MeetingUiStrings.savedMeetingSubtitle(en, clock = "01:23", totalFrames = 420L, markCount = 3),
+        )
+        assertEquals(
+            "01:23 · 420 帧 · 打点 3",
+            MeetingUiStrings.savedMeetingSubtitle("zh", clock = "01:23", totalFrames = 420L, markCount = 3),
+        )
         assertTrue(
             MeetingUiStrings.audioPrivacyDisclosure(en, "https://asr.example.test/v1/audio/transcriptions")
                 .contains("asr.example.test"),
