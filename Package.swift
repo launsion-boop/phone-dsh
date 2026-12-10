@@ -148,7 +148,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: products,
     dependencies: [
-        .package(url: "https://github.com/orlandos-nl/Citadel.git", exact: "0.11.1"),
+        .package(url: "https://github.com/orlandos-nl/Citadel.git", exact: "0.12.0"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0"),
         .package(url: "https://github.com/Joannis/swift-nio-ssh.git", "0.3.4"..<"0.4.0"),
     ],
