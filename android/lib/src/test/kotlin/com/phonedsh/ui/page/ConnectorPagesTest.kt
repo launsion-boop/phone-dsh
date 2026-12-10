@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.phonedsh.ui.theme.PdshTheme
@@ -234,5 +235,63 @@ class ConnectorPagesTest {
         val document = gmailPreviewDocument("<img src=\"https://tracker.example/x.png\">")
         assertTrue(document.contains("default-src 'none'"))
         assertTrue(document.contains("img-src data:"))
+    }
+
+    @Test
+    fun `github connector tile adapts to high-contrast light ink in dark mode`() {
+        val lightTokens = com.phonedsh.ui.theme.UiTokens.resolve(dark = false, viewportWidth = androidx.compose.ui.unit.Dp(411f))
+        val darkTokens = com.phonedsh.ui.theme.UiTokens.resolve(dark = true, viewportWidth = androidx.compose.ui.unit.Dp(411f))
+
+        val darkGithub = DiscoverConnector.GITHUB.resolvedTint(darkTheme = true, fallback = darkTokens.colors.textPrimary)
+        val lightGithub = DiscoverConnector.GITHUB.resolvedTint(darkTheme = false, fallback = lightTokens.colors.textPrimary)
+        assertEquals("dark mode GitHub icon must use primary light ink (BUG-AND-726)", darkTokens.colors.textPrimary, darkGithub)
+        assertTrue("dark GitHub icon must stay high-contrast on dark tile", darkGithub.red > 0.7f && darkGithub.green > 0.7f && darkGithub.blue > 0.7f)
+        assertEquals("light mode GitHub icon preserves brand charcoal", DiscoverConnector.GITHUB.tint, lightGithub)
+        assertEquals("MCP continues using theme textPrimary", darkTokens.colors.textPrimary, DiscoverConnector.MCP.resolvedTint(true, darkTokens.colors.textPrimary))
+        assertEquals("brand color connectors stay unchanged in dark mode", DiscoverConnector.GMAIL.tint, DiscoverConnector.GMAIL.resolvedTint(true, darkTokens.colors.textPrimary))
+    }
+
+    @Test
+    fun `discover connectors open target page directly without intermediate modal sheet`() {
+        val opened = mutableListOf<DiscoverConnector>()
+        compose.setContent {
+            PdshTheme {
+                ConnectorsPage(
+                    onOpen = { opened += it },
+                    onOpenPluginsTools = {},
+                    languageId = "zh",
+                )
+            }
+        }
+        compose.onNodeWithTag(ConnectorsPageTags.TAB_CONNECTORS).performClick()
+        DiscoverConnector.connectorTabEntries.forEach { connector ->
+            compose.onNodeWithTag(ConnectorsPageTags.ROW_PREFIX + connector.name.lowercase())
+                .performScrollTo()
+                .performClick()
+            compose.onNodeWithTag(ConnectorsPageTags.SHEET).assertDoesNotExist()
+            compose.onNodeWithTag(ConnectorsPageTags.SHEET_ACTION).assertDoesNotExist()
+        }
+        assertEquals(DiscoverConnector.connectorTabEntries, opened)
+    }
+
+    @Test
+    fun `discover devices tab lists xiaozhi link and more devices with onboarding guide`() {
+        val openedDevices = mutableListOf<DiscoverDevice>()
+        compose.setContent {
+            PdshTheme {
+                ConnectorsPage(
+                    onOpen = {},
+                    onOpenPluginsTools = {},
+                    languageId = "zh",
+                    onOpenDevice = { openedDevices += it },
+                )
+            }
+        }
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "xiaozhi_link").assertIsDisplayed()
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "bluetooth_peripherals").assertIsDisplayed()
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "xiaozhi_link").performClick()
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_ROOT).assertIsDisplayed()
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY).performClick()
+        assertEquals(listOf(DiscoverDevice.XIAOZHI_LINK), openedDevices)
     }
 }

@@ -7,19 +7,26 @@
   "sectionNote": null,
   "title": {
     "text": "发现",
-    "provenance": "ConnectorsPage.swift:128",
+    "provenance": "ConnectorsPage.swift:345",
     "anchor": ".navigationTitle(NativeText(\"发现\", \"Discover\"))"
   },
   "source": {
     "file": "ConnectorsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/ConnectorsPage.swift",
-    "lines": 457,
-    "structLine": 100,
+    "lines": 988,
+    "structLine": 324,
     "renderedFrom": [
       "body",
-      "row",
+      "tabBar",
+      "devicesList",
+      "deviceRow",
+      "statusBadgeTrailing",
       "sectionHeader",
-      "destination"
+      "onboardingHintCard",
+      "hintLine",
+      "connectorsList",
+      "connectorRow",
+      "connectorDestination"
     ],
     "sectionOrder": "declaration order inside the page struct"
   },
@@ -29,6 +36,124 @@
     "match": "composable"
   },
   "sections": [
+    {
+      "id": "智能硬件",
+      "title": "智能硬件",
+      "titleTemplate": null,
+      "dynamicTitle": false,
+      "titleExpression": null,
+      "titleSource": "header",
+      "condition": null,
+      "collection": null,
+      "rows": [
+        {
+          "id": "dynamic-390",
+          "label": null,
+          "labelExpr": "deviceRow(device)",
+          "kind": "dynamic",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": null,
+          "provenance": "ConnectorsPage.swift:390",
+          "anchor": "deviceRow(device)",
+          "extraction": "manual",
+          "templateLabels": [
+            "discover.device.{device.rawValue}"
+          ],
+          "collection": "DiscoverDevice.featuredHardware"
+        }
+      ],
+      "provenance": "ConnectorsPage.swift:393",
+      "anchor": "sectionHeader(NativeText(\"智能硬件\", \"Smart hardware\"))",
+      "extraction": "syntax",
+      "hasHeader": true
+    },
+    {
+      "id": "更多设备",
+      "title": "更多设备",
+      "titleTemplate": null,
+      "dynamicTitle": false,
+      "titleExpression": null,
+      "titleSource": "header",
+      "condition": null,
+      "collection": null,
+      "rows": [
+        {
+          "id": "dynamic-400",
+          "label": null,
+          "labelExpr": "deviceRow(device)",
+          "kind": "dynamic",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": null,
+          "provenance": "ConnectorsPage.swift:400",
+          "anchor": "deviceRow(device)",
+          "extraction": "manual",
+          "templateLabels": [
+            "discover.device.{device.rawValue}"
+          ],
+          "collection": "DiscoverDevice.moreDevices"
+        }
+      ],
+      "provenance": "ConnectorsPage.swift:403",
+      "anchor": "sectionHeader(NativeText(\"更多设备\", \"More devices\"))",
+      "extraction": "syntax",
+      "hasHeader": true
+    },
+    {
+      "id": "接入提示",
+      "title": "接入提示",
+      "titleTemplate": null,
+      "dynamicTitle": false,
+      "titleExpression": null,
+      "titleSource": "header",
+      "condition": null,
+      "collection": null,
+      "rows": [
+        {
+          "id": "dynamic-424",
+          "label": null,
+          "labelExpr": "hintLine( icon: \"waveform.circle.fill\", tint: DiscoverDevice.xiaozhiLink.accentColor, text: NativeText(\"小智Link：通电后点进去扫蓝牙连接 PhoneAgent-xxxx，自动生成专属 Bot；接 USB-C 并开屏幕镜像可操控手机。\", \"XiaoZhi Link: power on and connect to PhoneAgent-xxxx over Bluetooth; add USB-C + Screen Mirroring for screen control.\") )",
+          "kind": "dynamic",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": null,
+          "provenance": "ConnectorsPage.swift:424",
+          "anchor": "hintLine(",
+          "extraction": "manual",
+          "templateLabels": []
+        },
+        {
+          "id": "dynamic-430",
+          "label": null,
+          "labelExpr": "hintLine( icon: \"desktopcomputer\", tint: DiscoverDevice.computer.accentColor, text: NativeText(\"电脑 / 电视 / SSH：点选对应设备查看接入步骤，支持扫码配对电脑与局域网自动发现电视。\", \"Computer / TV / SSH: tap any device for setup steps, QR pairing, or LAN discovery.\") )",
+          "kind": "dynamic",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": null,
+          "provenance": "ConnectorsPage.swift:430",
+          "anchor": "hintLine(",
+          "extraction": "manual",
+          "templateLabels": []
+        }
+      ],
+      "provenance": "ConnectorsPage.swift:411",
+      "anchor": "sectionHeader(NativeText(\"接入提示\", \"Quick start\"))",
+      "extraction": "syntax",
+      "hasHeader": true
+    },
     {
       "id": "连接器",
       "title": "连接器",
@@ -40,23 +165,26 @@
       "collection": null,
       "rows": [
         {
-          "id": "action-113",
+          "id": "dynamic-521",
           "label": null,
-          "labelExpr": null,
-          "kind": "action",
+          "labelExpr": "connectorRow(connector)",
+          "kind": "dynamic",
           "value": null,
           "valueExpr": null,
-          "clickable": true,
+          "clickable": false,
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectorsPage.swift:113",
-          "anchor": "row(connector)",
+          "provenance": "ConnectorsPage.swift:521",
+          "anchor": "connectorRow(connector)",
           "extraction": "manual",
-          "collection": "DiscoverConnector.allCases"
+          "templateLabels": [
+            "discover.connector.{connector.rawValue}"
+          ],
+          "collection": "DiscoverConnector.connectorTabCases"
         }
       ],
-      "provenance": "ConnectorsPage.swift:116",
+      "provenance": "ConnectorsPage.swift:524",
       "anchor": "sectionHeader(NativeText(\"连接器\", \"Connectors\"))",
       "extraction": "syntax",
       "hasHeader": true
@@ -82,32 +210,18 @@
           "destination": "NativeConfigurationPage",
           "writes": false,
           "condition": null,
-          "provenance": "ConnectorsPage.swift:121",
+          "provenance": "ConnectorsPage.swift:531",
           "anchor": "SettingsRowLabel(title: NativeText(\"插件与工具\", \"Plugins and tools\"), icon: \"puzzlep",
           "extraction": "syntax"
         }
       ],
-      "provenance": "ConnectorsPage.swift:124",
+      "provenance": "ConnectorsPage.swift:534",
       "anchor": "sectionHeader(NativeText(\"更多\", \"More\"))",
       "extraction": "syntax",
       "hasHeader": true
     }
   ],
   "actions": [
-    {
-      "id": "button-113",
-      "label": null,
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": null,
-      "writes": false,
-      "destination": null,
-      "condition": null,
-      "provenance": "ConnectorsPage.swift:113",
-      "anchor": "row(connector)",
-      "extraction": "manual"
-    },
     {
       "id": "插件与工具",
       "label": "插件与工具",
@@ -118,72 +232,106 @@
       "writes": false,
       "destination": "NativeConfigurationPage",
       "condition": null,
-      "provenance": "ConnectorsPage.swift:121",
+      "provenance": "ConnectorsPage.swift:531",
       "anchor": "SettingsRowLabel(title: NativeText(\"插件与工具\", \"Plugins and tools\"), icon: \"puzzlep",
       "extraction": "syntax"
     },
     {
-      "id": "button-189",
+      "id": "button-493",
       "label": null,
       "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
-      "semantic": "{ selected = connector",
+      "semantic": "{ pushedDevice = device",
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ConnectorsPage.swift:189",
-      "anchor": "Button { selected = connector } label: {",
+      "provenance": "ConnectorsPage.swift:493",
+      "anchor": "return Button { pushedDevice = device } label: {",
       "extraction": "manual",
-      "presents": "sheet-130"
+      "presents": "navigationDestination-348"
     },
     {
-      "id": "button-312",
+      "id": "button-593",
       "label": null,
       "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
-      "semantic": "{ onOpen()",
-      "writes": false,
+      "semantic": "{ pushedConnector = connector",
+      "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ConnectorsPage.swift:312",
-      "anchor": "Button(actionTitle) { onOpen() }",
+      "provenance": "ConnectorsPage.swift:593",
+      "anchor": "return Button { pushedConnector = connector } label: {",
       "extraction": "manual",
-      "presentedBy": "sheet-130"
+      "presents": "navigationDestination-351"
+    },
+    {
+      "id": "button-777",
+      "label": null,
+      "labelExpr": "device.primaryActionTitle",
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ openPrimaryDestination = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:777",
+      "anchor": "Button {",
+      "extraction": "manual",
+      "labelAlternatives": [],
+      "presents": "navigationDestination-734",
+      "presentedBy": "navigationDestination-348"
+    },
+    {
+      "id": "usb-固件更新-debug",
+      "label": "USB 固件更新（DEBUG）",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ openSecondaryDestination = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:720",
+      "anchor": "title: NativeText(\"USB 固件更新（DEBUG）\", \"USB firmware update (DEBUG)\"),",
+      "extraction": "syntax",
+      "labelAlternatives": [],
+      "presents": "navigationDestination-738",
+      "presentedBy": "navigationDestination-348"
     }
   ],
   "presentations": [
     {
-      "id": "sheet-130",
-      "kind": "sheet",
+      "id": "navigationDestination-348",
+      "kind": "navigationDestination",
       "title": null,
-      "destination": "ConnectorDetailSheet",
+      "destination": "DiscoverDeviceGuidePage",
       "triggerBindings": [
-        "selected"
+        "pushedDevice"
       ],
       "span": [
-        130,
-        146
+        348,
+        350
       ],
-      "provenance": "ConnectorsPage.swift:130",
-      "anchor": ".sheet(item: $selected, onDismiss: {",
+      "provenance": "ConnectorsPage.swift:348",
+      "anchor": ".navigationDestination(item: $pushedDevice) { device in",
       "triggered": true
     },
     {
-      "id": "navigationDestination-147",
+      "id": "navigationDestination-351",
       "kind": "navigationDestination",
       "title": null,
-      "destination": "connector in destination(connector)",
+      "destination": "connector in connectorDestination(connector)",
       "triggerBindings": [
-        "pushed"
+        "pushedConnector"
       ],
       "span": [
-        147,
-        149
+        351,
+        353
       ],
-      "provenance": "ConnectorsPage.swift:147",
-      "anchor": ".navigationDestination(item: $pushed) { connector in",
+      "provenance": "ConnectorsPage.swift:351",
+      "anchor": ".navigationDestination(item: $pushedConnector) { connector in",
       "triggered": true
     }
   ],
@@ -191,12 +339,19 @@
     "advisory": true,
     "note": "advisory only: marker-based; row placeholders (未配置/未设置/—) are not page states, so the checker never compares this object",
     "sites": {
-      "empty": [],
+      "empty": [
+        {
+          "renders": "未配置",
+          "when": null,
+          "provenance": "ConnectorsPage.swift:487",
+          "anchor": "return (false, NativeText(\"未配置\", \"Set up\"))"
+        }
+      ],
       "data": [
         {
-          "renders": "连接器 | 更多",
+          "renders": "智能硬件 | 更多设备 | 接入提示 | 连接器 | 更多",
           "when": null,
-          "provenance": "ConnectorsPage.swift:100",
+          "provenance": "ConnectorsPage.swift:324",
           "anchor": "struct ConnectorsPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -206,27 +361,52 @@
       "loading": []
     },
     "absent": [
-      "empty",
       "failure",
       "unknown",
       "loading"
     ],
     "coverage": {
-      "empty": 0,
+      "empty": 1,
       "data": 1,
       "failure": 0,
       "unknown": 0,
       "loading": 0
     }
   },
-  "subpages": [],
+  "subpages": [
+    {
+      "name": "DiscoverDeviceGuidePage",
+      "line": 643,
+      "private": true,
+      "embedded": false,
+      "sections": [
+        {
+          "title": "当前连接状态",
+          "provenance": "ConnectorsPage.swift:664"
+        },
+        {
+          "title": "如何接入与连接",
+          "provenance": "ConnectorsPage.swift:683"
+        },
+        {
+          "title": "连接提示",
+          "provenance": "ConnectorsPage.swift:693"
+        },
+        {
+          "title": "更多工具",
+          "provenance": "ConnectorsPage.swift:715"
+        }
+      ],
+      "provenance": "ConnectorsPage.swift:643"
+    }
+  ],
   "unreachable": [],
   "extraction": {
     "tool": "extract_ios_pages.py",
     "mode": "syntax",
-    "sectionKeywordsInPage": 2,
+    "sectionKeywordsInPage": 5,
     "regionsExtracted": 0,
-    "sectionsExtracted": 2,
+    "sectionsExtracted": 5,
     "warnings": []
   }
 }

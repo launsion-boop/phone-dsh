@@ -13,7 +13,7 @@
   "source": {
     "file": "GmailConnectorPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/GmailConnectorPage.swift",
-    "lines": 393,
+    "lines": 396,
     "structLine": 205,
     "renderedFrom": [
       "body",
@@ -376,8 +376,8 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:376",
-      "anchor": "Button(NativeText(\"完成\", \"Done\")) { dismiss() }",
+      "provenance": "GmailConnectorPage.swift:379",
+      "anchor": ".accessibilityLabel(NativeText(\"完成\", \"Done\"))",
       "extraction": "syntax",
       "presentedBy": "sheet-236"
     }

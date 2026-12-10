@@ -13,7 +13,7 @@
   "source": {
     "file": "MetalioConnectPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/MetalioConnectPage.swift",
-    "lines": 1092,
+    "lines": 1087,
     "structLine": 135,
     "renderedFrom": [
       "body",
@@ -508,7 +508,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MetalioConnectPage.swift:700",
+      "provenance": "MetalioConnectPage.swift:695",
       "anchor": "Text(NativeText(\"取消\", \"Cancel\"))",
       "extraction": "syntax"
     },
@@ -522,7 +522,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MetalioConnectPage.swift:759",
+      "provenance": "MetalioConnectPage.swift:754",
       "anchor": "Text(NativeText(\"取消\", \"Cancel\"))",
       "extraction": "syntax"
     },
@@ -536,7 +536,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "MetalioConnectPage.swift:771",
+      "provenance": "MetalioConnectPage.swift:766",
       "anchor": "Text(NativeText(\"发起配对\", \"Start Pairing\"))",
       "extraction": "syntax"
     },
@@ -564,7 +564,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "MetalioConnectPage.swift:991",
+      "provenance": "MetalioConnectPage.swift:986",
       "anchor": "Text(NativeText(\"断开连接\", \"Disconnect\"))",
       "extraction": "syntax",
       "presentedBy": "sheet-240"
@@ -579,7 +579,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "MetalioConnectPage.swift:1002",
+      "provenance": "MetalioConnectPage.swift:997",
       "anchor": "Text(NativeText(\"立即连接\", \"Connect Now\"))",
       "extraction": "syntax",
       "presentedBy": "sheet-240"
@@ -594,7 +594,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "MetalioConnectPage.swift:1017",
+      "provenance": "MetalioConnectPage.swift:1012",
       "anchor": "Text(NativeText(\"再次点击确认忘记此设备\", \"Tap again to forget this device\"))",
       "extraction": "syntax",
       "presentedBy": "sheet-240"
@@ -609,7 +609,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MetalioConnectPage.swift:1031",
+      "provenance": "MetalioConnectPage.swift:1026",
       "anchor": "Text(NativeText(\"忘记此设备\", \"Forget This Device\"))",
       "extraction": "syntax",
       "presentedBy": "sheet-240"
@@ -699,25 +699,25 @@
         {
           "renders": "当局域网无法自动发现设备时使用",
           "when": null,
-          "provenance": "MetalioConnectPage.swift:728",
+          "provenance": "MetalioConnectPage.swift:723",
           "anchor": "Text(NativeText(\"当局域网无法自动发现设备时使用\", \"Use when LAN auto-discovery cannot find Meta"
         },
         {
           "renders": "未能完成配对，请重试",
           "when": null,
-          "provenance": "MetalioConnectPage.swift:811",
+          "provenance": "MetalioConnectPage.swift:806",
           "anchor": "? NativeText(\"未能完成配对，请重试\", \"Pairing did not complete. Please try again.\")"
         },
         {
           "renders": "无法打开设备对话，请稍后再试",
           "when": null,
-          "provenance": "MetalioConnectPage.swift:860",
+          "provenance": "MetalioConnectPage.swift:855",
           "anchor": "\"无法打开设备对话，请稍后再试\","
         },
         {
           "renders": "无法打开设备对话，请稍后再试",
           "when": null,
-          "provenance": "MetalioConnectPage.swift:881",
+          "provenance": "MetalioConnectPage.swift:876",
           "anchor": "\"无法打开设备对话，请稍后再试\","
         }
       ],
@@ -737,14 +737,14 @@
         },
         {
           "renders": "等待墨水屏确认…",
-          "when": "let session = model.activePairing",
-          "provenance": "MetalioConnectPage.swift:681",
+          "when": "model.activePairing != nil",
+          "provenance": "MetalioConnectPage.swift:676",
           "anchor": "Text(NativeText(\"等待墨水屏确认…\", \"Waiting for Metalio confirmation…\"))"
         },
         {
           "renders": "正在发起配对…",
           "when": null,
-          "provenance": "MetalioConnectPage.swift:688",
+          "provenance": "MetalioConnectPage.swift:683",
           "anchor": "Text(NativeText(\"正在发起配对…\", \"Starting pairing…\"))"
         },
         {
@@ -767,14 +767,14 @@
         },
         {
           "renders": "ProgressView",
-          "when": "let session = model.activePairing",
-          "provenance": "MetalioConnectPage.swift:679",
+          "when": "model.activePairing != nil",
+          "provenance": "MetalioConnectPage.swift:674",
           "anchor": "ProgressView()"
         },
         {
           "renders": "ProgressView",
           "when": null,
-          "provenance": "MetalioConnectPage.swift:687",
+          "provenance": "MetalioConnectPage.swift:682",
           "anchor": "ProgressView()"
         }
       ]

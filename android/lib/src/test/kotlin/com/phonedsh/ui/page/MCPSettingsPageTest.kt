@@ -224,9 +224,8 @@ class MCPSettingsPageTest {
     fun `the server group is the baseline's Streamable HTTP MCP group`() {
         show(MCPRegistryFacts(servers = listOf(files)))
         compose.onNodeWithText(UiStrings.MCP_LIST_SECTION).assertIsDisplayed()
-        compose.onNodeWithTag(UiPageTags.MCP_LIST)
-            .performScrollToNode(hasText(UiStrings.MCP_LIST_FOOTER))
-        compose.onNodeWithText(UiStrings.MCP_LIST_FOOTER).assertIsDisplayed()
+        compose.onNodeWithTag(UiPageTags.MCP_ROW_PREFIX + files.id).assertIsDisplayed()
+        compose.onNodeWithText(UiStrings.MCP_LIST_FOOTER).assertDoesNotExist()
     }
 
     @Test

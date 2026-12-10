@@ -31,6 +31,21 @@ struct HardwareAvatarSpec: Equatable, Hashable {
     let monogram: String
     let seedKey: String
 
+    static func forDiscoverDevice(_ device: DiscoverDevice) -> HardwareAvatarSpec {
+        switch device {
+        case .xiaozhiLink:
+            return HardwareAvatarSpec(brand: .xiaozhiLink, label: "小智Link", monogram: "XZ", seedKey: "discover:xiaozhi")
+        case .androidTV:
+            return HardwareAvatarSpec(brand: .androidTV, label: "Android TV", monogram: "TV", seedKey: "discover:androidtv")
+        case .bluetoothPeripherals:
+            return HardwareAvatarSpec(brand: .bluetooth, label: "Bluetooth", monogram: "BT", seedKey: "discover:bluetooth")
+        case .computer:
+            return HardwareAvatarSpec(brand: .computer, label: "Computer", monogram: "PC", seedKey: "discover:computer")
+        case .sshHost:
+            return HardwareAvatarSpec(brand: .sshHost, label: "SSH", monogram: ">_", seedKey: "discover:ssh")
+        }
+    }
+
     static func forDevice(name: String, deviceKey: String? = nil) -> HardwareAvatarSpec {
         let key = (deviceKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)

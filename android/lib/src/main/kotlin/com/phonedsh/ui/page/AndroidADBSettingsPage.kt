@@ -175,14 +175,16 @@ public fun AndroidADBSettingsPage(
         backGlyph = SETTINGS_CLOSE_GLYPH,
         onBack = onBack,
         rootTag = UiPageTags.ANDROID_ADB_ROOT,
+        modifier = modifier,
         trailing = {
-            SettingsNavAction(
-                text = UiStrings.SAVE,
+            com.phonedsh.ui.surface.SettingsNavIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
                 onClick = { onSave(draft) },
+                a11yLabel = "保存",
+                tag = UiPageTags.ANDROID_ADB_SAVE,
                 enabled = !busy && !connecting,
             )
         },
-        modifier = modifier,
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(UiPageTags.ANDROID_ADB_LIST),
@@ -316,14 +318,6 @@ public fun AndroidADBSettingsPage(
                         UiPageTags.ANDROID_ADB_PORT,
                     ) { port = it }
                     SettingsHairline(modifier = Modifier.padding(horizontal = cardInset))
-                    AdbActionRow(
-                        title = "保存",
-                        enabled = !busy,
-                        accent = true,
-                        dividerBelow = true,
-                        modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SAVE),
-                        onClick = { onSave(draft) },
-                    )
                     AdbActionRow(
                         title = "测试连接",
                         value = if (facts.busy) "正在连接…" else null,
