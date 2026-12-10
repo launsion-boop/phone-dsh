@@ -29,4 +29,6 @@
 <resources>
     <string name="pdsh_signing_notice_debug">调试签名，不可发布</string>
     <string name="pdsh_signing_notice_release">正式签名，可发布</string>
+    <string name="pdsh_accessibility_service_label">DSH Bot Screen Control</string>
+    <string name="pdsh_accessibility_service_description">Executes visual screen-control tasks (tap, swipe, text input, and screenshot capture) only while an explicit user-initiated task is running. Stop any task immediately from the app.</string>
 </resources>
