@@ -122,16 +122,29 @@ public final class MemoryProxySignalSource: @unchecked Sendable {
         }
         guard shouldStart else { return }
         let task = Task { [weak self] in
-            guard let self else { return }
             while !Task.isCancelled {
-                _ = await self.refresh()
-                let interval = self.interval
-                guard interval > 0 else { break }
-                await self.clock.sleep(for: interval)
+                let nextSleep: (TimeInterval, any HostClock)? = await {
+                    guard let self else { return nil }
+                    _ = await self.refresh()
+                    return (self.interval, self.clock)
+                }()
+                guard let (interval, clock) = nextSleep, interval > 0 else { break }
+                await clock.sleep(for: interval)
                 if Task.isCancelled { break }
             }
         }
-        lock.withLock { pollTask = task }
+        let stoppedWhileStarting: Bool = lock.withLock {
+            guard running else { return true }
+            pollTask = task
+            return false
+        }
+        if stoppedWhileStarting {
+            task.cancel()
+        }
+    }
+
+    deinit {
+        pollTask?.cancel()
     }
 
     /// Stops sampling and finishes both streams.

@@ -19,9 +19,26 @@ import UIKit
 final class PhoneDSHMemoryPressureObserver: @unchecked Sendable {
     private let lock = NSLock()
     private var token: NSObjectProtocol?
+    private var registeredCenter: NotificationCenter?
     private var handler: (@Sendable () -> Void)?
 
     init() {}
+
+    deinit {
+        let (observer, center): (NSObjectProtocol?, NotificationCenter?) = lock.withLock {
+            let observer = token
+            let center = registeredCenter
+            token = nil
+            registeredCenter = nil
+            handler = nil
+            return (observer, center)
+        }
+        #if canImport(UIKit)
+        if let observer { (center ?? .default).removeObserver(observer) }
+        #else
+        _ = (observer, center)
+        #endif
+    }
 
     /// Starts observing. Idempotent: a second call replaces the handler without
     /// registering a second notification token.
@@ -43,6 +60,7 @@ final class PhoneDSHMemoryPressureObserver: @unchecked Sendable {
             }
         lock.lock()
         token = observer
+        registeredCenter = center
         lock.unlock()
         #endif
     }
@@ -51,11 +69,15 @@ final class PhoneDSHMemoryPressureObserver: @unchecked Sendable {
     func stop(center: NotificationCenter = .default) {
         lock.lock()
         let observer = token
+        let effectiveCenter = registeredCenter ?? center
         token = nil
+        registeredCenter = nil
         handler = nil
         lock.unlock()
         #if canImport(UIKit)
-        if let observer { center.removeObserver(observer) }
+        if let observer { effectiveCenter.removeObserver(observer) }
+        #else
+        _ = (observer, effectiveCenter)
         #endif
     }
 }

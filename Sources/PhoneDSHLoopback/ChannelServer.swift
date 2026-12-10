@@ -745,11 +745,12 @@ public actor ChannelServer: ChannelOutbound {
         if mseq == 0 || ackedMseqValue >= mseq { return }
         let deadline = Date().addingTimeInterval(timeout)
         while ackedMseqValue < mseq {
+            try Task.checkCancellation()
             if finished { throw LoopbackError.closed }
             if Date() >= deadline {
                 throw LoopbackError.upstreamFailed("timed out waiting for mseq \(mseq)")
             }
-            try? await Task.sleep(nanoseconds: 5_000_000)
+            try await Task.sleep(nanoseconds: 5_000_000)
         }
     }
 
@@ -1379,36 +1380,53 @@ public actor ChannelServer: ChannelOutbound {
         await teardown(closeCode: 1011)
     }
 
+    private func isBarrierSatisfied(want: AckLevel, upto: UInt64) -> Bool {
+        switch want {
+        case .write: return ackedMseqValue >= upto
+        case .epochFsync: return durableMseqValue >= upto
+        }
+    }
+
     private func flushSatisfiedBarriers() async {
-        guard !finished else { return }
-        // Take the current queue, then put unsent entries back in front so a
-        // barrier appended while a send was in flight is never dropped.
-        let current = barriers
-        barriers.removeAll()
-        var remaining: [(want: AckLevel, upto: UInt64, queuedAtMilliseconds: Int64)] = []
-        for barrier in current {
-            let satisfied: Bool
-            switch barrier.want {
-            case .write: satisfied = ackedMseqValue >= barrier.upto
-            case .epochFsync: satisfied = durableMseqValue >= barrier.upto
-            }
-            if satisfied {
-                let body = VfsAckBody(level: barrier.want, uptoMseq: barrier.upto)
-                guard let payload = try? body.encoded() else { continue }
-                guard await deliverAck(.vfsAck, payload: payload) else {
-                    await failAckDelivery("VFS_ACK barrier level \(barrier.want) for mseq \(barrier.upto)")
-                    return
+        // Loop until no queued barrier is satisfied: an earlier unsatisfied
+        // barrier moved into `remaining` can become satisfied while a later
+        // barrier awaits `deliverAck`, and a re-entrant `flushSatisfiedBarriers`
+        // call during that suspension would not have seen it.
+        while !finished {
+            let current = barriers
+            guard !current.isEmpty else { return }
+            barriers.removeAll()
+            var remaining: [(want: AckLevel, upto: UInt64, queuedAtMilliseconds: Int64)] = []
+            var flushedAny = false
+            for barrier in current {
+                if isBarrierSatisfied(want: barrier.want, upto: barrier.upto) {
+                    let body = VfsAckBody(level: barrier.want, uptoMseq: barrier.upto)
+                    let payload = body.encoded()
+                    guard await deliverAck(.vfsAck, payload: payload) else {
+                        barriers.insert(contentsOf: remaining, at: 0)
+                        await failAckDelivery("VFS_ACK barrier level \(barrier.want) for mseq \(barrier.upto)")
+                        return
+                    }
+                    flushedAny = true
+                    recordAckTiming(ChannelAckTiming(kind: .barrier,
+                                                     level: barrier.want == .write ? 1 : 2,
+                                                     upto: barrier.upto,
+                                                     queuedAtMilliseconds: barrier.queuedAtMilliseconds,
+                                                     sentAtMilliseconds: Self.epochMilliseconds()))
+                } else {
+                    remaining.append(barrier)
                 }
-                recordAckTiming(ChannelAckTiming(kind: .barrier,
-                                                 level: barrier.want == .write ? 1 : 2,
-                                                 upto: barrier.upto,
-                                                 queuedAtMilliseconds: barrier.queuedAtMilliseconds,
-                                                 sentAtMilliseconds: Self.epochMilliseconds()))
-            } else {
-                remaining.append(barrier)
+            }
+            if !remaining.isEmpty {
+                barriers.insert(contentsOf: remaining, at: 0)
+            }
+            let moreSatisfied = barriers.contains {
+                isBarrierSatisfied(want: $0.want, upto: $0.upto)
+            }
+            if !flushedAny || !moreSatisfied {
+                return
             }
         }
-        barriers.insert(contentsOf: remaining, at: 0)
     }
 
     // MARK: - API routing
@@ -1441,19 +1459,25 @@ public actor ChannelServer: ChannelOutbound {
         pendingAPIs[frame.reqID] = pending
     }
 
+    private func recordRoundTripSample(_ milliseconds: Double) {
+        metricsValue.roundTripSamplesMillis.append(milliseconds)
+        let overflow = metricsValue.roundTripSamplesMillis.count - 256
+        if overflow > 0 {
+            metricsValue.roundTripSamplesMillis.removeFirst(overflow)
+        }
+    }
+
     private func routeAPIEnd(_ reqID: UInt32) {
         guard let pending = pendingAPIs.removeValue(forKey: reqID) else { return }
         pending.continuation.yield(.end(reqID: reqID))
         pending.continuation.finish()
-        metricsValue.roundTripSamplesMillis.append(
-            Date().timeIntervalSince(pending.sentAt) * 1000)
+        recordRoundTripSample(Date().timeIntervalSince(pending.sentAt) * 1000)
     }
 
     private func routeAPIAbort(_ reqID: UInt32, reason: String) {
         guard let pending = pendingAPIs.removeValue(forKey: reqID) else { return }
         pending.continuation.yield(.abort(reqID: reqID, reason: reason))
         pending.continuation.finish()
-        metricsValue.roundTripSamplesMillis.append(
-            Date().timeIntervalSince(pending.sentAt) * 1000)
+        recordRoundTripSample(Date().timeIntervalSince(pending.sentAt) * 1000)
     }
 }

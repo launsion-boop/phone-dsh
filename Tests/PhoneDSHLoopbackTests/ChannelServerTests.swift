@@ -183,10 +183,11 @@ final class ChannelServerTests: XCTestCase {
                                        data: Data("tail".utf8))
         push(harness, .vfsMutation, seq: 2,
              payload: try VfsMutationPayload.encode(mseq: 7, body: mutation))
-        let sawResync = await waitUntil {
-            harness.socket.sentFrames().contains { $0.type == .vfsResync }
+        let sawResyncAndAck = await waitUntil {
+            let sent = harness.socket.sentFrames()
+            return sent.contains { $0.type == .vfsResync } && sent.contains { $0.type == .vfsAck }
         }
-        XCTAssertTrue(sawResync)
+        XCTAssertTrue(sawResyncAndAck)
         let frames = harness.socket.sentFrames()
         let resyncFrame = try XCTUnwrap(frames.first { $0.type == .vfsResync })
         let resync = try VfsResyncBody.decode(resyncFrame.payload)

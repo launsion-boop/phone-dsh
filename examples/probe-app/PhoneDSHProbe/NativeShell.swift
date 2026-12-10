@@ -6,6 +6,7 @@
 import ProbeKit
 import SwiftUI
 import PhoneDSH
+import PhoneDSHADB
 import PhoneDSHAgentCore
 import UIKit
 
@@ -362,6 +363,16 @@ struct NativeShell: View {
             }
         }
         #endif
+        // DEV-01: the DEBUG-only in-app issue reporter (screenshot → annotate →
+        // upload to the local collector). It mounts itself in its own passthrough
+        // window above every sheet/cover, so this one overlay is the only wiring.
+        #if DEBUG
+        .overlay {
+            if !OnboardingResumeStore.isAutomatedOrPreviewLaunch {
+                DebugIssueReportOverlay(contextProvider: debugIssueContext)
+            }
+        }
+        #endif
         .fullScreenCover(isPresented: Binding(
             get: {
                 #if DEBUG
@@ -519,6 +530,59 @@ struct NativeShell: View {
             }
         }
     }
+
+    /// The context one issue report carries: which screen was visible, which Bot
+    /// was selected and which ADB host the phone was talking to. DEBUG-only, read
+    /// at capture time so a report reflects the state the person saw.
+    #if DEBUG
+    private func debugIssueContext() -> DebugIssueContext {
+        let panelName: String
+        let screenName: String
+        switch panelState {
+        case .sidebar:
+            panelName = "sidebar"
+            screenName = selectedTab == .bot ? "bot.drawer" : "dsh.drawer"
+        case .chat:
+            panelName = "chat"
+            if selectedTab == .bot {
+                screenName = "bot.chat"
+            } else {
+                screenName = models.isPhoneSelected ? "dsh.phone.chat" : "dsh.pc.chat"
+            }
+        case .settings:
+            panelName = meSubpageActive ? "settings.subpage" : "settings"
+            screenName = meSubpageActive ? "settings.subpage" : "settings"
+        }
+
+        let hub = BotProductionHub.shared
+        let activeBot: String = {
+            guard let selectedID = hub.roster?.selectedBotID else { return "" }
+            if let entry = hub.roster?.entries.first(where: { $0.id == selectedID }),
+               !entry.name.isEmpty {
+                return "\(entry.name) (\(selectedID))"
+            }
+            return selectedID
+        }()
+
+        let savedADB = ADBSettings.shared.load()
+        let trimmedHost = savedADB.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let adbEndpoint: String
+        if !trimmedHost.isEmpty {
+            adbEndpoint = "\(trimmedHost):\(savedADB.port)"
+        } else if let last = TVDeviceDirectory.shared.lastEndpoint() {
+            adbEndpoint = "\(last.host):\(last.port)"
+        } else {
+            adbEndpoint = ""
+        }
+
+        return DebugIssueContext(
+            screen: screenName,
+            activeBot: activeBot,
+            panelState: panelName,
+            adbEndpoint: adbEndpoint
+        )
+    }
+    #endif
 
     private func tabRoot(_ tab: HomeTab) -> TabRootTracker {
         TabRootTracker(tab: tab, selectedTab: selectedTab, pushedTabs: $pushedTabs)

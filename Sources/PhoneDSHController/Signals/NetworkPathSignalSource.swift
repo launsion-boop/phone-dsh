@@ -27,6 +27,10 @@ public final class SystemNetworkPathMonitor: NetworkPathMonitoring, @unchecked S
 
     public init() {}
 
+    deinit {
+        stop()
+    }
+
     public func start(handler: @escaping @Sendable (NetworkPathStatus) -> Void) {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { path in
@@ -114,6 +118,11 @@ public final class NetworkPathSignalSource: @unchecked Sendable {
     /// Stops the monitor and finishes the stream.
     public func stop() {
         lock.withLock { running = false }
+        monitor.stop()
+        hub.finish()
+    }
+
+    deinit {
         monitor.stop()
         hub.finish()
     }

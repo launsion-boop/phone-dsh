@@ -317,6 +317,7 @@ public actor DefaultChannelHandling: ChannelHandling, VFSMutationBatching {
                                        Date(timeIntervalSince1970: Double($0) / 1000)
                                    } ?? Date().addingTimeInterval(300))
             while await outbound.currentAckedMseq() < payload.requiresMseq {
+                try Task.checkCancellation()
                 if await admissionProvider() == .closed {
                     await emitTerminalError(execID: body.execID, code: "admission_closed",
                                             message: "admission closed while waiting for requires_mseq")
@@ -327,7 +328,7 @@ public actor DefaultChannelHandling: ChannelHandling, VFSMutationBatching {
                                             message: "requires_mseq was not reached in time")
                     return
                 }
-                try? await Task.sleep(nanoseconds: 5_000_000)
+                try await Task.sleep(nanoseconds: 5_000_000)
             }
         }
 

@@ -2989,6 +2989,19 @@ internal fun HostShell(
                     },
                 )
             }
+            // DEV-01: the DEBUG-only in-app issue reporter (screenshot → annotate →
+            // upload to the local collector). Debug builds carry the real overlay from
+            // `src/debug/kotlin`; Release compiles the no-op stub in `src/release/kotlin`,
+            // so this call site is the only difference between the two variants.
+            DebugIssueReporterOverlay(
+                screen = nav.current::class.simpleName ?: nav.current.toString(),
+                activeBot = botPlatform?.context?.let { "${it.botName} (${it.botID})" } ?: "none",
+                adbEndpoint = if (androidAdbFacts.host.isNotBlank()) {
+                    "${androidAdbFacts.host}:${androidAdbFacts.port}"
+                } else {
+                    ""
+                },
+            )
         }
     }
 }
