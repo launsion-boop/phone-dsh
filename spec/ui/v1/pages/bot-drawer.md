@@ -23,6 +23,7 @@ Android: planned (wave 4 round 2)。
 - 未读数大于 0 时在行尾显示 20pt 红色胶囊角标，超过 99 显示 `99+`；accessibility 读「N 条未读」，id `bot.drawer.unread.<botID>`。
 - 点击行调用宿主的选择动作并关闭抽屉；生产宿主用 `BotProductionHub.select(_:)`，因此头部名字、外观、皇冠、聊天页模型和侧边栏选中态同步切换。
 - 顶部「Bot」标题右侧「…」按钮打开「管理 Bot」列表，id `bot.drawer.manage`。列表上方固定全宽「添加 Bot」胶囊，52pt 高、白底 r26、细描边，与 DSH 抽屉「新会话」同一规格；id `bot.drawer.add`。
+- 「添加 Bot」胶囊下方是真实 Bot 列表：首次初始化除主 Bot `main`（「大肥鱼」）外，还会**仅首次**预置一个设备管家 Bot（固定 `id: "device-hub"`、默认名「我的设备」、外观 `teal` + `bob`、`description: "帮你发现、配对和管理附近的智能硬件设备。"`），插入在 `main` 紧后位，并在 `runtime-settings.json` 的 `seededPresets` 数组中记录 `"device-hub"`。它作为真实 Bot 进入 `BotProfileStore` 与 `BotRosterModel`，行 id 为标准 `bot.drawer.row.device-hub`；允许用户改名、换外观、隐藏或删除，删除后因已记录在 `seededPresets` 中不再重新创建。不再单独渲染旧的非 Bot 面板入口行（`bot.drawer.my_devices` / `pdsh.bot.drawer.myDevices` 已移除）。
 
 ## 3. 添加 Bot 对话框
 

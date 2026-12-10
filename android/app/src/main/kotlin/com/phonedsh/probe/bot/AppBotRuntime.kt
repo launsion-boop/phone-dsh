@@ -360,6 +360,8 @@ class AppBotRuntime internal constructor(
             val store = BotDomainStore(AndroidBotSqlDriver.open(context))
             val botId = AppBotRoster.DEFAULT_BOT_ID
             val profileStore = AppBotProfileStore(File(context.filesDir, "PhoneDSHBot"), clock)
+            runCatching { profileStore.bootstrapDeviceHubPresetIfNeeded() }
+                .onFailure { logger("device-hub preset bootstrap failed: ${it.message}") }
             val preferences = context.getSharedPreferences("phone-dsh-bot", Context.MODE_PRIVATE)
             val proactiveSettings = SharedPreferencesProactiveSettingsStore(preferences)
             runCatching { proactiveSettings.load() }
@@ -461,7 +463,11 @@ class AppBotRuntime internal constructor(
                     val profile = profileStore.read().bots.firstOrNull { it.id == id }
                     val name = profile?.name ?: AppBotRoster.DEFAULT_BOT_NAME
                     val desc = profile?.description?.takeIf { it.isNotBlank() }
-                    if (desc != null) "你的名字是${name}。$desc"
+                    if (id == com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_PRESET_ID) {
+                        com.phonedsh.bot.profile.BotProfile.deviceHubStewardPersona(
+                            name ?: com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_DEFAULT_NAME,
+                        )
+                    } else if (desc != null) "你的名字是${name}。$desc"
                     else "你的名字是${name}。用户问起名字时如实回答。"
                 },
                 isAndroidTvBot = { id -> rosterRef?.isAndroidTvBot(id) == true },

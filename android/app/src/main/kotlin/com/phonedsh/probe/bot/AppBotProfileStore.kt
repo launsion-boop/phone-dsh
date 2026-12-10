@@ -89,6 +89,45 @@ internal class AppBotProfileStore(directory: File, private val clock: () -> Long
         )))
     }
 
+    /**
+     * One-time seed of the preset `"device-hub"` («我的设备») Bot right after `main`
+     * (`spec/ui/v1/pages/bot-drawer.md` §2).
+     *
+     * Records `"device-hub"` in `runtime-settings.json`'s `seededPresets` array so that
+     * if the user later deletes it, subsequent launches NEVER resurrect it.
+     */
+    @Synchronized
+    fun bootstrapDeviceHubPresetIfNeeded(): Boolean {
+        val settingsRoot = read(settings)
+        val existingPresets = seededPresets(settingsRoot)
+        if (BotProfile.DEVICE_HUB_PRESET_ID in existingPresets) {
+            return false
+        }
+        val currentRoster = read()
+        if (currentRoster.bots.none { it.id == BotProfile.DEVICE_HUB_PRESET_ID }) {
+            val preset = BotProfile.deviceHubPreset(nowMs = clock())
+            val mainId = currentRoster.mainBotID ?: AppBotRoster.DEFAULT_BOT_ID
+            val mainIndex = currentRoster.bots.indexOfFirst { it.id == mainId }
+            val insertIndex = if (mainIndex >= 0) mainIndex + 1 else 0
+            val updatedBots = currentRoster.bots.toMutableList().apply {
+                add(insertIndex, preset)
+            }
+            write(currentRoster.copy(bots = updatedBots))
+        }
+        val updatedPresets = (existingPresets + BotProfile.DEVICE_HUB_PRESET_ID).distinct()
+        write(settings, JsonObject(settingsRoot.members + mapOf(
+            "version" to (settingsRoot["version"] ?: JsonNumber("1")),
+            "seededPresets" to JsonArray(updatedPresets.map(::JsonString)),
+            "updatedAt" to JsonNumber(clock().toString()),
+        )))
+        return true
+    }
+
+    private fun seededPresets(root: JsonObject): List<String> = when (val value = root["seededPresets"]) {
+        is JsonArray -> value.values.mapNotNull { (it as? JsonString)?.value?.takeIf(String::isNotBlank) }
+        else -> emptyList()
+    }
+
     private fun agents(root: JsonObject): List<JsonValue> = when (val value = root["agents"]) {
         null -> emptyList()
         is JsonArray -> value.values
