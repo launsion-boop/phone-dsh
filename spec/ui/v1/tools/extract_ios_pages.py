@@ -62,7 +62,10 @@ ANDROID_PAGE_REL = Path("android") / "lib" / "src" / "main" / "kotlin" / "com" /
 SCHEMA = "pdsh.ui.page-structure/1"
 
 #: Swift page name -> Android composable name where the two deliberately differ.
-ANDROID_ALIASES = {"SettingsAboutPage": "AboutPage"}
+ANDROID_ALIASES = {
+    "SettingsAboutPage": "AboutPage",
+    "MCPConnectorPage": "McpConnectorPage",
+}
 
 #: Page structs that stay embedded in their parent (README §1): no contract of their
 #: own unless an Android screen file exists for them. PR22 moved the settings index
@@ -164,6 +167,11 @@ BUTTON_TRIGGERS = (
     (r"\.confirmationDialog[ \t]*\(", "dialog-button"),
     (r"\bMenu[ \t]*\{", "menu-item"),
 )
+
+#: SF Symbols used on toolbar confirmation/cancellation/add buttons whose
+#: canonical action wording is carried by `.accessibilityLabel(...)`.
+TOOLBAR_ACTION_ICONS = frozenset({"checkmark", "xmark", "plus"})
+SYSTEM_IMAGE_RE = re.compile(r'\bImage\s*\(\s*systemName\s*:\s*"([^"]+)"\s*\)')
 
 
 class ExtractError(Exception):
@@ -1053,6 +1061,7 @@ class PageExtractor:
             self._link_presentations()
             if self.depth == 0:
                 self._inline_presented_actions()
+                self._inline_private_subpage_ios_only_navigation()
                 if self.name == "ChatPage":
                     self._inline_verified_chat_helpers()
         return {
@@ -1424,7 +1433,10 @@ class PageExtractor:
         if not ident:
             return []
         name = ident.group(1)
-        if name in self.members and name != "body" and masked[offset:end].strip() == name:
+        rest_after_ident = masked[offset + len(name):end].lstrip()
+        if (name in self.members and name != "body"
+                and (not rest_after_ident
+                     or (self.members[name]["kind"] == "var" and rest_after_ident.startswith(".")))):
             return self._classify_member(self.members[name], depth)
         call = call_parts(source, offset, end)
         if not call:
@@ -1702,10 +1714,23 @@ class PageExtractor:
         the steady state (last literal) is the label, the transient one an
         alternative. Without it a label wrapper kept only the first literal, so the
         contract named the transient `正在测试…` and lost `测试连接` entirely.
+        When branches use `NativeText("中文", "English")`, take each branch's
+        canonical Chinese argument rather than the trailing English literal.
         """
         expr = self.source.text[span[0]:span[1]]
         if " ? " not in expr or " : " not in expr:
             return None
+        masked_span = self.source.masked[span[0]:span[1]]
+        if masked_span.count(" ? ") == 1 and masked_span.count(" : ") == 1:
+            q_idx = masked_span.find(" ? ")
+            c_idx = masked_span.find(" : ", q_idx + 3)
+            if q_idx >= 0 and c_idx > q_idx:
+                branch_spans = ((span[0] + q_idx + 3, span[0] + c_idx), (span[0] + c_idx + 3, span[1]))
+                branch_labels = [first_label(self.source, a, b) for a, b in branch_spans]
+                if all(lbl is not None for lbl, _ in branch_labels):
+                    (alt_label, _alt_pos), (steady, steady_pos) = branch_labels
+                    alts = [alt_label] if alt_label != steady else []
+                    return steady, steady_pos, None, alts
         literals = [(unescape(raw), at) for raw, at in self.source.literals(*span)
                     if unescape(raw).strip() and not SYMBOL_LITERAL_RE.match(unescape(raw))]
         if len(literals) < 2:
@@ -1831,7 +1856,37 @@ class PageExtractor:
         return [row_of(source, start, None, None, "custom", label_expr=callee, extraction="manual",
                        template=callee)]
 
-    def _button_label(self, call: dict, start: int, end: int) -> tuple:
+    def _toolbar_accessibility_label(self, closure: tuple, call_end: int, stmt_end: int) -> tuple | None:
+        """Resolve `.accessibilityLabel(...)` on a toolbar icon action button.
+
+        iOS 26 toolbars replace text confirmation/cancellation/add labels (`完成`,
+        `关闭`, `取消`, `保存`, `添加`, `新建`) with `checkmark`/`xmark`/`plus`
+        glyphs and carry the canonical wording on `.accessibilityLabel(...)`.
+        Other icon-only toolbar buttons (`arrow.clockwise`, `info.circle`, …) keep
+        their unlabelled status so they do not invent text-button requirements.
+        """
+        icons = SYSTEM_IMAGE_RE.findall(self.source.text[closure[0]:closure[1]])
+        if not any(icon in TOOLBAR_ACTION_ICONS for icon in icons):
+            return None
+        tail = self.source.masked[call_end:stmt_end]
+        acc = re.search(r"\.accessibilityLabel[ \t]*\(", tail)
+        if not acc:
+            return None
+        open_paren = call_end + acc.end() - 1
+        close_paren = match_delim(self.source.masked, open_paren, "(", ")")
+        if close_paren < 0 or close_paren > stmt_end:
+            return None
+        span = (open_paren + 1, close_paren)
+        ternary = self._ternary_literals(span)
+        if ternary is not None:
+            return ternary
+        label, pos = first_label(self.source, *span)
+        if label is not None:
+            return label, pos, None, []
+        return None
+
+    def _button_label(self, call: dict, start: int, end: int,
+                      allow_toolbar_accessibility: bool = False) -> tuple:
         if call["positional"]:
             span = call["positional"][0]
             expr = self.source.text[span[0]:span[1]]
@@ -1852,7 +1907,12 @@ class PageExtractor:
                 return label, pos, None, []
         closure = call["named"].get("label") or call["trailing"]
         if closure:
-            return self._label_from_view_closure(closure)
+            resolved = self._label_from_view_closure(closure)
+            if resolved[0] is None and resolved[2] is None and allow_toolbar_accessibility:
+                acc = self._toolbar_accessibility_label(closure, call["end"], end)
+                if acc is not None:
+                    return acc
+            return resolved
         return None, None, None, []
 
     def _statement_end(self, start: int, end: int) -> int:
@@ -1904,12 +1964,14 @@ class PageExtractor:
             call = call_parts(source, pos, stmt_end)
             if not call:
                 continue
-            label, label_pos, label_expr, _alternatives = self._button_label(call, pos, stmt_end)
             trigger = self._button_trigger(pos, start, end)
+            label, label_pos, label_expr, alternatives = self._button_label(
+                call, pos, stmt_end, allow_toolbar_accessibility=(trigger == "toolbar"))
             effect = source.statement_lines(*call["trailing"]) if call["trailing"] else None
             self._add_action(action_of(source, label_pos if label_pos is not None else pos, label, label_pos,
                                        "button", trigger, writes=writes(source, pos, stmt_end),
                                        semantic=effect, label_expr=label_expr,
+                                       **({"labelAlternatives": alternatives} if alternatives else {}),
                                        extraction="syntax" if label else "manual"))
         # `ShareLink(item:subject:preview:) { Label("导出对话记录", …) }` is the
         # baseline's share affordance: the label is in the content closure, so the
@@ -2102,6 +2164,82 @@ class PageExtractor:
             for action in sub_page["actions"]:
                 inlined = dict(action)
                 inlined["presentedBy"] = presentation["id"]
+                self._add_action(inlined)
+
+    def _reachable_private_subpages(self) -> list[str]:
+        """Same-file private View structs reachable from this page via NavigationLink
+        or `.navigationDestination(...)` / `.sheet(...)` (including one-hop member
+        route helpers such as `SettingsPage.subpageDestination(_:)`), excluding
+        structs that own a standalone page contract."""
+        private_views = {
+            st["name"]: st for st in view_structs(self.source)
+            if st["private"] and st["name"] != self.name
+            and not self._has_own_contract(st["name"])
+        }
+        if not private_views:
+            return []
+        reachable: set[str] = set()
+        for action in self.actions:
+            if action.get("kind") == "navigation":
+                dest = action.get("destination")
+                if dest in private_views:
+                    reachable.add(dest)
+        masked = self.source.masked
+        lines = masked.splitlines(keepends=True)
+        line_starts = [0]
+        for ln in lines:
+            line_starts.append(line_starts[-1] + len(ln))
+        for pres in self.presentations:
+            if pres.get("kind") not in ("navigationDestination", "sheet"):
+                continue
+            span = pres.get("span") or []
+            if len(span) != 2:
+                continue
+            s_line, e_line = span
+            if not (1 <= s_line <= len(lines) and 1 <= e_line <= len(lines)):
+                continue
+            chunk = masked[line_starts[s_line - 1]: line_starts[e_line]]
+            for name in private_views:
+                if re.search(rf"\b{re.escape(name)}\s*\(", chunk):
+                    reachable.add(name)
+            for member_name, member in self.members.items():
+                if member_name == "body" or member_name not in self.reachable:
+                    continue
+                if re.search(rf"\b{re.escape(member_name)}\s*\(", chunk):
+                    mbody = masked[member["body_start"]: member["body_end"]]
+                    for name in private_views:
+                        if re.search(rf"\b{re.escape(name)}\s*\(", mbody):
+                            reachable.add(name)
+        return [st["name"] for st in view_structs(self.source) if st["name"] in reachable]
+
+    def _inline_private_subpage_ios_only_navigation(self) -> None:
+        """Surface NavigationLinks inside private same-file subpages targeting an
+        iOS-only `*Page` (`android.match == 'missing'`).
+
+        Moving NavigationLinks into private embedded subpages (for example
+        `DeveloperFirmwareSettingsPage` in `SettingsPage.swift` or
+        `BluetoothDeviceDetailPage` in `BluetoothDevicesPage.swift`) must not
+        make iOS-only destinations vanish from the parent page contract and turn
+        `_whitelist.json` entries into false 'resolved' removals. Restricting this
+        pass to destinations that lack an Android screen avoids duplicating
+        implemented subpage links onto the parent contract and causes zero churn
+        on unrelated pages."""
+        for sub_name in self._reachable_private_subpages():
+            try:
+                sub_page = PageExtractor(self.source, sub_name, depth=self.depth + 1).run([])
+            except ExtractError:
+                continue
+            for action in sub_page["actions"]:
+                if action.get("kind") != "navigation" or not action.get("label"):
+                    continue
+                dest = action.get("destination") or ""
+                if not dest.endswith("Page"):
+                    continue
+                mapping = _cached_android_mapping(self.source.root, dest)
+                if mapping["match"] != "missing":
+                    continue
+                inlined = dict(action)
+                inlined["subpage"] = sub_name
                 self._add_action(inlined)
 
     def _inline_verified_chat_helpers(self) -> None:

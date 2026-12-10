@@ -143,6 +143,7 @@ import json
 import re
 import sys
 import unicodedata
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 UI_REL = Path("spec") / "ui" / "v1"
@@ -153,6 +154,7 @@ PLATFORM_WHITELIST_REL = Path("spec") / "platform" / "whitelist.json"
 ANDROID_UI_REL = Path("android") / "lib" / "src" / "main" / "kotlin" / "com" / "phonedsh" / "ui"
 PROBE_REL = Path("examples") / "probe-app" / "PhoneDSHProbe"
 UISTRINGS_REL = ANDROID_UI_REL / "UiStrings.kt"
+STRINGS_ZH_REL = Path("android") / "lib" / "src" / "main" / "res" / "values-zh-rCN" / "strings.xml"
 SCHEMA = "pdsh.ui.page-structure/1"
 WHITELIST_SCHEMA = "pdsh.ui.page-structure-whitelist/1"
 BASELINE_SCHEMA = "pdsh.ui.page-structure-baseline/1"
@@ -215,7 +217,7 @@ MATERIAL_BUTTONS = ("Button", "OutlinedButton", "TextButton", "FilledTonalButton
 #: count their call sites a second time.
 EXPLICIT_ACTION_IDIOMS = frozenset({
     "SessionTextAction", "SessionFailureLine", "InfoRow", "SectionHeader",
-    "SessionSectionLabel", "EmptyHint", "PageFrame",
+    "SessionSectionLabel", "EmptyHint", "PageFrame", "SettingsNavIconAction",
 })
 CHIP_CONTROLS = ("SegmentedButton", "FilterChip", "AssistChip", "InputChip")
 #: The settings frame's navigation-bar text button (`SettingsChrome.kt`). Only a
@@ -227,6 +229,22 @@ CHIP_CONTROLS = ("SegmentedButton", "FilterChip", "AssistChip", "InputChip")
 #: The visible wording is the `text` argument, never `description` (a11y copy).
 NAV_TEXT_ACTIONS = ("SettingsNavAction",)
 NAV_TRAILING_SLOT_RE = re.compile(r"\btrailing\s*=\s*(?:if\s*\([^(){}]*\)\s*)?\{")
+#: Symmetric counterpart of `extract_ios_pages.TOOLBAR_ACTION_ICONS` for Android's
+#: `SettingsNavIconAction(icon = PdshIcon.<ICON>, ..., a11yLabel = <label>)`.
+#: Only confirmation / cancellation / add icons carry a canonical contract wording
+#: on `a11yLabel`; navigation arrows (`BACK`), settings, refresh and other icons
+#: stay unlabelled so they never invent text-button requirements.
+NAV_ICON_ACTION = "SettingsNavIconAction"
+NAV_ICON_ACTION_ICONS = frozenset({"CHECK", "CLOSE", "ADD", "PLUS"})
+NAV_ICON_VALUE_RE = re.compile(r"(?:com\.phonedsh\.ui\.icon\.)?PdshIcon\.([A-Z][A-Z0-9_]*)")
+NAV_ICON_PKG_PREFIX_RE = re.compile(r"(?:^|[^A-Za-z0-9_.])com\.phonedsh\.ui\.surface\.$")
+
+
+def is_nav_icon_action_call(masked: str, start: int) -> bool:
+    """True for bare `SettingsNavIconAction(` or `com.phonedsh.ui.surface.SettingsNavIconAction(`."""
+    if start == 0 or masked[start - 1] != ".":
+        return True
+    return bool(NAV_ICON_PKG_PREFIX_RE.search(masked[:start]))
 
 
 def in_trailing_slot(masked: str, pos: int) -> bool:
@@ -501,12 +519,21 @@ def normalize(text: str) -> str:
 
 
 def load_uistrings(root: Path) -> dict:
-    """The `UiStrings` copy table only (the qualified `UiStrings.NAME` namespace)."""
+    """The `UiStrings` copy table plus Chinese Android string resources (`R.string.*`)."""
+    out = {}
     path = root / UISTRINGS_REL
-    if not path.is_file():
-        return {}
-    return {name: value.replace('\\"', '"').replace("\\n", "\n")
-            for name, value in UISTRING_RE.findall(read_text(path))}
+    if path.is_file():
+        out.update({name: value.replace('\\"', '"').replace("\\n", "\n")
+                    for name, value in UISTRING_RE.findall(read_text(path))})
+    res_path = root / STRINGS_ZH_REL
+    if res_path.is_file():
+        tree = ET.parse(res_path)
+        for elem in tree.getroot().findall("string"):
+            name = elem.attrib.get("name")
+            if name and elem.text is not None:
+                val = elem.text.replace("\\'", "'").replace('\\"', '"').replace("\\n", "\n")
+                out[f"R.string.{name}"] = val
+    return out
 
 
 def load_page_consts(root: Path) -> dict:
@@ -627,6 +654,65 @@ def is_chrome_label(value: str) -> bool:
             and not any(ch.isalnum() for ch in stripped))
 
 
+LOCAL_NATIVE_FORWARDER_RE = re.compile(
+    r"\bfun\s+native\s*\(\s*chinese\s*:\s*String\s*,\s*english\s*:\s*String\s*\)\s*:\s*String\s*=\s*"
+    r"UiStrings\.settingsNativeText\(\s*languageId\s*,\s*chinese\s*,\s*english\s*\)"
+)
+LOCAL_T_FORWARDER_RE = re.compile(
+    r"\bfun\s+t\s*\(\s*zh\s*:\s*String\s*,\s*en\s*:\s*String\s*\)\s*(?::\s*String\s*)?=\s*"
+    r"UiStrings\.settingsNativeText\(\s*languageId\s*,\s*zh\s*,\s*en\s*\)"
+)
+
+
+def _has_verified_forwarder(masked: str, name: str, pattern: re.Pattern) -> bool:
+    """True only when every `fun <name>(` declaration in `masked` matches `pattern`."""
+    decls = list(re.finditer(rf"\bfun\s+{re.escape(name)}\s*\(", masked))
+    if not decls:
+        return False
+    return all(pattern.match(masked, decl.start()) is not None for decl in decls)
+
+
+def _is_shadowed_i18n_helper(masked: str, name: str) -> bool:
+    """True if a page shadows `com.phonedsh.ui.i18n.<name>` locally or via foreign import."""
+    if re.search(rf"\b(?:fun|val|var)\s+(?:<[^>\n]+>\s+)?{re.escape(name)}\b", masked):
+        return True
+    for imp in re.finditer(r"^\s*import\s+([^\n;]+)", masked, re.M):
+        spec = imp.group(1).strip()
+        if re.search(rf"\bas\s+{re.escape(name)}\b", spec):
+            return True
+        if spec.endswith(f".{name}") and spec != f"com.phonedsh.ui.i18n.{name}":
+            return True
+    return False
+
+
+def page_localization_consts(masked: str) -> dict:
+    """Localization-trust flags derived strictly from a page's masked Kotlin source."""
+    return {
+        "__native_text_forwarder__": _has_verified_forwarder(masked, "native", LOCAL_NATIVE_FORWARDER_RE),
+        "__t_text_forwarder__": _has_verified_forwarder(masked, "t", LOCAL_T_FORWARDER_RE),
+        "__pdsh_text_shadowed__": _is_shadowed_i18n_helper(masked, "pdshText"),
+        "__pdsh_localize_shadowed__": _is_shadowed_i18n_helper(masked, "pdshLocalize"),
+        "__pdsh_string_shadowed__": _is_shadowed_i18n_helper(masked, "pdshString"),
+    }
+
+
+def _match_single_call(text: str, prefix_pattern: str) -> tuple[re.Match, str] | None:
+    """Match `<prefix>(<args>)` only when its `(` balances at the end of `text`.
+
+    Prevents greedy `re.S` patterns from reading `pdshLocalize(a) + pdshLocalize(b)`
+    or `pdshText(a, b) + suffix(c)` as a single wrapper call.
+    """
+    m = re.match(prefix_pattern + r"\s*\(", text)
+    if not m:
+        return None
+    masked = mask_kotlin(text)
+    open_paren = m.end() - 1
+    close = match_paren(masked, open_paren)
+    if close != len(text) - 1:
+        return None
+    return m, text[open_paren + 1:close]
+
+
 def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) -> tuple:
     """(value, dynamic): a literal, `UiStrings.NAME` or a page const resolves.
 
@@ -644,9 +730,9 @@ def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) ->
     m = re.fullmatch(r"UiStrings\.([A-Z][A-Z0-9_]*)", text)
     if m and m.group(1) in strings:
         return strings[m.group(1)], False
-    m = re.fullmatch(r"UiStrings\.([A-Z][A-Z0-9_]*)\.format\((.*)\)", text, re.S)
-    if m and m.group(1) in strings:
-        return strings[m.group(1)], False
+    fmt = _match_single_call(text, r"UiStrings\.([A-Z][A-Z0-9_]*)\.format")
+    if fmt and fmt[0].group(1) in strings:
+        return strings[fmt[0].group(1)], False
     # An object/companion constant the page references by name
     # (`PcLinkText.PAIRING_INTERRUPTED`). Only a key the page-layer index actually
     # found resolves; an unknown object or member stays dynamic.
@@ -656,20 +742,40 @@ def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) ->
     m = re.fullmatch(r"([A-Z][A-Z0-9_]*)", text)
     if m and m.group(1) in consts:
         return consts[m.group(1)], False
+    # `pdshLocalize(expr)` translates a canonical Chinese wording only when English
+    # is active; its contract identity is the inner expression.
+    loc = _match_single_call(text, r"(com\.phonedsh\.ui\.i18n\.)?pdshLocalize")
+    if loc and (loc[0].group(1) or not consts.get("__pdsh_localize_shadowed__")):
+        return resolve_kotlin_expr(loc[1], strings, consts)
+    # `pdshString(R.string.<key>, ...)` resolves the Chinese resource in values-zh-rCN.
+    pstr = _match_single_call(text, r"(com\.phonedsh\.ui\.i18n\.)?pdshString")
+    if pstr and (pstr[0].group(1) or not consts.get("__pdsh_string_shadowed__")):
+        rm = re.fullmatch(
+            r"\s*(?:com\.phonedsh\.lib\.)?R\.string\.([a-z0-9_]+)(?:\s*,.*)?",
+            pstr[1], re.S)
+        if rm and f"R.string.{rm.group(1)}" in strings:
+            return strings[f"R.string.{rm.group(1)}"], False
     # NativeText-style localization preserves the Chinese contract identity.
-    # Only this known API and its verified local forwarder resolve; arbitrary
-    # wrappers/conditionals remain dynamic and cannot hide missing controls.
-    localized = re.fullmatch(r"(UiStrings\.settingsNativeText|native)\s*\((.*)\)", text, re.S)
+    # Only these known APIs and the verified local forwarder resolve; arbitrary
+    # wrappers/conditionals (including `if (isEnglish) ... else ...`) remain
+    # dynamic and cannot hide missing controls.
+    localized = _match_single_call(
+        text, r"(UiStrings\.settingsNativeText|native|t|(?:com\.phonedsh\.ui\.i18n\.)?pdshText)")
     if localized:
-        name = localized.group(1)
-        body = localized.group(2)
+        name = localized[0].group(1)
+        body = localized[1]
         parts = split_args(mask_kotlin(body), 0, len(body))
         # Kotlin allows a trailing comma (`settingsNativeText(\n id,\n zh,\n en,\n)`);
         # it adds no argument, so the empty tail does not change the arity.
         if parts and not body[parts[-1][0]:parts[-1][1]].strip():
             parts = parts[:-1]
         expected = 3 if name == "UiStrings.settingsNativeText" else 2
-        verified = name != "native" or consts.get("__native_text_forwarder__") is True
+        verified = (
+            (consts.get("__native_text_forwarder__") is True) if name == "native"
+            else (consts.get("__t_text_forwarder__") is True) if name == "t"
+            else (not consts.get("__pdsh_text_shadowed__")) if name == "pdshText"
+            else True
+        )
         if len(parts) == expected and verified:
             start, end = parts[1 if expected == 3 else 0]
             return resolve_kotlin_expr(body[start:end], strings, consts)
@@ -683,7 +789,7 @@ def resolve_kotlin_expr(expr: str, strings: dict, consts: dict | None = None) ->
 
 
 DATA_STATIC_WORDING_RE = re.compile(
-    r"\bUiStrings\b|\b[A-Z][A-Z0-9_]{2,}\b|\bnative\s*\(|\.format\s*\(")
+    r"\bUiStrings\b|\b[A-Z][A-Z0-9_]{2,}\b|\b(?:native|t)\s*\(|\bpdsh(?:String|Localize|Text)\s*\(|\.format\s*\(")
 DATA_LITERAL_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 DATA_WORDING_RE = re.compile(r"[A-Za-z0-9\u4e00-\u9fff]")
 
@@ -739,7 +845,14 @@ def kotlin_label_variants(expr: str, strings: dict, consts: dict,
     when = re.fullmatch(r"when\s*\([^{}]*\)\s*\{(.*)\}", value, re.S)
     if when:
         body = when.group(1)
-        branches = re.findall(r"->\s*(\"(?:[^\"\\]|\\.)*\"|UiStrings\.[A-Z][A-Z0-9_]*)", body)
+        branch_atom = r'(?:"(?:[^"\\]|\\.)*"|UiStrings\.[A-Z][A-Z0-9_]*)'
+        bilingual_branch = (
+            rf"(?:(?:com\.phonedsh\.ui\.i18n\.)?pdshText|native|t)\s*\(\s*{branch_atom}\s*,\s*{branch_atom}\s*,?\s*\)"
+            rf"|(?:com\.phonedsh\.ui\.i18n\.)?pdshLocalize\s*\(\s*{branch_atom}\s*\)"
+            rf"|(?:com\.phonedsh\.ui\.i18n\.)?pdshString\s*\(\s*(?:com\.phonedsh\.lib\.)?R\.string\.[a-z0-9_]+\s*\)"
+            rf"|UiStrings\.settingsNativeText\s*\([^()]*,\s*{branch_atom}\s*,\s*{branch_atom}\s*,?\s*\)"
+        )
+        branches = re.findall(rf"->\s*({bilingual_branch}|{branch_atom})", body)
         if len(branches) != body.count("->"):
             return []
         out = []
@@ -1328,6 +1441,16 @@ def verified_settings_index_model(text: str, masked: str, strings: dict,
     if list_close < 0:
         return None
 
+    local_res = {}
+    for vm in re.finditer(
+        r"\bval\s+([a-z][A-Za-z0-9_]*)\s*=\s*(?:com\.phonedsh\.ui\.i18n\.)?pdshString\s*\(\s*(?:com\.phonedsh\.lib\.)?R\.string\.([a-z0-9_]+)\s*\)",
+        text[body_start:list_open],
+    ):
+        key = f"R.string.{vm.group(2)}"
+        if key in strings:
+            local_res[vm.group(1)] = strings[key]
+    merged_consts = {**consts, **local_res} if local_res else consts
+
     titles, title_positions = [], []
     for match in re.finditer(r"\bSettingsIndexSection\s*\(", masked[list_open + 1:list_close]):
         pos = list_open + 1 + match.start()
@@ -1341,7 +1464,11 @@ def verified_settings_index_model(text: str, masked: str, strings: dict,
         span = named.get("title") or (positional[1] if len(positional) > 1 else None)
         if span is None:
             continue
-        value, dynamic = resolve_kotlin_expr(text[span[0]:span[1]], strings, consts)
+        raw_expr = collapse(text[span[0]:span[1]])
+        if raw_expr in local_res:
+            value, dynamic = local_res[raw_expr], False
+        else:
+            value, dynamic = resolve_kotlin_expr(raw_expr, strings, merged_consts)
         if dynamic:
             continue
         if value and value.strip():
@@ -1367,7 +1494,11 @@ def verified_settings_index_model(text: str, masked: str, strings: dict,
         span = named.get("title") or (positional[1] if len(positional) > 1 else None)
         if span is None:
             continue
-        value, dynamic = resolve_kotlin_expr(text[span[0]:span[1]], strings, consts)
+        raw_expr = collapse(text[span[0]:span[1]])
+        if raw_expr in local_res:
+            value, dynamic = local_res[raw_expr], False
+        else:
+            value, dynamic = resolve_kotlin_expr(raw_expr, strings, merged_consts)
         if dynamic:
             continue
         if value and value.strip():
@@ -2229,6 +2360,36 @@ def android_actions(text: str, masked: str, strings: dict, consts: dict,
         value, dynamic = resolve_kotlin_expr(text[span[0]:span[1]], strings, consts)
         record(value, None if not dynamic else collapse(text[span[0]:span[1]]), idiom, m.start())
 
+    # Symmetric counterpart of iOS 26 toolbar icon buttons (`TOOLBAR_ACTION_ICONS`):
+    # `SettingsNavIconAction(icon = PdshIcon.CHECK|CLOSE|ADD|PLUS, ..., a11yLabel = …)`.
+    for m in SECTION_CALL_RE.finditer(masked):
+        if m.group(1) != NAV_ICON_ACTION or is_declaration(masked, m.start()):
+            continue
+        if not is_nav_icon_action_call(masked, m.start()):
+            continue
+        call = call_at(masked, m.start())
+        if not call:
+            continue
+        icon_span = call["named"].get("icon") or (call["positional"][0] if call["positional"] else None)
+        if icon_span is None:
+            continue
+        icon_expr = strip_kotlin_comments(collapse(text[icon_span[0]:icon_span[1]]))
+        icon_match = NAV_ICON_VALUE_RE.fullmatch(icon_expr)
+        if not icon_match or icon_match.group(1) not in NAV_ICON_ACTION_ICONS:
+            continue
+        label_span = call["named"].get("a11yLabel") or (
+            call["positional"][2] if len(call["positional"]) >= 3 else None
+        )
+        if label_span is None:
+            continue
+        raw_label = collapse(text[label_span[0]:label_span[1]])
+        value, dynamic = resolve_kotlin_expr(raw_label, strings, consts)
+        if dynamic:
+            enc = enclosing_function(spans, m.start())
+            if enc and strip_kotlin_comments(raw_label) in enc["params"]:
+                continue
+        record(value, None if not dynamic else raw_label, "nav-icon-action", m.start())
+
     # Switch/Checkbox: label = same container's nearest direct-child Text, or `label =`.
     for m in SECTION_CALL_RE.finditer(masked):
         if m.group(1) not in TOGGLE_CONTROLS or is_declaration(masked, m.start()):
@@ -2562,8 +2723,54 @@ def load_whitelist(root: Path, contracts: dict, platform_ids: set) -> list:
     return entries
 
 
-def apply_whitelist(report: Report, entries: list) -> None:
-    """Remove whitelisted findings; an entry that matches nothing is stale."""
+def validate_whitelist_contracts(contracts: dict, entries: list) -> None:
+    """Fail if an `ios-only` whitelist entry no longer appears in its iOS page contract.
+
+    Without this check, moving an iOS control into an unextracted private subpage
+    makes the whitelist entry look 'resolved' and tempts deleting it — silently
+    shrinking coverage instead of fixing extraction.
+    """
+    orphans = []
+    for entry in entries:
+        if entry.get("side") != "ios-only" or entry.get("name") == "<android-screen>":
+            continue
+        contract = contracts.get(entry["page"])
+        if contract is None:
+            continue
+        target = normalize(entry["name"])
+        kind = entry["kind"]
+        if kind == "missing-action":
+            dead_ids = {p["id"] for p in contract.get("presentations", []) if p.get("deadUi")}
+            live_actions = [
+                a for a in contract.get("actions", [])
+                if not a.get("androidOnly")
+                and a.get("presentedBy") not in dead_ids
+                and a.get("deadPresentation") not in dead_ids
+            ]
+            wordings = {normalize(w) for a in live_actions for w in action_wording(a)}
+            if target not in wordings:
+                orphans.append(f"{entry['id']} ({entry['page']} {kind} {entry['name']!r})")
+        elif kind == "missing-section":
+            titles = {
+                normalize(s.get("title") or s.get("titleTemplate") or "")
+                for s in contract.get("sections", [])
+                if not s.get("suppressed") and not s.get("androidOnly")
+                and (s.get("title") or s.get("titleTemplate"))
+            }
+            if target not in titles:
+                orphans.append(f"{entry['id']} ({entry['page']} {kind} {entry['name']!r})")
+    if orphans:
+        raise CheckError(
+            "orphan whitelist entries missing from iOS contract "
+            "(do not silently drop coverage; fix extraction or update contract): "
+            + ", ".join(sorted(orphans))
+        )
+
+
+def apply_whitelist(report: Report, entries: list, contracts: dict | None = None) -> None:
+    """Remove whitelisted findings; an entry that matches nothing is an orphan."""
+    if contracts is not None:
+        validate_whitelist_contracts(contracts, entries)
     by_key = {}
     for entry in entries:
         by_key.setdefault((entry["page"], entry["kind"], normalize(entry["name"])), []).append(entry)
@@ -2580,7 +2787,10 @@ def apply_whitelist(report: Report, entries: list) -> None:
     report.findings = kept
     stale = [entry["id"] for entries in by_key.values() for entry in entries]
     if stale:
-        raise CheckError("whitelist entries match no divergence (promote or delete them): " + ", ".join(sorted(stale)))
+        raise CheckError(
+            "orphan whitelist entries match no divergence (promote or delete them): "
+            + ", ".join(sorted(stale))
+        )
 
 
 def load_baseline(path: Path) -> dict:
@@ -2743,11 +2953,7 @@ def compare(root: Path, contract: dict, report: Report, strings: dict, shared_co
         summary["findings"] = 1
         return summary
 
-    consts = {**shared_consts, **local_constants(text)}
-    consts["__native_text_forwarder__"] = bool(re.search(
-        r"fun\s+native\s*\(\s*chinese\s*:\s*String\s*,\s*english\s*:\s*String\s*\)\s*:\s*String\s*=\s*"
-        r"UiStrings\.settingsNativeText\(\s*languageId\s*,\s*chinese\s*,\s*english\s*\)", text,
-    ))
+    consts = {**shared_consts, **local_constants(text), **page_localization_consts(masked)}
     section_positions, action_positions = [], []
     # A fold header whose wording is the action's alternative is still that action's
     # header, so the fold test reads every wording, not only the primary one.
@@ -3132,7 +3338,7 @@ def run(root: Path, strict: bool, baseline_path: Path | None, write_baseline: Pa
     apply_unrecognized(report, registry)
 
     # Rule 4: platform-forced differences are the only accepted ones.
-    apply_whitelist(report, entries)
+    apply_whitelist(report, entries, contracts=contracts)
 
     # Rule 5: the ratchet.
     new_findings, stale_baseline = [], []
