@@ -544,15 +544,10 @@ struct ConnectorsPage: View {
         return Button { pushedDevice = device } label: {
             HStack(spacing: 12) {
                 DiscoverDeviceIcon(device: device, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(device.title)
-                        .font(.system(size: HomeSpec.bodySize, weight: .medium))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                    Text(device.subtitle)
-                        .font(.system(size: 13))
-                        .foregroundStyle(HomeSpec.textPlaceholder)
-                        .lineLimit(1)
-                }
+                Text(device.title)
+                    .font(.system(size: HomeSpec.bodySize, weight: .medium))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .lineLimit(1)
                 Spacer(minLength: 8)
                 statusBadgeTrailing(badge)
             }
@@ -659,10 +654,10 @@ struct ConnectorsPage: View {
                 case .connected(let botID):
                     if let botID {
                         Button {
+                            // Instant switch: the shell Bot page paints before
+                            // the sheet closes, then hydrates its durable rows.
+                            BotProductionHub.shared.beginSelect(botID, deferHydrationForDrawerClose: false)
                             onCloseSheet?()
-                            Task {
-                                try? await ChatModel.shared.botRuntime?.select(botID)
-                            }
                         } label: {
                             Text(NativeText("去对话", "Chat"))
                                 .font(.system(size: 13, weight: .semibold))
@@ -1376,10 +1371,8 @@ private struct DiscoverDeviceGuidePage: View {
                         case .connected(let botID):
                             if let botID {
                                 Button {
-                                    Task {
-                                        try? await ChatModel.shared.botRuntime?.rosterModel.select(botID)
-                                        onCloseSheet?()
-                                    }
+                                    BotProductionHub.shared.beginSelect(botID, deferHydrationForDrawerClose: false)
+                                    onCloseSheet?()
                                 } label: {
                                     Text(NativeText("去对话", "Chat"))
                                         .font(.system(size: 13, weight: .semibold))

@@ -815,14 +815,19 @@ actor BotProductionRowService {
     ) async -> BotPendingActionReplayReport {
         var report = BotPendingActionReplayReport()
         let botID = environment.botID
+        let nowMS = botProductionNowMilliseconds()
+        // Reap already-committed pending rows before replay so stale nonces
+        // never linger in `bot_pending_actions`. A committed `cardAnswer` row is
+        // only pruned once its prompt is already delivered (the transcript
+        // carries its nonce) or it fell out of the replay window; an undelivered
+        // answer stays retained so a later rebind can still send it.
+        let deliveredNonces = Set((await history.history()).compactMap(\.chatActionNonce))
+        _ = try? await environment.domain.pruneCommittedPendingActions(
+            botID: botID,
+            cardAnswerOlderThanMS: nowMS - BotPendingActionReplayWindow.maxAgeMilliseconds,
+            deliveredCardAnswerNonces: deliveredNonces)
         let pending: [BotUserAction]
         do {
-            let nowMS = botProductionNowMilliseconds()
-            // Reap already-committed pending rows before replay so stale
-            // nonces never linger in `bot_pending_actions`.
-            _ = try? await environment.domain.pruneCommittedPendingActions(
-                botID: botID,
-                cardAnswerOlderThanMS: nowMS - BotPendingActionReplayWindow.maxAgeMilliseconds)
             // §10.5: only recent chat sends are replayed automatically; older
             // rows and other kinds stay retained without starting a turn.
             pending = BotPendingActionReplayWindow.replayable(

@@ -28,6 +28,12 @@ final class BotProductionHub {
     private(set) var connecting = false
     private var retrying = false
     private var selectionWatch: Task<Void, Never>?
+    /// Monotonic last-tap-wins fence for Bot switches: a hydration that
+    /// finishes after a newer tap must not publish its rows on the wrong page.
+    private var selectionGeneration: UInt64 = 0
+    private var selectionHydrationTask: Task<Void, Never>?
+    /// One in-flight local hydration per Bot, so repeated taps share it.
+    private var localHydrationTasks: [String: Task<Void, Error>] = [:]
     private var currentChat: ChatModel?
     private var pendingDeepLink: URL?
     /// A routine-due notification asks the page to present routine rows. The
@@ -113,6 +119,11 @@ final class BotProductionHub {
 
     private func resetCaches() {
         stopSelectionWatch()
+        selectionGeneration &+= 1
+        selectionHydrationTask?.cancel()
+        selectionHydrationTask = nil
+        for task in localHydrationTasks.values { task.cancel() }
+        localHydrationTasks.removeAll()
         for model in chatModels.values { model.setPageActive(false) }
         composition = nil
         roster = nil
@@ -123,20 +134,149 @@ final class BotProductionHub {
         connecting = false
     }
 
-    func select(_ botID: String) async throws {
-        guard let composition, let roster else { throw BotRuntimeError.unavailable }
-        guard roster.bots.contains(where: { $0.id == botID }) else {
-            throw BotTeamHostError.botNotFound(botID)
+    /// Frame-1 synchronous Bot selection for sidebar taps and in-chat links.
+    ///
+    /// Updates `selectedID`, `roster.selectedBotID`, and (for a cold Bot) a
+    /// lightweight shell `BotChatModel` seeded from the roster profile BEFORE
+    /// any `await`, so the closing drawer immediately shows the target Bot's
+    /// header/avatar and never lingers on the previous Bot. Local SQLite row
+    /// hydration and Worker `unit.start` run asynchronously under a monotonic
+    /// `selectionGeneration` last-tap-wins fence.
+    func beginSelect(_ botID: String, deferHydrationForDrawerClose: Bool = false) {
+        guard let composition, let roster else { return }
+        guard let profile = roster.profile(for: botID) else { return }
+        if selectedID == botID,
+           let existing = chatModels[botID],
+           !existing.loadingInitialRows,
+           localHydrationTasks[botID] == nil {
+            return
         }
+        selectionGeneration &+= 1
+        let generation = selectionGeneration
+        selectionHydrationTask?.cancel()
+
         if let previous = selectedID, previous != botID {
             chatModels[previous]?.setPageActive(false)
         }
-        if chatModels[botID] == nil {
-            try await installModels(botID: botID, composition: composition)
-        }
-        try await composition.select(botID)
+        let needsHydration = ensureShellModelIfNeeded(
+            botID: botID, profile: profile, roster: roster, composition: composition)
         selectedID = botID
         error = nil
+        roster.setSelectedOptimistically(botID)
+
+        selectionHydrationTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            if deferHydrationForDrawerClose && needsHydration {
+                // Keep MainActor free during the 0.28s drawer-close animation
+                // (mirroring HomeDrawerSwitchPolicy).
+                try? await Task.sleep(for: .milliseconds(280))
+            }
+            guard !Task.isCancelled, self.selectionGeneration == generation else { return }
+            Task { @MainActor [weak roster] in
+                await roster?.commitSelectionPersistence(botID)
+            }
+            if needsHydration {
+                do {
+                    try await self.hydrateLocalModel(botID: botID, composition: composition)
+                } catch is CancellationError {
+                    return
+                } catch {
+                    self.chatModels[botID]?.finishInitialLoadIfNeeded()
+                    self.chatModels[botID]?.runtimeNotice = "加载会话失败：\(error.localizedDescription)"
+                    ChatModel.appendDiagnostic(
+                        "bot-select-hydrate bot=\(botID) failed: \(NativeLogRedaction.error(error))")
+                }
+            }
+            guard !Task.isCancelled, self.selectionGeneration == generation else { return }
+            composition.scheduleUnitStart(for: botID, reason: "selected") { [weak self] startError in
+                guard let self, self.selectedID == botID else { return }
+                self.chatModels[botID]?.runtimeNotice =
+                    "连接 Bot 引擎失败：\(startError.localizedDescription)"
+            }
+        }
+    }
+
+    func select(_ botID: String) async throws {
+        guard let composition, let roster else { throw BotRuntimeError.unavailable }
+        guard let profile = roster.profile(for: botID) else {
+            throw BotTeamHostError.botNotFound(botID)
+        }
+        if selectedID == botID,
+           let existing = chatModels[botID],
+           !existing.loadingInitialRows,
+           localHydrationTasks[botID] == nil {
+            return
+        }
+        selectionGeneration &+= 1
+        let generation = selectionGeneration
+        selectionHydrationTask?.cancel()
+        selectionHydrationTask = nil
+
+        if let previous = selectedID, previous != botID {
+            chatModels[previous]?.setPageActive(false)
+        }
+        let needsHydration = ensureShellModelIfNeeded(
+            botID: botID, profile: profile, roster: roster, composition: composition)
+        selectedID = botID
+        error = nil
+        roster.setSelectedOptimistically(botID)
+
+        if needsHydration {
+            do {
+                try await hydrateLocalModel(botID: botID, composition: composition)
+            } catch {
+                chatModels[botID]?.finishInitialLoadIfNeeded()
+                throw error
+            }
+        }
+        guard selectionGeneration == generation else { return }
+        await roster.commitSelectionPersistence(botID)
+        composition.scheduleUnitStart(for: botID, reason: "selected") { [weak self] startError in
+            guard let self, self.selectedID == botID else { return }
+            self.chatModels[botID]?.runtimeNotice =
+                "连接 Bot 引擎失败：\(startError.localizedDescription)"
+        }
+    }
+
+    /// Synchronously installs a lightweight shell `BotChatModel` +
+    /// `BotProfileCenter` seeded from the in-memory roster profile when `botID`
+    /// has not been loaded yet. Returns `true` when local durable hydration is
+    /// still required.
+    @discardableResult
+    private func ensureShellModelIfNeeded(
+        botID: String,
+        profile: BotProfile,
+        roster: BotRosterModel,
+        composition: BotRuntimeComposition
+    ) -> Bool {
+        if let existing = chatModels[botID] {
+            return existing.loadingInitialRows || localHydrationTasks[botID] != nil
+        }
+        let center = profileCenters[botID] ?? BotProfileCenter(
+            botID: botID,
+            store: composition.profileStore,
+            legacyName: nil,
+            fallbackName: profile.name,
+            appearance: roster.appearance(for: botID) ?? .classic)
+        let shell = BotChatModel(
+            context: BotRuntimeContext(botID: botID, botName: profile.name),
+            driver: nil,
+            profileCenter: center,
+            loadingInitialRows: true)
+        shell.setMainBot(profile.id == roster.mainBotID)
+        shell.onInteraction = { [weak composition] in
+            composition?.noteInteraction(for: botID)
+        }
+        shell.modelProviderPromptProvider = {
+            ModelProviderReadiness.liveSendPrompt(signedIn: TonoAccountSession.shared.hasSession)
+        }
+        shell.ensureDriverReady = { [weak self, weak composition] in
+            guard let self, let composition else { return }
+            try? await self.hydrateLocalModel(botID: botID, composition: composition)
+        }
+        profileCenters[botID] = center
+        chatModels[botID] = shell
+        return true
     }
 
     /// The chat model of a Bot without switching the page to it, connecting the hub to the app's
@@ -260,43 +400,98 @@ final class BotProductionHub {
 
     private func installModels(botID: String,
                                composition: BotRuntimeComposition) async throws {
+        try await hydrateLocalModel(botID: botID, composition: composition)
+    }
+
+    /// Reads one Bot's durable rows into its page model now. Coalesces
+    /// concurrent callers (a sidebar tap plus a shell-model send) onto one
+    /// in-flight hydration instead of building two row services.
+    private func hydrateLocalModel(botID: String,
+                                   composition: BotRuntimeComposition) async throws {
+        if let inFlight = localHydrationTasks[botID] {
+            try await inFlight.value
+            return
+        }
+        let task = Task<Void, Error> { @MainActor [weak self] in
+            guard let self else { throw CancellationError() }
+            try await self.performLocalModelHydration(botID: botID, composition: composition)
+        }
+        localHydrationTasks[botID] = task
+        defer {
+            if localHydrationTasks[botID] == task {
+                localHydrationTasks.removeValue(forKey: botID)
+            }
+        }
+        try await task.value
+    }
+
+    /// Phase A hydration: the local unit (SQLite/JSONL rows + durable outbox)
+    /// only. It never waits for a Worker RPC or `unit.start`, so the shell page
+    /// renders immediately and the first message queues durably.
+    private func performLocalModelHydration(botID: String,
+                                            composition: BotRuntimeComposition) async throws {
         let roster = composition.rosterModel
         let profile = roster.profile(for: botID)
         let center = profileCenters[botID] ?? BotProfileCenter(
             botID: botID, store: composition.profileStore,
             legacyName: nil,
-            fallbackName: profile?.name ?? "大肥鱼")
+            fallbackName: profile?.name ?? "大肥鱼",
+            appearance: roster.appearance(for: botID) ?? .classic)
         await center.loadProfile()
-        let unit = try await composition.ensureUnit(for: botID)
+        let unit = try await composition.ensureLocalUnit(for: botID)
         try await unit.rows.start()
         let driver = await unit.rows.chatDriver()
-        let context = try await unit.environment.context()
-        let model = BotChatModel(
-            context: BotRuntimeContext(botID: botID, botName: context.botName),
-            driver: driver, profileCenter: center)
-        // The watch feed's health lives on the row service, not on the frozen
-        // seven-member `BotChatDriver` (ui-state.md §1). The model uses it for
-        // the header reconnect line; the page never polls it on its own.
-        model.watchHealthProvider = { BotFeedHealth(await unit.rows.watchHealth()) }
-        if let initial = try? await driver.watch(0) { model.apply(initial) }
-        await model.refreshPresentation()
+        let initialBatch = try? await driver.watch(0)
+        let initialPresentation = try? await driver.presentation()
         let remote = unit.remote
         // Bind one importer that resolves transport + session atomically from
         // the unit runtime on every send. A restart must not reuse an old
         // transport with a newly created main session.
-        model.attachmentImporter = BotWorkspaceAttachmentImporter(
+        let importer = BotWorkspaceAttachmentImporter(
             context: { try await remote.attachmentImportContext() })
+        let watchHealthProvider: @Sendable () async -> BotFeedHealth = {
+            BotFeedHealth(await unit.rows.watchHealth())
+        }
+        let onInteraction: () -> Void = { [weak composition] in
+            composition?.noteInteraction(for: botID)
+        }
+        let providerPrompt: () -> BotModelProviderPrompt? = {
+            ModelProviderReadiness.liveSendPrompt(signedIn: TonoAccountSession.shared.hasSession)
+        }
+        let model: BotChatModel
+        if let existing = chatModels[botID] {
+            // The shell model is already on screen (`.id(botID)` unchanged):
+            // attach the real driver in place so nothing flashes or rebuilds.
+            existing.attach(profileCenter: center)
+            existing.attachProductionDriver(
+                driver,
+                watchHealthProvider: watchHealthProvider,
+                attachmentImporter: importer,
+                onInteraction: onInteraction,
+                modelProviderPromptProvider: providerPrompt,
+                initialBatch: initialBatch,
+                initialPresentation: initialPresentation)
+            model = existing
+        } else {
+            let created = BotChatModel(
+                context: BotRuntimeContext(botID: botID, botName: center.displayName),
+                driver: driver, profileCenter: center)
+            // The watch feed's health lives on the row service, not on the frozen
+            // seven-member `BotChatDriver` (ui-state.md §1). The model uses it for
+            // the header reconnect line; the page never polls it on its own.
+            created.watchHealthProvider = watchHealthProvider
+            if let initialBatch { created.apply(initialBatch) }
+            await created.refreshPresentation()
+            created.attachmentImporter = importer
+            created.onInteraction = onInteraction
+            created.modelProviderPromptProvider = providerPrompt
+            model = created
+        }
         let infoDriver = await unit.info.infoDriver()
         let info = BotInfoModel(driver: infoDriver, profileCenter: center)
         if let profile {
             model.setMainBot(profile.id == roster.mainBotID)
             info.setMainBot(profile.id == roster.mainBotID)
-        }
-        model.onInteraction = { [weak composition] in
-            composition?.noteInteraction(for: botID)
-        }
-        model.modelProviderPromptProvider = {
-            ModelProviderReadiness.liveSendPrompt(signedIn: TonoAccountSession.shared.hasSession)
         }
         profileCenters[botID] = center
         chatModels[botID] = model
@@ -363,16 +558,12 @@ final class BotProductionHub {
     private func syncSelection() async {
         guard let roster else { return }
         if let selected = roster.selectedBotID, selected != selectedID {
-            if chatModels[selected] == nil {
-                do { try await select(selected) }
-                catch { self.error = "切换 Bot 失败：\(error.localizedDescription)" }
-            } else {
-                selectedID = selected
-            }
+            beginSelect(selected, deferHydrationForDrawerClose: false)
         }
     }
 
     private func dropCaches(_ botID: String) {
+        localHydrationTasks.removeValue(forKey: botID)?.cancel()
         chatModels[botID]?.setPageActive(false)
         chatModels.removeValue(forKey: botID)
         infoModels.removeValue(forKey: botID)
@@ -426,10 +617,9 @@ struct BotProductionPage: View {
                             onOpenInfo: { presentInfo(nil) },
                             onOpenInfoSection: { presentInfo($0) },
                             onSelectBot: { botID in
-                                Task {
-                                    do { try await hub.select(botID) }
-                                    catch { report(error) }
-                                }
+                                // Instant switch: the shell page is painted
+                                // synchronously and hydrates in the background.
+                                hub.beginSelect(botID, deferHydrationForDrawerClose: false)
                             },
                             peerAppearance: { hub.appearance(for: $0) },
                             peerIsMainBot: { $0 == hub.mainBotID },
@@ -694,10 +884,10 @@ struct BotDrawerHost: View {
     private var actions: BotDrawerActions {
         var value = BotDrawerActions()
         value.select = { botID in
-            Task {
-                do { try await hub.select(botID) }
-                catch { hub.error = "切换 Bot 失败：\(error.localizedDescription)" }
-            }
+            // The drawer is a sheet/panel that closes over 0.28s; defer the
+            // SQLite hydration until after that animation so the main thread
+            // never stalls mid-dismiss.
+            hub.beginSelect(botID, deferHydrationForDrawerClose: !isPersistent)
         }
         value.create = { name, color, hairstyle in
             try await hub.createBot(name: name, description: "", color: color, hairstyle: hairstyle)
@@ -809,10 +999,9 @@ private extension BotProductionPage {
     var deviceConnectCardActions: BotCardActions {
         var actions = BotCardActions()
         actions.selectBot = { botID in
-            Task {
-                do { try await hub.select(botID) }
-                catch { report(error) }
-            }
+            // A card's 去对话 is an instant switch: paint the shell page now and
+            // hydrate its durable rows in the background.
+            hub.beginSelect(botID, deferHydrationForDrawerClose: false)
         }
         actions.openManualADB = {
             deviceConnectSheet = .adb

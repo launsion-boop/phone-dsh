@@ -1004,6 +1004,18 @@ public fun PdshNavHost(
                         com.phonedsh.ui.page.DiscoverDevice.SSH_HOST -> onNavigate(PdshRoute.Ssh)
                     }
                 },
+                // Inline ADB/TV quick actions (D-22): scan, connect and the
+                // manual-address sheet stay on 发现, driving the same host
+                // actions the standalone AndroidADBSettingsPage uses.
+                androidAdbActions = com.phonedsh.ui.page.AndroidAdbInlineActions(
+                    onScan = { onHostAction(PdshHostAction.AndroidAdbScan) },
+                    onConnect = { candidate -> onHostAction(PdshHostAction.AndroidAdbConnect(candidate)) },
+                    onCancelConnection = { onHostAction(PdshHostAction.AndroidAdbCancelConnect) },
+                    onSave = { onHostAction(PdshHostAction.AndroidAdbSave(it)) },
+                    onCheck = { onHostAction(PdshHostAction.AndroidAdbCheck(it)) },
+                    onCancel = { onHostAction(PdshHostAction.AndroidAdbCancel) },
+                ),
+                onOpenTvMotionController = onOpenTvMotionController,
             )
             is PdshRoute.MailConnector -> com.phonedsh.ui.page.MailConnectorPage(
                 providerId = route.providerId,

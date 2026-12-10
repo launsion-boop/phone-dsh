@@ -16,6 +16,234 @@ extension BotDSHRemoteRuntime: BotCardAnswerPromptResuming {
 #if canImport(UIKit)
 import UIKit
 #endif
+#if canImport(UserNotifications)
+import UserNotifications
+#endif
+
+#if canImport(UIKit)
+/// Lock-protected mirror of `UIApplication.shared.applicationState == .active`.
+/// Background actors (such as `BotMemoryMaintenanceController`) read this
+/// without calling `DispatchQueue.main.sync`, preventing priority inversion
+/// or main-thread stalls while `@MainActor` is busy during launch or layout.
+final class BotAppActiveStateTracker: @unchecked Sendable {
+    static let shared = BotAppActiveStateTracker()
+
+    private let lock = NSLock()
+    private var active = true
+    private var installed = false
+
+    @MainActor
+    func installIfNeeded() {
+        lock.lock()
+        let alreadyInstalled = installed
+        installed = true
+        active = UIApplication.shared.applicationState == .active
+        lock.unlock()
+        guard !alreadyInstalled else { return }
+        let center = NotificationCenter.default
+        center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.setActive(true)
+        }
+        center.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.setActive(false)
+        }
+        center.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.setActive(false)
+        }
+    }
+
+    var isActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return active
+    }
+
+    private func setActive(_ value: Bool) {
+        lock.lock()
+        active = value
+        lock.unlock()
+    }
+}
+#endif
+
+#if canImport(UserNotifications)
+enum BotNotificationXPCError: Error, Sendable {
+    case timedOut
+}
+
+/// Thread-safe one-shot wrapper around a non-throwing `CheckedContinuation`,
+/// used to bound `UNUserNotificationCenter` XPC calls without leaking or
+/// double-resuming when `usernotificationsd` stalls on a fresh install.
+private final class BotOnceContinuation<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Never>?
+
+    init(_ continuation: CheckedContinuation<T, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume(returning value: T) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(returning: value)
+    }
+}
+
+private final class BotOnceThrowingContinuation<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Error>?
+
+    init(_ continuation: CheckedContinuation<T, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume(returning value: T) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(returning: value)
+    }
+
+    func resume(throwing error: Error) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(throwing: error)
+    }
+}
+
+/// Runs an off-main `UNUserNotificationCenter` query with a hard wall-clock
+/// bound so an XPC stall during cold boot cannot block `unit.scheduler-recover`.
+enum BotNotificationXPC {
+    static let pendingTimeoutNs: UInt64 = 1_500_000_000
+    static let scheduleTimeoutNs: UInt64 = 2_000_000_000
+
+    static func runBounded<T: Sendable>(
+        timeoutNs: UInt64,
+        fallback: T,
+        operation: @escaping @Sendable () async -> T
+    ) async -> T {
+        await withCheckedContinuation { continuation in
+            let once = BotOnceContinuation(continuation)
+            let timer = Task.detached(priority: .utility) {
+                try? await Task.sleep(nanoseconds: timeoutNs)
+                once.resume(returning: fallback)
+            }
+            Task.detached(priority: .utility) {
+                let value = await operation()
+                timer.cancel()
+                once.resume(returning: value)
+            }
+        }
+    }
+
+    static func runBoundedThrowing<T: Sendable>(
+        timeoutNs: UInt64,
+        operation: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            let once = BotOnceThrowingContinuation(continuation)
+            let timer = Task.detached(priority: .utility) {
+                try? await Task.sleep(nanoseconds: timeoutNs)
+                once.resume(throwing: BotNotificationXPCError.timedOut)
+            }
+            Task.detached(priority: .utility) {
+                do {
+                    let value = try await operation()
+                    timer.cancel()
+                    once.resume(returning: value)
+                } catch {
+                    timer.cancel()
+                    once.resume(throwing: error)
+                }
+            }
+        }
+    }
+}
+
+/// Lazy off-main wrapper around `UNUserNotificationProactiveDelivery` so
+/// `BotRuntimeUnit.make` never invokes `UNUserNotificationCenter.current()`
+/// synchronously on `@MainActor`.
+final class LazyProactiveNotificationDelivery: ProactiveDelivering, @unchecked Sendable {
+    func deliver(_ notification: ProactiveNotification) async throws -> ProactiveDeliveryResult {
+        try await Task.detached(priority: .utility) {
+            try await UNUserNotificationProactiveDelivery().deliver(notification)
+        }.value
+    }
+}
+
+/// Lazy off-main, timeout-bounded wrapper around `UNUserNotificationRoutineScheduling`.
+/// Keeps startup `unit.scheduler-recover` immune to 10s+ `usernotificationsd`
+/// XPC stalls while preserving full scheduling and next-tick stale cleanup.
+final class ResilientRoutineNotificationScheduling: RoutineNotificationScheduling, @unchecked Sendable {
+    func schedule(_ notification: RoutineScheduledNotification) async throws {
+        try await BotNotificationXPC.runBoundedThrowing(timeoutNs: BotNotificationXPC.scheduleTimeoutNs) {
+            try await UNUserNotificationRoutineScheduling().schedule(notification)
+        }
+    }
+
+    func pendingIdentifiers(prefix: String) async -> [String] {
+        await BotNotificationXPC.runBounded(timeoutNs: BotNotificationXPC.pendingTimeoutNs, fallback: []) {
+            await UNUserNotificationRoutineScheduling().pendingIdentifiers(prefix: prefix)
+        }
+    }
+
+    func cancel(identifiers: [String]) async {
+        guard !identifiers.isEmpty else { return }
+        await Task.detached(priority: .utility) {
+            await UNUserNotificationRoutineScheduling().cancel(identifiers: identifiers)
+        }.value
+    }
+}
+
+/// Lazy off-main, timeout-bounded wrapper around `UNUserNotificationApprovalScheduling`.
+final class ResilientApprovalNotificationScheduling: BotApprovalNotificationScheduling,
+    BotApprovalNotificationAuthorizing, @unchecked Sendable {
+    func schedule(_ notification: BotApprovalScheduledNotification) async throws {
+        try await BotNotificationXPC.runBoundedThrowing(timeoutNs: BotNotificationXPC.scheduleTimeoutNs) {
+            try await UNUserNotificationApprovalScheduling().schedule(notification)
+        }
+    }
+
+    func pendingIdentifiers(prefix: String) async -> [String] {
+        await BotNotificationXPC.runBounded(timeoutNs: BotNotificationXPC.pendingTimeoutNs, fallback: []) {
+            await UNUserNotificationApprovalScheduling().pendingIdentifiers(prefix: prefix)
+        }
+    }
+
+    func cancel(identifiers: [String]) async {
+        guard !identifiers.isEmpty else { return }
+        await Task.detached(priority: .utility) {
+            await UNUserNotificationApprovalScheduling().cancel(identifiers: identifiers)
+        }.value
+    }
+
+    func authorizationState() async -> BotNotificationAuthorizationState {
+        await Task.detached(priority: .utility) {
+            await UNUserNotificationApprovalScheduling().authorizationState()
+        }.value
+    }
+
+    func requestAuthorization() async {
+        await Task.detached(priority: .utility) {
+            await UNUserNotificationApprovalScheduling().requestAuthorization()
+        }.value
+    }
+}
+#endif
 
 /// One Bot's runtime half. The App shares exactly one `BotMCPRuntime`, one
 /// `BotMCPHTTPServer` and one effect outbox; every Bot gets its own DSH remote
@@ -201,6 +429,11 @@ final class BotRuntimeUnit {
                 allowed: notice.allowed, expired: notice.expired,
                 cancelled: notice.cancelled)
         }
+#if canImport(UIKit)
+        // Install the lock-protected activity mirror once, on the main actor,
+        // before any background actor reads `isAppActive`.
+        BotAppActiveStateTracker.shared.installIfNeeded()
+#endif
         let maintenance = BotMemoryMaintenanceController(
             store: store, botID: botID, memory: memory, runtime: runtime,
             remote: remote, recordReading: recordService,
@@ -219,12 +452,10 @@ final class BotRuntimeUnit {
             isMainBot: isMainBot,
             isAppActive: {
 #if canImport(UIKit)
-                if Thread.isMainThread {
-                    return UIApplication.shared.applicationState == .active
-                }
-                return DispatchQueue.main.sync {
-                    UIApplication.shared.applicationState == .active
-                }
+                // A lock-protected mirror: a background actor must never
+                // `DispatchQueue.main.sync` while the main thread is busy in
+                // launch/layout (priority inversion, visible stalls).
+                return BotAppActiveStateTracker.shared.isActive
 #else
                 // The macOS eval harness drives the same production unit; it
                 // has no iOS application state, so the foreground opportunity
@@ -568,7 +799,7 @@ final class BotRuntimeUnit {
         if isHeadlessXCTestProcess
             || ProcessInfo.processInfo.environment["PDSH_BOT_EVAL_PLAN"] != nil { return nil }
         #if canImport(UserNotifications)
-        return UNUserNotificationProactiveDelivery()
+        return LazyProactiveNotificationDelivery()
         #else
         return nil
         #endif
@@ -578,7 +809,7 @@ final class BotRuntimeUnit {
         if isHeadlessXCTestProcess
             || ProcessInfo.processInfo.environment["PDSH_BOT_EVAL_PLAN"] != nil { return nil }
         #if canImport(UserNotifications)
-        return UNUserNotificationRoutineScheduling()
+        return ResilientRoutineNotificationScheduling()
         #else
         return nil
         #endif

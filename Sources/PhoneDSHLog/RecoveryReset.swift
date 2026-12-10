@@ -19,6 +19,25 @@ public extension LogError {
         guard case .corrupt(let message) = self else { return false }
         return message.hasPrefix("materialized copy diverges from the retained WAL")
     }
+
+    /// True when a crash left the WAL / materialized state inconsistent
+    /// (such as an uncommitted tail epoch written right before a force-kill
+    /// or overwrite-install: a missing blob, a tail that never closed, or a
+    /// watermark below the WAL tail) and adopting the durable materialized
+    /// tree can safely heal the boot. A corrupt or missing `manifest.json` is
+    /// excluded so genuine manifest corruption still fails loud, and so is
+    /// `epochCoverageFailed` (D18): a fence that cannot cover the on-disk tail
+    /// must never be silently accepted.
+    var isRecoverableByAdoptingMaterializedTree: Bool {
+        switch self {
+        case .corrupt(let message):
+            return !message.hasPrefix("manifest.json")
+        case .materializationFailed:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 public enum RecoveryReset {
