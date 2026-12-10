@@ -34,9 +34,18 @@ import com.phonedsh.controller.HostState
 import com.phonedsh.platform.EngineHostState
 import com.phonedsh.platform.ScenePhase
 import com.phonedsh.platform.testing.FakePlatform
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -208,6 +217,179 @@ class DrainExitTest {
         platform.engine.setState(RUNNING)
         assertEquals(HostState.RUNNING, host.controller.state)
         assertEquals(Admission.OPEN, host.controller.admission)
+    }
+
+    @Test
+    fun drainLaneClearsInFlightStateBeforeOnDrainedRuns() {
+        val clock = FakePlatform()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        var drainingInsideCallback = true
+        var foregroundReturnInsideCallback = true
+        lateinit var lane: DrainLane
+        lane = DrainLane(
+            scope = scope,
+            clock = clock,
+            closeEpoch = { 11L },
+            stopWorker = {},
+            awaitWorkerStopped = { true },
+            onDeadlineElapsed = {},
+            onDrained = {
+                drainingInsideCallback = lane.isDraining
+                foregroundReturnInsideCallback = lane.foregroundReturn()
+            },
+            logger = logger,
+        )
+        try {
+            lane.arm(clock.monotonicMillis() + 30_000L)
+            assertFalse("DrainLane must not report isDraining inside onDrained", drainingInsideCallback)
+            assertFalse(
+                "DrainLane.foregroundReturn() must not return true inside onDrained",
+                foregroundReturnInsideCallback,
+            )
+        } finally {
+            clock.close()
+        }
+    }
+
+    @Test
+    fun foregroundReturnAtDrainCompletionBoundaryAlwaysResumesToRecovering() {
+        for (triggerSubstring in listOf("drain done:", "D14 Draining -> Parked")) {
+            val platform = FakePlatform()
+            val wal = FakeHostWal()
+            val fired = AtomicBoolean(false)
+            lateinit var host: DefaultPhoneDshHost
+            val interceptingLog = object : HostLog {
+                override fun debug(message: String) = logger.debug(message)
+                override fun info(message: String) {
+                    logger.info(message)
+                    if (message.contains(triggerSubstring) && fired.compareAndSet(false, true)) {
+                        host.handle(
+                            ControllerSignal.ScenePhaseChanged(com.phonedsh.controller.ScenePhase.ACTIVE),
+                        )
+                    }
+                }
+                override fun warn(message: String) = logger.warn(message)
+                override fun error(message: String) = logger.error(message)
+            }
+            host = DefaultPhoneDshHost(
+                engine = platform.engine,
+                controller = ControllerStateMachine.boot(persistedState = null),
+                clock = platform,
+                signals = platform,
+                notifier = platform,
+                wal = wal,
+                scope = CoroutineScope(Dispatchers.Unconfined),
+                logger = interceptingLog,
+            )
+            try {
+                host.start()
+                platform.engine.setState(RUNNING)
+                assertEquals(HostState.RUNNING, host.controller.state)
+
+                platform.emit(ScenePhase(ScenePhase.Phase.BACKGROUND))
+
+                assertTrue("expected hook '$triggerSubstring' to fire", fired.get())
+                assertEquals(
+                    "foreground return at '$triggerSubstring' must not strand host in PARKED",
+                    HostState.RECOVERING,
+                    host.controller.state,
+                )
+                assertEquals("exactly one epoch close", 1, wal.closeCalls)
+                assertFalse("no drain left in flight", host.isDrainInFlight())
+
+                platform.engine.setState(RUNNING)
+                assertEquals(HostState.RUNNING, host.controller.state)
+                assertEquals(Admission.OPEN, host.controller.admission)
+                assertNoIllegalTransition()
+            } finally {
+                host.stop()
+                platform.close()
+            }
+        }
+    }
+
+    @Test
+    fun concurrentDrainCompletionAndForegroundReturnNeverStrandsHostInParked() = runBlocking {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            repeat(40) { iteration ->
+                val trigger = if (iteration % 2 == 0) "drain done:" else "D14 Draining -> Parked"
+                val platform = FakePlatform()
+                val closeGate = CompletableDeferred<Unit>()
+                val wal = FakeHostWal(closeGate = closeGate)
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val iterLog = RecordingHostLog()
+                val barrier = CyclicBarrier(2)
+                val fired = AtomicBoolean(false)
+                lateinit var host: DefaultPhoneDshHost
+                val racingLog = object : HostLog {
+                    override fun debug(message: String) = iterLog.debug(message)
+                    override fun info(message: String) {
+                        iterLog.info(message)
+                        if (message.contains(trigger) && fired.compareAndSet(false, true)) {
+                            barrier.await(5, TimeUnit.SECONDS)
+                        }
+                    }
+                    override fun warn(message: String) = iterLog.warn(message)
+                    override fun error(message: String) = iterLog.error(message)
+                }
+                host = DefaultPhoneDshHost(
+                    engine = platform.engine,
+                    controller = ControllerStateMachine.boot(persistedState = null),
+                    clock = platform,
+                    signals = platform,
+                    notifier = platform,
+                    wal = wal,
+                    scope = scope,
+                    logger = racingLog,
+                )
+                try {
+                    host.start()
+                    withTimeout(5_000) { host.ready.first { it } }
+                    platform.engine.setState(RUNNING)
+                    withTimeout(5_000) { host.state.first { it == HostState.RUNNING } }
+
+                    host.handle(
+                        ControllerSignal.ScenePhaseChanged(com.phonedsh.controller.ScenePhase.BACKGROUND),
+                    )
+                    assertEquals(HostState.DRAINING, host.controller.state)
+
+                    val foregroundTask = executor.submit {
+                        barrier.await(5, TimeUnit.SECONDS)
+                        host.handle(
+                            ControllerSignal.ScenePhaseChanged(com.phonedsh.controller.ScenePhase.ACTIVE),
+                        )
+                    }
+                    closeGate.complete(Unit)
+                    foregroundTask.get(5, TimeUnit.SECONDS)
+
+                    withTimeout(5_000) { host.state.first { it == HostState.RECOVERING } }
+                    assertEquals(
+                        "iteration $iteration ($trigger) must leave PARKED for RECOVERING",
+                        HostState.RECOVERING,
+                        host.controller.state,
+                    )
+                    assertEquals("iteration $iteration must close epoch once", 1, wal.closeCalls)
+                    assertFalse("iteration $iteration must finish drain", host.isDrainInFlight())
+
+                    // A restarted engine binds a fresh loopback port; using a distinct Running
+                    // state prevents StateFlow equality conflation when Dispatchers.Default has
+                    // not yet collected the intermediate Stopped/Starting transitions.
+                    platform.engine.setState(EngineHostState.Running("http://127.0.0.1:41235", 41235))
+                    withTimeout(5_000) { host.state.first { it == HostState.RUNNING } }
+                    assertEquals(Admission.OPEN, host.controller.admission)
+
+                    val illegal = iterLog.messages.filter { it.contains("ILLEGAL_TRANSITION") }
+                    assertTrue("iteration $iteration logged ILLEGAL_TRANSITION: $illegal", illegal.isEmpty())
+                } finally {
+                    host.stop()
+                    scope.cancel()
+                    platform.close()
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     private fun assertNoIllegalTransition() {

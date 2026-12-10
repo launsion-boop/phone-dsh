@@ -330,6 +330,129 @@ class AppBotChatDriverTest {
         }
     }
 
+    @Test
+    fun resumedSessionSyncsCurrentModelViaSelectModelAndTracksChanges() = runBlocking {
+        // First turn creates & persists `gb-main` under an older model.
+        var activeModel = com.phonedsh.bot.session.BotModelSelection(
+            provider = "deepseek-official",
+            model = "deepseek-flash",
+        )
+        val selectCalls = java.util.concurrent.CopyOnWriteArrayList<JsonObject>()
+        val recordingTransport = object : BotSessionTransport {
+            override fun call(endpoint: String, args: JsonObject): JsonObject {
+                if (endpoint == "session/selectModel") selectCalls += args
+                return transport.call(endpoint, args)
+            }
+
+            override fun openFollow(): BotFollowConnection = transport.openFollow()
+        }
+
+        val initial = AppBotChatDriver(
+            store = store,
+            transport = recordingTransport,
+            clock = { 1_000L },
+            storeLock = sharedStoreLock,
+            targetModel = { activeModel },
+        )
+        try {
+            initial.perform(chat("m-1", "hi_old"))
+            awaitHistoryOf(initial) { rows -> rows.any { rowText(it) == "收到：hi_old" } }
+            assertEquals(1, selectCalls.size)
+            val firstReq = selectCalls[0]["request"] as JsonObject
+            assertEquals("deepseek-flash", (firstReq["model"] as JsonString).value)
+
+            // Steady-state second turn with unchanged model does not repeat selectModel.
+            initial.perform(chat("m-2", "hi_same"))
+            awaitHistoryOf(initial) { rows -> rows.any { rowText(it) == "收到：hi_same" } }
+            assertEquals(1, selectCalls.size)
+        } finally {
+            initial.close()
+        }
+
+        // Now user configures custom model + effort and reopens the existing session.
+        activeModel = com.phonedsh.bot.session.BotModelSelection(
+            provider = "deepseek-official",
+            model = "deepseek-v4.1-flash-1017",
+            reasoningEffort = "medium",
+        )
+        val reopenedStore = BotDomainStore(JdbcBotSqlDriver.open(file))
+        val resumed = AppBotChatDriver(
+            store = reopenedStore,
+            transport = recordingTransport,
+            clock = { 2_000L },
+            storeLock = sharedStoreLock,
+            targetModel = { activeModel },
+        )
+        try {
+            resumed.perform(chat("m-3", "hi_resumed"))
+            awaitHistoryOf(resumed) { rows -> rows.any { rowText(it) == "收到：hi_resumed" } }
+            assertEquals(2, selectCalls.size)
+            val resumedReq = selectCalls[1]["request"] as JsonObject
+            assertEquals("deepseek-official", (resumedReq["provider"] as JsonString).value)
+            assertEquals("deepseek-v4.1-flash-1017", (resumedReq["model"] as JsonString).value)
+            assertEquals("medium", (resumedReq["reasoningEffort"] as JsonString).value)
+
+            // Switching target model mid-session immediately re-syncs before the next prompt.
+            activeModel = com.phonedsh.bot.session.BotModelSelection(
+                provider = "deepseek-official",
+                model = "claude-sonnet-4-5",
+            )
+            resumed.perform(chat("m-4", "hi_switched"))
+            awaitHistoryOf(resumed) { rows -> rows.any { rowText(it) == "收到：hi_switched" } }
+            assertEquals(3, selectCalls.size)
+            val switchedReq = selectCalls[2]["request"] as JsonObject
+            assertEquals("claude-sonnet-4-5", (switchedReq["model"] as JsonString).value)
+            assertNull(switchedReq["reasoningEffort"])
+        } finally {
+            resumed.close()
+            reopenedStore.close()
+        }
+    }
+
+    @Test
+    fun liveUserMessageFrameReconcilesOptimisticRowWithoutDuplicateBubble() = runBlocking {
+        var now = 1_000L
+        val clock = { now += 10L; now }
+        val timedTransport = LocalBotSessionTransport(clock = clock)
+        val timedDriver = AppBotChatDriver(
+            store = store,
+            transport = timedTransport,
+            clock = clock,
+            storeLock = sharedStoreLock,
+        )
+        try {
+            val first = timedDriver.perform(chat("dup-nonce-1", "Give 12 numbered tips for Android UX."))
+            assertTrue(first is BotActionResult.Accepted)
+            val firstEventId = (first as BotActionResult.Accepted).eventID
+            awaitHistoryOf(timedDriver) { rows -> rows.any { rowText(it) == "收到：Give 12 numbered tips for Android UX." } }
+
+            val second = timedDriver.perform(chat("dup-nonce-2", "ping_second_turn"))
+            assertTrue(second is BotActionResult.Accepted)
+            val secondEventId = (second as BotActionResult.Accepted).eventID
+            val page = awaitHistoryOf(timedDriver) { rows -> rows.any { rowText(it) == "收到：ping_second_turn" } }
+
+            val userRows = page.rows.filter { it.role == "user" }
+            assertEquals(
+                "each sent user message must project to exactly one user bubble after live user/message frame arrives",
+                2,
+                userRows.size,
+            )
+            assertEquals(
+                listOf(
+                    "Give 12 numbered tips for Android UX.",
+                    "收到：Give 12 numbered tips for Android UX.",
+                    "ping_second_turn",
+                    "收到：ping_second_turn",
+                ),
+                page.rows.map(::rowText),
+            )
+            assertEquals(firstEventId, userRows[0].provenance.eventIDs.single())
+            assertEquals(secondEventId, userRows[1].provenance.eventIDs.single())
+        } finally {
+            timedDriver.close()
+        }
+    }
+
     private fun rowText(row: com.phonedsh.bot.rows.BotRow): String? =
         (row.body["text"] as? JsonString)?.value
 

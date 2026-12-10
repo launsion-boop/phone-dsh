@@ -77,6 +77,10 @@ class ObservedChannelHandler(
     }
 
     override suspend fun onBinary(connection: LoopbackConnection, payload: ByteArray) {
+        if (connection !in live) {
+            logger.warn("channel ${connection.id}: binary frame without a forwarded open; ignored")
+            return
+        }
         telemetry.onInbound(payload)
         // The same ByteArray instance the origin read: :engine never copies or
         // interprets a payload (the codec above decodes it).
@@ -84,13 +88,17 @@ class ObservedChannelHandler(
     }
 
     override suspend fun onClosed(connection: LoopbackConnection, cause: ChannelCloseCause) {
-        telemetry.onChannelClosed(cause)
-        val wrapped = handedOut.remove(connection)
         if (!live.remove(connection)) {
             logger.warn("channel ${connection.id}: closed without a forwarded open; ignored")
             return
         }
+        val wrapped = handedOut.remove(connection)
         slot.set(0)
+        // Only update disconnect telemetry for the connection that actually owned
+        // the live slot: a refused duplicate closing while the primary is still
+        // healthy must not flip `connected` to false or pollute `lastError`
+        // (BUG-AND-405).
+        telemetry.onChannelClosed(cause)
         logger.info("channel ${connection.id}: closed cause=$cause (live=0)")
         if (wrapped != null) delegate.onClosed(wrapped, cause)
         // Last, and once: the reopen lane reacts to the close the codec has

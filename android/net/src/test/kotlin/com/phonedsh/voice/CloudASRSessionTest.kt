@@ -7,6 +7,7 @@ package com.phonedsh.voice
 
 import com.phonedsh.gateway.GatewayJson
 import com.phonedsh.gateway.JsonValue
+import com.phonedsh.gateway.TonoCloudResponsePolicy
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
@@ -264,5 +265,52 @@ class CloudASRSessionTest {
         assertEquals(CloudASRTranscript.Outcome.Failed("cancelled"), withTimeout(2_000) { session.outcome() })
         assertTrue(socket.textSent.contains(String(CloudVoice.cancelMessage)))
         assertTrue(socket.closed)
+    }
+
+    @Test
+    fun handshake402ReportsCreditsDepletedOnceWithoutRetry() = runBlocking {
+        var openAttempts = 0
+        val reported = ArrayList<TonoCloudResponsePolicy.CreditsCondition>()
+        val session = CloudASRSession(
+            turnId = 1u,
+            credentials = { "tok" },
+            socketFactory = { _, _, _ ->
+                openAttempts += 1
+                throw CloudVoiceHandshakeException(402)
+            },
+            timing = timing(),
+            scope = this,
+            creditsReporter = { reported.add(it) },
+        )
+        session.open()
+        assertEquals(
+            CloudASRTranscript.Outcome.Failed("closed without a result"),
+            withTimeout(2_000) { session.outcome() },
+        )
+        assertEquals(402, session.handshakeStatus)
+        assertEquals(1, openAttempts)
+        assertEquals(listOf(TonoCloudResponsePolicy.CreditsCondition.UNSPECIFIED), reported)
+    }
+
+    @Test
+    fun non402HandshakeFailuresNeverReportCreditsDepletion() = runBlocking {
+        for (status in listOf(401, 500, 503)) {
+            val reported = ArrayList<TonoCloudResponsePolicy.CreditsCondition>()
+            val session = CloudASRSession(
+                turnId = 1u,
+                credentials = { "tok" },
+                socketFactory = { _, _, _ -> throw CloudVoiceHandshakeException(status) },
+                timing = timing(),
+                scope = this,
+                creditsReporter = { reported.add(it) },
+            )
+            session.open()
+            assertEquals(
+                CloudASRTranscript.Outcome.Failed("closed without a result"),
+                withTimeout(2_000) { session.outcome() },
+            )
+            assertEquals(status, session.handshakeStatus)
+            assertTrue("status $status must not report 402 credits", reported.isEmpty())
+        }
     }
 }

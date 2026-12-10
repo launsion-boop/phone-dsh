@@ -16,6 +16,7 @@ package com.phonedsh.cloudtasks
 
 import com.phonedsh.account.TonoAccessTokenSource
 import com.phonedsh.account.TonoAccountException
+import com.phonedsh.account.readBoundedBytes
 import com.phonedsh.gateway.TonoCloudResponsePolicy
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -74,7 +75,7 @@ class HttpUrlConnectionCloudTaskTransport(
             }
             val stream = if (status >= 400) connection.errorStream else connection.inputStream
             val answer = stream?.use { input ->
-                val bytes = input.readNBytes(MAX_BODY_BYTES + 1)
+                val bytes = input.readBoundedBytes(MAX_BODY_BYTES + 1)
                 if (bytes.size > MAX_BODY_BYTES) throw IOException("cloud task answer too large")
                 bytes
             } ?: ByteArray(0)

@@ -92,6 +92,12 @@ internal class LoopbackService(
      */
     private val nativeMcpAdmission: () -> Boolean = { true },
     /**
+     * Optional single explicit `http(s)://host[:port]` model origin allowed in
+     * CSP `connect-src` when the host runs with `pdsh.model.proxy=false`
+     * (direct Worker -> model endpoint mode). Null in normal proxied mode.
+     */
+    private val directModelOrigin: String? = null,
+    /**
      * `host:port` this origin was actually bound to (`127.0.0.1:<port>`).
      *
      * A lambda, not a value: the service is installed during `start()`, before
@@ -456,6 +462,13 @@ internal class LoopbackService(
             return
         }
         call.response.headers.append(HttpHeaders.CacheControl, NO_STORE)
+        if (launchPage || isScript(file)) {
+            // Default-deny external egress at the CSP layer too (BUG-AND-503):
+            // constrain document and dedicated-worker fetches/WebSockets to
+            // this start's loopback authority (plus the single explicit
+            // directModelOrigin when pdsh.model.proxy=false).
+            call.response.headers.append(CSP, launchContentSecurityPolicy(authority(), directModelOrigin))
+        }
         if (launchPage && configuration.crossOriginIsolation) {
             call.response.headers.append(COOP, "same-origin")
             call.response.headers.append(COEP, "require-corp")
@@ -475,6 +488,9 @@ internal class LoopbackService(
 
     private fun isHtml(file: java.nio.file.Path): Boolean =
         assets.contentType(file).startsWith(HTML_CONTENT_TYPE_PREFIX)
+
+    private fun isScript(file: java.nio.file.Path): Boolean =
+        assets.contentType(file).startsWith(JS_CONTENT_TYPE_PREFIX)
 
     // ------------------------------------------------------------- channel
 
@@ -612,12 +628,39 @@ internal class LoopbackService(
     companion object {
         internal val peerChannel = io.ktor.util.AttributeKey<io.netty.channel.Channel>("http-peer")
         private const val NO_STORE = "no-store"
+        private const val CSP = "Content-Security-Policy"
         private const val COOP = "Cross-Origin-Opener-Policy"
         private const val COEP = "Cross-Origin-Embedder-Policy"
         private const val BEARER_PREFIX = "Bearer "
         private const val WWW_AUTHENTICATE = """Bearer realm="pdsh-loopback""""
         private const val FORBIDDEN_AUTHORITY_BODY = """{"error":"authority_mismatch"}"""
         private const val HTML_CONTENT_TYPE_PREFIX = "text/html"
+        private const val JS_CONTENT_TYPE_PREFIX = "text/javascript"
+
+        /**
+         * Default-deny Content-Security-Policy for the launch page and worker
+         * scripts (BUG-AND-503): allows only this start's loopback origin (plus
+         * its `ws://` channel, `blob:` workers, WebAssembly/inline boot
+         * scripts, and optionally a single explicit [directModelOrigin] when
+         * `pdsh.model.proxy=false`) and blocks all other external network hosts.
+         */
+        internal fun launchContentSecurityPolicy(
+            authority: String,
+            directModelOrigin: String? = null,
+        ): String {
+            val extraConnect = normalizeDirectModelOrigin(directModelOrigin)?.let { " $it" }.orEmpty()
+            return "default-src 'self'; " +
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; " +
+                "style-src 'self' 'unsafe-inline'; " +
+                "img-src 'self' data: blob:; " +
+                "font-src 'self' data:; " +
+                "worker-src 'self' blob:; " +
+                "connect-src 'self' http://$authority ws://$authority$extraConnect blob: data:; " +
+                "object-src 'none'; " +
+                "frame-src 'none'; " +
+                "base-uri 'self'; " +
+                "form-action 'self'"
+        }
         private const val CHANNEL_BUSY_REASON = "the loopback channel is already open"
         private const val BINARY_ONLY_REASON = "the ordered channel is binary only"
         private const val HANDLER_FAILED_REASON = "the channel handler failed"
@@ -682,4 +725,23 @@ private class KtorConnection(
     override suspend fun close(code: Short, reason: String) {
         session.close(CloseReason(code, reason))
     }
+}
+
+/**
+ * Derives a normalized single `http(s)://host[:port]` origin from [rawUrl]
+ * for CSP `connect-src` and WebView allowlisting when `pdsh.model.proxy=false`,
+ * rejecting credentials, non-HTTP(S) schemes, wildcards, and control characters.
+ */
+fun normalizeDirectModelOrigin(rawUrl: String?): String? {
+    val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return null
+    val scheme = uri.scheme?.lowercase() ?: return null
+    if (scheme != "http" && scheme != "https") return null
+    if (uri.userInfo != null) return null
+    val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+    if (host.any { it.isWhitespace() || it == ';' || it == '*' || it.code < 0x20 }) return null
+    val port = uri.port
+    if (port != -1 && port !in 1..65535) return null
+    val isDefaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+    return if (port == -1 || isDefaultPort) "$scheme://$host" else "$scheme://$host:$port"
 }

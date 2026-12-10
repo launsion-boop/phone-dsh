@@ -151,6 +151,7 @@ import com.phonedsh.ui.page.ConfigurationFacts
 import com.phonedsh.ui.page.ConfigurationFieldKind
 import com.phonedsh.ui.page.ConfigurationWriteReceipt
 import com.phonedsh.ui.page.FactState
+import com.phonedsh.ui.page.ProviderKeyStatus
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
@@ -160,6 +161,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
@@ -170,12 +173,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
@@ -968,9 +974,6 @@ internal class DefaultPermissionGateway(
 class ProbeEngineViewModel private constructor(application: Application) : AndroidViewModel(application) {
     private val logger: EngineLogger = AndroidEngineLogger()
 
-    /** The launch values read before this view model was constructed. */
-    private val launchConfig: ProbeLaunchConfig = ProbeLaunchConfig.active()
-
     /**
      * budgets.md §4's device tier for this boot, selected from the physical
      * memory ceiling.
@@ -989,62 +992,8 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      */
     private val deviceBudgets: ControllerBudgets = HostBudgetTier.forDevice(application)
 
-    /**
-     * The host credential provider for this launch, or `null` when there is no
-     * model endpoint or no installed key store.
-     *
-     * One object serves both the `/v1/http` gateway and the model edge: a second
-     * provider would mean a second `ModelEndpoint` and a second writer of the
-     * same invariant (`gateway-security.md` §2 — the Worker never holds the key).
-     */
-    private val modelCredential: GatewayCredentialProvider? = launchConfig.modelCredentialProvider()
-
-    /**
-     * The model-protocol edge, or `null` when this launch cannot host one.
-     *
-     * It is built from the **real** upstream base (`launchConfig.deepseekBaseUrl`)
-     * and the key-store provider, and handed to the engine; the engine binds it
-     * to the loopback origin and rewrites the Worker's `DEEPSEEK_BASE_URL` to
-     * that origin. When this is non-null the launch has declared **real model
-     * traffic**: the Worker's model requests are answered only by the host edge,
-     * and a stored key that is absent or unreadable is a fail-closed
-     * `502 credential_unavailable` from that edge — never a silent fallback to an
-     * anonymous or scripted upstream. "Credential broken" must look like a
-     * broken credential, not like a model that answers strangely.
-     *
-     * `null` has three causes, and all three keep the pre-M2 path where the
-     * Worker's env is passed through unchanged:
-     *   * no base URL in the launch;
-     *   * no installed key store ([ProbeLaunchConfig.modelCredentialProvider]);
-     *   * the launch itself asked for no edge (`pdsh.model.proxy=false`), which
-     *     is how a scripted upstream run keeps a real device key away from the
-     *     test fixture.
-     *
-     * The base URL is not re-parsed here: [ProbeLaunchConfig.modelCredentialProvider]
-     * already returned non-null only for a base URL that `ModelEndpoint.parse`
-     * accepted, so this string is exactly the one the credential scope uses.
-     */
-    private val modelProxy: LoopbackModelProxy? = run {
-        val base = launchConfig.deepseekBaseUrl
-        val provider = modelCredential
-        // Three ways to have no edge: no base, no credential, or a launch that asked for
-        // none. The third one is what keeps a scripted upstream from ever receiving a real
-        // key — see ProbeLaunchConfig.EXTRA_MODEL_PROXY.
-        if (base == null || provider == null || !launchConfig.modelProxy) {
-            if (!launchConfig.modelProxy) {
-                // The one line a scripted run needs: no edge was mounted, so the
-                // Worker env keeps its base URL and no host credential can reach
-                // that upstream. No key and no real base appears here.
-                logger.info("model edge disabled by launch (pdsh.model.proxy=false); the Worker env keeps its base URL")
-            }
-            null
-        } else {
-            LoopbackModelProxy(baseUrl = base, credentialProvider = provider)
-        }
-    }
-
     private val networkSettings = NetworkAccessSettings.get(getApplication())
-    private val diagnosticGrant = launchConfig.egressGrant()
+    private val diagnosticGrant = ProbeLaunchConfig.active().egressGrant()
     internal val networkSettingsFacts get() = networkSettings.facts
     internal val usesProductNetworkSettings get() = diagnosticGrant == null
     private val networkSettingsIo = Dispatchers.IO.limitedParallelism(1)
@@ -1065,7 +1014,9 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     private val gateway = diagnosticGrant?.let { grant ->
         GatewaySession(
             transport = HttpUrlConnectionGatewayTransport(),
-            credentialProvider = modelCredential ?: AnonymousCredentialProvider,
+            credentialProvider = GatewayCredentialProvider { scope ->
+                runtimeSnapshot.value.modelCredential?.resolve(scope) ?: GatewayCredential.None
+            },
             egress = AllowListEgressPolicy(listOf(grant)),
         )
     } ?: networkSettings.readGateway { method, url, connected ->
@@ -1077,105 +1028,30 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     private val ordinaryHttpEgress = GatewayHttpEgress(gateway)
 
     /**
-     * Which web-search grant this launch mounts (`spec/v1/gateway-independent-search.md`
-     * §3). The independent mode replaces the official grant; an incomplete or
-     * unreadable independent setup mounts neither, never the model key.
-     */
-    private val webSearchPlan: WebSearchLaunchPlan = run {
-        val settings = WebSearchSettingsStore.active()
-        WebSearchLaunchPlan.resolve(
-            settings = settings?.read() ?: WebSearchSettingsRead.Absent,
-            independentKey = { settings?.keyState() ?: ApiKeyState.Absent },
-            accountCovers = { base -> TonoAccountKeySource.usesAccount(base, TonoAccountHost.activeSession()) },
-            proxyRequested = launchConfig.modelProxy,
-            official = {
-                OfficialWebSearchLaunch.resolve(
-                    baseUrl = launchConfig.deepseekBaseUrl,
-                    proxyRequested = modelProxy != null,
-                    credentialAccount = launchConfig.credentialAccount,
-                    keyState = launchConfig.credentialAccount?.let { ApiKeyStore.activeState(it) },
-                )
-            },
-        )
-    }
-
-    private val webSearchEgress: LoopbackHttpEgress? = when (val plan = webSearchPlan) {
-        is WebSearchLaunchPlan.Official -> OfficialDeepSeekWebToolsEgress(
-            keys = ModelKeySource {
-                val store = ApiKeyStore.active() ?: throw CredentialUnavailableException()
-                store.readKey(plan.launch.credentialAccount)
-            },
-            transport = HttpUrlConnectionGatewayTransport(),
-            fallback = ordinaryHttpEgress,
-        )
-        is WebSearchLaunchPlan.Independent -> IndependentSearchWebToolsEgress(
-            base = plan.base,
-            keys = ModelKeySource {
-                val store = WebSearchSettingsStore.active() ?: throw CredentialUnavailableException()
-                store.readKey()
-            }.let { stored ->
-                TonoAccountHost.activeSession()?.let { TonoAccountKeySource.overlay(plan.base, it, stored) } ?: stored
-            },
-            transport = HttpUrlConnectionGatewayTransport(),
-            fallback = ordinaryHttpEgress,
-        )
-        is WebSearchLaunchPlan.Off -> null
-    }
-
-    private val httpEgress = AppBotMcpEgress(webSearchEgress ?: ordinaryHttpEgress)
-
-    /**
-     * What this launch can honestly say about model traffic (P27).
+     * Dynamic runtime configuration & hot-reload coordinator (BUG-AND-712).
      *
-     * The Worker env publishes the key's *state* and a non-secret placeholder
-     * credential even when the launch named no endpoint (P25), which is correct:
-     * those are facts about the device. It did **not** publish whether a model
-     * route exists, and that absence was not neutral — with no
-     * `DEEPSEEK_BASE_URL` the Worker's pinned `llm-deepseek` resolver falls back
-     * to its public base (`packages/llm/llm-deepseek/src/config.ts:300`), so a
-     * launch that mounted no edge sent the placeholder to
-     * `https://api.deepseek.com/anthropic` and produced a real 401 (measured
-     * 2026-11-01). This fact is published through
-     * [ModelRouteFact.workerEnvironment] and the Worker refuses a model request
-     * on `none` (`plugins/worker-entry/src/model-route.ts`), so the
-     * misconfiguration produces no external traffic and names the missing input.
-     *
-     * It is computed once and read by the env, the start log and the sentence a
-     * failed turn carries. One fact, one answer.
+     * Owns the re-evaluable [RuntimeLaunchSnapshot], [SwitchableDemoEngine], and
+     * turn-safe / background-safe hot-reload transitions.
      */
-    private val modelRoute: ModelRouteFact = ModelRouteFact.forLaunch(
-        baseUrl = launchConfig.deepseekBaseUrl,
-        proxyRequested = launchConfig.modelProxy,
-        credentialAvailable = modelCredential != null,
+    private val launchConfig: ProbeLaunchConfig get() = runtimeSnapshot.value.launchConfig
+    private val webSearchPlan: WebSearchLaunchPlan get() = runtimeSnapshot.value.webSearchPlan
+    private val modelRoute: ModelRouteFact get() = runtimeSnapshot.value.modelRoute
+
+    private val httpEgress = AppBotMcpEgress(
+        LoopbackHttpEgress { request ->
+            (runtimeSnapshot.value.webSearchEgress ?: ordinaryHttpEgress).handle(request)
+        },
     )
 
-    /**
-     * The `pageParams` this launch hands the engine (the engine's own parameter
-     * is `pageParams`; this property is the value it is given).
-     *
-     * The route members are added **after** `ProbeLaunchConfig.workerEnvironment()`
-     * (which P25 owns) so this lane does not reopen that method's contract: the
-     * key members stay exactly where P25 put them, and the route is one more
-     * fact of the same env object. The engine re-parses this JSON and adds
-     * `PDSH_DSH_LAUNCH_TOKEN` (`WorkerEnvironment.pageParam`).
-     *
-     * No value here is a credential or an endpoint: `host-edge` / `direct` /
-     * `none` plus a missing-input code. Nothing is logged.
-     */
-    private val workerPageParams: Map<String, String> = run {
-        val hostEnv = launchConfig.workerEnvironment(
-            modelProxyMounted = modelProxy != null,
-            // The selected tier's `single_file_limit`, published where the Worker
-            // reads it (channel.md §4.1 has no HELLO member for it). This is what
-            // makes an over-limit write an `EFBIG` from the write surface instead
-            // of a WAL record that only recovery can refuse.
+    private fun evaluateRuntimeSnapshot(config: ProbeLaunchConfig): RuntimeLaunchSnapshot =
+        buildRuntimeLaunchSnapshot(
+            config = config,
             singleFileLimitBytes = deviceBudgets.singleFileBytes,
+            ordinaryHttpEgress = ordinaryHttpEgress,
+            onDirectLaunch = {
+                logger.info("model edge disabled by launch (pdsh.model.proxy=false); the Worker env keeps its base URL")
+            },
         )
-        val env = if (hostEnv == null) JSONObject() else JSONObject(hostEnv)
-        for ((name, value) in modelRoute.workerEnvironment()) env.put(name, value)
-        for ((name, value) in webSearchPlan.environment) env.put(name, value)
-        mapOf("env" to env.toString())
-    }
 
     /** The per-start token source; also authenticates the App's egress probe. */
     private val launchToken = SecureLaunchToken()
@@ -1203,64 +1079,88 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     // `host.start()`, so no frame can ever reach an unattached seam.
     private val channelSeam = HostChannelSeam()
 
-    private val engine: DemoEngine = createDemoEngine(
-        context = application,
-        channelHandler = channelSeam,
+    private val workerAssets = WorkerAssets(
+        source = ApkWorkerAssetSource(application),
+        filesDir = application.filesDir,
         logger = logger,
-        // `workerAssets` is named on purpose: the factory's `logger` has a default
-        // value before it, so a positional call would not compile.
-        workerAssets = WorkerAssets(
-            source = ApkWorkerAssetSource(application),
-            filesDir = application.filesDir,
-            logger = logger,
-        ),
-        // One fresh 32-byte secret per start: the loopback gate/cookie token and
-        // the worker's PDSH_DSH_LAUNCH_TOKEN. Never logged or persisted; the
-        // resident phone surface refuses to provide `connection` without it.
-        launchToken = launchToken,
-        // The base URL travels through the same `env` object as the launch
-        // token; it is not a page query parameter of its own and is not logged.
-        // With a mounted edge the env omits `DEEPSEEK_BASE_URL` entirely: the
-        // engine fills in the loopback origin once the port is known, so the real
-        // upstream base never enters the page parameter. The model route travels
-        // in the same object (see [workerPageParams]).
-        pageParams = workerPageParams,
-        // The Worker's only outbound path; null when no exact grant was supplied.
-        httpEgress = httpEgress,
-        // M2: the model edge. It holds the real upstream base and the key-store
-        // provider; the engine mounts it on the loopback origin and points the
-        // Worker's DEEPSEEK_BASE_URL there. Null keeps the scripted-upstream path.
-        modelProxy = modelProxy,
-        // P22: the channel-reopen lane reloads the page only while D14's admission
-        // is open. `controller` is initialized after this engine on purpose (the
-        // host takes the engine), and the lambda is read at reload time, never
-        // during construction.
-        writesAllowed = { controller.admission == Admission.OPEN },
-        // P28 / wal.md §8: the Worker is seeded from the recovered materialized
-        // tree. The delegate reads the log when `pack()` runs — always after
-        // `host.start()` finished recovery and tail replay — because the engine is
-        // built before the WAL here, exactly like `writesAllowed` above reads
-        // `controller` later. `null` (the diagnostic launch) reproduces the
-        // pre-P28 shape: no `?overlay=`, an empty Worker view.
-        bootOverlaySource = if (launchConfig.bootOverlay) {
-            BootOverlaySource { bootOverlayProducer.pack() }
-        } else {
-            null
-        },
-        // spec/v1/native-mcp.md: the android_* tools on `/mcp/native`, the same
-        // process-owned server the Android ADB settings page tests with (iOS sets
-        // `configuration.nativeMCP` unconditionally too).
-        nativeMcp = com.phonedsh.probe.connectors.NativeMcpChain.get(application),
-        // spec/bot/v1/mcp-endpoint.md §1: when the Bot listener is live, the
-        // Worker gets its loopback URL and the non-secret placeholder token;
-        // the provider is read again on every page load, so a recovered port is
-        // never a stale URL.
-        botMcpEnvironment = {
-            appBotRuntime?.mcpEndpoint?.let { endpoint ->
-                com.phonedsh.engine.BotMcpEnvironment(endpoint.mcpUrl(), httpEgress.install(endpoint))
-            }
-        },
     )
+
+    private fun buildDemoEngine(snapshot: RuntimeLaunchSnapshot): DemoEngine {
+        val app = getApplication<Application>()
+        return createDemoEngine(
+            context = app,
+            channelHandler = channelSeam,
+            logger = logger,
+            // `workerAssets` is named on purpose: the factory's `logger` has a default
+            // value before it, so a positional call would not compile.
+            workerAssets = workerAssets,
+            // One fresh 32-byte secret per start: the loopback gate/cookie token and
+            // the worker's PDSH_DSH_LAUNCH_TOKEN. Never logged or persisted; the
+            // resident phone surface refuses to provide `connection` without it.
+            launchToken = launchToken,
+            // The base URL travels through the same `env` object as the launch
+            // token; it is not a page query parameter of its own and is not logged.
+            // With a mounted edge the env omits `DEEPSEEK_BASE_URL` entirely: the
+            // engine fills in the loopback origin once the port is known, so the real
+            // upstream base never enters the page parameter. The model route and
+            // `PDSH_MODEL_PROVIDER_JSON` travel in the same object.
+            pageParams = snapshot.workerPageParams,
+            // The Worker's only outbound path; dynamically routes WebSearch and ordinary egress.
+            httpEgress = httpEgress,
+            // M2: the model edge. It holds the real upstream base and the key-store
+            // provider; the engine mounts it on the loopback origin and points the
+            // Worker's DEEPSEEK_BASE_URL there. Null keeps the scripted-upstream path.
+            modelProxy = snapshot.modelProxy,
+            // P22: the channel-reopen lane reloads the page only while D14's admission
+            // is open. `controller` is initialized after this engine on purpose (the
+            // host takes the engine), and the lambda is read at reload time, never
+            // during construction.
+            writesAllowed = { controller.admission == Admission.OPEN },
+            // P28 / wal.md §8: the Worker is seeded from the recovered materialized
+            // tree. The delegate reads the log when `pack()` runs — always after
+            // `host.start()` finished recovery and tail replay — because the engine is
+            // built before the WAL here, exactly like `writesAllowed` above reads
+            // `controller` later. `null` (the diagnostic launch) reproduces the
+            // pre-P28 shape: no `?overlay=`, an empty Worker view.
+            bootOverlaySource = if (snapshot.launchConfig.bootOverlay) {
+                BootOverlaySource { bootOverlayProducer.pack() }
+            } else {
+                null
+            },
+            // spec/v1/native-mcp.md: the native MCP chain (mail, Tencent Docs, and
+            // android_* tools) on `/mcp/native`.
+            nativeMcp = com.phonedsh.probe.connectors.NativeMcpChain.get(app),
+            // spec/bot/v1/mcp-endpoint.md §1: when the Bot listener is live, the
+            // Worker gets its loopback URL and the non-secret placeholder token;
+            // the provider is read again on every page load, so a recovered port is
+            // never a stale URL.
+            botMcpEnvironment = {
+                appBotRuntime?.mcpEndpoint?.let { endpoint ->
+                    com.phonedsh.engine.BotMcpEnvironment(endpoint.mcpUrl(), httpEgress.install(endpoint))
+                }
+            },
+            directModelOrigin = snapshot.directModelOrigin,
+        )
+    }
+
+    private val runtimeLaunch: RuntimeLaunchCoordinator = RuntimeLaunchCoordinator(
+        engineScope = viewModelScope,
+        reloadScope = { turnScope },
+        initialSnapshot = evaluateRuntimeSnapshot(ProbeLaunchConfig.active()),
+        evaluateSnapshot = ::evaluateRuntimeSnapshot,
+        buildEngine = ::buildDemoEngine,
+        log = LogcatHostLog,
+    )
+
+    internal val runtimeSnapshot: StateFlow<RuntimeLaunchSnapshot>
+        get() = runtimeLaunch.runtimeSnapshot
+    internal val appliedRuntimeSnapshot: StateFlow<RuntimeLaunchSnapshot>
+        get() = runtimeLaunch.appliedRuntimeSnapshot
+    internal val pendingConfigRestart: StateFlow<Boolean>
+        get() = runtimeLaunch.pendingConfigRestart
+
+    private val engine: SwitchableDemoEngine
+        get() = runtimeLaunch.engine
 
     private val clock = AndroidClock()
     private val durability = AndroidDurability()
@@ -1738,11 +1638,22 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     val channel: StateFlow<ChannelStatus> = engine.channel
 
     /**
+     * Cold-start Bot initialization state (distinguishes async startup from
+     * permanent unavailability).
+     */
+    internal enum class BotPlatformStatus {
+        LOADING,
+        READY,
+        UNAVAILABLE,
+    }
+
+    /**
      * The Bot runtime composition (P25 store, memory/routines, authz and MCP
      * listener). Construction is lazy and failure is honest: the rest of the
      * App keeps working and the log names the reason.
      */
     private val _botPlatformConfig = MutableStateFlow<BotPlatformConfig?>(null)
+    private val _botPlatformStatus = MutableStateFlow(BotPlatformStatus.LOADING)
 
     /**
      * The Bot tab's one composition seam, published as state: the runtime is
@@ -1750,6 +1661,9 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      * property would leave the first composition with `null` forever.
      */
     internal val botPlatformConfig: StateFlow<BotPlatformConfig?> = _botPlatformConfig.asStateFlow()
+
+    /** Distinguishes cold-start async initialization from permanent Bot unavailability. */
+    internal val botPlatformStatus: StateFlow<BotPlatformStatus> = _botPlatformStatus.asStateFlow()
 
     private val appBotRuntimeDelegate = lazy<AppBotRuntime?> {
         runCatching {
@@ -1767,15 +1681,36 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                 routineAvailable = {
                     appForeground && !userStoppedEngine && host.ready.value && controller.admission == Admission.OPEN
                 },
+                targetModel = {
+                    val launch = runtimeSnapshot.value.launchConfig
+                    val model = launch.modelName.trim()
+                    if (model.isEmpty()) {
+                        null
+                    } else {
+                        val selected = launch.providerSnapshot?.let { snap ->
+                            snap.profiles.firstOrNull { it.id == snap.selectedId }
+                        }
+                        com.phonedsh.bot.session.BotModelSelection(
+                            provider = "deepseek-official",
+                            model = model,
+                            reasoningEffort = selected?.reasoningEffort?.trim()?.takeIf(String::isNotEmpty),
+                        )
+                    }
+                },
+                onAllTurnsIdle = { triggerPendingConfigReloadIfIdle() },
             )
         }.onSuccess { runtime ->
-            runtime?.let {
-                _botPlatformConfig.value = it.platformConfig
-                it.platformState?.let { state ->
+            if (runtime != null) {
+                _botPlatformConfig.value = runtime.platformConfig
+                _botPlatformStatus.value = BotPlatformStatus.READY
+                runtime.platformState?.let { state ->
                     viewModelScope.launch { state.collect { config -> _botPlatformConfig.value = config } }
                 }
+            } else {
+                _botPlatformStatus.value = BotPlatformStatus.UNAVAILABLE
             }
         }.onFailure { error ->
+            _botPlatformStatus.value = BotPlatformStatus.UNAVAILABLE
             Log.w(TAG_TURN, "Bot platform unavailable: ${error.javaClass.simpleName}: ${error.message}")
         }.getOrNull()
     }
@@ -1982,7 +1917,13 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         if (state is EngineHostState.Running && runningSinceMillis == null) {
             runningSinceMillis = clock.monotonicMillis()
         }
-        val measured = buildNavFacts(hostReadings(), state, handshake, turn, preferenceStore.snapshot())
+        val measured = buildNavFacts(
+            readings = hostReadings(),
+            state = state,
+            handshake = handshake,
+            turn = turn,
+            preferences = preferenceStore.snapshot(),
+        )
         return measured.copy(settings = measured.settings.copy(engineLifecycle = nativeEngineLifecycle()))
     }
 
@@ -2724,6 +2665,43 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         }
     }
 
+    private fun isAnyTurnBusy(): Boolean =
+        turnRunning.get() ||
+            mutableChat.value.running ||
+            (appBotRuntimeDelegate.isInitialized() && appBotRuntime?.hasAnyBusyTurn() == true)
+
+    private val runtimeLaunchHooks: RuntimeLaunchCoordinator.HostHooks by lazy {
+        object : RuntimeLaunchCoordinator.HostHooks {
+            override fun isAnyTurnBusy(): Boolean = this@ProbeEngineViewModel.isAnyTurnBusy()
+            override fun canStartAfterSwap(): Boolean = appForeground && !userStoppedEngine
+            override fun isUserStoppedEngine(): Boolean = userStoppedEngine
+            override fun stopHost() = host.stop()
+            override fun startHost() = host.start()
+            override suspend fun awaitHostReady() { host.ready.first { it } }
+            override fun resetHostFailure() { host.resetFailure() }
+            override suspend fun awaitHostRunning() {
+                host.state.first { it == com.phonedsh.controller.HostState.RUNNING }
+            }
+            override fun cancelChatPreparation() { chatPreparationJob?.cancel() }
+            override fun clearChatError() {
+                mutableChat.update { current ->
+                    if (current.error != null) current.copy(error = null, bannerDismissed = false) else current
+                }
+            }
+            override fun onWorkerReloaded() {
+                if (appBotRuntimeDelegate.isInitialized()) {
+                    appBotRuntime?.onWorkerReloaded()
+                }
+            }
+            override fun onDeferredToForeground() {
+                coldLaunchRequested = false
+                onWorkerReloaded()
+            }
+            override fun onStartAfterSwapMarked() { coldLaunchRequested = true }
+            override fun prepareChatSession() = this@ProbeEngineViewModel.prepareChatSession()
+        }
+    }
+
     init {
         // budgets.md §4 evidence: the raw ceiling and the row it selects. The
         // host prints the row it was given (its `budget tier:` line); this one
@@ -2844,6 +2822,23 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                 }
             }
         }
+        turnScope.launch {
+            mutableChat.map { it.running }.distinctUntilChanged().collect { running ->
+                if (!running) triggerPendingConfigReloadIfIdle()
+            }
+        }
+        viewModelScope.launch {
+            var previousSignedIn: Boolean? = null
+            TonoAccountHost.get(application).facts
+                .map { it.signedIn }
+                .distinctUntilChanged()
+                .collect { signedIn ->
+                    if (previousSignedIn != null && previousSignedIn != signedIn) {
+                        reloadRuntimeConfig(forceReload = true)
+                    }
+                    previousSignedIn = signedIn
+                }
+        }
         if (launchConfig.egressProbe) {
             turnScope.launch { runEgressProbe() }
         }
@@ -2895,51 +2890,34 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                 modelRoute.route != ModelRoute.NONE)
     }
 
+    /**
+     * Re-evaluates the dynamic [RuntimeLaunchSnapshot] from disk/account stores and hot-reloads
+     * the Worker when the effective model/search configuration changed (BUG-AND-712).
+     *
+     * When a turn is in flight, marks [pendingConfigRestart] and restarts smoothly once idle.
+     */
+    internal fun reloadRuntimeConfig(forceReload: Boolean = false) {
+        runtimeLaunch.reloadRuntimeConfig(hooks = runtimeLaunchHooks, forceReload = forceReload)
+    }
+
+    private fun triggerPendingConfigReloadIfIdle() {
+        runtimeLaunch.triggerPendingConfigReloadIfIdle(hooks = runtimeLaunchHooks)
+    }
+
     internal fun restartChatEngine() {
         stopChat()
         chatPreparationJob?.cancel()
-        turnScope.launch {
-            try {
-                host.stop()
-                host.start()
-                withTimeout(HOST_READY_TIMEOUT_MILLIS) { host.ready.first { it } }
-                host.resetFailure()
-                withTimeout(ENGINE_READY_TIMEOUT_MILLIS) {
-                    host.state.first { it == com.phonedsh.controller.HostState.RUNNING }
-                    engine.state.first { it is EngineHostState.Running }
-                }
-                mutableChat.update { it.copy(error = null, bannerDismissed = false) }
-                prepareChatSession()
-            } catch (cancelled: CancellationException) { throw cancelled
-            } catch (failure: Exception) {
+        runtimeLaunch.restartEngine(
+            hooks = runtimeLaunchHooks,
+            onBeforeStart = { userStoppedEngine = false },
+            onFailure = {
                 mutableChat.update { it.copy(error = "引擎还没恢复，请查看运行状态后重试。", bannerDismissed = false) }
-            }
-        }
+            },
+        )
     }
 
-    /**
-     * The one line that records this launch's model route.
-     *
-     * Its counterpart is the Worker's refusal (`plugins/worker-entry/src/model-route.ts`):
-     * the host publishes `PDSH_MODEL_ROUTE`, the Worker refuses on `none`, and
-     * this line is what makes the two halves verifiable in one logcat capture.
-     */
-    private fun modelRouteLine(): String = buildString {
-        append("model route: ").append(modelRoute.route.wire)
-        append(" (Worker env ").append(ModelRouteFact.ENV).append('=')
-        append(modelRoute.route.wire)
-        modelRoute.missing?.let {
-            append(", ").append(ModelRouteFact.MISSING_ENV).append('=').append(it.wire)
-        }
-        append("); ")
-        when (modelRoute.route) {
-            ModelRoute.HOST_EDGE -> append("model requests are answered by the host edge")
-            ModelRoute.DIRECT -> append("the Worker talks to the launch's base URL directly")
-            ModelRoute.NONE -> append(modelRoute.missing!!.sentence)
-                .append(": the Worker refuses model requests locally instead of ")
-                .append("falling back to the public DeepSeek API")
-        }
-    }
+    private fun modelRouteLine(routeFact: ModelRouteFact = modelRoute): String =
+        RuntimeLaunchCoordinator.modelRouteLine(routeFact)
 
     /**
      * The turn-failure text, with this launch's route fact appended when it has none.
@@ -3060,6 +3038,7 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                 if (mutableTurn.value is AppTurnState.Running) {
                     ProbeRecovery.endTurn(getApplication<Application>())
                 }
+                triggerPendingConfigReloadIfIdle()
             }
         }
     }
@@ -3229,21 +3208,27 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     internal fun chatSurfaceState(
         files: List<String> = emptyList(),
         sessionTitles: List<String> = emptyList(),
-    ): ChatScreenState = chatScreenState(
-        ui = mutableChat.value,
-        engineStarted = state.value is EngineHostState.Running && host.state.value != com.phonedsh.controller.HostState.FAILED,
-        providerNeedsKey = modelRoute.route == ModelRoute.NONE,
-        canSend = state.value is EngineHostState.Running && host.state.value != com.phonedsh.controller.HostState.FAILED,
-        canSteer = state.value is EngineHostState.Running && mutableChat.value.workerSessionId != null,
-        enterMode = when (preferenceStore.snapshot().busyEnterMode) {
-            BusyEnterMode.QUEUE -> com.phonedsh.ui.state.EnterMode.QUEUE
-            BusyEnterMode.STEER -> com.phonedsh.ui.state.EnterMode.STEER
-        },
-        lifecycle = nativeEngineLifecycle(),
-        performanceUsage = preferenceStore.snapshot().performanceUsage,
-        files = files,
-        sessionTitles = sessionTitles,
-    )
+    ): ChatScreenState {
+        val currentSnapshot = runtimeSnapshot.value
+        val currentLaunch = currentSnapshot.launchConfig
+        val providerNeedsSetup = currentSnapshot.modelRoute.route == ModelRoute.NONE ||
+            (currentLaunch.modelProxy && currentLaunch.effectiveKeyStatus() == ProviderKeyStatus.NOT_CONFIGURED)
+        return chatScreenState(
+            ui = mutableChat.value,
+            engineStarted = state.value is EngineHostState.Running && host.state.value != com.phonedsh.controller.HostState.FAILED,
+            providerNeedsKey = providerNeedsSetup,
+            canSend = state.value is EngineHostState.Running && host.state.value != com.phonedsh.controller.HostState.FAILED,
+            canSteer = state.value is EngineHostState.Running && mutableChat.value.workerSessionId != null,
+            enterMode = when (preferenceStore.snapshot().busyEnterMode) {
+                BusyEnterMode.QUEUE -> com.phonedsh.ui.state.EnterMode.QUEUE
+                BusyEnterMode.STEER -> com.phonedsh.ui.state.EnterMode.STEER
+            },
+            lifecycle = nativeEngineLifecycle(),
+            performanceUsage = preferenceStore.snapshot().performanceUsage,
+            files = files,
+            sessionTitles = sessionTitles,
+        )
+    }
 
     /** What the person typed. Local state; the page never stores it. */
     internal fun chatDraftChanged(text: String) {
@@ -3353,8 +3338,14 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      * the old name back over a rename.
      */
     internal suspend fun reloadChatMetadata() {
+        val beforeChatId = mutableChat.value.chatId
         runCatching {
             reloadChatMetadataInto(chatStore, mutableSessions, mutableChat)
+        }.onSuccess {
+            if (mutableChat.value.chatId != beforeChatId) {
+                chatSnapshotJob?.cancel()
+                refreshChatSession()
+            }
         }.onFailure {
             mutableSessions.update { snapshot -> snapshot.copy(failure = "会话列表刷新失败，请重试。") }
         }
@@ -3386,6 +3377,12 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     internal val workerReady get() = host.ready
 
     internal fun refreshAutomation() = hostAutomation.refresh()
+
+    /** Refreshes both schedules and live session projection for SessionJobs / SessionSchedules sheets. */
+    internal fun refreshSessionActivity() {
+        hostAutomation.refresh()
+        refreshChatSession(full = true)
+    }
     internal fun handleAutomationAction(action: com.phonedsh.ui.nav.PdshHostAction): Boolean {
         when (action) {
             com.phonedsh.ui.nav.PdshHostAction.RefreshAutomation -> hostAutomation.refresh()
@@ -3803,11 +3800,22 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      * that Worker session id, so selecting it still opens a chat rather than
      * nothing.
      */
-    internal fun openChatSession(chatId: String) {
-        if (mutableChat.value.running) return
-        if (mutableChat.value.chatId == chatId) return
+    internal fun openChatSession(
+        chatId: String,
+        onOpened: (() -> Unit)? = null,
+        onRejected: ((String) -> Unit)? = null,
+    ): String? {
+        sessionSwitchBlockedReason(chatId, mutableChat.value.chatId, mutableChat.value.running)?.let { reason ->
+            onRejected?.invoke(reason)
+            return reason
+        }
+        if (mutableChat.value.chatId == chatId) {
+            onOpened?.invoke()
+            return null
+        }
         val originalChatId = mutableChat.value.chatId
         turnScope.launch {
+            var failureReason: String? = null
             val selected = withContext(Dispatchers.IO) {
                 runCatching {
                     val stored = chatStore.load(chatId)
@@ -3850,9 +3858,25 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                     )
                     check(receipt.outcome is ChatWriteOutcome.Persisted) { "session selection was not confirmed" }
                     record
+                }.onFailure { error ->
+                    LogcatHostLog.warn(
+                        "chat: openChatSession failed session=$chatId (${error.message ?: error.javaClass.simpleName})",
+                    )
+                    failureReason = SWITCH_SESSION_FAILED_MESSAGE
                 }.getOrNull()
-            } ?: return@launch
-            if (mutableChat.value.running || mutableChat.value.chatId != originalChatId) return@launch
+            }
+            if (selected == null) {
+                onRejected?.invoke(failureReason ?: SWITCH_SESSION_FAILED_MESSAGE)
+                return@launch
+            }
+            if (mutableChat.value.running) {
+                onRejected?.invoke(SWITCH_BLOCKED_BY_RUNNING_TURN_MESSAGE)
+                return@launch
+            }
+            if (mutableChat.value.chatId != originalChatId) {
+                onRejected?.invoke(SWITCH_SESSION_FAILED_MESSAGE)
+                return@launch
+            }
             val record = selected
             chatWorkerClaims = chatWorkerClaims + record.workerSessionIds
             mutableChat.value = record.toUiState()
@@ -3860,11 +3884,13 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             // Sends queued for this conversation while another one was open.
             chatSendQueue.requestDelivery()
             mutableSessions.update { it.copy(currentSessionID = chatId) }
+            onOpened?.invoke()
             LogcatHostLog.info(
                 "chat: opened session=$chatId rows=${record.nodes.size} " +
                     "worker=${record.workerSessionId ?: "-"}",
             )
         }
+        return null
     }
 
     /**
@@ -4749,6 +4775,7 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                     }
                     refreshChatSession()
                     persistChat(chatId)
+                    triggerPendingConfigReloadIfIdle()
                 }
             }
         }
@@ -5436,6 +5463,14 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             }
         }
 
+        /**
+         * Syncs the existing process-wide host (if already constructed) with the
+         * freshly installed or persisted [ProbeLaunchConfig] (BUG-AND-712).
+         */
+        internal fun syncExistingHostConfig(forceReload: Boolean = false) {
+            processHost.peek()?.reloadRuntimeConfig(forceReload = forceReload)
+        }
+
         /** Subdirectory of filesDir that owns the WAL (wal.md §1's `xl`). */
         const val WORKSPACE_DIRECTORY = "xl"
 
@@ -5489,7 +5524,35 @@ internal suspend fun reloadChatMetadataInto(
     chat: MutableStateFlow<ChatUiState>,
 ) {
     val records = withContext(Dispatchers.IO) { store.loadAll() }
+    val beforeChatId = chat.value.chatId
     applyChatRecordsTo(records, sessions, chat, syncCurrentTitle = true)
+    val afterChatId = chat.value.chatId
+    if (afterChatId != beforeChatId && afterChatId.isNotEmpty()) {
+        withContext(Dispatchers.IO) {
+            store.selectCurrentSession(
+                id = afterChatId,
+                requestId = com.phonedsh.ui.state.StateRequestId("archive-fallback:${UUID.randomUUID()}"),
+                expectedCurrentId = null,
+            )
+        }
+    }
+}
+
+internal const val SWITCH_BLOCKED_BY_RUNNING_TURN_MESSAGE: String =
+    "当前回合运行中，请先停止后再切换会话"
+
+internal const val SWITCH_SESSION_FAILED_MESSAGE: String =
+    "切换会话失败，请重试"
+
+/** Returns a user-visible refusal reason when switching to [targetChatId] is blocked, or `null` if allowed. */
+internal fun sessionSwitchBlockedReason(
+    targetChatId: String,
+    activeChatId: String,
+    activeChatRunning: Boolean,
+): String? = if (activeChatRunning && targetChatId != activeChatId) {
+    SWITCH_BLOCKED_BY_RUNNING_TURN_MESSAGE
+} else {
+    null
 }
 
 /**
@@ -5510,15 +5573,28 @@ internal fun applyChatRecordsTo(
     val ids = records.map { it.id }.toSet()
     val claims = records.flatMap { it.workerSessionIds }.toSet()
     val active = records.filterNot { it.archived }
+    val live = chat.value
+    val archivedCurrent = live.chatId.isNotEmpty() && !live.running &&
+        records.any { it.id == live.chatId && it.archived }
+    val replacement = if (archivedCurrent) active.firstOrNull() else null
+    if (archivedCurrent) {
+        chat.update { current ->
+            if (current.chatId != live.chatId || current.running) current
+            else replacement?.closeStaleTurns()?.toUiState() ?: ChatUiState()
+        }
+    }
     sessions.update { snapshot -> snapshot.copy(
         waiting = false,
         sessions = mergeSessions(snapshot.sessions.filterNot { it.id in ids || it.id in claims }, active.map { it.listing() }),
         archivedSessions = records.filter { it.archived }.map { it.listing() },
         pinnedSessionIDs = active.filter { it.pinned }.map { it.id }.toSet(),
-        currentSessionID = snapshot.currentSessionID?.takeUnless { id -> records.any { it.id == id && it.archived } },
+        currentSessionID = if (archivedCurrent) {
+            replacement?.id
+        } else {
+            snapshot.currentSessionID?.takeUnless { id -> records.any { it.id == id && it.archived } }
+        },
     ) }
-    if (!syncCurrentTitle) return
-    val live = chat.value
+    if (!syncCurrentTitle || archivedCurrent) return
     val stored = records.firstOrNull { it.id == live.chatId } ?: return
     if (stored.title != live.title) {
         chat.update { current -> if (current.chatId == live.chatId) current.copy(title = stored.title) else current }

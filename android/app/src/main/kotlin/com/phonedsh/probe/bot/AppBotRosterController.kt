@@ -116,11 +116,41 @@ internal class AppBotRosterController(
     fun forgetWorkerAfterErasure() = drivers.values.toList().forEach { it.forgetWorkerAfterErasure() }
 
     @Synchronized
+    fun hasAnyBusyTurn(): Boolean = drivers.values.toList().any { it.hasAnyBusyTurn() }
+
+    @Synchronized
     fun invalidateErasedHistory(botId: String) { drivers[botId]?.invalidateErasedHistory() }
 
     @Synchronized
     fun domainChanged(botId: String?) {
         drivers[botId]?.domainChanged()
+    }
+
+    /**
+     * Persists a newer `lastMessageAt` timestamp for [botId] into [AppBotProfileStore]
+     * and republishes [state] so the Bot drawer immediately reflects recent activity
+     * instead of staying stuck on "还没有消息" (BUG-AND-723).
+     */
+    @Synchronized
+    fun recordMessageActivity(botId: String, timestampMs: Long) {
+        if (timestampMs <= 0L) return
+        val profile = roster.bots.firstOrNull { it.id == botId } ?: return
+        if ((profile.lastMessageAt ?: 0L) >= timestampMs) return
+        val next = roster.copy(
+            bots = roster.bots.map { candidate ->
+                if (candidate.id == botId) {
+                    candidate.copy(
+                        lastMessageAt = timestampMs,
+                        updatedAt = maxOf(candidate.updatedAt, timestampMs),
+                    )
+                } else {
+                    candidate
+                }
+            },
+        )
+        store.write(next)
+        roster = next
+        current.value = platform()
     }
 
     private fun checkedName(raw: String): String = raw.trim().also {

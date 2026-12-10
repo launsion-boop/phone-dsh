@@ -171,13 +171,46 @@ private fun missingComponentDetail(declaration: BackgroundDeclaration, sdkInt: I
         } else if (!declaration.dataSyncType) {
             add("dataSync 前台服务类型")
         }
-        if (!declaration.dataSyncPermission) add("FOREGROUND_SERVICE_DATA_SYNC 权限")
+        if (!declaration.dataSyncPermission) {
+            add(
+                if (sdkInt >= TurnChannel.USER_INITIATED_JOB_MIN_SDK) {
+                    "FOREGROUND_SERVICE_DATA_SYNC 权限"
+                } else {
+                    "FOREGROUND_SERVICE 权限"
+                },
+            )
+        }
         if (sdkInt >= TurnChannel.USER_INITIATED_JOB_MIN_SDK) {
             if (!declaration.jobService) add("UIDT job 服务")
             if (!declaration.userInitiatedPermission) add("RUN_USER_INITIATED_JOBS 权限")
         }
     }
     return "APK 缺少后台组件：" + missing.joinToString("、") + "；回合降级为仅前台"
+}
+
+internal const val PERMISSION_FOREGROUND_SERVICE: String =
+    "android.permission.FOREGROUND_SERVICE"
+internal const val PERMISSION_FOREGROUND_SERVICE_DATA_SYNC: String =
+    "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+internal const val PERMISSION_RUN_USER_INITIATED_JOBS: String =
+    "android.permission.RUN_USER_INITIATED_JOBS"
+
+/**
+ * Checks the foreground-service permission(s) enforced on [sdkInt]:
+ * - API 34+: both `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC`;
+ * - API 28-33: `FOREGROUND_SERVICE` only (`FOREGROUND_SERVICE_DATA_SYNC` did not exist yet);
+ * - API 26-27: no foreground-service permission is required.
+ */
+internal fun hasForegroundServicePermission(
+    sdkInt: Int,
+    holdsPermission: (String) -> Boolean,
+): Boolean = when {
+    sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+        holdsPermission(PERMISSION_FOREGROUND_SERVICE) &&
+            holdsPermission(PERMISSION_FOREGROUND_SERVICE_DATA_SYNC)
+    sdkInt >= Build.VERSION_CODES.P ->
+        holdsPermission(PERMISSION_FOREGROUND_SERVICE)
+    else -> true
 }
 
 /**
@@ -225,7 +258,10 @@ internal object HostBackground {
      * redeclaring them. A duplicated `<service>` in `:app`'s manifest would merge
      * cleanly today and become two sources of truth tomorrow.
      */
-    fun declaration(context: Context): BackgroundDeclaration {
+    fun declaration(
+        context: Context,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): BackgroundDeclaration {
         val packageManager = context.packageManager
         val packageName = context.packageName
         val foreground = serviceInfo(
@@ -234,15 +270,14 @@ internal object HostBackground {
         )
         return BackgroundDeclaration(
             foregroundService = foreground != null,
-            dataSyncType = foreground.hasDataSyncType(),
-            dataSyncPermission = context.holds("android.permission.FOREGROUND_SERVICE_DATA_SYNC"),
+            dataSyncType = foreground.hasDataSyncType(sdkInt),
+            dataSyncPermission = hasForegroundServicePermission(sdkInt) { context.holds(it) },
             jobService = serviceInfo(
                 packageManager,
                 ComponentName(packageName, TurnJobService::class.java.name),
             ) != null,
-            userInitiatedPermission = context.holds(
-                "android.permission.RUN_USER_INITIATED_JOBS",
-            ),
+            userInitiatedPermission = sdkInt >= TurnChannel.USER_INITIATED_JOB_MIN_SDK &&
+                context.holds(PERMISSION_RUN_USER_INITIATED_JOBS),
             stopReceiver = receiverDeclared(
                 packageManager,
                 ComponentName(packageName, TurnStopReceiver::class.java.name),
@@ -358,10 +393,10 @@ internal object HostBackground {
             runCatching { packageManager.getReceiverInfo(name, 0) }.isSuccess
         }
 
-    private fun ServiceInfo?.hasDataSyncType(): Boolean {
+    private fun ServiceInfo?.hasDataSyncType(sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
         // The attribute only exists from API 29; below it the service had no type
         // and the permission model was different, so there is nothing to check.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
+        if (sdkInt < Build.VERSION_CODES.Q) return true
         val service = this ?: return false
         return service.foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC != 0
     }

@@ -69,6 +69,7 @@ fun createDemoEngine(
     bootOverlaySource: BootOverlaySource? = null,
     nativeMcp: NativeMcpServing? = null,
     botMcpEnvironment: (() -> BotMcpEnvironment?)? = null,
+    directModelOrigin: String? = null,
 ): DemoEngine = WebViewEngine(
     context,
     channelHandler,
@@ -82,4 +83,5 @@ fun createDemoEngine(
     bootOverlaySource,
     nativeMcp,
     botMcpEnvironment,
+    directModelOrigin,
 )
