@@ -1419,6 +1419,10 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         )
     }
 
+    private val phoneCapabilityToggleStore: PhoneCapabilityToggleStore by lazy {
+        PhoneCapabilityToggleStore.create(getApplication())
+    }
+
     /** The one registered read-only accelerator bridge shared by Worker and shell-page runs. */
     private val execBridge = HostExec.defaultTools(
         clock = clock,
@@ -1444,6 +1448,9 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
             resolve = { destination -> SshSettingsStore.get(application).resolve(destination) },
         ).registeredTools(),
         ubuntuSessionFactory = ubuntuSessionFactory,
+        phoneCapabilities = com.phonedsh.probe.phonetools.AndroidPhoneTools.create(application) {
+            phoneCapabilityToggleStore
+        },
     )
 
     /**

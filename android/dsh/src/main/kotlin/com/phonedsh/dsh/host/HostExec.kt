@@ -132,15 +132,17 @@ object HostExec {
                 admissionOpen = { controller.admission == Admission.OPEN },
             )
         },
+        phoneCapabilities: PhoneCapabilityDispatcher? = null,
     ): ExecBridge {
         val tools = ArrayList<RegisteredTool>(1 + shellMounts.size)
         // `phone` is one tool with a small catalog: `info` (the device facts,
-        // unchanged) and `ubuntu` (the local Linux environment, L51). The
-        // environment is a host tool, not an accelerator — it writes, so it
-        // stays out of the read-only name set — and the Worker discovers it by
-        // probing `phone ubuntu probe` at boot. A host without this wiring
-        // answers the probe with `unsupported`, so the Agent's `ubuntu` command
-        // does not exist there (127).
+        // unchanged), `ubuntu` (the local Linux environment, L51), and the
+        // injected native `phone.*` capabilities (CAP-01). The environment is a
+        // host tool, not an accelerator — it writes, so it stays out of the
+        // read-only name set — and the Worker discovers it by probing
+        // `phone ubuntu probe` at boot. A host without this wiring answers the
+        // probe with `unsupported`, so the Agent's `ubuntu` command does not
+        // exist there (127).
         tools.add(
             RegisteredTool(
                 PhoneInfoTool.NAME,
@@ -153,6 +155,7 @@ object HostExec {
                         seal = seal,
                         sessionFactory = ubuntuSessionFactory,
                     ),
+                    capabilities = phoneCapabilities,
                 ),
             ),
         )
