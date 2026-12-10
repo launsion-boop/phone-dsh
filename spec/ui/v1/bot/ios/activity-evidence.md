@@ -30,11 +30,14 @@ The projection resolves one sentence for the newest unresolved *visible* call.
    still says why this step serves the task (for example "定位 #174 的合并资料"). It never
    invents a result.
 
-### Model-required per-call activity and bash description (v3.7)
+### Model-facing per-call activity and bash description (v3.7)
 
-The seven host-native work tools `read`, `write`, `edit`, `glob`, `grep`, `web_search` and `web_fetch`
-declare one model-facing required string parameter, `activity`, in the **real Bot-scope
-tool schema**. It is not a prompt-only field and it is not a new wire/event/state field.
+The seven host-native work tools declare one model-facing string parameter, `activity`,
+in the **real Bot-scope tool schema**: required on the five read/search tools (`read`,
+`glob`, `grep`, `web_search`, `web_fetch`), and **optional, recommended**（可选，建议填写）on
+the two file-mutation tools (`write`, `edit`) so omitting `activity` never triggers a
+schema rejection on core file writes. It is not a prompt-only field and it is not a new
+wire/event/state field.
 The value is a short, user-language, task-level progress phrase for this call, following
 the same generation bound as the public sentence (preferring 4–8 characters, about 10 characters, at most 19
 including any interim result). It names this task's object/goal and the current step,
@@ -43,8 +46,11 @@ are valid; `List workspace`, `列出目录`, `定位 notes 资料目录` are not
 fabricates a result.
 
 The Bot-scope shadow copies the original definition, adds `activity` to
-`parameters.properties` with `minLength: 1` and `maxLength: 19`, and clones `parameters.required` with
-`activity` appended; the original definition, its validator and its required list stay
+`parameters.properties` with `minLength: 1` and `maxLength: 19`, and clones `parameters.required`
+— appending `activity` for the five read/search tools while leaving `required` unchanged for
+`write` and `edit` (explicitly omitting the `required` key whenever the resulting list is empty,
+matching `@deepseek-ai/dsh-tools` `defineTool` output and JSON Schema Draft-04 / strict LLM
+providers); the original definition, its validator and its required list stay
 untouched. Its `execute` strips `activity` before calling the original handler, so an old
 call without the field still executes the original handler unchanged; old logs/replays
 without it decode with the documented fallback. It preserves the original step admission: `web_search` /
@@ -69,8 +75,9 @@ Only the exact raw tool names `read`, `write`, `edit`, `glob`, `grep`, `web_sear
 `activity`; a namespaced business tool such as `mcp__other__read` or `mcp__other__write` does not, even though the
 legacy display rule resolves its bare name. Priority for the seven tools is `activity`, then
 the normal same-step public progress, then the short object fallback. The Bot model schema
-requires `activity`; old logs, replayed calls and pre-upgrade clients may omit it and decode
-with the existing public-text/object fallback. Old sessions and clients that do not know the
+requires `activity` on `read`, `glob`, `grep`, `web_search` and `web_fetch`, and declares it
+optional, recommended（可选，建议填写）on `write` and `edit`; calls that omit it (including old
+logs, replayed calls and pre-upgrade clients) decode with the existing public-text/object fallback. Old sessions and clients that do not know the
 field keep working; the handler sees exactly the original arguments. Reconnect re-reads the
 same declared tool list.
 2. **Same-turn, same-step public progress** — the main model's latest meaningful public
@@ -105,7 +112,7 @@ earlier one; the model's next sentence is what carries the previous real result 
 
 - One line: first line, collapse whitespace, trim, strip sentence-final `。！？!?；;，,、.…`.
 - Generation: about 10 characters, at most 19 including result, spaces, digits and
-  punctuation. The five-tool model-facing activity schema uses maxLength 19; bash
+  punctuation. The seven-tool model-facing activity schema uses maxLength 19; bash
   description, Task task_title and public progress follow the same prompt guidance.
 - Legacy/rejected-model-output defense remains 28 CJK / 56 non-CJK in the projection
   and 19 characters plus an ellipsis in the existing UI cleaner. These are compatibility

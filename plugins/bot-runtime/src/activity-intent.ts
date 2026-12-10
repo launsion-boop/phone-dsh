@@ -76,17 +76,22 @@ export function withActivityParameters(
   options: { required?: boolean } = {},
 ): RegisteredTool['parameters'] {
   const root = isRecord(parameters) ? parameters : { type: 'object' }
+  const { required: rawRequired, ...restRoot } = root
   const properties = isRecord(root.properties) ? root.properties : {}
   const requireActivity = options.required !== false
-  // Model-facing required only. Clone the array so the original definition's
+  // Model-facing required only. Always clone so the original definition's
   // validator and required list stay untouched; the wrapper strips activity
   // before the original handler, so calls without it still execute.
-  const required = Array.isArray(root.required) ? [...root.required] : []
+  // Explicitly omit the `required` key whenever the resulting list is empty
+  // (instead of emitting `required: []` or leaking an uncloned source array):
+  // this matches `@deepseek-ai/dsh-tools` `defineTool` output and satisfies
+  // JSON Schema Draft-04 / strict LLM providers that reject empty `required`.
+  const required = Array.isArray(rawRequired) ? [...rawRequired] : []
   if (requireActivity && !required.includes('activity')) required.push('activity')
   return {
-    ...root,
+    ...restRoot,
     type: 'object',
-    ...required.length > 0 ? { required } : {},
+    ...(required.length > 0 ? { required } : {}),
     properties: {
       ...properties,
       activity: {

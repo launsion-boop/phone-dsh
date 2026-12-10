@@ -47,16 +47,17 @@ sentence from an earlier source.
 
 The native schemas are in the pinned DSH checkout under `packages/`; the phone MCP schemas
 are in `Sources/PhoneDSHBot/MCP/BotToolCatalog.swift`. `bash` and `Task` carry required or
-recommended free text; the seven read/write/edit/search tools carry a model-facing required `activity`
-field in the Bot-scope wrapper, then their real object argument as fallback; job and todo
+recommended free text; the five read/search tools (`read`, `glob`, `grep`, `web_search`, `web_fetch`)
+carry a model-facing required `activity` field and `write`/`edit` carry an optional, recommended（可选，建议填写）
+`activity` field in the Bot-scope wrapper, then their real object argument as fallback; job and todo
 have no useful object and use a label only.
 
 | Visible tool | Activity source (existing field) | Action label / notes |
 | --- | --- | --- |
 | `bash` | `description` (required); Bot model description only | intent as-is; fallback `正在运行命令`; never the command text. The Bot wrapper changes only the parameter prose (user language, task object/progress, known result); args/execute/required stay original |
 | `read` | required `activity`; then `file_path` | `activity` as-is; fallback `在翻文件 · <basename>` (`packages/fs/tool-fs/src/read.ts:78-87`) |
-| `write` | required `activity`; then `file_path` | `activity` as-is; stripped before `/identity/register`, `/approval` and handler; fallback `在写文件 · <basename>` (`packages/fs/tool-fs/src/write.ts:74-86`) |
-| `edit` | required `activity`; then `file_path` | `activity` as-is; stripped before `/identity/register`, `/approval` and handler; fallback `在改文件 · <basename>` (`packages/fs/tool-fs/src/edit.ts:86-97`) |
+| `write` | optional, recommended `activity`（可选，建议填写）; then `file_path` | `activity` as-is; stripped before `/identity/register`, `/approval` and handler; fallback `在写文件 · <basename>` (`packages/fs/tool-fs/src/write.ts:74-86`) |
+| `edit` | optional, recommended `activity`（可选，建议填写）; then `file_path` | `activity` as-is; stripped before `/identity/register`, `/approval` and handler; fallback `在改文件 · <basename>` (`packages/fs/tool-fs/src/edit.ts:86-97`) |
 | `str_replace_editor` | `path` | `在改文件 · <basename>`; `command` is not the object and must not create a second verb mapping (`packages/fs/tool-str-replace-editor/src/index.ts:430-470`) |
 | `glob` | required `activity`; then `pattern`, optional `path` | `activity` as-is; fallback `在找文件 · <pattern>` (`packages/fs/tool-fs-search/src/glob.ts:322-334`) |
 | `grep` | required `activity`; then `pattern`, optional `path`/`include` | `activity` as-is; fallback `在搜内容 · <pattern>` + ` · <basename>` when present (`packages/fs/tool-fs-search/src/grep.ts:287-300`) |
@@ -135,8 +136,8 @@ display object.
 
 ## What the prompt must say
 
-The system prompts in both languages must teach the model to fill the declared required
-`activity` on `read`/`write`/`edit`/`glob`/`grep`/`web_search`/`web_fetch`, and to use `bash.description`
+The system prompts in both languages must teach the model to fill the declared
+`activity` field on `read`/`glob`/`grep`/`web_search`/`web_fetch` and note that `activity` on `write`/`edit` is optional, recommended（可选，建议填写）, and to use `bash.description`
 and `Task.task_title`, in the user's current language for one short progress phrase: prefer 4–8 characters, about
 10 characters, at most 19 including any result, spaces, digits and punctuation, made of
 action + this task's short object
