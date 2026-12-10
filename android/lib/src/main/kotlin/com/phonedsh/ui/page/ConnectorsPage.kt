@@ -682,16 +682,6 @@ public fun ConnectorsPage(
                         }
                     }
                 }
-                item(key = "onboarding_hints") {
-                    Column {
-                        SettingsSectionLabel(
-                            title = UiStrings.settingsNativeText(languageId, "接入提示", "Quick start"),
-                        )
-                        SettingsGroupCard {
-                            DiscoverOnboardingHintsCard(languageId = languageId)
-                        }
-                    }
-                }
             } else {
                 item(key = "connectors") {
                     Column {
@@ -1024,62 +1014,6 @@ internal fun connectorStatusBadge(
         }
         DiscoverConnector.QQ_MAIL, DiscoverConnector.NETEASE_MAIL, DiscoverConnector.TENCENT_DOCS ->
             DeviceStatusBadge(false, UiStrings.settingsNativeText(languageId, "打开", "Open"))
-    }
-}
-
-@Composable
-private fun DiscoverOnboardingHintsCard(languageId: String?) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    val hints = listOf(
-        Triple(
-            PdshIcon.WAVEFORM,
-            DiscoverDevice.XIAOZHI_LINK.accentColor,
-            UiStrings.settingsNativeText(
-                languageId,
-                "小智Link：通电后点进去扫蓝牙连接 PhoneAgent-xxxx，连上后自动创建专属 Bot。",
-                "XiaoZhi Link: power on and connect to PhoneAgent-xxxx over Bluetooth to auto-create its Bot.",
-            ),
-        ),
-        Triple(
-            PdshIcon.DESKTOP_COMPUTER,
-            DiscoverDevice.COMPUTER.accentColor,
-            UiStrings.settingsNativeText(
-                languageId,
-                "电脑 / 电视 / SSH：点选对应设备查看分步接入指引，支持扫码配对电脑与局域网发现电视。",
-                "Computer / TV / SSH: tap any device for step-by-step setup, QR pairing, or LAN discovery.",
-            ),
-        ),
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
-                vertical = tokens.spacing.cardInset,
-            ),
-        verticalArrangement = Arrangement.spacedBy(ConnectorsMetrics.aboutHeaderTop),
-    ) {
-        hints.forEach { (icon, tint, text) ->
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(ConnectorsMetrics.aboutHeaderTop),
-            ) {
-                PdshIconView(
-                    icon = icon,
-                    size = HomeMetrics.chromeInset,
-                    tint = tint,
-                    contentDescription = null,
-                    modifier = Modifier.padding(top = tokens.spacing.codeBlockOuterInsetV),
-                )
-                BasicText(
-                    text = text,
-                    style = type.secondary.copy(
-                        color = tokens.colors.textSecondary,
-                    ),
-                )
-            }
-        }
     }
 }
 

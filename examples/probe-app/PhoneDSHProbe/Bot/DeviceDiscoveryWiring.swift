@@ -432,8 +432,11 @@ final class DeviceDiscoveryCoordinator {
         var bleCandidates: [BotDiscoveredCandidateDevice] = []
         if categories.contains(.ble) {
             // Strict supported-protocol-only filter: never include generic nearby
-            // BLE peripherals (headphones, watches, unknown beacons).
-            for device in bleStore.devices where device.state == "未连接" {
+            // BLE peripherals (headphones, watches, unknown beacons). The display
+            // partition keeps the same 「发现」 visibility rule as 蓝牙设备, so a
+            // peripheral hidden there can never surface as a connectable candidate.
+            for device in bleStore.devices
+            where device.state == "未连接" && BluetoothDevicesPage.isVisible(device) {
                 let category: String? = TonoLinkPhoneControlSection.applies(to: device.name)
                     ? "board"
                     : BotDeviceConnectCardBuilder.supportedBLECategory(

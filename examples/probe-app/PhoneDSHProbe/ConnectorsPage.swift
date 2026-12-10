@@ -357,16 +357,27 @@ enum DiscoverConnector: String, CaseIterable, Identifiable, Hashable {
 }
 
 struct ConnectorsPage: View {
+    /// Dismisses the presenting sheet. The Bot header (``bot.discover``), a
+    /// `device_connect` card and every inline 「去对话」 button close the whole
+    /// Discover sheet through this instead of only popping the navigation stack.
+    var onCloseSheet: (() -> Void)? = nil
+
     @Environment(\.workspaceModels) private var workspaceModels
-    @State private var selectedTab: DiscoverTab = .devices
+    @State private var selectedTab: DiscoverTab
     @State private var pushedDevice: DiscoverDevice?
     @State private var pushedConnector: DiscoverConnector?
+    @State private var pushMetalioQRConnect = false
     @State private var bleStore = BLEDeviceStore.shared
     @State private var sshStore = SSHSettingsStore.shared
     @State private var adbConfig = ADBSettings.shared.load()
     @State private var connectorService = MCPConnectorService.shared
     @State private var mailModel = MailConnectorModel.shared
     @State private var discovery = DeviceDiscoveryCoordinator.shared
+
+    init(initialTab: DiscoverTab = .devices, onCloseSheet: (() -> Void)? = nil) {
+        _selectedTab = State(initialValue: initialTab)
+        self.onCloseSheet = onCloseSheet
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -382,10 +393,13 @@ struct ConnectorsPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .presentationCornerRadius(32)
         .navigationDestination(item: $pushedDevice) { device in
-            DiscoverDeviceGuidePage(device: device)
+            DiscoverDeviceGuidePage(device: device, onCloseSheet: onCloseSheet)
         }
         .navigationDestination(item: $pushedConnector) { connector in
             connectorDestination(connector)
+        }
+        .navigationDestination(isPresented: $pushMetalioQRConnect) {
+            MetalioConnectPage(onConnectedToBot: onCloseSheet)
         }
         .onAppear {
             adbConfig = ADBSettings.shared.load()
@@ -449,57 +463,11 @@ struct ConnectorsPage: View {
             }
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)
-
-            Section {
-                onboardingHintCard
-            } header: {
-                sectionHeader(NativeText("接入提示", "Quick start"))
-            }
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
         }
         .homeGroupedList()
         .listSectionSpacing(16)
         .environment(\.defaultMinListRowHeight, 56)
         .accessibilityIdentifier("discover.devices.list")
-    }
-
-    private var onboardingHintCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            hintLine(
-                icon: "waveform.circle.fill",
-                tint: DiscoverDevice.xiaozhiLink.accentColor,
-                text: NativeText("小智Link：通电后点进去扫蓝牙连接 PhoneAgent-xxxx，自动生成专属 Bot；接 USB-C 并开屏幕镜像可操控手机。",
-                                 "XiaoZhi Link: power on and connect to PhoneAgent-xxxx over Bluetooth; add USB-C + Screen Mirroring for screen control.")
-            )
-            hintLine(
-                icon: "book.pages.fill",
-                tint: DiscoverDevice.metalioEInk.accentColor,
-                text: NativeText("Metalio 墨水屏：与手机在同一 Wi-Fi，点「配对连接」后在墨水屏点「允许」即可，无需验证码。",
-                                 "Metalio E-Ink: same Wi-Fi, tap Pair, then Allow on the device — no verification code.")
-            )
-            hintLine(
-                icon: "desktopcomputer",
-                tint: DiscoverDevice.computer.accentColor,
-                text: NativeText("电脑 / 电视 / SSH：点选对应设备查看接入步骤，支持扫码配对电脑与局域网自动发现电视。",
-                                 "Computer / TV / SSH: tap any device for setup steps, QR pairing, or LAN discovery.")
-            )
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func hintLine(icon: String, tint: Color, text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 20, height: 20)
-                .padding(.top, 1)
-            Text(text)
-                .font(.system(size: 13))
-                .foregroundStyle(HomeSpec.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 
     private func deviceStatusBadge(for device: DiscoverDevice) -> (active: Bool, text: String) {
@@ -691,6 +659,7 @@ struct ConnectorsPage: View {
                 case .connected(let botID):
                     if let botID {
                         Button {
+                            onCloseSheet?()
                             Task {
                                 try? await ChatModel.shared.botRuntime?.select(botID)
                             }
@@ -716,7 +685,7 @@ struct ConnectorsPage: View {
                         discovery.connect(candidate: candidate) { route in
                             switch route {
                             case .openMetalioQR:
-                                pushedDevice = .metalioEInk
+                                pushMetalioQRConnect = true
                             case .openLANMCPConnect:
                                 pushedConnector = .mcp
                             case .directADB, .directBLE:
@@ -1700,7 +1669,7 @@ private struct DiscoverDeviceGuidePage: View {
                     bleStore.devices.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
                 }
                 let displayBoard = bleMatch?.name ?? resolvedBoard ?? NativeText("小智Link", "XiaoZhi Link")
-                let botName = rosterNameByID[botID] ?? DeviceBotText.boardName
+                let botName = rosterNameByID[botID] ?? DeviceBotText.boardName(bleName: displayBoard)
                 let isOnline = (bleMatch?.state == "已连接")
                     || (voiceBoard != nil && voiceBoard!.caseInsensitiveCompare(displayBoard) == .orderedSame)
                 seenBoards.insert(displayBoard.lowercased())
@@ -1726,7 +1695,7 @@ private struct DiscoverDeviceGuidePage: View {
                 guard !seenBoards.contains(dev.name.lowercased()) else { continue }
                 seenBoards.insert(dev.name.lowercased())
                 let botID = registry.tonoLinkBotID(forBoardName: dev.name)
-                let botName = botID.flatMap { rosterNameByID[$0] } ?? DeviceBotText.boardName
+                let botName = botID.flatMap { rosterNameByID[$0] } ?? DeviceBotText.boardName(bleName: dev.name)
                 let isOnline = dev.state == "已连接"
                     || (voiceBoard != nil && voiceBoard!.caseInsensitiveCompare(dev.name) == .orderedSame)
                 units.append(
