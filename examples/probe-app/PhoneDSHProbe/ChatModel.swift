@@ -1640,10 +1640,14 @@ final class ChatModel {
         }
     }
 
-    /// Retry the Bot half after a visible disconnect. A running Host is
-    /// rebound; without a Host the normal engine start is attempted again.
+    /// Retry the Bot half after a visible disconnect. When the engine needs a
+    /// user-acknowledged reset (including when a failed resume still holds the
+    /// old Host), restart the engine instead of rebinding the dead Host;
+    /// otherwise rebind a running Host or attempt a normal engine start.
     func retryBotRuntime() async {
-        if let composition = botLaunch?.composition, host != nil {
+        if engineNeedsReset {
+            await restartEngine()
+        } else if let composition = botLaunch?.composition, host != nil {
             await composition.retry()
             botRuntimeState = composition.state
         } else {
