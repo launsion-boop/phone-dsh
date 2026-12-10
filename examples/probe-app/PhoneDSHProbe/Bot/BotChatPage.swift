@@ -59,6 +59,8 @@ struct BotChatPage: View {
     @State private var composerDockHeight: CGFloat = 0
     /// Bumped by the send button so the transcript can scroll after layout.
     @State private var sendScrollTick = 0
+    /// The Main Bot welcome card is dismissible for this page's lifetime.
+    @State private var welcomeDeviceCardDismissed = false
     /// A haptic turn is one this page sent; opening history must stay quiet.
     @State private var hapticTurnActive = false
     /// One coalesced autoscroll at a time. A streamed answer changes its
@@ -750,6 +752,25 @@ struct BotChatPage: View {
             transcriptRow(row)
                 .id(row.id)
         }
+        if !isEmpty && shouldShowDeviceWelcomeCard {
+            BotContentWidth {
+                BotDeviceWelcomeCard(
+                    onScanNearby: { onConnectDevice() },
+                    onChatConnect: {
+                        sendScrollTick &+= 1
+                        model.send(text: NativeText("帮我扫描附近可以连接的设备", "Scan nearby devices I can connect"))
+                    },
+                    onDismiss: {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            welcomeDeviceCardDismissed = true
+                        }
+                    }
+                )
+            }
+            .padding(.horizontal, HomeSpec.contentInset)
+            .padding(.vertical, HomeSpec.blockGap / 2)
+            .id("bot-device-welcome-card")
+        }
         if let handoff = builtInBrowser.activeHandoff, !builtInBrowser.isPresented {
             BotContentWidth {
                 BrowserHandoffChatCard(
@@ -962,11 +983,29 @@ struct BotChatPage: View {
     }
 
     private var isEmpty: Bool {
-        model.displayRows.isEmpty && model.streamingText == nil && model.live == nil
+        model.displayRows.isEmpty && !hasVisibleLiveContent
+    }
+
+    private var hasVisibleLiveContent: Bool {
+        if let streamingText = model.streamingText, BotAnswerBubbleContent.hasContent(streamingText) {
+            return true
+        }
+        guard let live = model.live else { return false }
+        if BotAnswerBubbleContent.hasContent(live.buffer) {
+            return true
+        }
+        return live.segments.contains { segment in
+            if case .text(let text) = segment {
+                return BotAnswerBubbleContent.hasContent(text)
+            }
+            return false
+        }
     }
 
     private var emptyState: some View {
         let hardwareSpec = HardwareAvatarSpec.forBot(botID: model.context.botID, botName: model.botName)
+        let welcome = hardwareSpec.map { hardwareBotWelcome(for: $0.brand) }
+
         return VStack(spacing: 12) {
             if let hardwareSpec {
                 HardwareAvatarView(spec: hardwareSpec, size: 76, circular: true)
@@ -974,17 +1013,163 @@ struct BotChatPage: View {
                 BotFishView(state: model.fishState, size: 96, appearance: model.appearance,
                             crowned: isMainBot, allowsPoke: true, reaction: model.reaction)
             }
-            Text("嗨，我是 \(model.botName)")
-                .botFont(size: 15, lineHeight: 22, weight: .semibold, style: .body)
+            Text(NativeText("嗨，我是 \(localizedBotName)", "Hi, I'm \(localizedBotName)"))
+                .botFont(size: welcome != nil ? 18 : 15, lineHeight: welcome != nil ? 25 : 22, weight: .semibold, style: .body)
                 .foregroundStyle(HomeSpec.textPrimary)
-            Text("我可以处理任务、整理文件和查找资料。\n想让我帮你做什么？")
-                .botFont(size: 13, lineHeight: 18, style: .body)
+            Text(
+                welcome?.description ?? (
+                    model.context.botID == BotProfile.deviceHubPresetID
+                        ? NativeText(
+                            BotProfile.deviceHubDefaultDescription,
+                            "Discover, pair, and manage your nearby smart hardware."
+                        )
+                        : NativeText(
+                            "我可以处理任务、整理文件和查找资料。\n想让我帮你做什么？",
+                            "I can handle tasks, organize files, and look things up.\nWhat can I help you with?"
+                        )
+                )
+            )
+                .botFont(size: 13.5, lineHeight: 20, style: .body)
                 .foregroundStyle(HomeSpec.textSecondary)
                 .multilineTextAlignment(.center)
+                .frame(maxWidth: 296)
+
+            if let prompts = welcome?.prompts, !prompts.isEmpty {
+                hardwarePromptGrid(prompts)
+                    .padding(.top, 6)
+            } else if shouldShowDeviceWelcomeCard {
+                BotDeviceWelcomeCard(
+                    onScanNearby: { onConnectDevice() },
+                    onChatConnect: {
+                        sendScrollTick &+= 1
+                        model.send(text: NativeText("帮我扫描附近可以连接的设备", "Scan nearby devices I can connect"))
+                    },
+                    onDismiss: {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            welcomeDeviceCardDismissed = true
+                        }
+                    }
+                )
+                .frame(maxWidth: 320)
+                .padding(.top, 8)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, HomeSpec.contentInset)
         .padding(.vertical, 24)
+    }
+
+    private var localizedBotName: String {
+        model.botName
+    }
+
+    /// Main Bot / device-hub welcome card: only when no device is bound yet and the
+    /// user has not started a turn. Rendered inside the transcript, never as a banner.
+    private var shouldShowDeviceWelcomeCard: Bool {
+        guard !welcomeDeviceCardDismissed,
+              model.runningTurnID == nil,
+              !model.displayRows.contains(where: { $0.role == "user" }) else {
+            return false
+        }
+        if model.context.botID == BotProfile.deviceHubPresetID {
+            return true
+        }
+        guard isMainBot else { return false }
+        #if canImport(PhoneDSHBLE) && canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+        let discovery = DeviceDiscoveryCoordinator.shared
+        return !discovery.isDeviceBot(model.context.botID) && discovery.boundDeviceCount == 0
+        #else
+        return false
+        #endif
+    }
+
+    private func hardwarePromptGrid(_ prompts: [String]) -> some View {
+        let rows: [[String]] = stride(from: 0, to: prompts.count, by: 2).map { start in
+            Array(prompts[start..<min(start + 2, prompts.count)])
+        }
+        return VStack(spacing: 8) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 8) {
+                    ForEach(row, id: \.self) { prompt in
+                        hardwarePromptChip(prompt)
+                    }
+                }
+            }
+        }
+    }
+
+    private func hardwarePromptChip(_ prompt: String) -> some View {
+        Button {
+            sendScrollTick &+= 1
+            model.send(text: prompt)
+        } label: {
+            Text(prompt)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(HomeSpec.textPrimary)
+                .lineLimit(1)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 8)
+                .background(HomeSpec.surface, in: Capsule())
+                .overlay(Capsule().stroke(HomeSpec.borderList, lineWidth: 0.75))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func hardwareBotWelcome(for brand: HardwareAvatarBrand) -> (description: String, prompts: [String]) {
+        switch brand {
+        case .espressif:
+            return (
+                description: NativeText(
+                    "已连上你的 Metalio 墨水屏。直接告诉我你想做的墨水屏应用，我来写 C 代码、离线编译成 ELF 并无线安装到设备。",
+                    "Connected to your Metalio E-Ink 4 Plus. Tell me what e-ink app you'd like — I'll write C, compile an ESP32 ELF offline, and install it wirelessly."
+                ),
+                prompts: [
+                    NativeText("看看墨水屏里装了哪些应用", "List installed Metalio apps"),
+                    NativeText("帮我写个墨水屏番茄钟应用", "Build a Pomodoro e-ink app"),
+                    NativeText("做一个墨水屏电子木鱼", "Make a wooden fish counter app"),
+                    NativeText("查看墨水屏剩余存储", "Check Metalio storage"),
+                ]
+            )
+        case .xiaozhiLink:
+            return (
+                description: NativeText(
+                    "已连上你的小智Link 硬件。你可以直接语音唤醒我，或在对话里控制灯效、查看板子状态与联动手机。",
+                    "Connected to your XiaoZhi Link. Wake me by voice or ask me to control lighting, inspect status, and assist on your phone."
+                ),
+                prompts: [
+                    NativeText("打开呼吸灯效", "Turn on breathing LED"),
+                    NativeText("查一下当前连接状态", "Check connection status"),
+                    NativeText("看看板子支持哪些工具", "List board tools"),
+                    NativeText("测试一次语音播报", "Run a voice prompt test"),
+                ]
+            )
+        case .androidTV:
+            return (
+                description: NativeText(
+                    "已连上你的 Android 电视。可以直接让我打开应用、调整音量，或用体感遥控操作电视。",
+                    "Connected to your Android TV. Ask me to open apps, change volume, or drive it with motion remote."
+                ),
+                prompts: [
+                    NativeText("打开 Netflix", "Open Netflix"),
+                    NativeText("把音量调大一点", "Turn the volume up"),
+                    NativeText("看看电视上装了哪些应用", "List installed TV apps"),
+                    NativeText("打开体感遥控", "Open motion remote"),
+                ]
+            )
+        default:
+            return (
+                description: NativeText(
+                    "我是你的专属硬件助手，可以直接帮你查看设备状态、控制外设并联动手机任务。",
+                    "I'm your dedicated hardware assistant. Ask me to check status, control your device, or run tasks on your phone."
+                ),
+                prompts: [
+                    NativeText("查看当前设备状态", "Check device status"),
+                    NativeText("重新连接一次", "Reconnect the device"),
+                    NativeText("这台设备能做什么", "What can this device do"),
+                    NativeText("帮我管理已绑定设备", "Manage bound devices"),
+                ]
+            )
+        }
     }
 
     private var resolvedCardActions: BotCardActions {
@@ -1977,8 +2162,76 @@ private final class BotTranscriptScrollRequest {
 private extension BotChatPage {
     func resolvedDeviceConnectActions(_ base: BotCardActions) -> BotCardActions {
         var actions = base
-        if actions.selectBot == nil { actions.selectBot = onSelectBot }
-        if actions.openDeviceDiscover == nil { actions.openDeviceDiscover = onConnectDevice }
+        actions.selectBot = onSelectBot
+        actions.openDiscoverDevices = onConnectDevice
         return actions
+    }
+}
+
+/// Main Bot initial welcome-stream card (`spec/ui/v1/pages/bot-chat.md`).
+/// Rendered strictly inside `transcriptContent`, never as a floating banner.
+private struct BotDeviceWelcomeCard: View {
+    var onScanNearby: () -> Void
+    var onChatConnect: () -> Void
+    var onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                Text(NativeText("连接你的设备", "Connect your devices"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                Spacer(minLength: 8)
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .background(HomeSpec.userBubble, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -10)
+                .padding(.trailing, -10)
+                .accessibilityLabel(NativeText("关闭引导卡", "Dismiss card"))
+                .accessibilityIdentifier("bot.chat.welcome.device_card.dismiss")
+            }
+
+            HStack(spacing: 8) {
+                Button(action: onScanNearby) {
+                    Text(NativeText("打开设备列表", "Open device list"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(HomeSpec.primaryButton, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("bot.chat.welcome.scan_devices")
+
+                Button(action: onChatConnect) {
+                    Text(NativeText("对话连接", "Connect in chat"))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(HomeSpec.userBubble, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("bot.chat.welcome.chat_connect")
+            }
+        }
+        .padding(12)
+        .background(HomeSpec.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(HomeSpec.borderList, lineWidth: 0.75)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("bot.chat.welcome.device_card")
     }
 }

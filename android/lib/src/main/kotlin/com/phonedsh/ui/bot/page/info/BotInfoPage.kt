@@ -99,6 +99,21 @@ import com.phonedsh.ui.theme.PdshDialog
 internal enum class BotInfoRoute { ROOT, MEMORY, ROUTINES, APPROVALS, GRANTS }
 
 /**
+ * Single-device hardware connection summary rendered inside a hardware-bound Bot's
+ * Info page (1 Bot <-> 1 hardware unit; the offline CTA is always "重新连接", no scanning copy).
+ */
+@androidx.compose.runtime.Immutable
+public data class BotHardwareConnectionInfo(
+    public val hardwareLabel: String,
+    public val deviceKey: String,
+    public val online: Boolean,
+    public val reconnecting: Boolean = false,
+    public val errorMessage: String? = null,
+    public val detailSummary: String = "",
+    public val onReconnect: (() -> Unit)? = null,
+)
+
+/**
  * Bot 信息.
  *
  * @param state the one load result plus the three independent section states.
@@ -137,6 +152,10 @@ public fun BotInfoPage(
     botId: String = "",
     backLevel: com.phonedsh.ui.nav.PdshBackLevel? = null,
     readPresence: (suspend () -> com.phonedsh.ui.bot.state.RoutinePresence?)? = null,
+    /** Hardware connection card for a hardware-bound Bot (1 Bot <-> 1 device). */
+    hardwareConnection: BotHardwareConnectionInfo? = null,
+    /** Opens the TV motion remote for a bound Android TV Bot. */
+    onOpenTvMotionController: (() -> Unit)? = null,
 ) {
     var route by remember(initialSection) {
         mutableStateOf(initialSection?.toRoute() ?: BotInfoRoute.ROOT)
@@ -171,6 +190,8 @@ public fun BotInfoPage(
             onRefresh = refresh,
             onOpen = { route = it },
             modifier = modifier,
+            hardwareConnection = hardwareConnection,
+            onOpenTvMotionController = onOpenTvMotionController,
         )
 
         BotInfoRoute.MEMORY -> BotInfoMemoryPage(
@@ -226,6 +247,8 @@ private fun BotInfoRoot(
     onRefresh: () -> Unit,
     onOpen: (BotInfoRoute) -> Unit,
     modifier: Modifier,
+    hardwareConnection: BotHardwareConnectionInfo? = null,
+    onOpenTvMotionController: (() -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -315,6 +338,37 @@ private fun BotInfoRoot(
                             showsPreview = false,
                         )
                     }
+                }
+            }
+            if (hardwareConnection != null) {
+                item(key = "hardwareConnection") {
+                    BotInfoHardwareConnectionSection(info = hardwareConnection)
+                }
+            }
+            if (onOpenTvMotionController != null) {
+                item(key = "tvMotionController") {
+                    SessionSectionLabel(com.phonedsh.ui.i18n.pdshText("电视控制", "TV controls"))
+                    SettingsGroupCard {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(role = Role.Button, onClick = onOpenTvMotionController)
+                                .padding(horizontal = tokens.geometry.pageOuterMarginH)
+                                .testTag("bot.info.tvMotionController"),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            BasicText(
+                                text = com.phonedsh.ui.i18n.pdshText("电视遥控", "TV Remote"),
+                                style = type.homeBody.copy(color = tokens.colors.textPrimary),
+                            )
+                        }
+                    }
+                }
+            }
+            if (isHardwareBot && hardwareAvatar?.brand == com.phonedsh.ui.icon.HardwareAvatarBrand.XIAOZHI_LINK) {
+                item(key = "xiaozhiLinkConsole") {
+                    BotInfoXiaoZhiLinkConsoleSection(botId = botId)
                 }
             }
             item(key = "presence") {
@@ -1084,4 +1138,269 @@ private fun BotInfoSection.toRoute(): BotInfoRoute = when (this) {
     BotInfoSection.ROUTINES -> BotInfoRoute.ROUTINES
     BotInfoSection.APPROVALS -> BotInfoRoute.APPROVALS
     BotInfoSection.GRANTS -> BotInfoRoute.GRANTS
+}
+
+private data class BotInfoXiaoZhiLinkExtensionItem(
+    val key: String,
+    val icon: PdshIcon,
+    val tint: Color,
+    val title: String,
+    val subtitle: String,
+    val checked: Boolean,
+    val onToggle: (Boolean) -> Unit,
+)
+
+@Composable
+private fun BotInfoHardwareConnectionSection(
+    info: BotHardwareConnectionInfo,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
+    fun t(zh: String, en: String): String = if (isEnglish) en else zh
+    val amberInk = Color(0xFFD97706)
+
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag(BotInfoTags.HARDWARE_CARD),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SessionSectionLabel(t("硬件连接", "Hardware connection"))
+        SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (info.online) tokens.colors.success else amberInk),
+                    )
+                    BasicText(
+                        text = info.hardwareLabel.ifBlank { info.deviceKey },
+                        style = type.homeBody.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.colors.textPrimary,
+                        ),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    BasicText(
+                        text = if (info.online) {
+                            t("已连接", "Connected")
+                        } else if (info.reconnecting) {
+                            t("正在重新连接…", "Reconnecting…")
+                        } else {
+                            t("已离线", "Offline")
+                        },
+                        style = type.caption.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (info.online) tokens.colors.success else tokens.colors.textSecondary,
+                        ),
+                    )
+                }
+                if (info.detailSummary.isNotBlank()) {
+                    BasicText(
+                        text = info.detailSummary,
+                        style = type.caption.copy(
+                            fontSize = 13.sp,
+                            color = tokens.colors.textSecondary,
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!info.online && info.onReconnect != null) {
+                    com.phonedsh.ui.surface.HomePrimaryAction(
+                        label = if (info.reconnecting) {
+                            t("正在重新连接…", "Reconnecting…")
+                        } else {
+                            t("重新连接", "Reconnect")
+                        },
+                        onClick = { if (!info.reconnecting) info.onReconnect.invoke() },
+                        tag = BotInfoTags.HARDWARE_RECONNECT,
+                    )
+                }
+                val errorText = info.errorMessage?.takeIf { it.isNotBlank() }
+                if (errorText != null) {
+                    BasicText(
+                        text = errorText,
+                        style = type.caption.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = tokens.colors.danger,
+                        ),
+                        modifier = Modifier.testTag(BotInfoTags.HARDWARE_ERROR),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotInfoXiaoZhiLinkConsoleSection(botId: String = "") {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
+    fun t(zh: String, en: String): String = if (isEnglish) en else zh
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) {
+        runCatching { context.getSharedPreferences("pdsh_xiaozhi_link_ext", android.content.Context.MODE_PRIVATE) }.getOrNull()
+    }
+    val keyPrefix = if (botId.isNotBlank()) "${botId}_" else ""
+    fun readBool(key: String, defaultValue: Boolean): Boolean {
+        val p = prefs ?: return defaultValue
+        val scoped = keyPrefix + key
+        return when {
+            keyPrefix.isNotEmpty() && p.contains(scoped) -> p.getBoolean(scoped, defaultValue)
+            p.contains(key) -> p.getBoolean(key, defaultValue)
+            else -> defaultValue
+        }
+    }
+    var aiCallEnabled by remember(prefs, keyPrefix) { mutableStateOf(readBool("ai_call", false)) }
+    var callSummaryEnabled by remember(prefs, keyPrefix) { mutableStateOf(readBool("call_summary", false)) }
+    var voiceWakeEnabled by remember(prefs, keyPrefix) { mutableStateOf(readBool("voice_wake", true)) }
+    var phoneControlEnabled by remember(prefs, keyPrefix) { mutableStateOf(readBool("phone_control", true)) }
+
+    fun persist(key: String, value: Boolean) {
+        runCatching { prefs?.edit()?.putBoolean(keyPrefix + key, value)?.apply() }
+    }
+
+    val rows = listOf(
+        BotInfoXiaoZhiLinkExtensionItem(
+            key = "ai_call",
+            icon = PdshIcon.DEVICE,
+            tint = Color(0xFF29AD6B),
+            title = t("AI 打电话", "AI Calling"),
+            subtitle = t(
+                "允许小智Link 帮你接管通话、外呼订座或查问并实时总结",
+                "Let XiaoZhi Link handle or place calls with live voice & summary",
+            ),
+            checked = aiCallEnabled,
+            onToggle = { next ->
+                aiCallEnabled = next
+                persist("ai_call", next)
+            },
+        ),
+        BotInfoXiaoZhiLinkExtensionItem(
+            key = "call_summary",
+            icon = PdshIcon.AUDIO_WAVEFORM,
+            tint = Color(0xFFE67D2E),
+            title = t("通话转写与摘要", "Call transcript & summary"),
+            subtitle = t(
+                "通过小智Link 硬件拾音自动整理通话要点并存入记忆",
+                "Transcribe call audio via Link hardware and save key notes",
+            ),
+            checked = callSummaryEnabled,
+            onToggle = { next ->
+                callSummaryEnabled = next
+                persist("call_summary", next)
+            },
+        ),
+        BotInfoXiaoZhiLinkExtensionItem(
+            key = "voice_wake",
+            icon = PdshIcon.SPEAKER,
+            tint = Color(0xFF297AF5),
+            title = t("「你好小智」语音唤醒", "\"Hi XiaoZhi\" voice wake"),
+            subtitle = t(
+                "保持后台蓝牙语音监听，喊一声直接开启对话",
+                "Keep background BLE wake-word listening active",
+            ),
+            checked = voiceWakeEnabled,
+            onToggle = { next ->
+                voiceWakeEnabled = next
+                persist("voice_wake", next)
+            },
+        ),
+        BotInfoXiaoZhiLinkExtensionItem(
+            key = "phone_control",
+            icon = PdshIcon.DEVICE,
+            tint = Color(0xFF735CE0),
+            title = t("屏幕镜像与手机操控", "Screen mirror & phone control"),
+            subtitle = t(
+                "插入手机插口并开启操控后，允许小智识别屏幕并代为点按",
+                "Allow on-screen viewing and touch actions while plugged in",
+            ),
+            checked = phoneControlEnabled,
+            onToggle = { next ->
+                phoneControlEnabled = next
+                persist("phone_control", next)
+            },
+        ),
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SessionSectionLabel(t("Link 控制台 · 扩展能力", "Link Console · Extensions"))
+        SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                rows.forEachIndexed { index, item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Switch) { item.onToggle(!item.checked) }
+                            .testTag("bot.info.xiaozhiLink.ext.${item.key}")
+                            .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(item.tint.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PdshIconView(
+                                icon = item.icon,
+                                size = 16.dp,
+                                tint = item.tint,
+                                contentDescription = null,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            BasicText(
+                                text = item.title,
+                                style = type.body.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = tokens.colors.textPrimary,
+                                ),
+                            )
+                            BasicText(
+                                text = item.subtitle,
+                                style = type.caption.copy(
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp,
+                                    color = tokens.colors.textSecondary,
+                                ),
+                            )
+                        }
+                        com.phonedsh.ui.surface.SettingsSwitch(checked = item.checked)
+                    }
+                    if (index < rows.lastIndex) {
+                        com.phonedsh.ui.surface.SettingsHairline(
+                            modifier = Modifier.padding(
+                                start = tokens.geometry.pageOuterMarginH + 42.dp,
+                                end = tokens.geometry.pageOuterMarginH,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

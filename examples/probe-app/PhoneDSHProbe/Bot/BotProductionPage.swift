@@ -411,6 +411,8 @@ struct BotProductionPage: View {
         self.onOpenSettings = onOpenSettings
     }
     @State private var infoRequest: BotInfoPresentationRequest?
+    @State private var showTVMotionController = false
+    @State private var tvMotionEndpoint: (host: String, port: UInt16)?
     @State private var showDeviceConnections = false; @State private var deviceConnectSheet: BotDeviceConnectSheetTarget?
     @State private var deviceCoordinator = DeviceSessionCoordinator.shared
 
@@ -480,9 +482,22 @@ struct BotProductionPage: View {
                 BotInfoPage(model: info, isMainBot: hub.selectedIsMainBot,
                             initialSection: request.section,
                             highlightRoutineID: request.routineID,
-                            onDelete: { try await hub.deleteBot(botID) })
+                            onDelete: { try await hub.deleteBot(botID) },
+                            onOpenTVMotionController: DeviceBotRegistry.shared.isAndroidTVBot(botID) ? {
+                                tvMotionEndpoint = DeviceBotRegistry.shared.androidTVEndpoint(forBot: botID)
+                                infoRequest = nil
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                    showTVMotionController = true
+                                }
+                            } : nil)
                     .homeSheetChrome()
             }
+        }
+        .fullScreenCover(isPresented: $showTVMotionController) {
+            TVMotionControllerView(
+                initialHost: tvMotionEndpoint?.host,
+                initialPort: tvMotionEndpoint.map { Int($0.port) }
+            )
         }
         .task {
             if hub.chatModel == nil { await hub.connect(chat: chat) }
@@ -757,6 +772,7 @@ private struct BotAppearanceSheet: View {
 private enum BotDeviceConnectSheetTarget: String, Identifiable {
     case adb
     case bluetooth
+    case metalio
     case mcp
 
     var id: String { rawValue }
@@ -773,6 +789,8 @@ private struct BotDeviceConnectSheetModifier: ViewModifier {
                     AndroidADBSettingsPage()
                 case .bluetooth:
                     BluetoothDevicesPage()
+                case .metalio:
+                    MetalioConnectPage()
                 case .mcp:
                     MCPSettingsPage()
                 }
@@ -791,27 +809,17 @@ private extension BotProductionPage {
                 catch { report(error) }
             }
         }
-        actions.connectDeviceCandidate = { action in
-            switch action.route {
-            case .directADB:
-                deviceConnectSheet = .adb
-            case .directBLE:
-                deviceConnectSheet = .bluetooth
-            case .openMetalioQR, .openLANMCPConnect:
-                deviceConnectSheet = .mcp
-            }
-        }
-        actions.rescanDeviceConnect = { row in
-            await hub.refreshDeviceConnectCard(row: row)
-        }
         actions.openManualADB = {
             deviceConnectSheet = .adb
         }
-        actions.openBluetoothSettings = {
-            deviceConnectSheet = .bluetooth
-        }
-        actions.openDeviceDiscover = {
+        actions.openDiscoverDevices = {
             showDeviceConnections = true
+        }
+        actions.openMetalioConnectQR = {
+            deviceConnectSheet = .metalio
+        }
+        actions.openLANMCPConnect = {
+            deviceConnectSheet = .mcp
         }
         return actions
     }

@@ -179,6 +179,11 @@ public class AndroidDeviceBotRegistry(
             ) {
                 keysToRemove.add(DeviceBotKey.METALIO)
             }
+            if (DeviceBotKey.androidTvDeviceId(targetKey) != null &&
+                store.bindings[DeviceBotKey.ANDROID_TV] == boundBot
+            ) {
+                keysToRemove.add(DeviceBotKey.ANDROID_TV)
+            }
             DeviceBotKey.tonolinkName(targetKey)?.let { boardName ->
                 markBoardDisconnected(boardName)
                 store.bindings.entries
@@ -250,6 +255,69 @@ public class AndroidDeviceBotRegistry(
             }
         }
         return outcome
+    }
+
+    // MARK: Android TV / LAN ADB Device Bot (1 TV <-> 1 Dedicated Bot)
+
+    /** Bot id bound to a specific Android TV [deviceId], if any. */
+    public fun androidTvBotId(deviceId: String): String? {
+        val key = DeviceBotKey.androidTv(deviceId) ?: return null
+        return store.bindings[key]
+    }
+
+    /** Legacy/convenience lookup: Bot id bound to `adb:tv` or the first scoped Android TV. */
+    public fun androidTvBotId(): String? =
+        store.bindings[DeviceBotKey.ANDROID_TV] ?: allAndroidTvBotIds().firstOrNull()
+
+    /** All distinct Bot ids bound to any Android TV (`adb:tv` / `adb:tv:*`) key. */
+    public fun allAndroidTvBotIds(): List<String> =
+        store.bindings.entries
+            .filter { (key, _) -> DeviceBotKey.isAndroidTvKey(key) }
+            .sortedBy { it.key }
+            .map { it.value }
+            .distinct()
+
+    /** Android TV / LAN ADB Device Bot: true when [botId] is bound to any `adb:tv` / `adb:tv:*` key. */
+    public fun isAndroidTvBot(botId: String): Boolean =
+        keys(botId).any { DeviceBotKey.isAndroidTvKey(it) }
+
+    /** Returns the scoped Android TV device id bound to [forBot], if any. */
+    public fun androidTvDeviceId(forBot: String): String? =
+        keys(forBot).firstNotNullOfOrNull { DeviceBotKey.androidTvDeviceId(it) }
+
+    /**
+     * Idempotently creates or returns the dedicated Bot for one Android TV (`adb:tv:<deviceId>`).
+     * Migrates the legacy `adb:tv` alias ONLY if no other scoped `adb:tv:*` key is already bound.
+     */
+    public suspend fun ensureAndroidTvBot(deviceId: String, label: String? = null): String? {
+        val key = DeviceBotKey.androidTv(deviceId) ?: return null
+        val hasOtherScopedKey = store.bindings.keys.any { existingKey ->
+            existingKey != key && DeviceBotKey.androidTvDeviceId(existingKey) != null
+        }
+        val alias = if (!hasOtherScopedKey && DeviceBotKey.ANDROID_TV in store.bindings) {
+            DeviceBotKey.ANDROID_TV
+        } else {
+            null
+        }
+        val request = DeviceBotRequest(
+            key = key,
+            rawName = DeviceBotText.androidTvName(label?.takeIf { it.isNotBlank() } ?: deviceId),
+            description = DeviceBotText.ANDROID_TV_DESCRIPTION,
+            alias = alias,
+        )
+        run(request, trackConnection = false)
+        return store.bindings[key]
+    }
+
+    /** Legacy no-arg overload: idempotently creates or returns the `adb:tv` Bot id. */
+    public suspend fun ensureAndroidTvBot(): String? {
+        val request = DeviceBotRequest(
+            key = DeviceBotKey.ANDROID_TV,
+            rawName = DeviceBotText.ANDROID_TV_RAW_NAME,
+            description = DeviceBotText.ANDROID_TV_DESCRIPTION,
+        )
+        run(request, trackConnection = false)
+        return store.bindings[DeviceBotKey.ANDROID_TV]
     }
 
     // MARK: Metalio E-Ink 4 Plus Device Bot (1 Device <-> 1 Dedicated Bot)

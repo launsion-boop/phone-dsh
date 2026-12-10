@@ -32,6 +32,16 @@ public object BotChatTags {
     public const val AGENT_COMM_ROW: String = "bot.agent-comm.row"
 
     public const val CARD_SETTLED: String = "bot.card.settled"
+    public const val CARD_DEVICE_CONNECT: String = "bot.card.device_connect"
+    public const val DEVICE_CONNECT_RESCAN: String = "bot.card.device_connect.rescan"
+    public const val DEVICE_CONNECT_MANUAL_ADB: String = "bot.card.device_connect.manual_ip"
+    public fun deviceConnectChat(botId: String): String = "bot.card.device_connect.chat.$botId"
+    public fun deviceConnectConnect(candidateId: String): String = "bot.card.device_connect.connect.$candidateId"
+    public fun deviceConnectAction(code: String): String = "bot.card.device_connect.action.$code"
+    public const val WELCOME_DEVICE_CARD: String = "pdsh.bot.welcome.device"
+    public const val WELCOME_DEVICE_SCAN: String = "pdsh.bot.welcome.device.scan"
+    public const val WELCOME_DEVICE_CHAT: String = "pdsh.bot.welcome.device.chat"
+    public const val WELCOME_DEVICE_DISMISS: String = "pdsh.bot.welcome.device.dismiss"
     public const val CARD_AUTOMATION: String = "bot.card.automation"
     public const val CARD_NOTICE: String = "bot.card.notice"
 

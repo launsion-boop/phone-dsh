@@ -652,6 +652,90 @@ enum BotUICardKind: String {
     case approval, automation, notice
 }
 
+struct BotUIDeviceConnectedItem: Equatable, Identifiable {
+    var id: String
+    var name: String
+    var category: String
+    var transport: String
+    var botId: String
+    var online: Bool
+    var endpoint: String?
+
+    static func parseList(_ value: BotJSONValue?) -> [BotUIDeviceConnectedItem] {
+        guard let values = value?.array else { return [] }
+        return values.prefix(16).compactMap { item in
+            guard let object = item.object,
+                  let id = object["id"]?.string, !id.isEmpty,
+                  let name = object["name"]?.string, !name.isEmpty,
+                  let category = object["category"]?.string, !category.isEmpty,
+                  let transport = object["transport"]?.string, !transport.isEmpty,
+                  let botId = object["botId"]?.string, !botId.isEmpty else { return nil }
+            return BotUIDeviceConnectedItem(
+                id: id,
+                name: name,
+                category: category,
+                transport: transport,
+                botId: botId,
+                online: object["online"]?.bool == true,
+                endpoint: object["endpoint"]?.string
+            )
+        }
+    }
+}
+
+struct BotUIDeviceCandidateItem: Equatable, Identifiable {
+    var id: String
+    var name: String
+    var category: String
+    var transport: String
+    var address: String?
+    var port: Int?
+    var peripheralId: String?
+    var connectable: Bool
+
+    static func parseList(_ value: BotJSONValue?) -> [BotUIDeviceCandidateItem] {
+        guard let values = value?.array else { return [] }
+        return values.prefix(16).compactMap { item in
+            guard let object = item.object,
+                  let id = object["id"]?.string, !id.isEmpty,
+                  let name = object["name"]?.string, !name.isEmpty,
+                  let category = object["category"]?.string, !category.isEmpty,
+                  let transport = object["transport"]?.string, !transport.isEmpty else { return nil }
+            return BotUIDeviceCandidateItem(
+                id: id,
+                name: name,
+                category: category,
+                transport: transport,
+                address: object["address"]?.string,
+                port: object["port"]?.int,
+                peripheralId: object["peripheralId"]?.string,
+                connectable: object["connectable"]?.bool != false
+            )
+        }
+    }
+}
+
+struct BotUIDeviceTroubleshootingItem: Equatable, Identifiable {
+    var id: String { code }
+    var code: String
+    var label: String
+    var action: String?
+
+    static func parseList(_ value: BotJSONValue?) -> [BotUIDeviceTroubleshootingItem] {
+        guard let values = value?.array else { return [] }
+        return values.prefix(4).compactMap { item in
+            guard let object = item.object,
+                  let code = object["code"]?.string, !code.isEmpty,
+                  let label = object["label"]?.string, !label.isEmpty else { return nil }
+            return BotUIDeviceTroubleshootingItem(
+                code: code,
+                label: label,
+                action: object["action"]?.string
+            )
+        }
+    }
+}
+
 struct BotUICardContent {
     var kind: BotUICardKind
     var body: BotUIBody

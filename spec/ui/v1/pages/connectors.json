@@ -7,21 +7,23 @@
   "sectionNote": null,
   "title": {
     "text": "发现",
-    "provenance": "ConnectorsPage.swift:345",
+    "provenance": "ConnectorsPage.swift:381",
     "anchor": ".navigationTitle(NativeText(\"发现\", \"Discover\"))"
   },
   "source": {
     "file": "ConnectorsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/ConnectorsPage.swift",
-    "lines": 988,
-    "structLine": 324,
+    "lines": 2528,
+    "structLine": 359,
     "renderedFrom": [
       "body",
       "tabBar",
       "devicesList",
+      "nearbyDevicesSection",
+      "nearbyCandidateRow",
+      "sectionHeader",
       "deviceRow",
       "statusBadgeTrailing",
-      "sectionHeader",
       "onboardingHintCard",
       "hintLine",
       "connectorsList",
@@ -47,7 +49,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-390",
+          "id": "dynamic-435",
           "label": null,
           "labelExpr": "deviceRow(device)",
           "kind": "dynamic",
@@ -57,7 +59,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectorsPage.swift:390",
+          "provenance": "ConnectorsPage.swift:435",
           "anchor": "deviceRow(device)",
           "extraction": "manual",
           "templateLabels": [
@@ -66,7 +68,7 @@
           "collection": "DiscoverDevice.featuredHardware"
         }
       ],
-      "provenance": "ConnectorsPage.swift:393",
+      "provenance": "ConnectorsPage.swift:438",
       "anchor": "sectionHeader(NativeText(\"智能硬件\", \"Smart hardware\"))",
       "extraction": "syntax",
       "hasHeader": true
@@ -82,7 +84,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-400",
+          "id": "dynamic-445",
           "label": null,
           "labelExpr": "deviceRow(device)",
           "kind": "dynamic",
@@ -92,7 +94,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectorsPage.swift:400",
+          "provenance": "ConnectorsPage.swift:445",
           "anchor": "deviceRow(device)",
           "extraction": "manual",
           "templateLabels": [
@@ -101,7 +103,7 @@
           "collection": "DiscoverDevice.moreDevices"
         }
       ],
-      "provenance": "ConnectorsPage.swift:403",
+      "provenance": "ConnectorsPage.swift:448",
       "anchor": "sectionHeader(NativeText(\"更多设备\", \"More devices\"))",
       "extraction": "syntax",
       "hasHeader": true
@@ -117,7 +119,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-424",
+          "id": "dynamic-469",
           "label": null,
           "labelExpr": "hintLine( icon: \"waveform.circle.fill\", tint: DiscoverDevice.xiaozhiLink.accentColor, text: NativeText(\"小智Link：通电后点进去扫蓝牙连接 PhoneAgent-xxxx，自动生成专属 Bot；接 USB-C 并开屏幕镜像可操控手机。\", \"XiaoZhi Link: power on and connect to PhoneAgent-xxxx over Bluetooth; add USB-C + Screen Mirroring for screen control.\") )",
           "kind": "dynamic",
@@ -127,13 +129,29 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectorsPage.swift:424",
+          "provenance": "ConnectorsPage.swift:469",
           "anchor": "hintLine(",
           "extraction": "manual",
           "templateLabels": []
         },
         {
-          "id": "dynamic-430",
+          "id": "dynamic-475",
+          "label": null,
+          "labelExpr": "hintLine( icon: \"book.pages.fill\", tint: DiscoverDevice.metalioEInk.accentColor, text: NativeText(\"Metalio 墨水屏：与手机在同一 Wi-Fi，点「配对连接」后在墨水屏点「允许」即可，无需验证码。\", \"Metalio E-Ink: same Wi-Fi, tap Pair, then Allow on the device — no verification code.\") )",
+          "kind": "dynamic",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": null,
+          "provenance": "ConnectorsPage.swift:475",
+          "anchor": "hintLine(",
+          "extraction": "manual",
+          "templateLabels": []
+        },
+        {
+          "id": "dynamic-481",
           "label": null,
           "labelExpr": "hintLine( icon: \"desktopcomputer\", tint: DiscoverDevice.computer.accentColor, text: NativeText(\"电脑 / 电视 / SSH：点选对应设备查看接入步骤，支持扫码配对电脑与局域网自动发现电视。\", \"Computer / TV / SSH: tap any device for setup steps, QR pairing, or LAN discovery.\") )",
           "kind": "dynamic",
@@ -143,14 +161,129 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectorsPage.swift:430",
+          "provenance": "ConnectorsPage.swift:481",
           "anchor": "hintLine(",
           "extraction": "manual",
           "templateLabels": []
         }
       ],
-      "provenance": "ConnectorsPage.swift:411",
+      "provenance": "ConnectorsPage.swift:456",
       "anchor": "sectionHeader(NativeText(\"接入提示\", \"Quick start\"))",
+      "extraction": "syntax",
+      "hasHeader": true
+    },
+    {
+      "id": "附近设备",
+      "title": "附近设备",
+      "titleTemplate": null,
+      "dynamicTitle": false,
+      "titleExpression": null,
+      "titleSource": "header",
+      "condition": null,
+      "collection": null,
+      "rows": [
+        {
+          "id": "loading-603",
+          "label": null,
+          "labelExpr": null,
+          "kind": "loading",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "discovery.scanning",
+          "provenance": "ConnectorsPage.swift:603",
+          "anchor": "ProgressView()",
+          "extraction": "manual"
+        },
+        {
+          "id": "正在扫描附近设备",
+          "label": "正在扫描附近设备…",
+          "labelExpr": null,
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "discovery.scanning",
+          "provenance": "ConnectorsPage.swift:605",
+          "anchor": "Text(NativeText(\"正在扫描附近设备…\", \"Scanning nearby devices…\"))",
+          "extraction": "syntax"
+        },
+        {
+          "id": "暂未发现附近设备",
+          "label": "暂未发现附近设备",
+          "labelExpr": null,
+          "kind": "text",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "!(discovery.scanning)",
+          "provenance": "ConnectorsPage.swift:612",
+          "anchor": "Text(NativeText(\"暂未发现附近设备\", \"No nearby devices found\"))",
+          "extraction": "syntax"
+        },
+        {
+          "id": "蓝牙",
+          "label": "蓝牙",
+          "labelExpr": null,
+          "kind": "action",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": true,
+          "condition": "!(discovery.scanning)",
+          "provenance": "ConnectorsPage.swift:619",
+          "anchor": "Text(NativeText(\"蓝牙\", \"Bluetooth\"))",
+          "extraction": "syntax"
+        },
+        {
+          "id": "手动-ip",
+          "label": "手动 IP",
+          "labelExpr": null,
+          "kind": "action",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": true,
+          "condition": "!(discovery.scanning)",
+          "provenance": "ConnectorsPage.swift:630",
+          "anchor": "Text(NativeText(\"手动 IP\", \"Manual IP\"))",
+          "extraction": "syntax"
+        },
+        {
+          "id": "dynamic-644",
+          "label": null,
+          "labelExpr": "nearbyCandidateRow(candidate)",
+          "kind": "dynamic",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "!(discovery.nearbyCandidates.isEmpty)",
+          "provenance": "ConnectorsPage.swift:644",
+          "anchor": "nearbyCandidateRow(candidate)",
+          "extraction": "manual",
+          "templateLabels": [
+            "去对话",
+            "Chat",
+            "已连接",
+            "Connected",
+            "连接",
+            "Connect"
+          ],
+          "collection": "discovery.nearbyCandidates, id: \\.id"
+        }
+      ],
+      "provenance": "ConnectorsPage.swift:649",
+      "anchor": "sectionHeader(NativeText(\"附近设备\", \"Nearby devices\"))",
       "extraction": "syntax",
       "hasHeader": true
     },
@@ -165,7 +298,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-521",
+          "id": "dynamic-769",
           "label": null,
           "labelExpr": "connectorRow(connector)",
           "kind": "dynamic",
@@ -175,7 +308,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectorsPage.swift:521",
+          "provenance": "ConnectorsPage.swift:769",
           "anchor": "connectorRow(connector)",
           "extraction": "manual",
           "templateLabels": [
@@ -184,7 +317,7 @@
           "collection": "DiscoverConnector.connectorTabCases"
         }
       ],
-      "provenance": "ConnectorsPage.swift:524",
+      "provenance": "ConnectorsPage.swift:772",
       "anchor": "sectionHeader(NativeText(\"连接器\", \"Connectors\"))",
       "extraction": "syntax",
       "hasHeader": true
@@ -210,18 +343,49 @@
           "destination": "NativeConfigurationPage",
           "writes": false,
           "condition": null,
-          "provenance": "ConnectorsPage.swift:531",
+          "provenance": "ConnectorsPage.swift:779",
           "anchor": "SettingsRowLabel(title: NativeText(\"插件与工具\", \"Plugins and tools\"), icon: \"puzzlep",
           "extraction": "syntax"
         }
       ],
-      "provenance": "ConnectorsPage.swift:534",
+      "provenance": "ConnectorsPage.swift:782",
       "anchor": "sectionHeader(NativeText(\"更多\", \"More\"))",
       "extraction": "syntax",
       "hasHeader": true
     }
   ],
   "actions": [
+    {
+      "id": "蓝牙",
+      "label": "蓝牙",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ pushedDevice = .bluetoothPeripherals",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:619",
+      "anchor": "Text(NativeText(\"蓝牙\", \"Bluetooth\"))",
+      "extraction": "syntax",
+      "labelAlternatives": [],
+      "presents": "navigationDestination-384"
+    },
+    {
+      "id": "手动-ip",
+      "label": "手动 IP",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ pushedDevice = .androidTV",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:630",
+      "anchor": "Text(NativeText(\"手动 IP\", \"Manual IP\"))",
+      "extraction": "syntax",
+      "labelAlternatives": []
+    },
     {
       "id": "插件与工具",
       "label": "插件与工具",
@@ -232,12 +396,12 @@
       "writes": false,
       "destination": "NativeConfigurationPage",
       "condition": null,
-      "provenance": "ConnectorsPage.swift:531",
+      "provenance": "ConnectorsPage.swift:779",
       "anchor": "SettingsRowLabel(title: NativeText(\"插件与工具\", \"Plugins and tools\"), icon: \"puzzlep",
       "extraction": "syntax"
     },
     {
-      "id": "button-493",
+      "id": "button-576",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -246,13 +410,55 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ConnectorsPage.swift:493",
+      "provenance": "ConnectorsPage.swift:576",
       "anchor": "return Button { pushedDevice = device } label: {",
-      "extraction": "manual",
-      "presents": "navigationDestination-348"
+      "extraction": "manual"
     },
     {
-      "id": "button-593",
+      "id": "重新扫描",
+      "label": "重新扫描",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ discovery.startDiscoverPageScan()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:663",
+      "anchor": "Text(NativeText(\"重新扫描\", \"Rescan\"))",
+      "extraction": "syntax"
+    },
+    {
+      "id": "去对话",
+      "label": "去对话",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { try? await ChatModel.shared.botRuntime?.select(botID) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:698",
+      "anchor": "Text(NativeText(\"去对话\", \"Chat\"))",
+      "extraction": "syntax"
+    },
+    {
+      "id": "连接",
+      "label": "连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ discovery.connect(candidate: candidate) { route in switch route { case .openMetalioQR: pushedDevice = .metalioEInk case .openLANMCPConnect: pushedConnector = .mcp case .directADB, .directBLE: break } }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:727",
+      "anchor": "Text(NativeText(\"连接\", \"Connect\"))",
+      "extraction": "syntax",
+      "presents": "navigationDestination-387"
+    },
+    {
+      "id": "button-841",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -261,13 +467,366 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ConnectorsPage.swift:593",
+      "provenance": "ConnectorsPage.swift:841",
       "anchor": "return Button { pushedConnector = connector } label: {",
-      "extraction": "manual",
-      "presents": "navigationDestination-351"
+      "extraction": "manual"
     },
     {
-      "id": "button-777",
+      "id": "button-996",
+      "label": null,
+      "labelExpr": "manageRowLabel",
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ openPrimaryDestination = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:996",
+      "anchor": "Button {",
+      "extraction": "manual",
+      "labelAlternatives": [],
+      "presents": "navigationDestination-1038",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "删除设备",
+      "label": "删除设备",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ showDeleteConfirm = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1025",
+      "anchor": "Text(NativeText(\"删除设备\", \"Delete device\"))",
+      "extraction": "syntax",
+      "labelAlternatives": [],
+      "presents": "alert-1074",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ metalioModel.cancelLanPairing() refreshNonce &+= 1",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1186",
+      "anchor": "Button(NativeText(\"取消\", \"Cancel\")) {",
+      "extraction": "syntax",
+      "labelAlternatives": [],
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "手动输入地址",
+      "label": "手动输入地址",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ openPrimaryDestination = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1551",
+      "anchor": "title: NativeText(\"手动输入地址\", \"Enter address manually\"),",
+      "extraction": "syntax",
+      "labelAlternatives": [],
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "手动输入-ip-端口",
+      "label": "手动输入 IP / 端口",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ openPrimaryDestination = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1561",
+      "anchor": "title: NativeText(\"手动输入 IP / 端口\", \"Enter IP / port manually\"),",
+      "extraction": "syntax",
+      "labelAlternatives": [],
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "蓝牙与控制设置",
+      "label": "蓝牙与控制设置",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ openPrimaryDestination = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1571",
+      "anchor": "title: NativeText(\"蓝牙与控制设置\", \"Bluetooth & device controls\"),",
+      "extraction": "syntax",
+      "labelAlternatives": [],
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ pendingDeleteUnit = nil",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1057",
+      "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {",
+      "extraction": "syntax",
+      "presents": "alert-1047",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "删除",
+      "label": "删除",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ if let unit = pendingDeleteUnit { pendingDeleteUnit = nil Task { await deleteSingleBoundUnit(unit) } }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1060",
+      "anchor": "Button(NativeText(\"删除\", \"Delete\"), role: .destructive) {",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "alert-button",
+      "semantic": "{",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1078",
+      "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {}",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "删除",
+      "label": "删除",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "alert-button",
+      "semantic": "{ Task { await deleteLegacyDevice() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1079",
+      "anchor": "Button(NativeText(\"删除\", \"Delete\"), role: .destructive) {",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "重新扫描",
+      "label": "重新扫描",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ startInlineCategoryScan()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1230",
+      "anchor": "Text(NativeText(\"重新扫描\", \"Rescan\"))",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "一键连接",
+      "label": "一键连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { do { let snap = try await metalioModel.connectEnrolledOpenDevice(urlString: urlString) let label = metalioModel.openDeviceMeta?.title let deviceID = metalioModel.openDeviceMeta?.deviceId if let botID = await DeviceBotRegistry.shared.ensureMetalioBot( host: snap.host, deviceID: deviceID, label: label ) { discovery.refreshConnectedDevices() refreshNonce &+= 1 await ChatModel.shared.botRuntime?.rosterModel.select(botID) onCloseSheet?() } } catch { refreshNonce &+= 1 } }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1329",
+      "anchor": "Text(NativeText(\"一键连接\", \"Connect\"))",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "配对连接",
+      "label": "配对连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { let ok = await metalioModel.startLanPairing( host: host, port: port, onConnected: onCloseSheet ) if ok { refreshNonce &+= 1 } }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1352",
+      "anchor": "Text(NativeText(\"配对连接\", \"Pair\"))",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "去对话",
+      "label": "去对话",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { try? await ChatModel.shared.botRuntime?.rosterModel.select(botID) onCloseSheet?() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1415",
+      "anchor": "Text(NativeText(\"去对话\", \"Chat\"))",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "连接",
+      "label": "连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ discovery.connect(candidate: candidate) refreshNonce &+= 1",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1435",
+      "anchor": "Text(NativeText(\"连接\", \"Connect\"))",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "连接",
+      "label": "连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ connectInlineXiaozhiBoard(dev)",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1500",
+      "anchor": "Text(NativeText(\"连接\", \"Connect\"))",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "打开对话",
+      "label": "打开对话",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { try? await ChatModel.shared.botRuntime?.rosterModel.select(botID) onCloseSheet?() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1891",
+      "anchor": "Text(NativeText(\"打开对话\", \"Open chat\"))",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "断开",
+      "label": "断开",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ metalioModel.disconnect(clearingSavedHost: false) unitErrors.removeValue(forKey: unit.id) refreshNonce &+= 1",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1908",
+      "anchor": "Text(NativeText(\"断开\", \"Disconnect\"))",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "正在重新连接",
+      "label": "正在重新连接…",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ reconnectBoundUnit(unit)",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1928",
+      "anchor": "? NativeText(\"正在重新连接…\", \"Reconnecting…\")",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "button-1943",
+      "label": null,
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ tvRemoteTarget = (host, unit.tvPort ?? 5555) showTVMotionController = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1943",
+      "anchor": "Button {",
+      "extraction": "manual",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "button-1957",
+      "label": null,
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ pendingDeleteUnit = unit",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:1957",
+      "anchor": "Button(role: .destructive) {",
+      "extraction": "manual",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "button-2292",
+      "label": null,
+      "labelExpr": "legacyConnectedPrimaryLabel",
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ openPrimaryDestination = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:2292",
+      "anchor": "Button {",
+      "extraction": "manual",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "重新连接",
+      "label": "重新连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ openPrimaryDestination = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ConnectorsPage.swift:2326",
+      "anchor": "Text(NativeText(\"重新连接\", \"Reconnect\"))",
+      "extraction": "syntax",
+      "presentedBy": "navigationDestination-384"
+    },
+    {
+      "id": "button-2341",
       "label": null,
       "labelExpr": "device.primaryActionTitle",
       "kind": "button",
@@ -276,34 +835,15 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ConnectorsPage.swift:777",
+      "provenance": "ConnectorsPage.swift:2341",
       "anchor": "Button {",
       "extraction": "manual",
-      "labelAlternatives": [],
-      "presents": "navigationDestination-734",
-      "presentedBy": "navigationDestination-348"
-    },
-    {
-      "id": "usb-固件更新-debug",
-      "label": "USB 固件更新（DEBUG）",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ openSecondaryDestination = true",
-      "writes": true,
-      "destination": null,
-      "condition": null,
-      "provenance": "ConnectorsPage.swift:720",
-      "anchor": "title: NativeText(\"USB 固件更新（DEBUG）\", \"USB firmware update (DEBUG)\"),",
-      "extraction": "syntax",
-      "labelAlternatives": [],
-      "presents": "navigationDestination-738",
-      "presentedBy": "navigationDestination-348"
+      "presentedBy": "navigationDestination-384"
     }
   ],
   "presentations": [
     {
-      "id": "navigationDestination-348",
+      "id": "navigationDestination-384",
       "kind": "navigationDestination",
       "title": null,
       "destination": "DiscoverDeviceGuidePage",
@@ -311,15 +851,15 @@
         "pushedDevice"
       ],
       "span": [
-        348,
-        350
+        384,
+        386
       ],
-      "provenance": "ConnectorsPage.swift:348",
+      "provenance": "ConnectorsPage.swift:384",
       "anchor": ".navigationDestination(item: $pushedDevice) { device in",
       "triggered": true
     },
     {
-      "id": "navigationDestination-351",
+      "id": "navigationDestination-387",
       "kind": "navigationDestination",
       "title": null,
       "destination": "connector in connectorDestination(connector)",
@@ -327,10 +867,10 @@
         "pushedConnector"
       ],
       "span": [
-        351,
-        353
+        387,
+        389
       ],
-      "provenance": "ConnectorsPage.swift:351",
+      "provenance": "ConnectorsPage.swift:387",
       "anchor": ".navigationDestination(item: $pushedConnector) { connector in",
       "triggered": true
     }
@@ -343,70 +883,102 @@
         {
           "renders": "未配置",
           "when": null,
-          "provenance": "ConnectorsPage.swift:487",
+          "provenance": "ConnectorsPage.swift:570",
           "anchor": "return (false, NativeText(\"未配置\", \"Set up\"))"
         }
       ],
       "data": [
         {
-          "renders": "智能硬件 | 更多设备 | 接入提示 | 连接器 | 更多",
+          "renders": "智能硬件 | 更多设备 | 接入提示 | 附近设备 | 连接器 | 更多",
           "when": null,
-          "provenance": "ConnectorsPage.swift:324",
+          "provenance": "ConnectorsPage.swift:359",
           "anchor": "struct ConnectorsPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
       ],
       "failure": [],
       "unknown": [],
-      "loading": []
+      "loading": [
+        {
+          "renders": "正在扫描附近设备…",
+          "when": "discovery.scanning",
+          "provenance": "ConnectorsPage.swift:605",
+          "anchor": "Text(NativeText(\"正在扫描附近设备…\", \"Scanning nearby devices…\"))"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "discovery.scanning",
+          "provenance": "ConnectorsPage.swift:603",
+          "anchor": "ProgressView()"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "discovery.scanning",
+          "provenance": "ConnectorsPage.swift:653",
+          "anchor": "ProgressView()"
+        },
+        {
+          "renders": "ProgressView",
+          "when": null,
+          "provenance": "ConnectorsPage.swift:712",
+          "anchor": "ProgressView()"
+        }
+      ]
     },
     "absent": [
       "failure",
-      "unknown",
-      "loading"
+      "unknown"
     ],
     "coverage": {
       "empty": 1,
       "data": 1,
       "failure": 0,
       "unknown": 0,
-      "loading": 0
+      "loading": 4
     }
   },
   "subpages": [
     {
       "name": "DiscoverDeviceGuidePage",
-      "line": 643,
+      "line": 912,
       "private": true,
       "embedded": false,
       "sections": [
         {
-          "title": "当前连接状态",
-          "provenance": "ConnectorsPage.swift:664"
+          "title": "已保存的连接记录",
+          "provenance": "ConnectorsPage.swift:969"
         },
         {
           "title": "如何接入与连接",
-          "provenance": "ConnectorsPage.swift:683"
+          "provenance": "ConnectorsPage.swift:1112"
         },
         {
           "title": "连接提示",
-          "provenance": "ConnectorsPage.swift:693"
+          "provenance": "ConnectorsPage.swift:1122"
         },
         {
-          "title": "更多工具",
-          "provenance": "ConnectorsPage.swift:715"
+          "title": "已绑定（%d）",
+          "provenance": "ConnectorsPage.swift:1148"
+        },
+        {
+          "title": "正在配对",
+          "provenance": "ConnectorsPage.swift:1176"
+        },
+        {
+          "title": "附近的设备",
+          "provenance": "ConnectorsPage.swift:1203"
         }
       ],
-      "provenance": "ConnectorsPage.swift:643"
+      "provenance": "ConnectorsPage.swift:912"
     }
   ],
   "unreachable": [],
   "extraction": {
     "tool": "extract_ios_pages.py",
     "mode": "syntax",
-    "sectionKeywordsInPage": 5,
+    "sectionKeywordsInPage": 6,
     "regionsExtracted": 0,
-    "sectionsExtracted": 5,
+    "sectionsExtracted": 6,
     "warnings": []
   }
 }

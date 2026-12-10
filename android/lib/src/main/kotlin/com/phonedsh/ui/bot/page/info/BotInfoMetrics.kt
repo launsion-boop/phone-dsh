@@ -298,6 +298,9 @@ public object BotInfoTags {
     public const val DELETE_CONFIRM: String = "bot.info.delete.confirm"
     public const val DELETE_CANCEL: String = "bot.info.delete.cancel"
     public const val ERROR: String = "bot.info.error"
+    public const val HARDWARE_CARD: String = "bot.info.hardware"
+    public const val HARDWARE_RECONNECT: String = "bot.info.hardware.reconnect"
+    public const val HARDWARE_ERROR: String = "bot.info.hardware.error"
     public const val DELETE_MESSAGE: String = "bot.info.delete.message"
 
     public const val MEMORY_LIST: String = "bot.memory.list"

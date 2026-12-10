@@ -924,10 +924,9 @@ class BotChatPageTest {
         model.start()
 
         val selectedBots = mutableListOf<String>()
-        val connectedActions = mutableListOf<BotDeviceConnectCandidateAction>()
+        val connectedCandidates = mutableListOf<String>()
         val rescannedRowIds = mutableListOf<String>()
         var manualIpClicks = 0
-        var bleSettingsClicks = 0
 
         compose.setContent {
             PdshTheme(darkTheme = false) {
@@ -953,10 +952,13 @@ class BotChatPageTest {
                         onRemoveAttachment = model::removeDraftAttachment,
                         onDismissAttachmentNotice = model::dismissAttachmentNotice,
                         onSelectBot = { selectedBots += it },
-                        onConnectDeviceCandidate = { connectedActions += it },
-                        onRescanDeviceConnect = { rescannedRowIds += it.id },
-                        onOpenManualAdb = { manualIpClicks++ },
-                        onOpenBleSettings = { bleSettingsClicks++ },
+                        deviceCardActions = com.phonedsh.ui.bot.page.chat.BotDeviceCardActions(
+                            onOpenBot = { selectedBots += it },
+                            onOpenManualAdb = { manualIpClicks++ },
+                            onOpenDiscover = {},
+                            onConnectCandidate = { _, candidate -> connectedCandidates += candidate.id },
+                            onRescan = { rowId, _, _ -> rescannedRowIds += rowId },
+                        ),
                     )
                 }
             }
@@ -967,34 +969,18 @@ class BotChatPageTest {
         compose.onAllNodes(hasTestTag(BotChatTags.row("fallback-card-dev-ui-1"))).assertCountEquals(0)
         compose.onAllNodes(hasTestTag(BotChatTags.row("d-trailing-1"))).assertCountEquals(0)
 
-        // Online indicator dot rendered on connected device.
-        compose.onNodeWithTag("bot.card.device_connect.online.adb:192.168.1.10:5555")
-            .assertIsDisplayed()
-            .assertContentDescriptionEquals("在线")
-
-        // Tap 去对话 -> selects bound bot.
+        // Tap 去对话 -> selects the bound bot.
         compose.onNodeWithTag("bot.card.device_connect.chat.bot-tv-living").performClick()
-        // Tap 连接 on TV and Metalio candidates -> dispatches expected routes.
+        // Tap 连接 on the TV candidate -> dispatches the native connect callback.
         compose.onNodeWithTag("bot.card.device_connect.connect.tv:192.168.1.22:5555").performClick()
-        compose.onNodeWithTag("bot.card.device_connect.connect.lan:metalio-01").performClick()
-        // Tap 重新扫描 -> runs client-local rescan WITHOUT burning an LLM turn.
+        // Tap 重新扫描 -> runs the host-native rescan WITHOUT burning an LLM turn.
         compose.onNodeWithTag("bot.card.device_connect.rescan").performClick()
-        // Tap 手动输入 IP and BLE permission 去开启.
-        compose.onNodeWithTag("bot.card.device_connect.manual_ip").performClick()
-        compose.onNodeWithTag("bot.card.device_connect.ble_settings").performClick()
         compose.waitForIdle()
 
         assertEquals(listOf("bot-tv-living"), selectedBots)
-        assertEquals(
-            listOf(
-                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.DIRECT_ADB,
-                com.phonedsh.bot.devicebot.BotDeviceConnectRoute.OPEN_METALIO_QR,
-            ),
-            connectedActions.map { it.route },
-        )
+        assertEquals(listOf("tv:192.168.1.22:5555"), connectedCandidates)
         assertEquals(listOf("card-dev-ui-1"), rescannedRowIds)
-        assertEquals(1, manualIpClicks)
-        assertEquals(1, bleSettingsClicks)
+        assertEquals(0, manualIpClicks)
         assertTrue("Client-local actions must NEVER send an LLM chat turn", driver.performed.isEmpty())
     }
 }

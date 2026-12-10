@@ -11,6 +11,7 @@ import java.util.Locale
  */
 public object DeviceBotKey {
     public const val LEGACY_TONOLINK_PREFIX: String = "tonolink:"
+    public const val ANDROID_TV_PREFIX: String = "adb:tv:"
     public const val METALIO_PREFIX: String = "metalio:"
 
     /** Link device: lowercase `device_id` as listed by `tools/list`, no prefix, no `:`. */
@@ -40,6 +41,29 @@ public object DeviceBotKey {
     /** `xiaozhi-firmware-v1` §4: `xiaozhi:` + canonical lowercase `aa:bb:cc:dd:ee:ff`. */
     public fun xiaozhi(mac: String): String? =
         if (isCanonicalMac(mac)) "xiaozhi:$mac" else null
+
+    /**
+     * Legacy constant key for a single LAN ADB Android TV / device.
+     * Per-device keys use [androidTv]; the first device migrates this legacy alias automatically.
+     */
+    public const val ANDROID_TV: String = "adb:tv"
+
+    /** Per-device Android TV key: `adb:tv:` + normalized device identifier. */
+    public fun androidTv(deviceId: String): String? {
+        val normalized = normalizeScopedDeviceId(deviceId) ?: return null
+        return ANDROID_TV_PREFIX + normalized
+    }
+
+    /** True for the legacy [ANDROID_TV] key or any scoped `adb:tv:<id>` key. */
+    public fun isAndroidTvKey(key: String): Boolean =
+        key == ANDROID_TV || (key.startsWith(ANDROID_TV_PREFIX) && key.length > ANDROID_TV_PREFIX.length)
+
+    /** Returns the normalized device id suffix after `adb:tv:`, or `null` for legacy/other keys. */
+    public fun androidTvDeviceId(inKey: String): String? {
+        if (!inKey.startsWith(ANDROID_TV_PREFIX)) return null
+        val suffix = inKey.substring(ANDROID_TV_PREFIX.length)
+        return suffix.ifEmpty { null }
+    }
 
     /** `metalio-elf-app-v1` §2: legacy constant key for a single Metalio E-Ink 4 Plus. */
     public const val METALIO: String = "metalio:eink4plus"
@@ -133,6 +157,25 @@ public object DeviceBotText {
     public const val BOARD_NAME: String = "小智Link"
     public const val BOARD_DESCRIPTION: String =
         "负责通过小智 Link 协助操作这台 iPhone 与调节板子灯效；对板子说「你好小智」时会唤醒这个设备助手。"
+
+    /** Hardware-suffixed Bot name for an Android TV / LAN ADB device. */
+    public fun androidTvName(deviceLabel: String?): String {
+        val raw = deviceLabel?.trim().orEmpty()
+        if (raw.isEmpty() || raw == ANDROID_TV_RAW_NAME) return ANDROID_TV_RAW_NAME
+        val suffix = hardwareSuffix(raw)
+        return if (suffix != null && suffix != ANDROID_TV_RAW_NAME) {
+            "$ANDROID_TV_RAW_NAME-$suffix"
+        } else {
+            ANDROID_TV_RAW_NAME
+        }
+    }
+
+    /** Android TV / LAN ADB Device Bot: raw name passed through [name]. */
+    public const val ANDROID_TV_RAW_NAME: String = "Android 电视"
+
+    /** Android TV / LAN ADB Device Bot: fixed description; no device-supplied text enters it. */
+    public const val ANDROID_TV_DESCRIPTION: String =
+        "管理一台通过局域网 ADB 连接的 Android 电视或设备：可以截屏、查看界面、列出/启动/安装/卸载应用、按键遥控、点按滑动、输入文字、执行 ADB Shell 命令，并在 PlayOnTV 容器上开发部署动态电视应用与体感游戏。"
 
     /** `metalio-elf-app-v1` §2: raw name passed through [name]. */
     public const val METALIO_RAW_NAME: String = "Metalio 墨水屏"

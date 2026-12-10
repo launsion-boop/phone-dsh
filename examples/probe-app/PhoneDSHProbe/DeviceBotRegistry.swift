@@ -48,24 +48,44 @@ final class DeviceBotRegistry {
     func botID(forDevice deviceID: String) -> String? { store.bindings[deviceID.lowercased()] }
 
     /// Every key bound to this Bot (a board holds its legacy key and its Link key).
-    private func keys(forBot botID: String) -> [String] {
+    func boundKeys(forBot botID: String) -> [String] {
         store.bindings.filter { $0.value == botID }.map(\.key).sorted()
+    }
+
+    private func keys(forBot botID: String) -> [String] {
+        boundKeys(forBot: botID)
     }
 
     /// Removes one device key from the binding map and from the pending-creation intents
     /// together, using the store's lowercase key space so `Metalio-ABC` and `metalio-abc`
     /// cannot both survive a forget. The Bot itself is kept (device-bot.md §6), and the
     /// per-connection edge gate is cleared so a later reconnect is a fresh trigger.
-    private func unbindDeviceKey(_ key: String) {
+    func unbindDeviceKey(_ key: String) {
         let normalized = key.lowercased()
-        var bindings = store.bindings
-        var intents = store.intents
-        let removedBinding = bindings.removeValue(forKey: normalized) != nil
-        let removedIntent = intents.removeValue(forKey: normalized) != nil
+        var nextBindings = store.bindings
+        var nextIntents = store.intents
+        let removedBinding = nextBindings.removeValue(forKey: normalized) != nil
+        let removedIntent = nextIntents.removeValue(forKey: normalized) != nil
         if removedBinding || removedIntent {
-            store.write(bindings: bindings, intents: intents)
+            store.write(bindings: nextBindings, intents: nextIntents)
         }
         connectionGate.markDisconnected(normalized)
+    }
+
+    /// Deletes one bound hardware unit together with its own dedicated Bot, leaving every
+    /// sibling unit (and its Bot) untouched.
+    func unbindAndDeleteBot(_ botID: String) async {
+        let matchedKeys = keys(forBot: botID)
+        if !matchedKeys.isEmpty {
+            let matchedSet = Set(matchedKeys)
+            let nextBindings = store.bindings.filter { $0.value != botID }
+            let nextIntents = store.intents.filter { !matchedSet.contains($0.key) }
+            store.write(bindings: nextBindings, intents: nextIntents)
+            for key in matchedKeys {
+                connectionGate.markDisconnected(key)
+            }
+        }
+        try? await ChatModel.shared.botRuntime?.deleteBot(botID)
     }
 
     /// The device a Bot manages, if any: its Link key when it has one, else its first key.
@@ -85,39 +105,118 @@ final class DeviceBotRegistry {
         return nil
     }
 
-    /// The TonoLink board's voice link connects outside the Link device list.
-    private(set) var boardName: String?
+    /// Active TonoLink boards connected over voice link or BLE Link (1 board <-> 1 Bot).
+    private(set) var connectedBoardNames: Set<String> = []
+    private(set) var lastActiveBoardName: String?
+
+    /// Compatibility accessor returning the most recently active connected board name.
+    var boardName: String? {
+        if let last = lastActiveBoardName, connectedBoardNames.contains(last) {
+            return last
+        }
+        return connectedBoardNames.sorted().first
+    }
 
     func boardConnected(name: String) {
-        if let previous = boardName, previous != name,
-           let oldKey = DeviceBotKey.tonolink(bleName: previous) {
-            connectionGate.markDisconnected(oldKey)
-        }
-        boardName = name
-        if let key = DeviceBotKey.tonolink(bleName: name) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        connectedBoardNames.insert(trimmed)
+        lastActiveBoardName = trimmed
+        if let key = DeviceBotKey.tonolink(bleName: trimmed) {
             connectionGate.markDisconnected(key)
         }
-        trace("board connected \(name) runtime=\(ChatModel.shared.botRuntime != nil)")
-        Task { await ensureBoard(name: name) }
-    }
-
-    func boardDisconnected() {
-        guard let name = boardName else { return }
-        if let key = DeviceBotKey.tonolink(bleName: name) {
-            connectionGate.markDisconnected(key)
-        }
-        if let linkKey = boardLinkKey(name: name) {
+        if let linkKey = boardLinkKey(name: trimmed) {
             connectionGate.markDisconnected(linkKey)
         }
-        boardName = nil
-        trace("board disconnected \(name)")
+        trace("board connected \(trimmed) active_boards=\(connectedBoardNames.count) runtime=\(ChatModel.shared.botRuntime != nil)")
+        Task { await ensureBoard(name: trimmed) }
     }
 
-    /// The Bot of the TonoLink board the voice link last connected to, if there is one.
+    /// Drops one board (or every board when `name` is nil) without touching sibling boards.
+    func boardDisconnected(name: String? = nil) {
+        if let name {
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, connectedBoardNames.remove(trimmed) != nil else { return }
+            if let key = DeviceBotKey.tonolink(bleName: trimmed) {
+                connectionGate.markDisconnected(key)
+            }
+            if let linkKey = boardLinkKey(name: trimmed) {
+                connectionGate.markDisconnected(linkKey)
+            }
+            if lastActiveBoardName == trimmed {
+                lastActiveBoardName = connectedBoardNames.sorted().first
+            }
+            trace("board disconnected \(trimmed) remaining=\(connectedBoardNames.count)")
+            return
+        }
+        guard !connectedBoardNames.isEmpty else { return }
+        let names = connectedBoardNames
+        for board in names {
+            if let key = DeviceBotKey.tonolink(bleName: board) {
+                connectionGate.markDisconnected(key)
+            }
+            if let linkKey = boardLinkKey(name: board) {
+                connectionGate.markDisconnected(linkKey)
+            }
+        }
+        connectedBoardNames.removeAll()
+        lastActiveBoardName = nil
+        trace("boards disconnected (\(names.count))")
+    }
+
+    /// Resolves the dedicated Bot bound to a specific TonoLink board by BLE name.
+    func tonoLinkBotID(forBoardName name: String) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let linkKey = boardLinkKey(name: trimmed), let bot = store.bindings[linkKey] { return bot }
+        return DeviceBotKey.tonolink(bleName: trimmed).flatMap { store.bindings[$0] }
+    }
+
+    /// The Bot of the active/most-recent TonoLink board, if there is one.
     func tonoLinkBotID() -> String? {
-        guard let name = boardName else { return nil }
-        if let linkKey = boardLinkKey(name: name), let bot = store.bindings[linkKey] { return bot }
-        return DeviceBotKey.tonolink(bleName: name).flatMap { store.bindings[$0] }
+        if let name = boardName, let bot = tonoLinkBotID(forBoardName: name) {
+            return bot
+        }
+        return allTonoLinkBotIDs().first
+    }
+
+    /// All distinct XiaoZhi Link / TonoLink Device Bot IDs currently bound on this phone.
+    func allTonoLinkBotIDs() -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for (key, botID) in store.bindings.sorted(by: { $0.key < $1.key }) {
+            let matches: Bool
+            if DeviceBotKey.tonolinkName(inKey: key) != nil {
+                matches = true
+            } else if !key.contains(":"),
+                      let device = BLEDeviceStore.shared.devices.first(where: {
+                          $0.linkDeviceID.lowercased() == key || $0.linkIdentity == key
+                      }),
+                      TonoLinkPhoneControlSection.applies(to: device.name) {
+                matches = true
+            } else {
+                matches = false
+            }
+            if matches, seen.insert(botID).inserted {
+                result.append(botID)
+            }
+        }
+        return result
+    }
+
+    func isTonoLinkBot(_ botID: String) -> Bool {
+        boardName(forBot: botID) != nil
+    }
+
+    /// Immediately ensures (creates or reuses) the dedicated Bot for a specific XiaoZhi Link board.
+    @discardableResult
+    func ensureBoardBot(name: String) async -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        connectedBoardNames.insert(trimmed)
+        lastActiveBoardName = trimmed
+        await ensureBoard(name: trimmed, explicit: true)
+        return tonoLinkBotID(forBoardName: trimmed)
     }
 
     /// Resolves a TonoLink board's BLE name from its bound keys (legacy `tonolink:` key first,
@@ -163,17 +262,32 @@ final class DeviceBotRegistry {
     }
 
     private func createMissingBots() async {
-        // Reconcile disconnect state even before the Bot runtime is ready so a
-        // dropped board never stays latched across polls.
-        if !TonoLinkVoiceHost.shared.isArmed {
-            boardDisconnected()
+        let deviceStore = BLEDeviceStore.shared
+        let voiceBoard = TonoLinkVoiceHost.shared.activeBoardName
+        let connectedBLEBoards = Set(
+            deviceStore.devices
+                .filter { $0.state == "已连接" && TonoLinkPhoneControlSection.applies(to: $0.name) }
+                .map(\.name)
+        )
+        // Reconcile disconnect state per board so dropping one board never disconnects siblings.
+        for board in Array(connectedBoardNames) {
+            if board != voiceBoard && !connectedBLEBoards.contains(board) {
+                boardDisconnected(name: board)
+            }
+        }
+        if let voiceBoard {
+            connectedBoardNames.insert(voiceBoard)
+            if lastActiveBoardName == nil { lastActiveBoardName = voiceBoard }
+        }
+        for bleBoard in connectedBLEBoards {
+            connectedBoardNames.insert(bleBoard)
+            if lastActiveBoardName == nil { lastActiveBoardName = bleBoard }
         }
 
-        let deviceStore = BLEDeviceStore.shared
         var activeKeys = Set<String>()
         var linkCandidates: [BLEDeviceStore.Device] = []
 
-        if TonoLinkVoiceHost.shared.isArmed, let board = boardName {
+        for board in connectedBoardNames.sorted() {
             if let key = DeviceBotKey.tonolink(bleName: board) {
                 activeKeys.insert(key)
             }
@@ -198,7 +312,7 @@ final class DeviceBotRegistry {
         connectionGate.pruneDisconnected(keeping: activeKeys)
 
         guard ChatModel.shared.botRuntime != nil else { return }
-        if TonoLinkVoiceHost.shared.isArmed, let board = boardName {
+        for board in connectedBoardNames.sorted() {
             await ensureBoard(name: board)
         }
         for device in linkCandidates {
@@ -208,10 +322,11 @@ final class DeviceBotRegistry {
 
     /// Voice link: the Link key when the board already has one (the legacy key is never created
     /// for such a board), otherwise the legacy key.
-    private func ensureBoard(name: String) async {
-        guard TonoLinkVoiceHost.shared.isArmed else { return }
+    private func ensureBoard(name: String, explicit: Bool = false) async {
+        guard explicit || connectedBoardNames.contains(name) || TonoLinkVoiceHost.shared.isArmed else { return }
         if let device = BLEDeviceStore.shared.devices.first(where: {
-            $0.state == "已连接" && $0.name == name && !$0.linkDeviceID.isEmpty && !$0.linkTools.isEmpty
+            $0.state == "已连接" && $0.name.caseInsensitiveCompare(name) == .orderedSame
+                && !$0.linkDeviceID.isEmpty && !$0.linkTools.isEmpty
         }) {
             await ensureLink(device)
             return
@@ -219,7 +334,7 @@ final class DeviceBotRegistry {
         guard let key = DeviceBotKey.tonolink(bleName: name) else { return }
         await run(DeviceBotRequest(key: key, rawName: DeviceBotText.boardName,
                                    description: DeviceBotText.boardDescription),
-                  trackConnection: true)
+                  trackConnection: !explicit)
     }
 
     // MARK: Explicit-grant triggers (device-bot.md §4). Entry points only; call sites are the
@@ -301,6 +416,11 @@ final class DeviceBotRegistry {
 
     func androidTVDeviceID(forBot botID: String) -> String? {
         keys(forBot: botID).lazy.compactMap(DeviceBotKey.androidTVDeviceID(inKey:)).first
+    }
+
+    func androidTVKey(forBot botID: String) -> String? {
+        let bound = keys(forBot: botID).filter(DeviceBotKey.isAndroidTVKey)
+        return bound.first(where: { $0 != DeviceBotKey.androidTV }) ?? bound.first
     }
 
     #if canImport(PhoneDSHADB)
