@@ -102,15 +102,36 @@ internal fun webSearchSavedBase(store: WebSearchSettingsStore?): String? = when 
     WebSearchSettingsRead.Unreadable, null -> null
 }
 
+/** Normalizes an address draft per `spec/ui/v1/web-search-address-lifecycle.md`. */
+internal fun normalizeWebSearchAddressDraft(raw: String): String =
+    WebSearchSettingsStore.normalizeAddressDraft(raw)
+
+/**
+ * Atomically updates/keeps the search address and replaces the key in one locked
+ * transaction (`GAP-44`), leaving the old address and key untouched on failure.
+ */
+internal fun commitWebSearchAddressAndKey(
+    store: WebSearchSettingsStore?,
+    rawAddress: String,
+    rawKey: String,
+    expectedBase: String?,
+): WebSearchWriteResult {
+    if (store == null) return WebSearchWriteResult(WEB_SEARCH_STORE_MISSING, false)
+    return store.commitAddressAndKey(rawAddress, rawKey, expectedBase)
+}
+
 /**
  * Performs one 网页搜索 write, or returns `null` when [action] is not one.
  *
  * The returned line is the note bar's; it never contains the key.
+ * When [pendingAddress] is supplied alongside [PdshHostAction.CommitWebSearchKey],
+ * the address and key are committed atomically without touching the old slot on failure.
  */
 internal fun handleWebSearchAction(
     action: PdshHostAction,
     store: WebSearchSettingsStore?,
     expectedBase: String? = null,
+    pendingAddress: String? = null,
 ): WebSearchWriteResult? {
     val isWrite = action is PdshHostAction.SetWebSearchMode ||
         action is PdshHostAction.CommitWebSearchAddress ||
@@ -127,9 +148,11 @@ internal fun handleWebSearchAction(
             },
         )
         is PdshHostAction.CommitWebSearchAddress -> store.commitAddress(action.address)
-        is PdshHostAction.CommitWebSearchKey -> if (expectedBase == null) {
-            WebSearchWriteResult("无法确认搜索地址，本次未保存密钥", false)
-        } else store.commitKey(action.key, expectedBase)
+        is PdshHostAction.CommitWebSearchKey -> when {
+            pendingAddress != null -> store.commitAddressAndKey(pendingAddress, action.key, expectedBase)
+            expectedBase == null -> WebSearchWriteResult("无法确认搜索地址，本次未保存密钥", false)
+            else -> store.commitKey(action.key, expectedBase)
+        }
         PdshHostAction.ClearWebSearchKey -> store.clearKey()
         PdshHostAction.RemoveWebSearchConfiguration -> store.remove()
         else -> null

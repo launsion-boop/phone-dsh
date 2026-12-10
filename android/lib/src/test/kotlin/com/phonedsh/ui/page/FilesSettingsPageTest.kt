@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.phonedsh.ui.UiStrings
@@ -68,12 +69,15 @@ class FilesSettingsPageTest {
                 )
             }
         }
+        val generalRow = UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.generalDisplay"
+        compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(androidx.compose.ui.test.hasTestTag(generalRow))
+        compose.onNodeWithTag(generalRow).performClick()
         listOf(
             UiStrings.SETTINGS_NOTIFICATIONS,
             UiStrings.SETTINGS_BATTERY,
             UiStrings.SETTINGS_BACK,
         ).forEach { title ->
-            compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(hasText(title))
+            compose.onNodeWithTag(SettingsSubPageTags.GENERAL_DISPLAY_LIST).performScrollToNode(hasText(title))
             compose.onNode(hasText(title) and hasText(UiStrings.UNKNOWN)).assertExists()
         }
     }

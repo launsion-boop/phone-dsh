@@ -101,18 +101,29 @@ class SettingsPageTest {
         compose.onNodeWithTag(com.phonedsh.ui.UiTags.SETTINGS_LIST).performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
     }
 
+    private fun openGeneralDisplay() {
+        scrollToTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.generalDisplay")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.generalDisplay").performClick()
+    }
+
+    private fun scrollGeneralTo(label: String) {
+        compose.onNodeWithTag(SettingsSubPageTags.GENERAL_DISPLAY_LIST).performScrollToNode(hasText(label))
+    }
+
+    private fun scrollGeneralToTag(tag: String) {
+        compose.onNodeWithTag(SettingsSubPageTags.GENERAL_DISPLAY_LIST).performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
+    }
+
     @Test
-    fun `index has PR22 section inventory and no segmented tab shell`() {
+    fun `index has Plan A section inventory and no segmented tab shell`() {
         show()
-        listOf("模型与智能体", "权限与隐私", "对话", "会话与文件", "引擎", "关于", "平台差异").forEach {
+        listOf("模型与智能体", "设备与连接", "自动化与数据", "权限与安全", "通用与关于", "开发者（仅 DEBUG）").forEach {
             scrollTo(it)
             compose.onNodeWithText(it).assertIsDisplayed()
         }
-        listOf("模型服务", "Agent 预设", "插件与工具", "新会话默认权限", "手机权限", "网络访问", "MCP 与局域网设备",
-            "外观", "语言", "字号", "工作过程", "快捷键", "文件夹", "已归档会话", "引擎状态",
-            "运行状态", "关于 Phone DSH", "版本", UiStrings.ABOUT_LICENSES,
-            UiStrings.SETTINGS_ROW_BACKGROUND, UiStrings.SETTINGS_ROW_EXPORT,
-            UiStrings.SETTINGS_NOTIFICATIONS, UiStrings.SETTINGS_BATTERY, UiStrings.SETTINGS_BACK).forEach {
+        listOf("Tono 账号", "模型服务", "Agent 预设", "插件与工具", "设备连接", "已连接的电脑", "远程与扩展连接",
+            "定时任务", "文件夹", "已归档会话", "手机权限", "新会话默认权限", "网络访问",
+            "通用与显示", "引擎与运行状态", "关于 DSH Bot", "板子与固件工具").forEach {
             scrollTo(it)
             compose.onNodeWithText(it).assertIsDisplayed()
         }
@@ -126,12 +137,13 @@ class SettingsPageTest {
         show(facts = SettingsFacts(
             preferences = SettingsPreferences(language = SettingsLanguage.EN),
         ))
-        scrollTo(UiStrings.SETTINGS_SECTION_MODELS_AGENTS_EN)
-        compose.onNodeWithText(UiStrings.SETTINGS_SECTION_MODELS_AGENTS_EN).assertIsDisplayed()
-        scrollTo(UiStrings.SETTINGS_ROW_WORK_DETAILS_EN)
-        compose.onNodeWithText(UiStrings.SETTINGS_ROW_WORK_DETAILS_EN).assertIsDisplayed()
+        scrollTo("Models & agents")
+        compose.onNodeWithText("Models & agents").assertIsDisplayed()
         scrollTo(UiStrings.SETTINGS_ROW_ARCHIVED_SESSIONS_EN)
         compose.onNodeWithText(UiStrings.SETTINGS_ROW_ARCHIVED_SESSIONS_EN).assertIsDisplayed()
+        openGeneralDisplay()
+        scrollGeneralTo(UiStrings.SETTINGS_ROW_WORK_DETAILS_EN)
+        compose.onNodeWithText(UiStrings.SETTINGS_ROW_WORK_DETAILS_EN).assertIsDisplayed()
     }
 
     @Test
@@ -142,12 +154,13 @@ class SettingsPageTest {
         assertEquals(UiStrings.SETTINGS_PERMISSION_UNSET, state.row(SettingsScreenState.LANGUAGE_ROW_ID)?.value)
         assertEquals(UiStrings.SETTINGS_PERMISSION_UNSET, state.row(SettingsScreenState.APPEARANCE_ROW_ID)?.value)
         show(facts = SettingsFacts(), onSelectPreference = {})
-        scrollTo("语言")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "language")
+        openGeneralDisplay()
+        scrollGeneralTo("语言")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.language")
             .assertTextContains(UiStrings.SETTINGS_PERMISSION_UNSET)
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "language").performClick()
-        scrollToTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "language.option.system")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "language.option.system").assertIsDisplayed()
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.language").performClick()
+        scrollGeneralToTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.language.option.system")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.language.option.system").assertIsDisplayed()
         compose.onNodeWithContentDescription("已选择").assertDoesNotExist()
     }
 
@@ -161,15 +174,16 @@ class SettingsPageTest {
             )),
             onSelectPreference = { writes += it },
         )
-        val rowTag = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "appearance"
+        openGeneralDisplay()
+        val rowTag = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.appearance"
         val disclosureTag = rowTag + ".disclosure"
-        scrollTo("外观")
+        scrollGeneralTo("外观")
         compose.onNodeWithTag(PdshDisclosureTags.body(disclosureTag)).assertDoesNotExist()
         compose.onNodeWithTag(rowTag).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(PdshDisclosureTags.body(disclosureTag)).assertExists()
-        val optionTag = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "appearance.option.dark"
-        scrollToTag(optionTag)
+        val optionTag = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.appearance.option.dark"
+        scrollGeneralToTag(optionTag)
         compose.onNodeWithTag(optionTag).assertIsDisplayed()
         compose.onNodeWithTag(optionTag).performClick()
         compose.waitForIdle()
@@ -190,16 +204,16 @@ class SettingsPageTest {
             )),
             onSelectPreference = { writes += it },
         )
-        scrollTo("外观")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "appearance").performClick()
-        // Scroll to the option itself: a row added above (蓝牙设备) can leave it below the fold.
-        scrollToTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "appearance.option.dark")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "appearance.option.dark").performClick()
-        scrollTo("语言")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "language").performClick()
-        scrollToTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "language.option.en")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "language.option.en").assertIsDisplayed()
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "language.option.en").performClick()
+        openGeneralDisplay()
+        scrollGeneralTo("外观")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.appearance").performClick()
+        scrollGeneralToTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.appearance.option.dark")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.appearance.option.dark").performClick()
+        scrollGeneralTo("语言")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.language").performClick()
+        scrollGeneralToTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.language.option.en")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.language.option.en").assertIsDisplayed()
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "general.language.option.en").performClick()
         assertEquals(
             listOf(
                 SettingsPreferenceChoice(SettingsScreenState.APPEARANCE_ROW_ID, "dark"),
@@ -231,7 +245,7 @@ class SettingsPageTest {
         compose.onNodeWithText("3", substring = false).assertIsDisplayed()
         scrollTo("已归档会话")
         compose.onNodeWithText("2", substring = false).assertIsDisplayed()
-        scrollTo("版本")
+        scrollTo("关于 DSH Bot")
         compose.onNodeWithText("0.1.0").assertIsDisplayed()
     }
 
@@ -248,10 +262,10 @@ class SettingsPageTest {
             onOpenPhonePermissions = {},
         )
         scrollTo("Phone permissions")
-        val rowTag = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "phonePermissions"
+        val rowTag = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.phonePermissions"
         val row = compose.onNodeWithTag(rowTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         val value = compose.onNodeWithTag(
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + "phonePermissions",
+            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + "me.phonePermissions",
             useUnmergedTree = true,
         ).getUnclippedBoundsInRoot()
         val title = compose.onNodeWithText("Phone permissions", useUnmergedTree = true).getUnclippedBoundsInRoot()
@@ -272,7 +286,7 @@ class SettingsPageTest {
     @Test
     fun `engine restart is visible only when host reports it is required`() {
         show()
-        scrollTo("引擎状态")
+        scrollTo("引擎与运行状态")
         compose.onNodeWithText("重新启动引擎").assertDoesNotExist()
     }
 
@@ -288,9 +302,7 @@ class SettingsPageTest {
             onRestartEngine = { restartCount += 1 },
         )
         scrollTo("重新启动引擎")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "engineRestart").performClick()
-        // The root rows are the measured 62 pt, so the footer is below the fold
-        // on this viewport; scroll to it before asserting its copy.
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.engineRestart").performClick()
         scrollTo(UiStrings.SETTINGS_ENGINE_RESET_FOOTER)
         compose.onNodeWithText(UiStrings.SETTINGS_ENGINE_RESET_FOOTER).assertIsDisplayed()
         assertEquals(1, restartCount)
@@ -307,13 +319,14 @@ class SettingsPageTest {
     fun `unwired host destinations and unknown Android facts are unavailable`() {
         show()
         scrollTo("不可用")
-        val agentPresetsRow = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "agentPresets"
+        val agentPresetsRow = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.agentPresets"
         compose.onNodeWithTag(agentPresetsRow).assertIsDisplayed()
         compose.onNodeWithTag(agentPresetsRow).assertHasNoClickAction()
         scrollTo("文件夹")
-        val foldersRow = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "folders"
+        val foldersRow = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.folders"
         compose.onNodeWithTag(foldersRow).assertHasNoClickAction()
-        scrollTo(UiStrings.SETTINGS_ROW_BACKGROUND)
+        openGeneralDisplay()
+        scrollGeneralTo(UiStrings.SETTINGS_ROW_BACKGROUND)
         val backgroundRow = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "platform.backgroundKeepAlive"
         compose.onNodeWithTag(backgroundRow).assertHasNoClickAction()
         compose.onNodeWithTag(backgroundRow).assertTextContains(UiStrings.UNKNOWN)
@@ -339,18 +352,19 @@ class SettingsPageTest {
             onNavigate = { navigated += it },
             onToggleBackgroundKeepAlive = { backgroundWrites += it },
         )
-        scrollTo("平台差异")
-        scrollToTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "platform.backgroundKeepAlive")
+        openGeneralDisplay()
+        scrollGeneralTo("平台差异")
+        scrollGeneralToTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "platform.backgroundKeepAlive")
         compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "platform.backgroundKeepAlive")
             .performClick()
         assertEquals(listOf(false), backgroundWrites)
-        scrollTo(UiStrings.SETTINGS_NOTIFICATIONS)
+        scrollGeneralTo(UiStrings.SETTINGS_NOTIFICATIONS)
         compose.onNodeWithText(UiStrings.SETTINGS_NOTIFICATIONS_DEGRADED).assertIsDisplayed()
-        scrollTo("provider warning")
+        scrollGeneralTo("provider warning")
         compose.onNodeWithText("provider warning").assertIsDisplayed()
         compose.onNodeWithText(UiStrings.SETTINGS_FOOTER_RESTART).assertDoesNotExist()
         compose.onNodeWithText(UiStrings.SETTINGS_FOOTER_SAVED).assertDoesNotExist()
-        scrollTo(UiStrings.SETTINGS_ROW_EXPORT)
+        scrollGeneralTo(UiStrings.SETTINGS_ROW_EXPORT)
         compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "platform.exportDiagnostics").performClick()
         assertEquals(listOf(SettingsDestination.EXPORT_DIAGNOSTICS), navigated)
     }
@@ -362,7 +376,8 @@ class SettingsPageTest {
             networkConfigurationChanged = true,
             didSave = true,
         ))
-        scrollTo(UiStrings.SETTINGS_FOOTER_RESTART)
+        openGeneralDisplay()
+        scrollGeneralTo(UiStrings.SETTINGS_FOOTER_RESTART)
         compose.onNodeWithText(UiStrings.SETTINGS_FOOTER_RESTART).assertIsDisplayed()
         compose.onNodeWithText(UiStrings.SETTINGS_FOOTER_SAVED).assertDoesNotExist()
     }
@@ -370,7 +385,8 @@ class SettingsPageTest {
     @Test
     fun `saved status is shown only when warning and restart notice are absent`() {
         show(facts = SettingsFacts(didSave = true))
-        scrollTo(UiStrings.SETTINGS_FOOTER_SAVED)
+        openGeneralDisplay()
+        scrollGeneralTo(UiStrings.SETTINGS_FOOTER_SAVED)
         compose.onNodeWithText(UiStrings.SETTINGS_FOOTER_SAVED).assertIsDisplayed()
     }
 
@@ -380,12 +396,8 @@ class SettingsPageTest {
         show(onBack = { done += 1 })
         compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_DONE).performClick()
         assertEquals(1, done)
-        scrollTo("字号")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "fontSize").performClick()
-        compose.onNodeWithTag("pdsh.settings.index.back").performClick()
-        // Back returns to the index, which keeps its scroll position (as the
-        // baseline's NavigationStack does); the first header may be above the
-        // viewport once the list grows, so scroll to it instead of assuming it.
+        openGeneralDisplay()
+        compose.onNodeWithTag(SettingsSubPageTags.GENERAL_DISPLAY_BACK).performClick()
         scrollTo("模型与智能体")
         compose.onNodeWithText("模型与智能体").assertIsDisplayed()
     }

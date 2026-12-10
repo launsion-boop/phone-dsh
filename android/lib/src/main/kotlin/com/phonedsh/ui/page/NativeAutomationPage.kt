@@ -1075,18 +1075,20 @@ public fun NativeAutomationPage(
                     // L75: iOS draws 新建 as an unconditional toolbar item; a host that
                     // cannot create one leaves the verb disabled in the baseline's place
                     // instead of hiding it behind `if (cb != null)`.
-                    AutomationBarAction(
-                        label = UiStrings.AUTOMATION_NEW_SHORT,
+                    com.phonedsh.ui.surface.SettingsNavIconAction(
+                        icon = com.phonedsh.ui.icon.PdshIcon.PLUS,
                         onClick = { onNewSchedule?.invoke() },
+                        a11yLabel = UiStrings.AUTOMATION_NEW_SHORT,
                         tag = UiPageTags.AUTOMATION_NEW,
                         enabled = onNewSchedule != null && !state.currentSessionID.isNullOrBlank(),
                     )
                 }
             },
             trailing = {
-                SettingsNavAction(
-                    text = UiStrings.SETTINGS_DONE,
+                com.phonedsh.ui.surface.SettingsNavIconAction(
+                    icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
                     onClick = onBack,
+                    a11yLabel = UiStrings.SETTINGS_DONE,
                     tag = UiPageTags.AUTOMATION_BACK,
                 )
             },
@@ -1968,21 +1970,29 @@ private fun ScheduleEditorPage(
             UiStrings.AUTOMATION_EDITOR_EDIT_TITLE
         },
         leading = {
-            SessionTextAction(
-                label = UiStrings.CANCEL,
+            SettingsNavAction(
+                text = UiStrings.CANCEL,
                 onClick = onCancel,
-                tone = SessionActionTone.SECONDARY,
-                modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_CANCEL),
+                tag = UiPageTags.AUTOMATION_EDITOR_CANCEL,
+                description = UiStrings.CANCEL,
             )
         },
         trailing = {
-            SessionTextAction(
-                label = if (editor.saving) AUTOMATION_EDITOR_SAVING_LABEL else UiStrings.AUTOMATION_EDITOR_SAVE,
-                onClick = { onSubmit(draft, UUID.randomUUID().toString()) },
-                tone = SessionActionTone.ACCENT,
-                enabled = editor.canSubmit,
-                modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_SAVE),
-            )
+            if (editor.saving) {
+                BasicText(
+                    text = AUTOMATION_EDITOR_SAVING_LABEL,
+                    style = LocalUiType.current.body.copy(color = LocalUiTokens.current.colors.tertiary),
+                    modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_SAVE),
+                )
+            } else {
+                com.phonedsh.ui.surface.SettingsNavIconAction(
+                    icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                    onClick = { onSubmit(draft, UUID.randomUUID().toString()) },
+                    a11yLabel = UiStrings.AUTOMATION_EDITOR_SAVE,
+                    tag = UiPageTags.AUTOMATION_EDITOR_SAVE,
+                    enabled = editor.canSubmit,
+                )
+            }
         },
         rootTag = UiPageTags.AUTOMATION_EDITOR_ROOT,
         modifier = modifier,

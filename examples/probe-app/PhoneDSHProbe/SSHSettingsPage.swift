@@ -99,8 +99,6 @@ struct SSHSettingsPage: View {
                     do { try store.remove(offsets) } catch { self.error = error.localizedDescription }
                 }
                 NavigationLink("添加连接") { SSHConnectionEditor(connection: SavedSSHConnection()) }
-            } footer: {
-                Text("聊天中使用 ssh 别名 命令，或 scp 本地文件 别名:远程路径。密码和私钥保存在钥匙串中。命令执行和文件传输由 iPhone 直接连接服务器。")
             }
             if let error { Text(error).foregroundStyle(.red) }
         }
@@ -134,11 +132,6 @@ private struct SSHConnectionEditor: View {
                     SecureField("OpenSSH 私钥（推荐 Ed25519）", text: $credentials.privateKey)
                     Button("从文件导入私钥") { importingKey = true }.disabled(decryptingKey)
                     SecureField("私钥口令（可选）", text: $credentials.passphrase)
-                    Text(NativeText(
-                        "支持完整 OpenSSH 私钥，可直接粘贴；支持未加密 ECDSA（OpenSSH / PEM）与 ≥\(SSHPrivateKeySupport.minimumRSABits) 位 RSA；加密密钥支持 AES-128/256-CTR，bcrypt 轮数须小于 \(SSHPrivateKeySupport.maxSupportedBcryptRounds + 1)。",
-                        "Supports OpenSSH private keys (paste directly), unencrypted ECDSA (OpenSSH/PEM), and ≥\(SSHPrivateKeySupport.minimumRSABits)-bit RSA; encrypted keys support AES-128/256-CTR with fewer than \(SSHPrivateKeySupport.maxSupportedBcryptRounds + 1) bcrypt rounds."
-                    ))
-                        .font(.caption).foregroundStyle(.secondary)
                 } else { SecureField("密码", text: $credentials.password) }
             }.textInputAutocapitalization(.never).autocorrectionDisabled()
             Section("服务器指纹") {
@@ -147,8 +140,6 @@ private struct SSHConnectionEditor: View {
                         .font(.caption.monospaced()).textSelection(.enabled)
                 }
                 Button(busy ? "正在读取…" : "读取并核对指纹") { inspect() }.disabled(busy || decryptingKey)
-                Text("请与服务器管理员提供的指纹核对。保存后只接受此密钥，服务器密钥改变时连接会失败。")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             if decryptingKey {
                 HStack(spacing: 8) {
@@ -158,11 +149,20 @@ private struct SSHConnectionEditor: View {
                 }
             }
             if let error { Text(error).foregroundStyle(.red) }
-            Button(decryptingKey ? NativeText("正在解密密钥…", "Decrypting key…") : "保存") {
-                save()
-            }.disabled(busy || decryptingKey || connection.trustedHostKey.isEmpty)
         }
         .navigationTitle(connection.alias.isEmpty ? "添加 SSH 连接" : connection.alias)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    save()
+                } label: {
+                    Image(systemName: "checkmark")
+                }
+                .disabled(busy || decryptingKey || connection.trustedHostKey.isEmpty)
+                .accessibilityLabel(NativeText("保存", "Save"))
+            }
+        }
         .task {
             do { credentials = try SSHSettingsStore.shared.credentials(for: connection) }
             catch { self.error = error.localizedDescription }

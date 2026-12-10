@@ -761,6 +761,10 @@ public object PdshSettingsRows {
         SettingsDestination.LICENSES,
         SettingsDestination.ABOUT,
         SettingsDestination.DEV_TOOLS,
+        SettingsDestination.REMOTE_CONNECTIONS,
+        SettingsDestination.GENERAL_DISPLAY,
+        SettingsDestination.ENGINE_RUNTIME,
+        SettingsDestination.ABOUT_HUB,
         -> null
     }
 }

@@ -80,6 +80,15 @@ class SettingsSubpagesTest {
         compose.onNodeWithTag(com.phonedsh.ui.UiTags.SETTINGS_LIST).performScrollToNode(hasText(label))
     }
 
+    private fun openGeneralDisplaySubpage(rowId: String) {
+        scrollRoot("通用与显示")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.generalDisplay").performClick()
+        val rowTag = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + rowId
+        compose.onNodeWithTag(SettingsSubPageTags.GENERAL_DISPLAY_LIST)
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag(rowTag))
+        compose.onNodeWithTag(rowTag).performClick()
+    }
+
     @Test
     fun `font-size controls emit changes for all persisted roles and clamp at host ranges`() {
         val changes = mutableListOf<SettingsPreferenceChoice>()
@@ -91,8 +100,7 @@ class SettingsSubpagesTest {
             )),
             onSelectPreference = { changes += it },
         )
-        scrollRoot("字号")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "fontSize").performClick()
+        openGeneralDisplaySubpage("general.fontSize")
         compose.onNodeWithTag("${SettingsScreenState.TEXT_FONT_SIZE_ROW_ID}.increase").performClick()
         compose.onNodeWithTag("${SettingsScreenState.CODE_FONT_SIZE_ROW_ID}.decrease").performClick()
         compose.onNodeWithTag("${SettingsScreenState.TERMINAL_FONT_SIZE_ROW_ID}.increase").performClick()
@@ -121,8 +129,7 @@ class SettingsSubpagesTest {
     @Test
     fun `font size remains unavailable when host has not reported stored values`() {
         openSettings(facts = SettingsFacts())
-        scrollRoot("字号")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "fontSize").performClick()
+        openGeneralDisplaySubpage("general.fontSize")
         compose.onNodeWithText("会话内容").assertIsDisplayed()
         compose.onNodeWithTag(SettingsScreenState.TEXT_FONT_SIZE_ROW_ID).assertIsDisplayed()
         compose.onNodeWithTag("${SettingsScreenState.TEXT_FONT_SIZE_ROW_ID}.fontFamily").assertTextContains(UiStrings.UNAVAILABLE)
@@ -137,8 +144,7 @@ class SettingsSubpagesTest {
             facts = SettingsFacts(preferences = SettingsPreferences(fontFamilyConversation = "IBM Plex Mono")),
             onSelectFontFamily = { rowId, family -> writes += rowId to family },
         )
-        scrollRoot("字号")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "fontSize").performClick()
+        openGeneralDisplaySubpage("general.fontSize")
         val field = compose.onNodeWithTag("${SettingsScreenState.TEXT_FONT_SIZE_ROW_ID}.fontFamily.input")
         field.performTextClearance()
         field.performTextInput("Fira Code")
@@ -170,8 +176,7 @@ class SettingsSubpagesTest {
             onSelectBusy = { busy += it },
             onToggleDeveloperTools = { devTools += it },
         )
-        scrollRoot("工作过程")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "workDetails").performClick()
+        openGeneralDisplaySubpage("general.workDetails")
         compose.onNodeWithTag(SettingsScreenState.DEVELOPER_TOOLS_ROW_ID).performClick()
         compose.onNodeWithTag(SettingsScreenState.TRANSCRIPT_VIEW_ROW_ID).performClick()
         compose.onNodeWithTag("${SettingsScreenState.TRANSCRIPT_VIEW_ROW_ID}.option.verbose").performClick()
@@ -201,7 +206,7 @@ class SettingsSubpagesTest {
             onSelectDefaultPermission = { picked += it },
         )
         scrollRoot("新会话默认权限")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "permissionDefaults").performClick()
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.permissionDefaults").performClick()
         compose.onNodeWithContentDescription("已选择").assertIsDisplayed()
         compose.onNodeWithTag(PERMISSION_DEFAULTS_OPTION_PREFIX + PermissionTier.WORKSPACE_WRITE.name).performClick()
         assertEquals(listOf(PermissionTier.WORKSPACE_WRITE), picked)
@@ -211,8 +216,9 @@ class SettingsSubpagesTest {
     @Test
     fun `licenses remain unavailable without a host catalog and exclude iOS dependencies`() {
         openSettings(facts = SettingsFacts())
-        scrollRoot("开源许可")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "licenses").performClick()
+        scrollRoot("关于 DSH Bot")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.about").performClick()
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "about.licenses").performClick()
         compose.onNodeWithText(UiStrings.UNAVAILABLE).assertIsDisplayed()
         compose.onNodeWithText("许可信息暂不可用。", substring = true).assertIsDisplayed()
         compose.onNodeWithText("SwiftTerm").assertDoesNotExist()
@@ -224,8 +230,9 @@ class SettingsSubpagesTest {
             facts = SettingsFacts(),
             licenseEntries = listOf(AndroidLicenseNotice("Test Runtime", "Test License", "Host-provided legal notice.")),
         )
-        scrollRoot("开源许可")
-        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "licenses").performClick()
+        scrollRoot("关于 DSH Bot")
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.about").performClick()
+        compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "about.licenses").performClick()
         compose.onNodeWithText("Test Runtime").assertIsDisplayed()
         compose.onNodeWithText("Test License").assertIsDisplayed()
         compose.onNodeWithText("Host-provided legal notice.").assertIsDisplayed()

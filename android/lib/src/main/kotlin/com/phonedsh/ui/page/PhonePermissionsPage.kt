@@ -90,6 +90,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -108,7 +109,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.pdshIsEnglish
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.materialDialogColors
 import com.phonedsh.ui.theme.LocalUiType
@@ -488,6 +492,8 @@ public data class PhonePermissionsFacts(
     public val dshApprovals: List<DshApprovalGrantRow>? = null,
     /** Local next-steps card usage; `null` when the host did not report it. */
     public val nextStepsUsage: BotNextStepsMetrics.Snapshot? = null,
+    /** Platform-trimmed capabilities hidden by the host (e.g. iOS-only items on Android). */
+    public val hiddenCapabilities: Set<PhoneCapability> = emptySet(),
 )
 
 /**
@@ -623,13 +629,11 @@ public data class PhonePermissionsScreenState(
             val statuses = facts.statuses
             val notice = local.disableNotice
             return PhonePermissionsScreenState(
-                groups = PhoneCapability.groupOrder.map { group ->
-                    PhoneCapabilityGroupView(
-                        group = group,
-                        rows = PhoneCapability.inGroup(group).map { capability ->
-                            rowState(capability, statuses, facts)
-                        },
-                    )
+                groups = PhoneCapability.groupOrder.mapNotNull { group ->
+                    val rows = PhoneCapability.inGroup(group)
+                        .filterNot { it in facts.hiddenCapabilities }
+                        .map { capability -> rowState(capability, statuses, facts) }
+                    if (rows.isEmpty()) null else PhoneCapabilityGroupView(group = group, rows = rows)
                 },
                 statusesKnown = statuses != null,
                 confirmation = local.confirmation,
@@ -843,10 +847,10 @@ public fun PhonePermissionsPage(
             onBack = onDone,
             modifier = modifier,
             actions = {
-                SessionTextAction(
-                    label = UiStrings.SETTINGS_DONE,
+                com.phonedsh.ui.surface.SettingsNavIconAction(
+                    icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
                     onClick = onDone,
-                    tone = SessionActionTone.ACCENT,
+                    a11yLabel = UiStrings.SETTINGS_DONE,
                 )
             },
         ) {
@@ -1010,15 +1014,40 @@ private fun CapabilityRow(
             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             val glyph = when (row.capability) {
-                PhoneCapability.CONTACTS -> com.phonedsh.ui.icon.PdshIcon.PEOPLE
-                PhoneCapability.CALENDAR, PhoneCapability.REMINDERS -> com.phonedsh.ui.icon.PdshIcon.CLOCK
-                PhoneCapability.MICROPHONE, PhoneCapability.SPEECH -> com.phonedsh.ui.icon.PdshIcon.MICROPHONE_PERMISSION
-                PhoneCapability.BLUETOOTH, PhoneCapability.LOCAL_NETWORK -> com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO
+                PhoneCapability.CONTACTS -> com.phonedsh.ui.icon.PdshIcon.PERSON_CIRCLE
+                PhoneCapability.CALENDAR -> com.phonedsh.ui.icon.PdshIcon.CALENDAR
+                PhoneCapability.REMINDERS -> com.phonedsh.ui.icon.PdshIcon.CHECKLIST
+                PhoneCapability.HEALTH -> com.phonedsh.ui.icon.PdshIcon.HEART
+                PhoneCapability.PHOTOS -> com.phonedsh.ui.icon.PdshIcon.PHOTO_LIBRARY
+                PhoneCapability.CAMERA -> com.phonedsh.ui.icon.PdshIcon.CAMERA
+                PhoneCapability.MICROPHONE -> com.phonedsh.ui.icon.PdshIcon.MICROPHONE_PERMISSION
+                PhoneCapability.SPEECH -> com.phonedsh.ui.icon.PdshIcon.AUDIO_WAVEFORM
+                PhoneCapability.LOCATION -> com.phonedsh.ui.icon.PdshIcon.LOCATION
+                PhoneCapability.MOTION -> com.phonedsh.ui.icon.PdshIcon.MOTION
+                PhoneCapability.BLUETOOTH -> com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO
+                PhoneCapability.LOCAL_NETWORK -> com.phonedsh.ui.icon.PdshIcon.NETWORK
+                PhoneCapability.NOTIFICATIONS -> com.phonedsh.ui.icon.PdshIcon.BELL
+                PhoneCapability.BIOMETRICS -> com.phonedsh.ui.icon.PdshIcon.BIOMETRICS
+                PhoneCapability.FOCUS -> com.phonedsh.ui.icon.PdshIcon.MOON
+                PhoneCapability.LIVE_ACTIVITY -> com.phonedsh.ui.icon.PdshIcon.BOLT_CIRCLE
+                PhoneCapability.SHORTCUTS -> com.phonedsh.ui.icon.PdshIcon.GRID_2X2
                 PhoneCapability.FILES_FOLDER -> com.phonedsh.ui.icon.PdshIcon.FOLDER
-                PhoneCapability.CLIPBOARD -> com.phonedsh.ui.icon.PdshIcon.COPY
-                else -> com.phonedsh.ui.icon.PdshIcon.DEVICE
+                PhoneCapability.CLIPBOARD -> com.phonedsh.ui.icon.PdshIcon.CLIPBOARD
+                PhoneCapability.DEVICE -> com.phonedsh.ui.icon.PdshIcon.DEVICE
+                PhoneCapability.HOMEKIT -> com.phonedsh.ui.icon.PdshIcon.HOME
+                PhoneCapability.MUSIC -> com.phonedsh.ui.icon.PdshIcon.MUSIC_NOTE
             }
-            com.phonedsh.ui.icon.PdshIconView(glyph, com.phonedsh.ui.HomeMetrics.composerIcon, tokens.colors.textPrimary, null)
+            Box(
+                modifier = Modifier.size(com.phonedsh.ui.HomeMetrics.composerIcon),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.phonedsh.ui.icon.PdshIconView(
+                    icon = glyph,
+                    size = com.phonedsh.ui.HomeMetrics.processIcon,
+                    tint = tokens.colors.textPrimary,
+                    contentDescription = null,
+                )
+            }
             // The tap target is the whole text block, never the switch: a tap asks
             // for the capability, the switch is the app's own on/off.
             Column(
@@ -1034,17 +1063,18 @@ private fun CapabilityRow(
                     .semantics(mergeDescendants = true) {},
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
             ) {
+                val english = pdshIsEnglish()
                 BasicText(
-                    text = row.capability.title,
+                    text = pdshLocalize(row.capability.title),
                     style = type.subheadline.copy(color = tokens.colors.primary),
                 )
                 BasicText(
-                    text = row.capability.purpose,
+                    text = if (english) row.capability.englishPurpose() else row.capability.purpose,
                     style = type.caption.copy(color = tokens.colors.secondary),
                 )
                 row.statusLabel?.let { label ->
                     BasicText(
-                        text = label,
+                        text = pdshLocalize(label),
                         style = type.caption.copy(color = row.tone.ink(tokens)),
                     )
                 }
@@ -1115,12 +1145,12 @@ private fun AuditCard(audit: List<PhoneCapabilityAuditRowState>?) {
         when {
             // The host did not report an audit: say so instead of claiming "none".
             audit == null -> BasicText(
-                text = UiStrings.PHONE_PERMISSIONS_AUDIT_UNKNOWN,
+                text = pdshLocalize(UiStrings.PHONE_PERMISSIONS_AUDIT_UNKNOWN),
                 style = type.caption.copy(color = tokens.colors.tertiary),
             )
 
             audit.isEmpty() -> BasicText(
-                text = UiStrings.PHONE_PERMISSIONS_AUDIT_EMPTY,
+                text = pdshLocalize(UiStrings.PHONE_PERMISSIONS_AUDIT_EMPTY),
                 style = type.caption.copy(color = tokens.colors.secondary),
                 modifier = Modifier.testTag(UiPageTags.PHONE_PERMISSIONS_AUDIT_EMPTY),
             )
@@ -1128,6 +1158,32 @@ private fun AuditCard(audit: List<PhoneCapabilityAuditRowState>?) {
             else -> audit.forEach { record -> AuditRow(record) }
         }
     }
+}
+
+/** Localized English descriptions for each [PhoneCapability]. */
+private fun PhoneCapability.englishPurpose(): String = when (this) {
+    PhoneCapability.CONTACTS -> "Reads contacts only when you ask; phone numbers and emails are masked by default."
+    PhoneCapability.CALENDAR -> "Reads events in your selected time range and creates events after confirmation."
+    PhoneCapability.REMINDERS -> "Reads reminders and creates or completes them after confirmation."
+    PhoneCapability.HEALTH -> "Reads steps, sleep, heart rate, HRV, workouts, weight, and mindfulness; never writes."
+    PhoneCapability.PHOTOS -> "Reads photo metadata to find recent or date-filtered photos."
+    PhoneCapability.CAMERA -> "Captures photos or scans documents only when you start capture."
+    PhoneCapability.MICROPHONE -> "Records audio only when you start recording."
+    PhoneCapability.SPEECH -> "Transcribes speech to text when you use voice input."
+    PhoneCapability.LOCATION -> "Reads location only when needed for your request."
+    PhoneCapability.MOTION -> "Reads step count and motion activity when requested."
+    PhoneCapability.BLUETOOTH -> "Scans and connects to nearby Bluetooth devices when you initiate it."
+    PhoneCapability.LOCAL_NETWORK -> "Discovers and connects to devices on your local network."
+    PhoneCapability.NOTIFICATIONS -> "Shows progress and completion alerts while tasks run in the background."
+    PhoneCapability.BIOMETRICS -> "Verifies your identity before sensitive actions."
+    PhoneCapability.FOCUS -> "Reads Do Not Disturb status so notifications stay quiet."
+    PhoneCapability.LIVE_ACTIVITY -> "Displays live task status on the lock screen when supported."
+    PhoneCapability.SHORTCUTS -> "Runs system shortcuts when requested."
+    PhoneCapability.FILES_FOLDER -> "Accesses folders you explicitly pick through the system file picker."
+    PhoneCapability.CLIPBOARD -> "Reads or writes clipboard content when you trigger an action."
+    PhoneCapability.DEVICE -> "Reads basic device info such as model, OS version, and time."
+    PhoneCapability.HOMEKIT -> "Controls smart home accessories when supported."
+    PhoneCapability.MUSIC -> "Reads or controls media playback when requested."
 }
 
 /**
@@ -1141,11 +1197,11 @@ private fun DshApprovalsCard(grants: List<DshApprovalGrantRow>?, onClear: () -> 
     PermissionsInfoCard(tag = UiPageTags.PHONE_PERMISSIONS_DSH_APPROVALS) {
         when {
             grants == null -> BasicText(
-                text = UiStrings.PHONE_PERMISSIONS_DSH_APPROVALS_UNKNOWN,
+                text = if (pdshIsEnglish()) "DSH standing approvals not reported" else UiStrings.PHONE_PERMISSIONS_DSH_APPROVALS_UNKNOWN,
                 style = type.caption.copy(color = tokens.colors.tertiary),
             )
             grants.isEmpty() -> BasicText(
-                text = UiStrings.PHONE_PERMISSIONS_DSH_APPROVALS_EMPTY,
+                text = if (pdshIsEnglish()) "No standing approvals" else UiStrings.PHONE_PERMISSIONS_DSH_APPROVALS_EMPTY,
                 style = type.secondary.copy(color = tokens.colors.secondary),
             )
             else -> {
@@ -1186,11 +1242,11 @@ private fun NextStepsUsageCard(usage: BotNextStepsMetrics.Snapshot?, onClear: ()
     PermissionsInfoCard(tag = UiPageTags.PHONE_PERMISSIONS_NEXT_STEPS) {
         when {
             usage == null -> BasicText(
-                text = UiStrings.PHONE_PERMISSIONS_NEXT_STEPS_UNKNOWN,
+                text = if (pdshIsEnglish()) "Next steps usage not reported" else UiStrings.PHONE_PERMISSIONS_NEXT_STEPS_UNKNOWN,
                 style = type.caption.copy(color = tokens.colors.tertiary),
             )
             usage.turnsWithOptions == 0 -> BasicText(
-                text = UiStrings.PHONE_PERMISSIONS_NEXT_STEPS_EMPTY,
+                text = if (pdshIsEnglish()) "No usage recorded yet" else UiStrings.PHONE_PERMISSIONS_NEXT_STEPS_EMPTY,
                 style = type.secondary.copy(color = tokens.colors.secondary),
             )
             else -> {
@@ -1405,6 +1461,7 @@ internal object PhonePermissionsPageTokens {
         UiTokenNames.COLORS_PRIMARY,
         UiTokenNames.COLORS_SECONDARY,
         UiTokenNames.COLORS_TERTIARY,
+        UiTokenNames.COLORS_TEXT_PRIMARY,
         UiTokenNames.COLORS_BORDER,
         UiTokenNames.COLORS_SUCCESS,
         UiTokenNames.COLORS_WARNING,
