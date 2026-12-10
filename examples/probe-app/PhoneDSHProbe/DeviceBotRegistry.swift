@@ -15,6 +15,9 @@
 //   - LAN MCP: triggered via `lanGrantSaved(host:port:name:)` when the user saves an exact-URL
 //     grant and credential.
 import Foundation
+#if canImport(PhoneDSHADB)
+import PhoneDSHADB
+#endif
 import PhoneDSHBLE
 import PhoneDSHBot
 
@@ -236,6 +239,128 @@ final class DeviceBotRegistry {
         guard let request = XiaozhiBotSDK.request(mac: mac) else { return nil }
         await run(request)
         return store.bindings[request.key]
+    }
+
+    // MARK: Android TV / LAN ADB Device Bot (1 TV <-> 1 Dedicated Bot)
+
+    func androidTVBotID(forDeviceID deviceID: String) -> String? {
+        DeviceBotKey.androidTV(deviceID: deviceID).flatMap { store.bindings[$0] }
+    }
+
+    func androidTVBotID() -> String? {
+        #if canImport(PhoneDSHADB)
+        let config = ADBSettings.shared.load()
+        if !config.host.isEmpty {
+            let derivedID = androidTVDeviceID(host: config.host, port: config.port)
+            if let botID = androidTVBotID(forDeviceID: derivedID) {
+                return botID
+            }
+            if let botID = androidTVBotID(forDeviceID: "\(config.host):\(config.port)") {
+                return botID
+            }
+        }
+        #endif
+        return store.bindings[DeviceBotKey.androidTV] ?? allAndroidTVBotIDs().first
+    }
+
+    func allAndroidTVBotIDs() -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for (key, botID) in store.bindings.sorted(by: { $0.key < $1.key })
+        where DeviceBotKey.isAndroidTVKey(key) {
+            if seen.insert(botID).inserted {
+                result.append(botID)
+            }
+        }
+        return result
+    }
+
+    func isAndroidTVBot(_ botID: String) -> Bool {
+        keys(forBot: botID).contains(where: DeviceBotKey.isAndroidTVKey)
+    }
+
+    func androidTVDeviceID(forBot botID: String) -> String? {
+        keys(forBot: botID).lazy.compactMap(DeviceBotKey.androidTVDeviceID(inKey:)).first
+    }
+
+    #if canImport(PhoneDSHADB)
+    /// Derives a stable device identifier for an ADB endpoint: prefers the remembered ADB serial
+    /// (which survives DHCP IP changes), falling back to `host:port`.
+    func androidTVDeviceID(host: String, port: UInt16) -> String {
+        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let record = TVDeviceDirectory.shared.records().first(where: {
+            $0.host == trimmedHost && $0.port == port && !$0.serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }) {
+            return record.serial
+        }
+        return "\(trimmedHost):\(port)"
+    }
+
+    /// Resolves the specific LAN ADB `(host, port)` bound to `botID`, if known.
+    func androidTVEndpoint(forBot botID: String) -> (host: String, port: UInt16)? {
+        if let devID = androidTVDeviceID(forBot: botID) {
+            let targetKey = DeviceBotKey.androidTVPrefix + devID
+            if let record = TVDeviceDirectory.shared.records().first(where: { record in
+                DeviceBotKey.androidTV(deviceID: record.serial) == targetKey
+                    || DeviceBotKey.androidTV(deviceID: "\(record.host):\(record.port)") == targetKey
+            }) {
+                return (record.host, record.port)
+            }
+            if let dash = devID.lastIndex(of: "-") {
+                let hostPart = String(devID[..<dash])
+                let portPart = String(devID[devID.index(after: dash)...])
+                if !hostPart.isEmpty, let portNum = UInt16(portPart), portNum > 0 {
+                    return (hostPart, portNum)
+                }
+            }
+        }
+        if isAndroidTVBot(botID) {
+            let config = ADBSettings.shared.load()
+            if !config.host.isEmpty {
+                return (config.host, config.port)
+            }
+        }
+        return nil
+    }
+    #endif
+
+    @discardableResult
+    func ensureAndroidTVBot(deviceID: String, label: String? = nil) async -> String? {
+        guard let key = DeviceBotKey.androidTV(deviceID: deviceID) else {
+            return await ensureAndroidTVBot()
+        }
+        let alias = DeviceBotBinding.androidTVLegacyAlias(forKey: key, bindings: store.bindings)
+        let request = DeviceBotRequest(
+            key: key,
+            rawName: DeviceBotText.androidTVName(deviceLabel: label),
+            description: DeviceBotText.androidTVDescription,
+            alias: alias
+        )
+        await run(request)
+        return store.bindings[key]
+    }
+
+    @discardableResult
+    func ensureAndroidTVBot() async -> String? {
+        #if canImport(PhoneDSHADB)
+        let config = ADBSettings.shared.load()
+        let host = config.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !host.isEmpty {
+            let deviceID = androidTVDeviceID(host: host, port: config.port)
+            let model = TVDeviceDirectory.shared.records().first(where: {
+                $0.host == host && $0.port == config.port
+            })?.model
+            let label = (model?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) ? model : host
+            return await ensureAndroidTVBot(deviceID: deviceID, label: label)
+        }
+        #endif
+        let request = DeviceBotRequest(
+            key: DeviceBotKey.androidTV,
+            rawName: DeviceBotText.androidTVRawName,
+            description: DeviceBotText.androidTVDescription
+        )
+        await run(request)
+        return store.bindings[DeviceBotKey.androidTV]
     }
 
     private func ensureLink(_ device: BLEDeviceStore.Device) async {

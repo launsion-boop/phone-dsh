@@ -31,6 +31,13 @@ public enum TVConnectPhase: Equatable, Sendable {
 /// Reads device identity over a live ADB connection.
 public protocol TVConnectionChecking: Sendable {
     func summary(host: String, port: UInt16) async throws -> TVDeviceSummary
+    func summary(host: String, port: UInt16, timeout: TimeInterval) async throws -> TVDeviceSummary
+}
+
+public extension TVConnectionChecking {
+    func summary(host: String, port: UInt16, timeout: TimeInterval) async throws -> TVDeviceSummary {
+        try await summary(host: host, port: port)
+    }
 }
 
 /// Reads the TV's summary in one ADB shell round trip: serial, model, Android
@@ -49,9 +56,14 @@ public struct ADBShellTVChecker: TVConnectionChecking {
     }
 
     public func summary(host: String, port: UInt16) async throws -> TVDeviceSummary {
+        try await summary(host: host, port: port, timeout: 90)
+    }
+
+    public func summary(host: String, port: UInt16, timeout: TimeInterval) async throws -> TVDeviceSummary {
         let endpoint = try ADBEndpoint(host: host, port: port)
+        let boundedTimeout = max(1, min(timeout, 300))
         let result = try await executor.shell(endpoint: endpoint, command: Self.command,
-                                              timeout: 4, outputLimit: 65_536)
+                                              timeout: boundedTimeout, outputLimit: 65_536)
         // The exit status only covers the final command in the chain. A TV that
         // exposes no `wlan0`, or restricts `ip`, still answers the identity
         // properties, so the parsed identity decides instead of the status.
@@ -149,76 +161,157 @@ public actor TVConnector {
                             directory: TVDeviceDirectory, authorizeTimeout: Duration,
                             retryInterval: Duration,
                             continuation: AsyncStream<TVConnectPhase>.Continuation) async {
-        continuation.yield(.probing)
+        let clock = ContinuousClock()
+        #if DEBUG
+        let endpointLabel = "\(host):\(port)"
+        let telemetryStarted = clock.now
+        ADBTelemetry.record("adb.connector.start", fields: [
+            "endpoint": endpointLabel,
+            "authorize_timeout_ms": ADBTelemetry.durationMs(authorizeTimeout),
+            "retry_interval_ms": ADBTelemetry.durationMs(retryInterval),
+        ])
+        #endif
+        func yieldPhase(_ phase: TVConnectPhase) {
+            #if DEBUG
+            var fields: [String: Any] = [
+                "endpoint": endpointLabel,
+                "duration_ms": ADBTelemetry.durationMs(clock.now - telemetryStarted),
+            ]
+            switch phase {
+            case .idle:
+                fields["phase"] = "idle"
+            case .probing:
+                fields["phase"] = "probing"
+            case .awaitingAuthorization(let elapsed):
+                fields["phase"] = "awaiting_authorization"
+                fields["elapsed_ms"] = ADBTelemetry.durationMs(elapsed)
+            case .connected(let model):
+                fields["phase"] = "connected"
+                fields["model"] = ADBTelemetry.preview(model, maxChars: 120)
+            case .failed(let kind, let message):
+                fields["phase"] = "failed"
+                fields["error_kind"] = kind.rawValue
+                fields["error"] = ADBTelemetry.preview(message)
+            }
+            ADBTelemetry.record("adb.connector.phase", fields: fields)
+            #endif
+            continuation.yield(phase)
+        }
+        func finishCancelled() {
+            #if DEBUG
+            ADBTelemetry.record("adb.connector.phase", fields: [
+                "endpoint": endpointLabel,
+                "phase": "cancelled",
+                "duration_ms": ADBTelemetry.durationMs(clock.now - telemetryStarted),
+            ])
+            #endif
+            continuation.finish()
+        }
+
+        yieldPhase(.probing)
         let endpoint: ADBEndpoint
         do {
             endpoint = try ADBEndpoint(host: host, port: port)
         } catch let failure as ADBFailure {
-            continuation.yield(.failed(kind: failure.kind, message: failure.message))
+            yieldPhase(.failed(kind: failure.kind, message: failure.message))
             continuation.finish()
             return
         } catch {
-            continuation.yield(.failed(kind: .device, message: error.localizedDescription))
+            yieldPhase(.failed(kind: .device, message: error.localizedDescription))
             continuation.finish()
             return
         }
 
-        let clock = ContinuousClock()
         let started = clock.now
         while !Task.isCancelled {
+            let attemptElapsed = clock.now - started
+            let remaining = authorizeTimeout - attemptElapsed
+            guard remaining > .zero else {
+                yieldPhase(.failed(kind: .unauthorized,
+                                   message: Self.authorizationTimeoutMessage(authorizeTimeout)))
+                continuation.finish()
+                return
+            }
+            let remainingSeconds = Self.seconds(of: remaining)
+            // Keep ONE TCP connection open while the TV shows its "Allow USB
+            // debugging?" dialog (adbd holds the socket open until the user
+            // accepts, and tearing down the socket every 4 s cancels the prompt).
+            // A lightweight ticker surfaces `.awaitingAuthorization` once the
+            // handshake pauses waiting on the user, without closing the socket.
+            let ticker = Task {
+                let initialDelay = min(Duration.milliseconds(1500), max(.milliseconds(200), remaining / 2))
+                do {
+                    try await Task.sleep(for: initialDelay)
+                    while !Task.isCancelled {
+                        let waited = clock.now - started
+                        guard waited < authorizeTimeout else { return }
+                        yieldPhase(.awaitingAuthorization(elapsed: waited))
+                        try await Task.sleep(for: .seconds(1))
+                    }
+                } catch {}
+            }
             do {
-                let summary = try await checker.summary(host: endpoint.host, port: endpoint.port)
+                let summary = try await checker.summary(host: endpoint.host, port: endpoint.port,
+                                                        timeout: remainingSeconds)
+                ticker.cancel()
                 guard !Task.isCancelled else {
-                    continuation.finish()
+                    finishCancelled()
                     return
                 }
                 let record = TVDeviceRecord(serial: summary.serial, model: summary.model,
                                             host: endpoint.host, port: endpoint.port,
                                             mac: summary.mac, lastSeen: Date())
                 directory.remember(record)
-                continuation.yield(.connected(summary.model))
+                yieldPhase(.connected(summary.model))
                 continuation.finish()
                 return
             } catch let failure as ADBFailure {
+                ticker.cancel()
                 if Task.isCancelled {
-                    continuation.finish()
+                    finishCancelled()
                     return
                 }
                 guard failure.kind == .unauthorized else {
-                    continuation.yield(.failed(kind: failure.kind, message: failure.message))
+                    yieldPhase(.failed(kind: failure.kind, message: failure.message))
                     continuation.finish()
                     return
                 }
                 let elapsed = clock.now - started
                 guard elapsed < authorizeTimeout else {
-                    continuation.yield(.failed(kind: .unauthorized,
-                                               message: Self.authorizationTimeoutMessage(authorizeTimeout)))
+                    yieldPhase(.failed(kind: .unauthorized,
+                                       message: Self.authorizationTimeoutMessage(authorizeTimeout)))
                     continuation.finish()
                     return
                 }
-                continuation.yield(.awaitingAuthorization(elapsed: elapsed))
+                yieldPhase(.awaitingAuthorization(elapsed: elapsed))
                 let delay = min(retryInterval, authorizeTimeout - elapsed)
                 if delay > .zero {
                     do {
                         try await Task.sleep(for: delay)
                     } catch {
-                        continuation.finish()
+                        finishCancelled()
                         return
                     }
                 } else {
                     await Task.yield()
                 }
             } catch {
+                ticker.cancel()
                 if Task.isCancelled {
-                    continuation.finish()
+                    finishCancelled()
                     return
                 }
-                continuation.yield(.failed(kind: .device, message: error.localizedDescription))
+                yieldPhase(.failed(kind: .device, message: error.localizedDescription))
                 continuation.finish()
                 return
             }
         }
-        continuation.finish()
+        finishCancelled()
+    }
+
+    private static func seconds(of duration: Duration) -> TimeInterval {
+        Double(duration.components.seconds)
+            + Double(duration.components.attoseconds) / 1_000_000_000_000_000_000
     }
 
     private static func authorizationTimeoutMessage(_ timeout: Duration) -> String {

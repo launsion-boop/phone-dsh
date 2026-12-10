@@ -34,10 +34,19 @@ public extension ADBCommandExecuting {
 public struct ADBClient: ADBCommandExecuting, Sendable {
     public init() {}
     public func transfer(endpoint: ADBEndpoint, command: String, input: FileHandle?, output: FileHandle?, byteLimit: Int, timeout: TimeInterval) async throws -> ADBShellResult {
-        let identity = try ADBIdentity.loadOrCreate()
+        let endpointLabel = "\(endpoint.host):\(endpoint.port)"
+        let identity: ADBIdentity
+        do {
+            identity = try ADBIdentity.loadOrCreate()
+        } catch {
+            #if DEBUG
+            Self.recordError(error, endpointLabel: endpointLabel, command: command, durationMs: 0)
+            #endif
+            throw error
+        }
         return try await Self.shell(transport: ADBTCPTransport(host: endpoint.host, port: endpoint.port), identity: identity,
                                     command: command, timeout: timeout, outputLimit: output == nil ? 65536 : byteLimit,
-                                    inputFile: input, outputFile: output)
+                                    inputFile: input, outputFile: output, endpointLabel: endpointLabel)
     }
     public func shell(endpoint: ADBEndpoint, command: String, timeout: TimeInterval = 30,
                       outputLimit: Int = 8 * 1024 * 1024) async throws -> ADBShellResult {
@@ -46,20 +55,58 @@ public struct ADBClient: ADBCommandExecuting, Sendable {
 
     public func shell(endpoint: ADBEndpoint, command: String, stdin: Data, timeout: TimeInterval,
                       outputLimit: Int) async throws -> ADBShellResult {
-        let identity = try ADBIdentity.loadOrCreate()
+        let endpointLabel = "\(endpoint.host):\(endpoint.port)"
+        let identity: ADBIdentity
+        do {
+            identity = try ADBIdentity.loadOrCreate()
+        } catch {
+            #if DEBUG
+            Self.recordError(error, endpointLabel: endpointLabel, command: command, durationMs: 0)
+            #endif
+            throw error
+        }
         return try await Self.shell(transport: ADBTCPTransport(host: endpoint.host, port: endpoint.port),
-                                    identity: identity, command: command, stdin: stdin, timeout: timeout, outputLimit: outputLimit)
+                                    identity: identity, command: command, stdin: stdin, timeout: timeout, outputLimit: outputLimit,
+                                    endpointLabel: endpointLabel)
     }
 
     static func shell(transport: any ADBTransport, identity: ADBIdentity, command: String, stdin: Data = Data(),
-                      timeout: TimeInterval, outputLimit: Int, inputFile: FileHandle? = nil, outputFile: FileHandle? = nil) async throws -> ADBShellResult {
+                      timeout: TimeInterval, outputLimit: Int, inputFile: FileHandle? = nil, outputFile: FileHandle? = nil,
+                      endpointLabel: String = "transport") async throws -> ADBShellResult {
+        #if DEBUG
+        let started: ContinuousClock.Instant? = ContinuousClock().now
+        #else
+        let started: ContinuousClock.Instant? = nil
+        #endif
         do {
             return try await runShell(transport: transport, identity: identity, command: command, stdin: stdin,
-                                      timeout: timeout, outputLimit: outputLimit, inputFile: inputFile, outputFile: outputFile)
+                                      timeout: timeout, outputLimit: outputLimit, inputFile: inputFile, outputFile: outputFile,
+                                      endpointLabel: endpointLabel, started: started)
         } catch {
-            throw shellFailure(error)
+            let mapped = shellFailure(error)
+            #if DEBUG
+            let elapsed = started.map { ADBTelemetry.durationMs(ContinuousClock().now - $0) } ?? 0
+            Self.recordError(mapped, endpointLabel: endpointLabel, command: command, durationMs: elapsed)
+            #endif
+            throw mapped
         }
     }
+
+    #if DEBUG
+    private static func recordError(_ error: Error, endpointLabel: String, command: String, durationMs: Int) {
+        let kind = (error as? ADBFailure)?.kind.rawValue ?? "error"
+        let cancelled = (error as? ADBFailure)?.kind == .cancelled || error is CancellationError || Task.isCancelled
+        ADBTelemetry.record("adb.client.error", fields: [
+            "endpoint": endpointLabel,
+            "command": ADBTelemetry.preview(command),
+            "ok": false,
+            "error_kind": kind,
+            "error": ADBTelemetry.preview(error.localizedDescription),
+            "cancelled": cancelled,
+            "duration_ms": durationMs,
+        ])
+    }
+    #endif
 
     /// Tags failures that escape the framing layer. Explicit kinds are kept and
     /// existing messages are preserved; cancellation gets a stable description.
@@ -78,7 +125,14 @@ public struct ADBClient: ADBCommandExecuting, Sendable {
 
     private static func runShell(transport: any ADBTransport, identity: ADBIdentity, command: String, stdin: Data,
                                  timeout: TimeInterval, outputLimit: Int, inputFile: FileHandle?,
-                                 outputFile: FileHandle?) async throws -> ADBShellResult {
+                                 outputFile: FileHandle?, endpointLabel: String,
+                                 started: ContinuousClock.Instant?) async throws -> ADBShellResult {
+        #if DEBUG
+        let clock = ContinuousClock()
+        func elapsedMs() -> Int {
+            started.map { ADBTelemetry.durationMs(clock.now - $0) } ?? 0
+        }
+        #endif
         try Task.checkCancellation()
         let inputSize: Int
         if let inputFile {
@@ -91,12 +145,28 @@ public struct ADBClient: ADBCommandExecuting, Sendable {
               timeout.isFinite, (0.1...3600).contains(timeout), (1...1_073_741_824).contains(outputLimit) else {
             throw ADBFailure("Invalid ADB command or execution limits")
         }
+        #if DEBUG
+        let mode = (inputFile != nil || outputFile != nil) ? "transfer" : (stdin.isEmpty ? "shell" : "stdin")
+        ADBTelemetry.record("adb.client.start", fields: [
+            "endpoint": endpointLabel,
+            "command": ADBTelemetry.preview(command),
+            "timeout_s": timeout,
+            "input_bytes": inputSize,
+            "mode": mode,
+        ])
+        #endif
         let timer = Task {
             do { try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000)); transport.close() }
             catch {}
         }
         defer { timer.cancel(); transport.close() }
         try await transport.start()
+        #if DEBUG
+        ADBTelemetry.record("adb.client.tcp_connected", fields: [
+            "endpoint": endpointLabel,
+            "duration_ms": elapsedMs(),
+        ])
+        #endif
         try await transport.write(ADBPacket(command: ADBPacket.connect, arg0: 0x01000000, arg1: 4096,
                                             payload: Data("host::features=shell_v2;\0".utf8)).encoded)
         var authStep = 0
@@ -112,6 +182,16 @@ public struct ADBClient: ADBCommandExecuting, Sendable {
                 let features = banner.components(separatedBy: "features=").dropFirst().first?
                     .split(whereSeparator: { $0 == ";" || $0 == "\0" }).first?
                     .split(separator: ",") ?? []
+                #if DEBUG
+                ADBTelemetry.record("adb.client.cnxn", fields: [
+                    "endpoint": endpointLabel,
+                    "banner": ADBTelemetry.preview(banner),
+                    "features": features.map(String.init),
+                    "maxdata": Int(packet.arg1),
+                    "auth_steps": authStep,
+                    "duration_ms": elapsedMs(),
+                ])
+                #endif
                 guard features.contains("shell_v2") else { throw ADBFailure("Android does not advertise shell_v2 (Android 7+ required)", kind: .protocolViolation) }
                 guard packet.arg1 >= 4096 else { throw ADBFailure("Unsupported ADB packet limit", kind: .protocolViolation) }
                 break
@@ -122,6 +202,13 @@ public struct ADBClient: ADBCommandExecuting, Sendable {
             guard packet.command == ADBPacket.auth, packet.arg0 == 1, authStep < 2 else {
                 throw ADBFailure("ADB authorization refused; unlock Android and accept this iPhone's debugging key", kind: .unauthorized)
             }
+            #if DEBUG
+            ADBTelemetry.record("adb.client.auth", fields: [
+                "endpoint": endpointLabel,
+                "auth_step": authStep + 1,
+                "token_bytes": packet.payload.count,
+            ])
+            #endif
             let data = authStep == 0 ? try identity.sign(packet.payload) : try identity.publicKey()
             try await transport.write(ADBPacket(command: ADBPacket.auth, arg0: authStep == 0 ? 2 : 3, payload: data).encoded)
             authStep += 1
@@ -134,6 +221,13 @@ public struct ADBClient: ADBCommandExecuting, Sendable {
             throw ADBFailure("Android refused the shell service")
         }
         let remote = opened.arg0
+        #if DEBUG
+        ADBTelemetry.record("adb.client.open_ok", fields: [
+            "endpoint": endpointLabel,
+            "remote_id": Int(remote),
+            "duration_ms": elapsedMs(),
+        ])
+        #endif
         // One unacknowledged WRTE at a time. Continue consuming output while
         // uploading: pm can reject an APK before consuming all its bytes.
         var inputOffset = 0
@@ -179,6 +273,23 @@ public struct ADBClient: ADBCommandExecuting, Sendable {
                 guard result.exitCode != 0 || inputOffset == inputSize else {
                     throw ADBFailure("Android exited before receiving the entire input")
                 }
+                #if DEBUG
+                let totalStdoutBytes = outputFile != nil ? outputBytes : result.stdout.count
+                let stdoutPreview = outputFile != nil
+                    ? "<streamed \(outputBytes) bytes>"
+                    : ADBTelemetry.preview(String(decoding: result.stdout.prefix(1024), as: UTF8.self))
+                let stderrPreview = ADBTelemetry.preview(String(decoding: result.stderr.prefix(1024), as: UTF8.self))
+                ADBTelemetry.record("adb.client.done", fields: [
+                    "endpoint": endpointLabel,
+                    "ok": true,
+                    "exit_code": Int(result.exitCode),
+                    "stdout_bytes": totalStdoutBytes,
+                    "stderr_bytes": result.stderr.count,
+                    "stdout_preview": stdoutPreview,
+                    "stderr_preview": stderrPreview,
+                    "duration_ms": elapsedMs(),
+                ])
+                #endif
                 return result
             case ADBPacket.okay:
                 if !inputClosed && !decoder.exited { try await sendInput() }

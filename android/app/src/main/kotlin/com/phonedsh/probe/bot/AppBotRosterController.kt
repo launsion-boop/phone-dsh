@@ -2,6 +2,7 @@
 package com.phonedsh.probe.bot
 
 import android.content.SharedPreferences
+import com.phonedsh.bot.devicebot.AndroidTvGuide
 import com.phonedsh.bot.profile.BotFishAppearance
 import com.phonedsh.bot.profile.BotProfile
 import com.phonedsh.bot.profile.BotRosterDeleteOutcome
@@ -11,6 +12,7 @@ import com.phonedsh.ui.bot.state.BotNameValidation
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
 
 internal class AppBotRosterController(
     private val store: AppBotProfileStore,
@@ -79,6 +81,7 @@ internal class AppBotRosterController(
                 val next = roster.copy(mainBotID = outcome.mainBotID, bots = roster.bots.filter { it.id != intent.botID })
                 store.write(next)
                 roster = next
+                unbindAndroidTvBotLocked(intent.botID)
                 if (selected == intent.botID) selected = checkNotNull(next.mainBotID)
                 drivers.remove(intent.botID)?.close()
             }
@@ -153,6 +156,90 @@ internal class AppBotRosterController(
         current.value = platform()
     }
 
+    @Synchronized
+    fun isAndroidTvBot(botId: String): Boolean =
+        loadAndroidTvBindingsLocked().values.contains(botId) && roster.bots.any { it.id == botId }
+
+    @Synchronized
+    fun hasAndroidTvBots(): Boolean {
+        val rosterIds = roster.bots.mapTo(HashSet()) { it.id }
+        return loadAndroidTvBindingsLocked().values.any { it in rosterIds }
+    }
+
+    @Synchronized
+    fun ensureAndroidTvBot(deviceId: String?, label: String?): String {
+        val normalized = deviceId?.let(AndroidTvGuide::normalizeDeviceId)
+        val key = if (normalized != null) "adb:tv:$normalized" else "adb:tv"
+        val bindings = loadAndroidTvBindingsLocked()
+        val rosterIds = roster.bots.mapTo(HashSet()) { it.id }
+        val existingId = bindings[key]?.takeIf { it in rosterIds }
+            ?: if (key != "adb:tv" && bindings.keys.none { it.startsWith("adb:tv:") && it != key }) {
+                bindings["adb:tv"]?.takeIf { it in rosterIds }?.also { migrated ->
+                    bindings[key] = migrated
+                    saveAndroidTvBindingsLocked(bindings)
+                }
+            } else {
+                null
+            }
+        val botId = if (existingId != null) {
+            existingId
+        } else {
+            val baseName = AndroidTvGuide.botName(label)
+            val takenNames = roster.bots.mapTo(HashSet()) { it.name }
+            var uniqueName = baseName
+            var suffix = 2
+            while (uniqueName in takenNames) {
+                uniqueName = "$baseName $suffix"
+                suffix++
+            }
+            val now = clock()
+            val profile = BotProfile(
+                id = UUID.randomUUID().toString(),
+                name = checkedName(uniqueName),
+                description = AndroidTvGuide.ANDROID_TV_DESCRIPTION,
+                nameExplicit = true,
+                createdAt = now,
+                updatedAt = now,
+            )
+            val next = roster.copy(bots = roster.bots + profile)
+            store.write(next)
+            roster = next
+            bindings[key] = profile.id
+            saveAndroidTvBindingsLocked(bindings)
+            profile.id
+        }
+        selected = botId
+        preferences.edit().putString(SELECTED_BOT_KEY, selected).apply()
+        current.value = platform()
+        return botId
+    }
+
+    private fun loadAndroidTvBindingsLocked(): LinkedHashMap<String, String> {
+        val raw = preferences.getString(ANDROID_TV_BINDINGS_KEY, null) ?: return LinkedHashMap()
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return LinkedHashMap()
+        val out = LinkedHashMap<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val botId = obj.optString(key, "").trim()
+            if (key.isNotEmpty() && botId.isNotEmpty()) out[key] = botId
+        }
+        return out
+    }
+
+    private fun saveAndroidTvBindingsLocked(map: Map<String, String>) {
+        val obj = JSONObject()
+        for ((k, v) in map) obj.put(k, v)
+        preferences.edit().putString(ANDROID_TV_BINDINGS_KEY, obj.toString()).apply()
+    }
+
+    private fun unbindAndroidTvBotLocked(botId: String) {
+        val bindings = loadAndroidTvBindingsLocked()
+        if (bindings.entries.removeIf { it.value == botId }) {
+            saveAndroidTvBindingsLocked(bindings)
+        }
+    }
+
     private fun checkedName(raw: String): String = raw.trim().also {
         require(BotNameValidation.isValid(it)) { "Bot 名称无效" }
     }
@@ -172,6 +259,7 @@ internal class AppBotRosterController(
 
     private companion object {
         const val SELECTED_BOT_KEY = "phoneDSH.bot.selectedBotID"
+        const val ANDROID_TV_BINDINGS_KEY = "phoneDSH.bot.androidTvBindings.v1"
     }
 
     @Synchronized

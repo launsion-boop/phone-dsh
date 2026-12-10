@@ -4,33 +4,29 @@
 // Authority: `examples/probe-app/PhoneDSHProbe/AndroidADBSettingsPage.swift`.
 // Contract: `spec/ui/v1/pages/android-adb-settings.json`; behaviour:
 // `spec/v1/native-mcp.md` (the android_* tools on this host's `/mcp/native`).
-//
-// The host (`:app` AndroidAdbHost) owns the saved target, the Keystore-wrapped
-// RSA identity and the one Android operation slot; this page only edits drafts
-// and sends 保存 / 测试连接 / 停止当前 Android 操作. The discovery section only
-// names a gesture (扫描局域网 / 连接 / 取消) and renders the host's candidate
-// read; it never scans, connects or measures time itself.
-//
-// The copy says 这台手机 where iOS says iPhone, and states the one iOS
-// capability this host does not have (the Worker's `adb push/pull` file
-// transfer). Android's first discovery version has no Bonjour catalog; the
-// host comment in `:app` `AndroidTvDiscovery` records that difference, and this
-// page never claims a service name it was not handed.
 package com.phonedsh.ui.page
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -41,13 +37,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.surface.SETTINGS_CLOSE_GLYPH
-import com.phonedsh.ui.surface.SettingsBodyRow
-import com.phonedsh.ui.surface.SettingsFootnoteRow
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsGroupedRow
+import com.phonedsh.ui.surface.SettingsHairline
+import com.phonedsh.ui.surface.SettingsNavAction
 import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.SettingsSubPageFrame
 import com.phonedsh.ui.surface.settingsFootnoteStyle
@@ -140,12 +144,10 @@ public fun AndroidADBSettingsPage(
     onScan: () -> Unit,
     onConnect: (AndroidAdbCandidate) -> Unit,
     onCancelConnection: () -> Unit,
+    onOpenTvBot: (() -> Unit)? = null,
+    onOpenTvMotionController: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // A fresh install starts with control enabled (傻瓜式 / full access); a
-    // saved target that was explicitly turned off keeps that choice because
-    // `host` is then non-empty. The switch is only a draft until 保存 / 连接,
-    // so this never grants anything by itself.
     val freshTarget = facts.available && facts.host.isBlank() && facts.revision == 0
     var enabled by remember { mutableStateOf(facts.enabled || freshTarget) }
     var host by remember { mutableStateOf(facts.host) }
@@ -158,176 +160,314 @@ public fun AndroidADBSettingsPage(
     val draft = AndroidAdbDraft(enabled, host, port)
     val busy = facts.busy || !facts.available
     val connecting = facts.connectionPhases.values.any { it.inProgress }
-    // The host refuses a scan or a second connection while any ADB operation
-    // holds its one slot, so the verbs are disabled for exactly that window
-    // instead of looking live and silently doing nothing.
-    val discoveryEnabled = facts.available && !facts.busy && !facts.scanning && !connecting
-    // Foolproof default: opening the page starts one foreground scan. The
-    // button remains for a manual refresh; the host ignores a second start
-    // while it is already scanning, busy or connecting.
+    val scanEnabled = facts.available && !facts.busy && !facts.scanning && !connecting
+    val connectEnabled = facts.available && !facts.busy && !connecting
+    var showOtherCandidates by remember { mutableStateOf(false) }
+    val primaryCandidates = facts.candidates.filter(::isLikelyAndroidTvCandidate)
+    val otherCandidates = facts.candidates.filterNot(::isLikelyAndroidTvCandidate)
     LaunchedEffect(facts.available) {
         if (facts.available && !facts.busy && !facts.scanning && !connecting) onScan()
     }
+    val tokens = LocalUiTokens.current
+    val cardInset = tokens.spacing.cardInset
     SettingsSubPageFrame(
+        title = "Android ADB",
         backGlyph = SETTINGS_CLOSE_GLYPH,
-        largeTitle = "Android ADB",
         onBack = onBack,
         rootTag = UiPageTags.ANDROID_ADB_ROOT,
+        trailing = {
+            SettingsNavAction(
+                text = UiStrings.SAVE,
+                onClick = { onSave(draft) },
+                enabled = !busy && !connecting,
+            )
+        },
         modifier = modifier,
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(UiPageTags.ANDROID_ADB_LIST),
             verticalArrangement = Arrangement.Top,
+            contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             item(key = "discover.header") {
-                SettingsSectionLabel("发现的电视", tag = UiPageTags.ANDROID_ADB_DISCOVERED_SECTION)
-            }
-            item(key = "discover.scan") {
-                InfoRow(
-                    title = "扫描局域网",
-                    value = null,
-                    enabled = discoveryEnabled,
-                    modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SCAN),
-                    onClick = onScan,
+                SettingsSectionLabel(
+                    "发现的电视",
+                    tag = UiPageTags.ANDROID_ADB_DISCOVERED_SECTION,
                 )
             }
-            if (facts.scanning) {
-                item(key = "discover.scanning") {
-                    SettingsFootnoteRow(
-                        text = "正在查找局域网里的电视…",
-                        modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SCANNING),
+            item(key = "discover.card") {
+                val showEmptyNote = !facts.scanning && primaryCandidates.isEmpty()
+                val hasBelowScan = facts.scanning || showEmptyNote || primaryCandidates.isNotEmpty() || otherCandidates.isNotEmpty()
+                SettingsGroupCard {
+                    AdbActionRow(
+                        title = "扫描局域网",
+                        enabled = scanEnabled,
+                        accent = true,
+                        dividerBelow = hasBelowScan,
+                        trailing = if (facts.scanning) {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = tokens.colors.accent,
+                                )
+                            }
+                        } else null,
+                        modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SCAN),
+                        onClick = onScan,
                     )
+                    if (facts.scanning) {
+                        AdbCardNoteRow(
+                            text = "正在查找局域网里的电视…",
+                            dividerBelow = primaryCandidates.isNotEmpty() || otherCandidates.isNotEmpty(),
+                            modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SCANNING),
+                        )
+                    }
+                    if (showEmptyNote) {
+                        AdbCardNoteRow(
+                            text = if (otherCandidates.isEmpty()) "尚未发现电视" else "尚未发现可连接的 Android 电视",
+                            dividerBelow = otherCandidates.isNotEmpty(),
+                            modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SCAN_EMPTY),
+                        )
+                    }
+                    primaryCandidates.forEachIndexed { index, candidate ->
+                        val phase = facts.connectionPhases[candidate.id]
+                        AdbCandidateRow(
+                            candidate = candidate,
+                            phase = phase,
+                            connectEnabled = connectEnabled,
+                            onConnect = onConnect,
+                            onCancelConnection = onCancelConnection,
+                        )
+                        if (index < primaryCandidates.lastIndex || otherCandidates.isNotEmpty()) {
+                            SettingsHairline(modifier = Modifier.padding(horizontal = cardInset))
+                        }
+                    }
+                    if (otherCandidates.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
+                                .clickable(role = Role.Button) { showOtherCandidates = !showOtherCandidates }
+                                .testTag(UiPageTags.ANDROID_ADB_OTHER_TOGGLE)
+                                .padding(horizontal = cardInset, vertical = tokens.spacing.iconText),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+                        ) {
+                            BasicText(
+                                text = "其他设备（${otherCandidates.size}）",
+                                style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PdshChevron(
+                                expanded = showOtherCandidates,
+                                tint = tokens.colors.textPlaceholder,
+                            )
+                        }
+                        if (showOtherCandidates) {
+                            otherCandidates.forEach { candidate ->
+                                SettingsHairline(modifier = Modifier.padding(horizontal = cardInset))
+                                val phase = facts.connectionPhases[candidate.id]
+                                AdbCandidateRow(
+                                    candidate = candidate,
+                                    phase = phase,
+                                    connectEnabled = connectEnabled,
+                                    onConnect = onConnect,
+                                    onCancelConnection = onCancelConnection,
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-            if (!facts.scanning && facts.candidates.isEmpty()) {
-                item(key = "discover.empty") {
-                    SettingsFootnoteRow(
-                        text = "尚未发现电视。确认电视和这台手机连接同一 Wi-Fi，并在电视上开启网络调试；也可以手动添加地址。",
-                        modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SCAN_EMPTY),
-                    )
-                }
-            }
-            facts.candidates.forEach { candidate ->
-                val phase = facts.connectionPhases[candidate.id]
-                item(key = "discover.candidate.${candidate.id}") {
-                    AdbCandidateRow(
-                        candidate = candidate,
-                        phase = phase,
-                        connectEnabled = discoveryEnabled,
-                        onConnect = onConnect,
-                        onCancelConnection = onCancelConnection,
-                    )
-                }
-            }
-            item(key = "discover.footer") {
-                SettingsFootnoteRow(
-                    text = "只扫描这台手机当前 Wi-Fi 的局域网。开放端口只说明“像电视”，不代表已授权；连接后需要在电视上确认调试授权，" +
-                        "等待授权时请保持此页打开。手动添加仍在下方可用。",
-                )
             }
             item(key = "manual.header") {
-                SettingsSectionLabel("手动添加（高级）", tag = UiPageTags.ANDROID_ADB_MANUAL_SECTION)
-            }
-            item(key = "control") {
-                Row(
-                    modifier = adbToggleModifier(enabled, facts.available) { enabled = it },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BasicText(text = "允许控制 Android", modifier = Modifier.weight(1f), style = adbLabelStyle())
-                    Switch(checked = enabled, enabled = facts.available, onCheckedChange = null)
-                }
-            }
-            item(key = "host") {
-                AdbTextField(host, "Android IP 地址或主机名", KeyboardType.Uri, UiPageTags.ANDROID_ADB_HOST) { host = it }
-            }
-            item(key = "port") {
-                AdbTextField(port, "ADB 端口", KeyboardType.Number, UiPageTags.ANDROID_ADB_PORT) { port = it }
-            }
-            item(key = "save") {
-                InfoRow(
-                    title = "保存",
-                    value = null,
-                    enabled = !busy,
-                    modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SAVE),
-                    onClick = { onSave(draft) },
+                SettingsSectionLabel(
+                    "手动添加（高级）",
+                    tag = UiPageTags.ANDROID_ADB_MANUAL_SECTION,
                 )
             }
-            item(key = "check") {
-                InfoRow(
-                    title = "测试连接",
-                    value = if (facts.busy) "正在连接…" else null,
-                    enabled = !busy && enabled,
-                    modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_CHECK),
-                    onClick = { onCheck(draft) },
-                )
-            }
-            item(key = "cancel") {
-                InfoRow(
-                    title = "停止当前 Android 操作",
-                    value = null,
-                    enabled = facts.available,
-                    modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_CANCEL),
-                    onClick = onCancel,
-                )
-            }
-            item(key = "footer") {
-                SettingsFootnoteRow(
-                    text = "可直接告诉模型“连接 Android 地址和端口”，由模型启用控制并保存连接，无需手动填写。保存后立即生效。" +
-                        "模型可控制屏幕、查询和管理应用、安装或卸载 APK、读取日志和执行 Android shell。" +
-                        "首次连接请解锁 Android，并允许这台手机的调试密钥。",
-                )
-            }
-            if (facts.status.isNotEmpty()) {
-                item(key = "status.header") { SettingsSectionLabel("连接状态") }
-                item(key = "status.body") {
-                    BasicText(
-                        text = facts.status,
-                        style = adbLabelStyle().copy(
-                            color = if (facts.failed) LocalUiTokens.current.colors.danger else LocalUiTokens.current.colors.primary,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(UiPageTags.ANDROID_ADB_STATUS)
-                            .padding(horizontal = LocalUiTokens.current.geometry.pageOuterMarginH),
+            item(key = "manual.card") {
+                SettingsGroupCard {
+                    Row(
+                        modifier = adbToggleModifier(enabled, facts.available) { enabled = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(
+                            text = "允许控制 Android",
+                            modifier = Modifier.weight(1f),
+                            style = adbLabelStyle(),
+                        )
+                        Switch(checked = enabled, enabled = facts.available, onCheckedChange = null)
+                    }
+                    SettingsHairline(modifier = Modifier.padding(horizontal = cardInset))
+                    AdbTextField(
+                        host,
+                        "Android IP 地址或主机名",
+                        KeyboardType.Uri,
+                        UiPageTags.ANDROID_ADB_HOST,
+                    ) { host = it }
+                    SettingsHairline(modifier = Modifier.padding(horizontal = cardInset))
+                    AdbTextField(
+                        port,
+                        "ADB 端口",
+                        KeyboardType.Number,
+                        UiPageTags.ANDROID_ADB_PORT,
+                    ) { port = it }
+                    SettingsHairline(modifier = Modifier.padding(horizontal = cardInset))
+                    AdbActionRow(
+                        title = "保存",
+                        enabled = !busy,
+                        accent = true,
+                        dividerBelow = true,
+                        modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_SAVE),
+                        onClick = { onSave(draft) },
+                    )
+                    AdbActionRow(
+                        title = "测试连接",
+                        value = if (facts.busy) "正在连接…" else null,
+                        enabled = !busy && enabled && host.isNotBlank(),
+                        accent = true,
+                        dividerBelow = true,
+                        modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_CHECK),
+                        onClick = { onCheck(draft) },
+                    )
+                    AdbActionRow(
+                        title = "停止当前 Android 操作",
+                        enabled = facts.available,
+                        accent = false,
+                        destructive = true,
+                        dividerBelow = false,
+                        modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_CANCEL),
+                        onClick = onCancel,
                     )
                 }
             }
-            item(key = "prepare.header") { SettingsSectionLabel("连接准备") }
-            item(key = "prepare.lan") { SettingsBodyRow(text = "两台手机连接同一局域网，在 Android 上开启开发者选项和 USB 调试。") }
-            item(key = "prepare.tcpip") {
-                SettingsBodyRow(
-                    text = "当前支持 TCP/IP ADB。首次可用电脑通过 USB 执行 adb tcpip 5555，再填入 Android 的 IP 地址。" +
-                        "部分设备可直接开启网络 ADB；设备重启后可能需要重新开启。",
-                )
+            if (facts.status.isNotEmpty()) {
+                item(key = "status.header") {
+                    SettingsSectionLabel("连接状态")
+                }
+                item(key = "status.card") {
+                    SettingsGroupCard {
+                        BasicText(
+                            text = facts.status,
+                            style = adbLabelStyle().copy(
+                                color = if (facts.failed) tokens.colors.danger else tokens.colors.primary,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(UiPageTags.ANDROID_ADB_STATUS)
+                                .padding(horizontal = cardInset, vertical = 14.dp),
+                        )
+                    }
+                }
             }
-            item(key = "prepare.tls") {
-                SettingsBodyRow(text = "Android 11+「无线调试」里的六位配对码和 TLS 端口暂不支持。这里填写 TCP/IP ADB 端口，通常为 5555。")
-            }
-            item(key = "prepare.ascii") {
-                SettingsBodyRow(text = "文本输入支持可打印 ASCII。中文等 Unicode 输入需要 Android 输入法支持，当前会明确报错。")
-            }
-            item(key = "apps.header") { SettingsSectionLabel("应用与 APK") }
-            item(key = "apps.say") {
-                SettingsBodyRow(text = "可以说：列出 Android 上的第三方应用；查看某个应用的版本和权限；安装工作区里的 APK；卸载指定包名的应用。")
-            }
-            item(key = "apps.limits") {
-                SettingsBodyRow(text = "支持工作区或 Android 本机上的单个 APK。工作区安装上限 128 MiB；暂不支持 AAB、XAPK、APKS 和拆分 APK 组合。")
-            }
-            item(key = "apps.scope") {
-                SettingsBodyRow(text = "卸载应用和删除下载的 APK 文件是两种操作。应用管理默认作用于 Android 当前用户；清除应用数据会删除登录状态和本地数据。")
-            }
-            item(key = "apps.transfer") {
-                SettingsFootnoteRow(text = "这台手机暂不支持 Worker 中的 adb push / adb pull 文件传输；请用 APK 安装或 Android shell 完成。")
+            if (onOpenTvBot != null || onOpenTvMotionController != null) {
+                item(key = "tv_motion.header") {
+                    SettingsSectionLabel("电视遥控")
+                }
+                item(key = "tv_motion.open") {
+                    SettingsGroupCard {
+                        if (onOpenTvBot != null) {
+                            SettingsGroupedRow(
+                                title = "打开当前电视对话",
+                                value = null,
+                                chevron = true,
+                                dividerBelow = onOpenTvMotionController != null,
+                                onClick = onOpenTvBot,
+                            )
+                        }
+                        if (onOpenTvMotionController != null) {
+                            SettingsGroupedRow(
+                                title = "电视遥控",
+                                value = null,
+                                chevron = true,
+                                dividerBelow = false,
+                                onClick = onOpenTvMotionController,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-/**
- * One discovered candidate: name, endpoint evidence, the host's phase, and the
- * two verbs. A row is never told a connection succeeded: 已连接 appears only
- * when the host's phase says so.
- */
+@Composable
+private fun AdbActionRow(
+    title: String,
+    enabled: Boolean,
+    accent: Boolean,
+    dividerBelow: Boolean,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    destructive: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val cardInset = tokens.spacing.cardInset
+    val ink = when {
+        !enabled -> tokens.colors.textTertiary
+        destructive -> tokens.colors.danger
+        accent -> tokens.colors.accent
+        else -> tokens.colors.primary
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = cardInset, vertical = tokens.spacing.iconText),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+        ) {
+            BasicText(
+                text = title,
+                style = LocalUiType.current.body.copy(
+                    color = ink,
+                    fontWeight = if (accent) FontWeight.Medium else FontWeight.Normal,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            if (value != null) {
+                BasicText(
+                    text = value,
+                    style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
+                )
+            }
+            trailing?.invoke()
+        }
+        if (dividerBelow) {
+            SettingsHairline(modifier = Modifier.padding(horizontal = cardInset))
+        }
+    }
+}
+
+@Composable
+private fun AdbCardNoteRow(
+    text: String,
+    dividerBelow: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalUiTokens.current
+    val cardInset = tokens.spacing.cardInset
+    Column(modifier = Modifier.fillMaxWidth()) {
+        BasicText(
+            text = text,
+            style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = cardInset, vertical = 12.dp),
+        )
+        if (dividerBelow) {
+            SettingsHairline(modifier = Modifier.padding(horizontal = cardInset))
+        }
+    }
+}
+
 @Composable
 private fun AdbCandidateRow(
     candidate: AndroidAdbCandidate,
@@ -337,59 +477,85 @@ private fun AdbCandidateRow(
     onCancelConnection: () -> Unit,
 ) {
     val tokens = LocalUiTokens.current
+    val cardInset = tokens.spacing.cardInset
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(UiPageTags.ANDROID_ADB_CANDIDATE_PREFIX + candidate.id),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+            .testTag(UiPageTags.ANDROID_ADB_CANDIDATE_PREFIX + candidate.id)
+            .padding(horizontal = cardInset, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         BasicText(
             text = candidate.displayName,
-            style = adbLabelStyle(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tokens.geometry.pageOuterMarginH),
+            style = adbLabelStyle().copy(fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.fillMaxWidth(),
         )
-        BasicText(
-            text = "${candidate.host}:${candidate.port} · ${candidate.kind.label} · ${adbControlLabel(candidate)}",
-            style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tokens.geometry.pageOuterMarginH),
-        )
+        val endpoint = "${candidate.host}:${candidate.port}"
+        if (!candidate.displayName.contains(candidate.host, ignoreCase = true)) {
+            BasicText(
+                text = endpoint,
+                style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         when (phase) {
-            AndroidAdbConnectPhase.Probing -> AdbPhaseText("正在连接…", candidate.id, tokens.colors.textSecondary)
+            AndroidAdbConnectPhase.Probing ->
+                AdbPhaseText("正在连接…", candidate.id, tokens.colors.textSecondary)
             is AndroidAdbConnectPhase.AwaitingAuthorization ->
                 AdbPhaseText(
                     "请在电视上点“允许”…（已等待 ${phase.elapsedSeconds} 秒）",
                     candidate.id,
                     tokens.colors.textSecondary,
                 )
-            is AndroidAdbConnectPhase.Connected -> AdbPhaseText("已连接：${phase.model}", candidate.id, tokens.colors.textSecondary)
+            is AndroidAdbConnectPhase.Connected ->
+                AdbPhaseText("已连接：${phase.model}", candidate.id, tokens.colors.accent)
             is AndroidAdbConnectPhase.Failed -> AdbPhaseText(phase.message, candidate.id, tokens.colors.danger)
             null -> Unit
         }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tokens.geometry.pageOuterMarginH),
-            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SessionTextAction(
-                label = "连接",
-                onClick = { onConnect(candidate) },
-                tone = SessionActionTone.ACCENT,
-                enabled = connectEnabled,
-                modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + candidate.id),
-            )
-            if (phase != null && phase.inProgress) {
-                SessionTextAction(
-                    label = "取消",
-                    onClick = onCancelConnection,
-                    tone = SessionActionTone.DANGER,
-                    modifier = Modifier.testTag(UiPageTags.ANDROID_ADB_CANCEL_CONNECT_PREFIX + candidate.id),
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(
+                        if (connectEnabled) tokens.colors.accent.copy(alpha = 0.12f)
+                        else tokens.colors.input,
+                    )
+                    .clickable(enabled = connectEnabled, role = Role.Button) { onConnect(candidate) }
+                    .testTag(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + candidate.id)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = "连接",
+                    style = LocalUiType.current.secondary.copy(
+                        fontWeight = FontWeight.Medium,
+                        color = if (connectEnabled) tokens.colors.accent else tokens.colors.textTertiary,
+                    ),
                 )
+            }
+            if (phase != null && phase.inProgress) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(tokens.colors.input)
+                        .border(tokens.stroke.hairline, tokens.colors.border, CircleShape)
+                        .clickable(role = Role.Button, onClick = onCancelConnection)
+                        .testTag(UiPageTags.ANDROID_ADB_CANCEL_CONNECT_PREFIX + candidate.id)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = "取消",
+                        style = LocalUiType.current.secondary.copy(
+                            fontWeight = FontWeight.Medium,
+                            color = tokens.colors.danger,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -402,15 +568,12 @@ private fun AdbPhaseText(text: String, candidateId: String, ink: androidx.compos
         style = settingsFootnoteStyle().copy(color = ink),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(UiPageTags.ANDROID_ADB_PHASE_PREFIX + candidateId)
-            .padding(horizontal = LocalUiTokens.current.geometry.pageOuterMarginH),
+            .testTag(UiPageTags.ANDROID_ADB_PHASE_PREFIX + candidateId),
     )
 }
 
-private fun adbControlLabel(candidate: AndroidAdbCandidate): String =
-    // An answered ADB port is evidence, not authorization; only a completed
-    // connection shows 可控制 (as the phase row). Matches the iOS label.
-    if (candidate.controllable) "可尝试连接" else "可能不是电视"
+private fun isLikelyAndroidTvCandidate(candidate: AndroidAdbCandidate): Boolean =
+    candidate.controllable || candidate.kind == AndroidAdbCandidateKind.ANDROID_TV
 
 @Composable
 private fun adbLabelStyle() = LocalUiType.current.body.copy(color = LocalUiTokens.current.colors.primary)
@@ -423,10 +586,10 @@ private fun adbToggleModifier(checked: Boolean, enabled: Boolean, onToggle: (Boo
         .testTag(UiPageTags.ANDROID_ADB_TOGGLE)
         .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onToggle)
         .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
-        .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.iconText)
+        .padding(horizontal = tokens.spacing.cardInset, vertical = tokens.spacing.iconText)
 }
 
-/** One plain input row; not an action for the structure gate (no search IME action). */
+/** One plain input row inside the grouped card; vertically centered with clean inset. */
 @Composable
 private fun AdbTextField(
     value: String,
@@ -447,12 +610,17 @@ private fun AdbTextField(
             .fillMaxWidth()
             .testTag(tag)
             .heightIn(min = tokens.geometry.pageRowMinHeight)
-            .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.iconText),
+            .padding(horizontal = tokens.spacing.cardInset, vertical = tokens.spacing.iconText),
         decorationBox = { inner ->
-            if (value.isEmpty()) {
-                BasicText(text = placeholder, style = settingsValueStyle().copy(color = tokens.colors.tertiary))
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) {
+                    BasicText(text = placeholder, style = settingsValueStyle().copy(color = tokens.colors.tertiary))
+                }
+                inner()
             }
-            inner()
         },
     )
 }

@@ -42,7 +42,7 @@ final class ADBMCPTests: XCTestCase {
         let unknown = try JSONValue.parse(await server.handle(request("unknown")).body)
         XCTAssertEqual(unknown.fields["error"]?.fields["code"], .number(-32601))
     }
-    func testUnconfiguredAndroidListsOnlyTheConnectEntryPoint() async throws {
+    func testUnconfiguredAndroidStillListsAllToolsAndFailsClosedOnCall() async throws {
         let suite = "phone-dsh-adb-test-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
@@ -52,12 +52,19 @@ final class ADBMCPTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let server = ADBMCPServer(settings: settings, executor: RecordingADB(), receiptDirectory: directory)
 
+        // All 26 android_* tools stay listed before configuration so a mid-session
+        // TV/ADB connection works immediately without restarting the Worker MCP cache.
         let listed = try result(await server.handle(request("tools/list")))
         guard case .array(let tools) = listed.fields["tools"] else { return XCTFail("missing tools") }
-        XCTAssertEqual(tools.compactMap { $0.fields["name"]?.text }, ["android_connect"])
+        XCTAssertEqual(tools.count, 26)
+        XCTAssertTrue(tools.contains { $0.fields["name"] == .string("android_connect") })
+        XCTAssertTrue(tools.contains { $0.fields["name"] == .string("android_list_packages") })
+        XCTAssertTrue(tools.contains { $0.fields["name"] == .string("android_shell") })
 
-        // A real configuration change is reflected by the very next list on the
-        // same server; it must not require a process restart or a second request.
+        // Calling a non-connect tool while disabled still fails closed.
+        let blocked = try result(await server.handle(call("android_list_packages")))
+        XCTAssertEqual(blocked.fields["isError"], .bool(true))
+
         try settings.save(ADBConfiguration(enabled: true, host: "192.0.2.1"))
         let enabledList = try result(await server.handle(request("tools/list")))
         guard case .array(let enabledTools) = enabledList.fields["tools"] else { return XCTFail("missing tools") }
@@ -167,6 +174,13 @@ final class ADBMCPTests: XCTestCase {
         }
         XCTAssertThrowsError(try ADBTools.plan(name: "android_launch_app", arguments: .object(["packageName": .string("x;reboot")])) )
         XCTAssertThrowsError(try ADBTools.plan(name: "android_key", arguments: .object(["key": .string("HOME;id")])) )
+        for tvKey in ["DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_CENTER", "MENU", "MEDIA_PLAY_PAUSE", "MUTE", "SLEEP"] {
+            let keyPlan = try ADBTools.plan(name: "android_key", arguments: .object(["key": .string(tvKey)]))
+            XCTAssertEqual(keyPlan.command, "input keyevent KEYCODE_\(tvKey)")
+        }
+        let launchPlan = try ADBTools.plan(name: "android_launch_app", arguments: .object(["packageName": .string("com.example.tvapp")]))
+        XCTAssertTrue(launchPlan.command.contains("android.intent.category.LAUNCHER"))
+        XCTAssertTrue(launchPlan.command.contains("android.intent.category.LEANBACK_LAUNCHER"))
         XCTAssertThrowsError(try ADBTools.plan(name: "android_shell", arguments: .object(["command": .string("id"), "timeoutMs": .number(120001)])))
         XCTAssertThrowsError(try ADBEndpoint(host: "http://phone.invalid", port: 5555))
         XCTAssertThrowsError(try ADBEndpoint(host: "phone", port: 0))

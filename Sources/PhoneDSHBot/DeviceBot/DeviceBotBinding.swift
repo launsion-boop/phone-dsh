@@ -42,6 +42,62 @@ public enum DeviceBotKey {
         isCanonicalMAC(mac) ? "xiaozhi:" + mac : nil
     }
 
+    /// Legacy constant key for a single LAN ADB Android TV / device.
+    public static let androidTV = "adb:tv"
+    public static let androidTVPrefix = "adb:tv:"
+
+    /// Per-device key for a LAN ADB Android TV / device (`adb:tv:<normalized-id>`).
+    public static func androidTV(deviceID: String) -> String? {
+        normalizeDeviceID(deviceID).map { androidTVPrefix + $0 }
+    }
+
+    /// True for both the legacy `adb:tv` key and per-device `adb:tv:<id>` keys.
+    public static func isAndroidTVKey(_ key: String) -> Bool {
+        key == Self.androidTV || key.hasPrefix(androidTVPrefix)
+    }
+
+    /// Returns the device ID suffix after `adb:tv:`; `nil` for legacy `adb:tv` or unrelated keys.
+    public static func androidTVDeviceID(inKey key: String) -> String? {
+        guard key.hasPrefix(androidTVPrefix) else { return nil }
+        let suffix = String(key.dropFirst(androidTVPrefix.count))
+        return suffix.isEmpty ? nil : suffix
+    }
+
+    /// Normalizes a hardware identifier (host:port, serial, MAC, BLE name) into a stable ASCII key
+    /// segment: lowercase, trim whitespace, replace non `[a-z0-9._-]` with `-`, collapse/trim `-`.
+    private static func normalizeDeviceID(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return nil }
+        var out = String.UnicodeScalarView()
+        var lastWasDash = false
+        for scalar in trimmed.unicodeScalars {
+            let v = scalar.value
+            let allowed = (v >= 0x61 && v <= 0x7A) || (v >= 0x30 && v <= 0x39)
+                || scalar == "." || scalar == "_" || scalar == "-"
+            if allowed {
+                if scalar == "-" {
+                    if lastWasDash { continue }
+                    lastWasDash = true
+                } else {
+                    lastWasDash = false
+                }
+                out.append(scalar)
+            } else if !lastWasDash {
+                out.append("-")
+                lastWasDash = true
+            }
+        }
+        let scalars = Array(out)
+        var start = 0
+        var end = scalars.count
+        while start < end, scalars[start] == "-" { start += 1 }
+        while end > start, scalars[end - 1] == "-" { end -= 1 }
+        guard start < end else { return nil }
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: scalars[start..<end])
+        return String(view)
+    }
+
     /// Lowercase `aa:bb:cc:dd:ee:ff`, six hex pairs separated by `:`.
     public static func isCanonicalMAC(_ value: String) -> Bool {
         let scalars = Array(value.unicodeScalars)
@@ -192,6 +248,111 @@ public enum DeviceBotText {
         return "管理一台小智设备（\(mac)）：可以导出和修改固件源码、在这台 iPhone 上编译，并通过 Wi-Fi 刷入新固件。刷入前会先问你。"
     }
 
+    /// Android TV / LAN ADB Device Bot: raw name passed through `name(_:rosterNames:)`.
+    public static let androidTVRawName = "Android 电视"
+
+    /// Android TV / LAN ADB Device Bot: fixed description; no device-supplied text enters it.
+    public static let androidTVDescription =
+        "管理一台通过局域网 ADB 连接的 Android 电视或设备：可以截屏、查看界面、列出/启动/安装/卸载应用、按键遥控、点按滑动、输入文字、执行 ADB Shell 命令、传输文件，并在 PlayOnTV 容器上开发部署动态电视应用与体感游戏。"
+
+    /// Maximum scalar length kept for a hardware suffix in a Device Bot name.
+    public static let hardwareSuffixMaxScalars = 16
+
+    /// Extracts a clean, short hardware suffix for 1-device-1-Bot naming.
+    public static func hardwareSuffix(from raw: String) -> String? {
+        let cleaned = sanitizeSuffixText(raw)
+        guard !cleaned.isEmpty else { return nil }
+        let lower = cleaned.lowercased()
+
+        if DeviceBotKey.isCanonicalMAC(lower) {
+            return lower.suffix(5).replacingOccurrences(of: ":", with: "").uppercased()
+        }
+
+        let strippedPrefixes = [
+            "phoneagent",
+            "tonolink",
+            "小智link",
+            "小智 link",
+            "xiaozhi link",
+            "xiaozhilink",
+            "xiaozhi",
+            "android 电视",
+            "android tv",
+            "androidtv",
+            "pdsh",
+        ]
+
+        var candidate = cleaned
+        for prefix in strippedPrefixes {
+            if lower == prefix {
+                return nil
+            }
+            if lower.hasPrefix(prefix) {
+                let afterPrefix = cleaned.dropFirst(prefix.count)
+                if let first = afterPrefix.first, first == "-" || first == "_" || first == " " || first == ":" {
+                    let remainder = trimSuffixPunctuation(String(afterPrefix))
+                    if let lastSep = remainder.lastIndex(where: { $0 == "-" || $0 == "_" }) {
+                        let tail = trimSuffixPunctuation(String(remainder[remainder.index(after: lastSep)...]))
+                        candidate = tail.isEmpty ? remainder : tail
+                    } else {
+                        candidate = remainder
+                    }
+                    break
+                }
+            }
+        }
+
+        candidate = trimSuffixPunctuation(candidate)
+        guard !candidate.isEmpty else { return nil }
+        let capped = Array(candidate.unicodeScalars.prefix(hardwareSuffixMaxScalars))
+        let result = trimSuffixPunctuation(stringOf(capped))
+        guard !result.isEmpty else { return nil }
+        if strippedPrefixes.contains(result.lowercased()) { return nil }
+        return result
+    }
+
+    /// Dedicated Android TV Bot name with hardware/model suffix (e.g. `Android 电视-MiTV-ASTP0`),
+    /// falling back to `Android 电视` when no usable label is available.
+    public static func androidTVName(deviceLabel: String?) -> String {
+        guard let deviceLabel,
+              let suffix = hardwareSuffix(from: deviceLabel),
+              suffix != androidTVRawName else {
+            return androidTVRawName
+        }
+        return "\(androidTVRawName)-\(suffix)"
+    }
+
+    private static func sanitizeSuffixText(_ raw: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        var lastWasSpace = false
+        for scalar in raw.precomposedStringWithCanonicalMapping.unicodeScalars {
+            let mapped: Unicode.Scalar
+            switch scalar.properties.generalCategory {
+            case .format: continue
+            case .control, .lineSeparator, .paragraphSeparator, .spaceSeparator: mapped = " "
+            default: mapped = scalar
+            }
+            if mapped == " " {
+                if lastWasSpace { continue }
+                lastWasSpace = true
+            } else {
+                lastWasSpace = false
+            }
+            scalars.append(mapped)
+        }
+        return stringOf(trimSpaces(Array(scalars)))
+    }
+
+    private static func trimSuffixPunctuation(_ value: String) -> String {
+        var scalars = Array(value.unicodeScalars)
+        func isTrim(_ s: Unicode.Scalar) -> Bool {
+            s == " " || s == "-" || s == "_" || s == ":" || s == "/"
+        }
+        while let first = scalars.first, isTrim(first) { scalars.removeFirst() }
+        while let last = scalars.last, isTrim(last) { scalars.removeLast() }
+        return stringOf(scalars)
+    }
+
     /// `^[a-z0-9_.-]{1,64}$`, strict (no trailing-newline allowance).
     public static func isToolName(_ value: String) -> Bool {
         let scalars = Array(value.unicodeScalars)
@@ -283,5 +444,19 @@ public enum DeviceBotBinding {
         next.bindings[key] = bot
         next.intents[key] = nil
         return next
+    }
+
+    /// Legacy alias migration rule for per-device Android TV keys (`adb:tv:<id>`):
+    /// returns `DeviceBotKey.androidTV` ONLY when no other `adb:tv:*` key is already bound in
+    /// `bindings`, so the user's first TV smoothly migrates its existing Bot while a 2nd/3rd TV
+    /// always creates a dedicated Bot.
+    public static func androidTVLegacyAlias(forKey key: String, bindings: [String: String]) -> String? {
+        guard key.hasPrefix(DeviceBotKey.androidTVPrefix), key.count > DeviceBotKey.androidTVPrefix.count else {
+            return nil
+        }
+        let hasOtherSpecific = bindings.keys.contains {
+            $0.hasPrefix(DeviceBotKey.androidTVPrefix) && $0 != key
+        }
+        return hasOtherSpecific ? nil : DeviceBotKey.androidTV
     }
 }

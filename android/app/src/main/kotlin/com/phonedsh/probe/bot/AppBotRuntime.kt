@@ -270,6 +270,13 @@ class AppBotRuntime internal constructor(
         rosterController?.apply(intent)
     }
 
+    /** Idempotently creates or reuses a dedicated Android TV Device Bot (`adb:tv:<id>`) and selects it. */
+    fun ensureAndSelectAndroidTvBot(deviceId: String? = null, label: String? = null): String? =
+        rosterController?.ensureAndroidTvBot(deviceId, label)
+
+    fun hasAndroidTvBots(): Boolean =
+        rosterController?.hasAndroidTvBots() == true
+
     val mcpUrl: String? get() = mcpServer.url
     val mcpEndpoint: BotMcpEndpoint? get() = mcpServer.endpoint
 
@@ -448,15 +455,26 @@ class AppBotRuntime internal constructor(
             }
             val events = AppBotMCPEventSink(store, clock)
             val userMessages = AppBotUserMessagePort(store, events, clock)
+            var rosterRef: AppBotRosterController? = null
+            val decoratedPersona = com.phonedsh.bot.devicebot.AndroidTvGuide.decorate(
+                persona = { id, _, _ ->
+                    val profile = profileStore.read().bots.firstOrNull { it.id == id }
+                    val name = profile?.name ?: AppBotRoster.DEFAULT_BOT_NAME
+                    val desc = profile?.description?.takeIf { it.isNotBlank() }
+                    if (desc != null) "你的名字是${name}。$desc"
+                    else "你的名字是${name}。用户问起名字时如实回答。"
+                },
+                isAndroidTvBot = { id -> rosterRef?.isAndroidTvBot(id) == true },
+                endpoint = {
+                    val facts = com.phonedsh.probe.AndroidAdbHost.get(context).facts.value
+                    if (facts.enabled && facts.host.isNotBlank()) "${facts.host}:${facts.port}" else null
+                },
+            )
             val volatile = BotVolatileContextProducer(
                 BotDomainVolatileContextProvider(
                     memory = memoryLookup,
                     routines = routineLookup,
-                    persona = { id, _, _ ->
-                        val name = profileStore.read().bots.firstOrNull { it.id == id }?.name
-                            ?: AppBotRoster.DEFAULT_BOT_NAME
-                        "你的名字是${name}。用户问起名字时如实回答。"
-                    },
+                    persona = decoratedPersona,
                     now = clock,
                 ),
             )
@@ -537,6 +555,7 @@ class AppBotRuntime internal constructor(
                     onAllTurnsIdle = onAllTurnsIdle,
                 )
             }
+            rosterRef = rosterController
             notifyBotChanged = rosterController::domainChanged
             notifyMessageActivity = rosterController::recordMessageActivity
             val eraser = if (materializedSessions != null && erasureWriter != null && acquireErasurePark != null) {

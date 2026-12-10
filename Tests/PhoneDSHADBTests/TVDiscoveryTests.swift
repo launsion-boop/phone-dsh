@@ -90,12 +90,19 @@ final class TVDiscoveryTests: XCTestCase {
             hosts: ["192.0.2.21"], openPorts: ["192.0.2.21": [5555]],
             bonjour: [], remembered: [], config: config)
         XCTAssertEqual(adbOnly.map { $0.score }, [80])
+        XCTAssertEqual(adbOnly.first?.displayName, "TV · 192.0.2.21")
 
         let xiaomiOnly = TVCandidateMerge.merge(
             hosts: ["192.0.2.22"], openPorts: ["192.0.2.22": [6095]],
             bonjour: [], remembered: [], config: config)
         XCTAssertEqual(xiaomiOnly.map { $0.score }, [60])
         XCTAssertEqual(xiaomiOnly.first?.kind, .androidTV)
+        XCTAssertEqual(xiaomiOnly.first?.displayName, "TV · 192.0.2.22")
+
+        let airplayOnly = TVCandidateMerge.merge(
+            hosts: ["192.0.2.24"], openPorts: ["192.0.2.24": [7000]],
+            bonjour: [], remembered: [], config: config)
+        XCTAssertEqual(airplayOnly.first?.displayName, "局域网设备 · 192.0.2.24")
 
         let castHit = TVBonjourHit(service: "_googlecast._tcp", name: "Living Room",
                                    host: "192.0.2.23", port: 8009)
@@ -262,6 +269,28 @@ final class TVDiscoveryTests: XCTestCase {
         XCTAssertTrue(results.isEmpty, "no probe answered, so no candidate may be reported")
         XCTAssertLessThan(elapsed, .seconds(2),
                           "scan must return at its overall budget instead of awaiting a wedged probe")
+    }
+
+    func testAlternateADBPort4555AndBonjourADBServiceAreRecognized() {
+        let merged = TVCandidateMerge.merge(
+            hosts: ["192.0.2.25", "192.0.2.26"],
+            openPorts: ["192.0.2.25": [4555]],
+            bonjour: [
+                TVBonjourHit(service: "_adb._tcp", name: "Living Room TV", host: "192.0.2.26", port: 5557),
+            ],
+            remembered: [],
+            config: .default
+        )
+
+        let byHost = Dictionary(uniqueKeysWithValues: merged.map { ($0.host, $0) })
+        XCTAssertEqual(byHost["192.0.2.25"]?.port, 4555)
+        XCTAssertEqual(byHost["192.0.2.25"]?.id, "192.0.2.25:4555")
+        XCTAssertEqual(byHost["192.0.2.25"]?.score, 80)
+
+        XCTAssertEqual(byHost["192.0.2.26"]?.port, 5557)
+        XCTAssertEqual(byHost["192.0.2.26"]?.id, "192.0.2.26:5557")
+        XCTAssertEqual(byHost["192.0.2.26"]?.score, 80)
+        XCTAssertEqual(byHost["192.0.2.26"]?.displayName, "Living Room TV")
     }
 
     // MARK: Helpers
