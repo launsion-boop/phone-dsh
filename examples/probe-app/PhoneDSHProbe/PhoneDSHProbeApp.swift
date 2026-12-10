@@ -219,7 +219,7 @@ extension PhoneDSHProbeApp {
         guard let key = env["PDSH_SEED_PROVIDER_KEY"]?.trimmingCharacters(in: .whitespacesAndNewlines),
               !key.isEmpty else { return }
         let base = env["PDSH_SEED_PROVIDER_BASE"] ?? "https://api.deepseek.com/anthropic"
-        let model = env["PDSH_SEED_PROVIDER_MODEL"] ?? "deepseek-chat"
+        let model = env["PDSH_SEED_PROVIDER_MODEL"] ?? "deepseek-flash"
         let name = env["PDSH_SEED_PROVIDER_NAME"] ?? "DeepSeek"
         let store = PhoneModelProviderSettings.shared
         let profile = ProviderProfile(id: "deepseek", displayName: name, baseURL: base, model: model)

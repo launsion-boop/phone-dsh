@@ -603,24 +603,32 @@ test('BLE native-MCP effects match the shared golden and stay ask-gated', async 
     assert.equal(effects.length, 1, `${entry.name} must have one effect`)
     assert.deepEqual(effects[0], entry.effect, `${entry.name} must match the shared golden`)
     assert.notEqual(effects[0]!.operation, 'tool.unclassified')
-    assert.equal(needsStructuralApproval(entry.name), true)
+    assert.equal(needsIdentityRegistration(entry.name), true, `${entry.name} must register identity`)
+    assert.equal(needsStructuralApproval(entry.name), true, `${entry.name} must stay ask-gated`)
   }
-  // PR59 serves BLE tools from its native MCP surface with a per-connection
-  // grant; Bot identity registration must not reject them as unknown tools.
-  assert.equal(needsIdentityRegistration('mcp__phone__ble_read'), false)
+  assert.equal(needsIdentityRegistration('mcp__phone__ble_unknown'), false)
 
   const ctx = await mount()
+  const registered = new Set<string>()
   const payloads: Record<string, unknown>[] = []
   let registrations = 0
   try {
     registerProbe(ctx, 'mcp__phone__ble_read')
     await ctx.plugin(dshbotIdentityBridge, {
-      request: async () => { registrations += 1; return { ok: false, error: 'unknown_tool' } },
+      request: async payload => {
+        registrations += 1
+        const callId = String(payload.callId)
+        registered.add(callId)
+        return { ok: true, id: `reg-${callId}` }
+      },
       cancel: async () => {},
     })
     await ctx.plugin(dshbotApprovalGate, {
       request: async payload => {
         payloads.push(payload)
+        if (!registered.has(String(payload.callId))) {
+          return { ok: false, message: 'unattributed' }
+        }
         return { ok: true, allowed: true }
       },
     })
@@ -629,7 +637,7 @@ test('BLE native-MCP effects match the shared golden and stay ask-gated', async 
       arguments: { device_id: 'device-a' }, signal: new AbortController().signal, agent: agent(),
     })
     assert.equal(result.isError, false)
-    assert.equal(registrations, 0)
+    assert.equal(registrations, 1)
     assert.equal(payloads.length, 1)
     const proposed = payloads[0]!.effects as ApprovalEffect[]
     assert.equal(proposed.length, 1)

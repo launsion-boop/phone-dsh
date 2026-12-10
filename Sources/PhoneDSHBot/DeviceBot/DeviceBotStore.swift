@@ -78,6 +78,47 @@ public enum DeviceBotOutcome: Equatable, Sendable {
     case backingOff(retryAfter: TimeInterval)
 }
 
+/// Per-connection edge gate for automatic device-Bot creation (BUG-IOS-315).
+///
+/// Tracks which device keys have already been processed during their current
+/// live connection. While a device stays connected, subsequent watcher polls
+/// skip it so manually deleting its Bot never causes a 3-second resurrection.
+/// Once a device disconnects (absent from `activeKeys`), its entry is pruned so
+/// the next genuine reconnect triggers creation again.
+public struct DeviceBotConnectionGate: Equatable, Sendable {
+    public private(set) var handledKeys: Set<String> = []
+
+    public init() {}
+
+    /// Drops keys that are no longer actively connected so a future reconnect
+    /// is treated as a fresh connection edge.
+    public mutating func pruneDisconnected(keeping activeKeys: Set<String>) {
+        handledKeys.formIntersection(activeKeys)
+    }
+
+    /// True if `key` has not yet been handled during its current connection.
+    public func shouldHandle(_ key: String) -> Bool {
+        !handledKeys.contains(key)
+    }
+
+    /// Marks `key` (and any migrated `alias`) as handled for the current connection
+    /// once `DeviceBotBinder.ensure` settled to `.existing`, `.bound`, or `.created`.
+    public mutating func recordHandled(key: String, alias: String? = nil, outcome: DeviceBotOutcome) {
+        switch outcome {
+        case .existing, .bound, .created:
+            handledKeys.insert(key)
+            if let alias { handledKeys.insert(alias) }
+        case .failed, .busy, .backingOff:
+            break
+        }
+    }
+
+    /// Explicitly clears `key` on disconnect.
+    public mutating func markDisconnected(_ key: String) {
+        handledKeys.remove(key)
+    }
+}
+
 /// device-bot.md §6 retry rule: a failed create for a key waits `min(base * 2^(n-1), cap)` seconds
 /// before the next attempt and stops after `maxFailures` failures until the process restarts.
 public struct DeviceBotRetryPolicy: Equatable, Sendable {
