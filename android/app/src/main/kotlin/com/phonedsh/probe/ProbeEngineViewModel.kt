@@ -5632,16 +5632,58 @@ internal suspend fun reloadChatMetadataInto(
     val records = withContext(Dispatchers.IO) { store.loadAll() }
     val beforeChatId = chat.value.chatId
     applyChatRecordsTo(records, sessions, chat, syncCurrentTitle = true)
+    landOnActiveSessionAfterArchive(store, records, sessions, chat)
+    // Persist whatever conversation the read landed on, so the drawer, the
+    // settings count and the open chat name the same row after an archive.
     val afterChatId = chat.value.chatId
     if (afterChatId != beforeChatId && afterChatId.isNotEmpty()) {
         withContext(Dispatchers.IO) {
             store.selectCurrentSession(
                 id = afterChatId,
-                requestId = com.phonedsh.ui.state.StateRequestId("archive-fallback:${UUID.randomUUID()}"),
+                requestId = StateRequestId("archive-fallback:${UUID.randomUUID()}"),
                 expectedCurrentId = null,
             )
         }
     }
+}
+
+/**
+ * Moves the open conversation off a row that the read says is archived.
+ *
+ * `ChatSessionStore.setArchived` drops the persisted selection when the row it
+ * names is archived, but dropping a selection is not a destination: without this
+ * the host keeps the archived conversation in `mutableChat` — so the next
+ * `persistChat` writes into an archived row — and the drawer, the settings count
+ * and the open chat disagree about which conversation is current.
+ *
+ * The destination is the newest conversation that is still active, or the empty
+ * state when none is; those are the two outcomes the sessions page and
+ * `HostShell`'s archive action already promise. The archived row's own read is
+ * the trigger, so a rename, a restore or an unrelated background read never
+ * changes which conversation is open.
+ */
+internal fun landOnActiveSessionAfterArchive(
+    store: ChatSessionStore,
+    records: List<ChatRecord>,
+    sessions: MutableStateFlow<HostSessionSnapshot>,
+    chat: MutableStateFlow<ChatUiState>,
+) {
+    val live = chat.value
+    if (live.chatId.isBlank()) return
+    // A running turn owns `mutableChat`; the page already refuses to archive it.
+    if (live.running) return
+    if (records.none { it.id == live.chatId && it.archived }) return
+    val next = records.filterNot { it.archived }.maxByOrNull { it.updatedAtMs }
+    if (next == null) {
+        chat.update { current ->
+            if (current.chatId != live.chatId) current else current.copy(chatId = "", title = "")
+        }
+        sessions.update { it.copy(currentSessionID = null) }
+        return
+    }
+    chat.update { current -> if (current.chatId != live.chatId) current else next.toUiState() }
+    sessions.update { it.copy(currentSessionID = next.id) }
+    store.selectCurrentSession(next.id, StateRequestId("select-after-archive:${next.id}"))
 }
 
 internal const val SWITCH_BLOCKED_BY_RUNNING_TURN_MESSAGE: String =

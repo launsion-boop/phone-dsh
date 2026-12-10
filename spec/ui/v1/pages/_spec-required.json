@@ -24,10 +24,41 @@
     },
     {
       "page": "bluetooth-devices",
+      "label": "设备应用",
+      "kind": "button",
+      "destination": "DeviceEntryPage",
+      "writes": false,
+      "provenance": "BluetoothDevicesPage.swift:537",
+      "anchor": "Label(DeviceAppsPageModel.isDeviceAppTarget(tools: device.linkTools) ? \"打开设备应用\" : \"打开设备面板\",",
+      "baselineReachable": true,
+      "reason": "The device-panel entry (labelled 设备应用 for device-app targets, 设备面板 otherwise; one NavigationLink to DeviceEntryPage, BluetoothDevicesPage.swift:534-542) moved into the private `BluetoothDeviceDetailPage` sibling view struct, so the extractor cannot see it. Declaring it here keeps it in the contract instead of silently dropping it: Android still has no entry (GAP-20 blocks Link tool RPC), so `page_structure_check.py` keeps reporting the divergence and `_whitelist.json` entry `bluetooth-devices-open-device-panel-ios-only` stays meaningful rather than going stale."
+    },
+    {
+      "page": "bluetooth-devices",
+      "label": "连接并发现设备能力",
+      "kind": "button",
+      "writes": false,
+      "provenance": "BluetoothDevicesPage.swift:506",
+      "anchor": "Button(\"连接并发现设备能力\") {",
+      "baselineReachable": true,
+      "reason": "`BluetoothDeviceDetailPage` is a private sibling view struct (BluetoothDevicesPage.swift:429) pushed via inline NavigationLink; Android renders the detail sub-view inside BluetoothDevicesPage.kt."
+    },
+    {
+      "page": "bluetooth-devices",
+      "label": "停止提醒",
+      "kind": "button",
+      "writes": false,
+      "provenance": "BluetoothDevicesPage.swift:617",
+      "anchor": "Button([\"停止提醒\", \"轻度提醒\", \"高度提醒\"][level])",
+      "baselineReachable": true,
+      "reason": "One of the three Immediate Alert levels rendered inside the private `BluetoothDeviceDetailPage` sibling view struct; Android renders the detail sub-view inside BluetoothDevicesPage.kt."
+    },
+    {
+      "page": "bluetooth-devices",
       "label": "轻度提醒",
       "kind": "button",
       "writes": false,
-      "provenance": "BluetoothDevicesPage.swift:112",
+      "provenance": "BluetoothDevicesPage.swift:617",
       "anchor": "Button([\"停止提醒\", \"轻度提醒\", \"高度提醒\"][level])",
       "baselineReachable": true,
       "reason": "One of the three Immediate Alert levels rendered by ForEach(0...2) from a literal array; the extractor records only its first element."
@@ -37,10 +68,20 @@
       "label": "高度提醒",
       "kind": "button",
       "writes": false,
-      "provenance": "BluetoothDevicesPage.swift:112",
+      "provenance": "BluetoothDevicesPage.swift:617",
       "anchor": "Button([\"停止提醒\", \"轻度提醒\", \"高度提醒\"][level])",
       "baselineReachable": true,
       "reason": "One of the three Immediate Alert levels rendered by ForEach(0...2) from a literal array; the extractor records only its first element."
+    },
+    {
+      "page": "bluetooth-devices",
+      "label": "断开连接",
+      "kind": "button",
+      "writes": false,
+      "provenance": "BluetoothDevicesPage.swift:710",
+      "anchor": "Button(\"断开连接\", role: .destructive) {",
+      "baselineReachable": true,
+      "reason": "`BluetoothDeviceDetailPage` is a private sibling view struct (BluetoothDevicesPage.swift:429) pushed via inline NavigationLink; Android renders the detail sub-view inside BluetoothDevicesPage.kt."
     }
   ]
 }

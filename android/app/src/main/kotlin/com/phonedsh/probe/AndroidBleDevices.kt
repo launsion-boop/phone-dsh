@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.phonedsh.domain.connector.ble.BleScanCandidate
 import com.phonedsh.domain.connector.ble.BleScanPhase
 import com.phonedsh.domain.connector.ble.BleScanSnapshot
 import com.phonedsh.domain.connector.ble.StandardBleFailure
@@ -58,6 +59,9 @@ internal class AndroidBleDevices internal constructor(
     private val locationEnabledOverride: (() -> Boolean)? = null,
     private val sdkInt: Int = Build.VERSION.SDK_INT,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val connectGattOp: (BluetoothDevice, Context, BluetoothGattCallback) -> BluetoothGatt? = { device, ctx, cb ->
+        device.connectGatt(ctx, false, cb, BluetoothDevice.TRANSPORT_LE)
+    },
 ) {
     @Volatile
     private var onTonoLinkMeetingDeviceConnected: ((BluetoothDevice, String) -> Unit)? = null
@@ -112,6 +116,8 @@ internal class AndroidBleDevices internal constructor(
     private val scanLeases = LinkedHashMap<String, ActiveScanLease>()
     private var pageJob: Job? = null
     private var scan = BleScanSnapshot()
+    private var retainedCandidates: List<BleScanCandidate> = emptyList()
+    private var pendingConnectId: String? = null
     private val conns = LinkedHashMap<String, Conn>()
     private var message = ""
 
@@ -152,9 +158,22 @@ internal class AndroidBleDevices internal constructor(
                 visibleRoutes = (visibleRoutes + if (action.visible) 1 else -1).coerceAtLeast(0)
                 reconcile()
             }
-            is PdshHostAction.BluetoothScan -> if (action.start) page?.start() else page?.stop()
+            is PdshHostAction.BluetoothScan -> {
+                if (action.start) {
+                    retainedCandidates = emptyList()
+                    pendingConnectId = null
+                    message = ""
+                    page?.start()
+                } else {
+                    page?.stop()
+                }
+            }
             is PdshHostAction.BluetoothConnect -> connect(action.id)
-            is PdshHostAction.BluetoothDisconnect -> conns[action.id]?.let { close(it, "已断开") }
+            is PdshHostAction.BluetoothDisconnect -> {
+                if (pendingConnectId == action.id) pendingConnectId = null
+                message = ""
+                conns[action.id]?.let { close(it, "已断开") }
+            }
             is PdshHostAction.BluetoothGrant -> grant(action.id, action.read, action.alert)
             is PdshHostAction.BluetoothRead -> read(action.id, action.profile)
             is PdshHostAction.BluetoothAlert -> alert(action.id, action.level)
@@ -163,9 +182,27 @@ internal class AndroidBleDevices internal constructor(
         publish()
     }
 
-    /** A system answer for the connect permission; the person taps 连接 again. */
+    /**
+     * System answer for `BLUETOOTH_CONNECT`. When granted while the Bluetooth
+     * page lease is still mounted and a tap initiated this prompt, immediately
+     * continues connecting to that target device (one-tap connect); when denied,
+     * reports the denial once without retrying the permission prompt.
+     */
     fun connectPermissionResult() {
-        message = if (connectPermitted()) "已获得连接权限，请再次点击「连接并发现设备能力」" else "未获得蓝牙连接权限"
+        val targetId = pendingConnectId
+        pendingConnectId = null
+        if (!connectPermitted()) {
+            message = "未获得蓝牙连接权限"
+            publish()
+            return
+        }
+        if (targetId != null && visibleRoutes > 0 && page != null) {
+            message = ""
+            connect(targetId)
+            publish()
+            return
+        }
+        message = ""
         publish()
     }
 
@@ -272,20 +309,39 @@ internal class AndroidBleDevices internal constructor(
             current.close(); page = null
             scan = BleScanSnapshot()
             mutableScan.value = scan
+            retainedCandidates = emptyList()
+            pendingConnectId = null
             message = ""
         }
         if (wanted && page == null) {
             val opened = checkNotNull(host).open() as BleScanCoordinator.Page
             page = opened
             pageJob = scope.launch {
-                opened.state.collect { snapshot ->
-                    scan = snapshot
-                    mutableScan.value = snapshot
+                opened.state.collect { next ->
+                    scan = next
+                    mutableScan.value = next
+                    when {
+                        next.phase == BleScanPhase.STARTING || next.phase == BleScanPhase.CLEANUP_REQUIRED ->
+                            retainedCandidates = emptyList()
+                        next.candidates.isNotEmpty() ->
+                            retainedCandidates = next.candidates
+                    }
                     publish()
                 }
             }
         }
         publish()
+    }
+
+    private fun effectiveCandidates(): List<BleScanCandidate> {
+        val lease = page ?: return emptyList()
+        if (scan.candidates.isNotEmpty()) return scan.candidates
+        if (retainedCandidates.isEmpty()) return emptyList()
+        val valid = retainedCandidates.filter { lease.platformKey(it.id) != null }
+        if (valid.size != retainedCandidates.size) {
+            retainedCandidates = valid
+        }
+        return valid
     }
 
     // -- connection --------------------------------------------------------
@@ -297,26 +353,39 @@ internal class AndroidBleDevices internal constructor(
         val existing = conns[id]
         if (existing != null && existing.phase != BluetoothDevicePhase.IDLE) return
         if (!connectPermitted()) {
+            pendingConnectId = id
+            message = "正在请求蓝牙连接权限…"
             requestConnectPermission?.invoke(Manifest.permission.BLUETOOTH_CONNECT)
-            message = "需要「附近设备」连接权限；授权后请再次点击连接"
             return
         }
+        pendingConnectId = null
+        message = ""
         val lease = page ?: return
         val device = lease.platformKey(id) as? BluetoothDevice
         if (device == null) { message = "该扫描结果已失效，请重新扫描"; return }
-        val candidate = scan.candidates.firstOrNull { it.id == id }
+        val candidate = effectiveCandidates().firstOrNull { it.id == id }
         lease.stop()
         val conn = Conn(id, candidate?.name ?: existing?.name ?: "未命名 BLE 设备", candidate?.rssi ?: existing?.rssi ?: 0, device)
         conns[id] = conn
         conn.phase = BluetoothDevicePhase.CONNECTING
         conn.state = "连接中"
-        val deadline = Runnable { if (conns[id] === conn && conn.phase == BluetoothDevicePhase.CONNECTING) { close(conn, "连接或服务发现超时"); publish() } }
+        val deadline = Runnable {
+            if (conns[id] === conn && conn.phase == BluetoothDevicePhase.CONNECTING) {
+                val reason = "连接或服务发现超时"
+                close(conn, reason, failureMessage = "${conn.name}：$reason")
+                publish()
+            }
+        }
         conn.connectDeadline = deadline
         main.postDelayed(deadline, CONNECT_TIMEOUT_MS)
         val gatt = try {
-            device.connectGatt(context, false, callbackFor(conn), BluetoothDevice.TRANSPORT_LE)
+            connectGattOp(device, context, callbackFor(conn))
         } catch (_: RuntimeException) { null }
-        if (gatt == null) { close(conn, "连接请求未提交"); return }
+        if (gatt == null) {
+            val reason = "连接请求未提交"
+            close(conn, reason, failureMessage = "${conn.name}：$reason")
+            return
+        }
         conn.gatt = gatt
     }
 
@@ -329,9 +398,15 @@ internal class AndroidBleDevices internal constructor(
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                     conn.state = "已连接，正在发现服务"
                     val started = try { connectPermitted() && gatt.discoverServices() } catch (_: RuntimeException) { false }
-                    if (!started) close(conn, "服务发现未提交")
+                    if (!started) {
+                        val reason = "服务发现未提交"
+                        close(conn, reason, failureMessage = "${conn.name}：$reason")
+                    }
+                } else if (status == BluetoothGatt.GATT_SUCCESS) {
+                    close(conn, "未连接")
                 } else {
-                    close(conn, if (status == BluetoothGatt.GATT_SUCCESS) "未连接" else "连接断开（GATT 状态 $status）")
+                    val reason = "连接断开（GATT 状态 $status）"
+                    close(conn, reason, failureMessage = "${conn.name}：$reason")
                 }
                 publish()
             }
@@ -340,7 +415,12 @@ internal class AndroidBleDevices internal constructor(
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             main.post {
                 if (!current(conn, gatt) || conn.phase != BluetoothDevicePhase.CONNECTING) return@post
-                if (status != BluetoothGatt.GATT_SUCCESS) { close(conn, "服务发现失败（GATT 状态 $status）"); publish(); return@post }
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    val reason = "服务发现失败（GATT 状态 $status）"
+                    close(conn, reason, failureMessage = "${conn.name}：$reason")
+                    publish()
+                    return@post
+                }
                 conn.connectDeadline?.let { main.removeCallbacks(it) }; conn.connectDeadline = null
                 val meetingHandler = onTonoLinkMeetingDeviceConnected
                 if (meetingHandler != null &&
@@ -373,7 +453,13 @@ internal class AndroidBleDevices internal constructor(
         }
 
         override fun onServiceChanged(gatt: BluetoothGatt) {
-            main.post { if (current(conn, gatt)) { close(conn, "设备服务已变化，请重新连接"); publish() } }
+            main.post {
+                if (current(conn, gatt)) {
+                    val reason = "设备服务已变化，请重新连接"
+                    close(conn, reason, failureMessage = "${conn.name}：$reason")
+                    publish()
+                }
+            }
         }
 
         override fun onCharacteristicRead(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
@@ -431,8 +517,11 @@ internal class AndroidBleDevices internal constructor(
         }
         val timeout = Runnable {
             if (conns[id] === conn && conn.pending?.profile == profile) {
-                message = "读取 ${profile.rawValue} 超时；已断开连接，避免迟到的结果被当成下一次读取"
-                close(conn, "读取超时，已断开")
+                close(
+                    conn,
+                    "读取超时，已断开",
+                    failureMessage = "读取 ${profile.rawValue} 超时；已断开连接，避免迟到的结果被当成下一次读取",
+                )
                 publish()
             }
         }
@@ -468,10 +557,16 @@ internal class AndroidBleDevices internal constructor(
     }
 
     /** Ends one generation: timers, pending read, platform object. Idempotent. */
-    private fun close(conn: Conn, state: String) {
+    private fun close(conn: Conn, state: String, failureMessage: String? = null) {
         conn.connectDeadline?.let { main.removeCallbacks(it) }; conn.connectDeadline = null
-        conn.pending?.let { main.removeCallbacks(it.timeout); message = "读取 ${it.profile.rawValue} 未完成：连接已结束" }
+        val cancelledRead = conn.pending
         conn.pending = null
+        cancelledRead?.let { main.removeCallbacks(it.timeout) }
+        if (failureMessage != null) {
+            message = failureMessage
+        } else if (cancelledRead != null) {
+            message = "读取 ${cancelledRead.profile.rawValue} 未完成：连接已结束"
+        }
         val gatt = conn.gatt
         conn.gatt = null
         if (gatt != null) {
@@ -504,16 +599,17 @@ internal class AndroidBleDevices internal constructor(
     }
 
     private fun publish() {
+        val candidates = effectiveCandidates()
         val shown = LinkedHashMap<String, BluetoothDeviceFact>()
         for ((id, conn) in conns) {
-            if (conn.phase == BluetoothDevicePhase.IDLE && scan.candidates.none { it.id == id }) continue
+            if (conn.phase == BluetoothDevicePhase.IDLE && candidates.none { it.id == id }) continue
             shown[id] = BluetoothDeviceFact(
                 id = id, name = conn.name, rssi = conn.rssi, phase = conn.phase, state = conn.state,
                 profiles = conn.profiles.keys.map { it.rawValue }, readings = conn.readings.toMap(),
                 allowRead = conn.allowRead, allowAlert = conn.allowAlert, events = conn.events.toList(),
             )
         }
-        for (candidate in scan.candidates) {
+        for (candidate in candidates) {
             if (candidate.id in shown) continue
             shown[candidate.id] = BluetoothDeviceFact(candidate.id, candidate.name, candidate.rssi)
         }

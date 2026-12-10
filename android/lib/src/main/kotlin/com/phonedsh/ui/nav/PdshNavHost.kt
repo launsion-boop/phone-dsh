@@ -2739,6 +2739,7 @@ private fun BluetoothRoute(
         onGrantAlert = { id, on -> onHostAction(PdshHostAction.BluetoothGrant(id, alert = on)) },
         onRead = { id, profile -> onHostAction(PdshHostAction.BluetoothRead(id, profile)) },
         onAlert = { id, level -> onHostAction(PdshHostAction.BluetoothAlert(id, level)) },
+        backLevel = backLevel,
     )
 }
 
