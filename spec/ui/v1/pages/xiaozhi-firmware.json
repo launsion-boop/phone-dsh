@@ -7,13 +7,13 @@
   "sectionNote": null,
   "title": {
     "text": "小智固件",
-    "provenance": "XiaozhiFirmwarePage.swift:581",
+    "provenance": "XiaozhiFirmwarePage.swift:580",
     "anchor": ".navigationTitle(NativeText(\"小智固件\", \"Xiaozhi firmware\"))"
   },
   "source": {
     "file": "XiaozhiFirmwarePage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/XiaozhiFirmwarePage.swift",
-    "lines": 965,
+    "lines": 968,
     "structLine": 566,
     "renderedFrom": [
       "body",
@@ -26,8 +26,8 @@
   },
   "android": {
     "screen": "XiaozhiFirmwarePage",
-    "file": null,
-    "match": "missing"
+    "file": "android/lib/src/main/kotlin/com/phonedsh/ui/page/XiaozhiFirmwarePage.kt",
+    "match": "composable"
   },
   "sections": [
     {
@@ -41,8 +41,8 @@
       "collection": null,
       "rows": [
         {
-          "id": "把使用小智固件-78-xiaozhi-esp32-的板子的-ota-地址指向这台-iphone-板子检查更新时先经过手机-手机转发给官方服务器-之后-bot-可以导出并修改源码-在这台-iphone-上编译-经你批准后通过-wi-fi-刷入-仅-debug-构建",
-          "label": "把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台 iPhone。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台 iPhone 上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
+          "id": "把使用小智固件-78-xiaozhi-esp32-的板子的-ota-地址指向这台手机-板子检查更新时先经过手机-手机转发给官方服务器-之后-bot-可以导出并修改源码-在这台手机上编译-经你批准后通过-wi-fi-刷入-仅-debug-构建",
+          "label": "把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台手机。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台手机上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
           "labelExpr": null,
           "kind": "text",
           "value": null,
@@ -52,7 +52,7 @@
           "writes": false,
           "condition": null,
           "provenance": "XiaozhiFirmwarePage.swift:572",
-          "anchor": "Text(NativeText(\"把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台 iPhone。板子检查更新时先经过手机，手机",
+          "anchor": "Text(NativeText(\"把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台手机。板子检查更新时先经过手机，手机转发给官方",
           "extraction": "syntax"
         }
       ],
@@ -61,43 +61,8 @@
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
-        "label": "把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台 iPhone。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台 iPhone 上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
+        "label": "把使用小智固件（78/xiaozhi-esp32）的板子的 OTA 地址指向这台手机。板子检查更新时先经过手机，手机转发给官方服务器；之后 Bot 可以导出并修改源码、在这台手机上编译，经你批准后通过 Wi-Fi 刷入。仅 DEBUG 构建。",
         "provenance": "XiaozhiFirmwarePage.swift:572"
-      }
-    },
-    {
-      "id": "section-579",
-      "title": null,
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "absent",
-      "condition": "!model.trustNote.isEmpty",
-      "collection": null,
-      "rows": [
-        {
-          "id": "text-579",
-          "label": null,
-          "labelExpr": "model.trustNote",
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "XiaozhiFirmwarePage.swift:579",
-          "anchor": "if !model.trustNote.isEmpty { Section { Text(model.trustNote).font(.callout) } }",
-          "extraction": "manual"
-        }
-      ],
-      "provenance": "XiaozhiFirmwarePage.swift:579",
-      "anchor": "if !model.trustNote.isEmpty { Section { Text(model.trustNote).font(.callout) } }",
-      "extraction": "syntax",
-      "criterion": {
-        "kind": "first-row-expression",
-        "labelExpr": "model.trustNote",
-        "provenance": "XiaozhiFirmwarePage.swift:579"
       }
     },
     {
@@ -121,7 +86,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "XiaozhiFirmwarePage.swift:586",
+          "provenance": "XiaozhiFirmwarePage.swift:585",
           "anchor": "Toggle(NativeText(\"开启 OTA 中继（端口 8781）\", \"OTA relay on (port 8781)\"),",
           "extraction": "syntax"
         },
@@ -136,12 +101,12 @@
           "destination": null,
           "writes": false,
           "condition": "let url = model.relay.otaURL",
-          "provenance": "XiaozhiFirmwarePage.swift:590",
+          "provenance": "XiaozhiFirmwarePage.swift:589",
           "anchor": "Text(NativeText(\"在板子上填写的 OTA 地址\", \"OTA URL to type into the board\")).font(.capti",
           "extraction": "syntax"
         },
         {
-          "id": "text-591",
+          "id": "text-590",
           "label": null,
           "labelExpr": "url",
           "kind": "text",
@@ -151,7 +116,7 @@
           "destination": null,
           "writes": false,
           "condition": "let url = model.relay.otaURL",
-          "provenance": "XiaozhiFirmwarePage.swift:591",
+          "provenance": "XiaozhiFirmwarePage.swift:590",
           "anchor": "Text(url).font(.system(.callout, design: .monospaced)).textSelection(.enabled)",
           "extraction": "manual"
         },
@@ -166,12 +131,12 @@
           "destination": null,
           "writes": false,
           "condition": "!(let url = model.relay.otaURL)",
-          "provenance": "XiaozhiFirmwarePage.swift:594",
+          "provenance": "XiaozhiFirmwarePage.swift:593",
           "anchor": "Text(NativeText(\"没有 Wi-Fi IPv4 地址，连上 Wi-Fi 后再来。\", \"No Wi-Fi IPv4 address; join a",
           "extraction": "syntax"
         }
       ],
-      "provenance": "XiaozhiFirmwarePage.swift:585",
+      "provenance": "XiaozhiFirmwarePage.swift:584",
       "anchor": "Section(NativeText(\"OTA 中继\", \"OTA relay\")) {",
       "extraction": "syntax"
     },
@@ -196,12 +161,12 @@
           "destination": null,
           "writes": false,
           "condition": "devices.isEmpty",
-          "provenance": "XiaozhiFirmwarePage.swift:604",
+          "provenance": "XiaozhiFirmwarePage.swift:603",
           "anchor": "Text(NativeText(\"还没有设备来检查更新。\", \"No device has checked in yet.\")).font(.footnote)",
           "extraction": "syntax"
         },
         {
-          "id": "dynamic-606",
+          "id": "dynamic-605",
           "label": null,
           "labelExpr": "deviceRow(device)",
           "kind": "dynamic",
@@ -211,7 +176,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "XiaozhiFirmwarePage.swift:606",
+          "provenance": "XiaozhiFirmwarePage.swift:605",
           "anchor": "ForEach(devices) { device in deviceRow(device) }",
           "extraction": "manual",
           "templateLabels": [
@@ -225,7 +190,7 @@
           "collection": "devices"
         }
       ],
-      "provenance": "XiaozhiFirmwarePage.swift:601",
+      "provenance": "XiaozhiFirmwarePage.swift:600",
       "anchor": "Section(NativeText(\"已检查更新的设备\", \"Devices that checked in\")) {",
       "extraction": "syntax"
     },
@@ -235,12 +200,12 @@
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
-      "titleSource": "literal",
+      "titleSource": "header",
       "condition": null,
       "collection": null,
       "rows": [
         {
-          "id": "custom-656",
+          "id": "custom-655",
           "label": null,
           "labelExpr": "TimelineView",
           "kind": "custom",
@@ -250,7 +215,7 @@
           "destination": null,
           "writes": false,
           "condition": "let progress = model.buildProgress",
-          "provenance": "XiaozhiFirmwarePage.swift:656",
+          "provenance": "XiaozhiFirmwarePage.swift:655",
           "anchor": "TimelineView(.periodic(from: .now, by: 1)) { context in",
           "extraction": "manual",
           "template": "TimelineView"
@@ -266,14 +231,21 @@
           "destination": "FirmwareBuilderPage",
           "writes": false,
           "condition": null,
-          "provenance": "XiaozhiFirmwarePage.swift:667",
+          "provenance": "XiaozhiFirmwarePage.swift:666",
           "anchor": "NavigationLink(NativeText(\"固件构建页\", \"Firmware builder page\")) { FirmwareBuilderPa",
           "extraction": "syntax"
         }
       ],
-      "provenance": "XiaozhiFirmwarePage.swift:647",
-      "anchor": "Section(NativeText(\"固件源码与构建\", \"Sources and build\")) {",
-      "extraction": "syntax"
+      "provenance": "XiaozhiFirmwarePage.swift:668",
+      "anchor": "Text(NativeText(\"固件源码与构建\", \"Sources and build\"))",
+      "extraction": "syntax",
+      "hasHeader": true,
+      "footer": {
+        "text": null,
+        "labelExpr": "model.trustNote",
+        "provenance": "XiaozhiFirmwarePage.swift:670",
+        "anchor": "if !model.trustNote.isEmpty { Text(model.trustNote).font(.callout) }"
+      }
     }
   ],
   "actions": [
@@ -287,7 +259,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "XiaozhiFirmwarePage.swift:586",
+      "provenance": "XiaozhiFirmwarePage.swift:585",
       "anchor": "Toggle(NativeText(\"开启 OTA 中继（端口 8781）\", \"OTA relay on (port 8781)\"),",
       "extraction": "syntax"
     },
@@ -301,7 +273,7 @@
       "writes": false,
       "destination": "FirmwareBuilderPage",
       "condition": null,
-      "provenance": "XiaozhiFirmwarePage.swift:667",
+      "provenance": "XiaozhiFirmwarePage.swift:666",
       "anchor": "NavigationLink(NativeText(\"固件构建页\", \"Firmware builder page\")) { FirmwareBuilderPa",
       "extraction": "syntax"
     },
@@ -315,7 +287,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "XiaozhiFirmwarePage.swift:627",
+      "provenance": "XiaozhiFirmwarePage.swift:626",
       "anchor": "Button(NativeText(\"信任并创建 Bot\", \"Trust and create Bot\")) { Task { await model.tru",
       "extraction": "syntax"
     }
@@ -329,19 +301,19 @@
         {
           "renders": "没有 Wi-Fi IPv4 地址，连上 Wi-Fi 后再来。",
           "when": null,
-          "provenance": "XiaozhiFirmwarePage.swift:594",
+          "provenance": "XiaozhiFirmwarePage.swift:593",
           "anchor": "Text(NativeText(\"没有 Wi-Fi IPv4 地址，连上 Wi-Fi 后再来。\", \"No Wi-Fi IPv4 address; join a"
         },
         {
           "renders": "还没有设备来检查更新。",
           "when": "devices.isEmpty",
-          "provenance": "XiaozhiFirmwarePage.swift:604",
+          "provenance": "XiaozhiFirmwarePage.swift:603",
           "anchor": "Text(NativeText(\"还没有设备来检查更新。\", \"No device has checked in yet.\")).font(.footnote)"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 571 | untitled section at 579 | OTA 中继 | 已检查更新的设备 | 固件源码与构建",
+          "renders": "untitled section at 571 | OTA 中继 | 已检查更新的设备 | 固件源码与构建",
           "when": null,
           "provenance": "XiaozhiFirmwarePage.swift:566",
           "anchor": "struct XiaozhiFirmwarePage: View {",
@@ -353,19 +325,19 @@
         {
           "renders": "—",
           "when": null,
-          "provenance": "XiaozhiFirmwarePage.swift:614",
+          "provenance": "XiaozhiFirmwarePage.swift:613",
           "anchor": "LabeledContent(NativeText(\"版本\", \"Version\"), value: device.version ?? \"—\")"
         },
         {
           "renders": "—",
           "when": null,
-          "provenance": "XiaozhiFirmwarePage.swift:615",
+          "provenance": "XiaozhiFirmwarePage.swift:614",
           "anchor": "LabeledContent(\"ELF SHA-256\", value: device.elfSha256.map { String($0.prefix(12)"
         },
         {
           "renders": "—",
           "when": null,
-          "provenance": "XiaozhiFirmwarePage.swift:640",
+          "provenance": "XiaozhiFirmwarePage.swift:639",
           "anchor": "default: decision = \"—\""
         }
       ],
@@ -388,11 +360,11 @@
   "extraction": {
     "tool": "extract_ios_pages.py",
     "mode": "syntax",
-    "sectionKeywordsInPage": 5,
+    "sectionKeywordsInPage": 4,
     "regionsExtracted": 0,
-    "sectionsExtracted": 5,
+    "sectionsExtracted": 4,
     "warnings": [
-      "unsupported control flow at XiaozhiFirmwarePage.swift:648: switch model.editableSources() { case .success(let value): L"
+      "unsupported control flow at XiaozhiFirmwarePage.swift:647: switch model.editableSources() { case .success(let value): L"
     ]
   }
 }

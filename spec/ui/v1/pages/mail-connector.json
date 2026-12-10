@@ -9,7 +9,7 @@
   "source": {
     "file": "MailConnectorPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/MailConnectorPage.swift",
-    "lines": 205,
+    "lines": 207,
     "structLine": 106,
     "renderedFrom": [
       "body"
@@ -18,7 +18,7 @@
   },
   "android": {
     "screen": "MailConnectorPage",
-    "file": "android/lib/src/main/kotlin/com/phonedsh/ui/page/MailAndMcpConnectorPages.kt",
+    "file": "android/lib/src/main/kotlin/com/phonedsh/ui/page/MailConnectorPage.kt",
     "match": "composable"
   },
   "sections": [
@@ -141,43 +141,8 @@
       "footer": {
         "text": null,
         "labelExpr": "Self.help(provider)",
-        "provenance": "MailConnectorPage.swift:165",
+        "provenance": "MailConnectorPage.swift:166",
         "anchor": "Text(Self.help(provider))"
-      }
-    },
-    {
-      "id": "section-169",
-      "title": null,
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "absent",
-      "condition": "let error = model.errorText",
-      "collection": null,
-      "rows": [
-        {
-          "id": "text-170",
-          "label": null,
-          "labelExpr": "error",
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "MailConnectorPage.swift:170",
-          "anchor": "Text(error)",
-          "extraction": "manual"
-        }
-      ],
-      "provenance": "MailConnectorPage.swift:169",
-      "anchor": "Section {",
-      "extraction": "syntax",
-      "criterion": {
-        "kind": "first-row-expression",
-        "labelExpr": "error",
-        "provenance": "MailConnectorPage.swift:170"
       }
     }
   ],
@@ -196,7 +161,7 @@
       "anchor": "Button(NativeText(\"断开\", \"Disconnect\"), role: .destructive) { pendingRemoval = ac",
       "extraction": "syntax",
       "labelAlternatives": [],
-      "presents": "confirmationDialog-179"
+      "presents": "confirmationDialog-178"
     },
     {
       "id": "连接",
@@ -223,14 +188,28 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MailConnectorPage.swift:182",
+      "provenance": "MailConnectorPage.swift:181",
       "anchor": "Button(NativeText(\"断开\", \"Disconnect\"), role: .destructive) {",
+      "extraction": "syntax"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ pendingRemoval = nil",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MailConnectorPage.swift:185",
+      "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {",
       "extraction": "syntax"
     }
   ],
   "presentations": [
     {
-      "id": "confirmationDialog-179",
+      "id": "confirmationDialog-178",
       "kind": "confirmationDialog",
       "title": "断开这个邮箱？",
       "destination": null,
@@ -238,10 +217,10 @@
         "pendingRemoval"
       ],
       "span": [
-        179,
-        186
+        178,
+        188
       ],
-      "provenance": "MailConnectorPage.swift:179",
+      "provenance": "MailConnectorPage.swift:178",
       "anchor": ".confirmationDialog(NativeText(\"断开这个邮箱？\", \"Disconnect this mailbox?\"),",
       "triggered": true
     }
@@ -253,7 +232,7 @@
       "empty": [],
       "data": [
         {
-          "renders": "已连接 | 连接邮箱 | untitled section at 169",
+          "renders": "已连接 | 连接邮箱",
           "when": null,
           "provenance": "MailConnectorPage.swift:106",
           "anchor": "struct MailConnectorPage: View {",
@@ -295,9 +274,9 @@
   "extraction": {
     "tool": "extract_ios_pages.py",
     "mode": "syntax",
-    "sectionKeywordsInPage": 3,
+    "sectionKeywordsInPage": 2,
     "regionsExtracted": 0,
-    "sectionsExtracted": 3,
+    "sectionsExtracted": 2,
     "warnings": []
   }
 }

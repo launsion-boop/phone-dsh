@@ -9,7 +9,7 @@
   "source": {
     "file": "MCPConnectorPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/MCPConnectorPage.swift",
-    "lines": 84,
+    "lines": 86,
     "structLine": 11,
     "renderedFrom": [
       "body",
@@ -20,7 +20,7 @@
   },
   "android": {
     "screen": "McpConnectorPage",
-    "file": "android/lib/src/main/kotlin/com/phonedsh/ui/page/MailAndMcpConnectorPages.kt",
+    "file": "android/lib/src/main/kotlin/com/phonedsh/ui/page/McpConnectorPage.kt",
     "match": "alias"
   },
   "sections": [
@@ -41,43 +41,8 @@
       "footer": {
         "text": "授权在\\(title)的页面完成。访问令牌只保存在本机钥匙串，由本机在调用时附加，不会进入对话引擎。",
         "labelExpr": null,
-        "provenance": "MCPConnectorPage.swift:41",
+        "provenance": "MCPConnectorPage.swift:42",
         "anchor": "\"授权在\\(title)的页面完成。访问令牌只保存在本机钥匙串，由本机在调用时附加，不会进入对话引擎。\","
-      }
-    },
-    {
-      "id": "section-46",
-      "title": null,
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "absent",
-      "condition": "let error = service.errorText[connector.id]",
-      "collection": null,
-      "rows": [
-        {
-          "id": "text-47",
-          "label": null,
-          "labelExpr": "error",
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "MCPConnectorPage.swift:47",
-          "anchor": "Text(error)",
-          "extraction": "manual"
-        }
-      ],
-      "provenance": "MCPConnectorPage.swift:46",
-      "anchor": "Section {",
-      "extraction": "syntax",
-      "criterion": {
-        "kind": "first-row-expression",
-        "labelExpr": "error",
-        "provenance": "MCPConnectorPage.swift:47"
       }
     }
   ],
@@ -92,12 +57,27 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MCPConnectorPage.swift:58",
+      "provenance": "MCPConnectorPage.swift:57",
       "anchor": "Button(NativeText(\"断开连接\", \"Disconnect\"), role: .destructive) {",
       "extraction": "syntax"
     },
     {
-      "id": "button-68",
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "dialog-button",
+      "semantic": "{ confirmDisconnect = false",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MCPConnectorPage.swift:60",
+      "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {",
+      "extraction": "syntax",
+      "presents": "confirmationDialog-55"
+    },
+    {
+      "id": "button-70",
       "label": null,
       "labelExpr": "label",
       "kind": "button",
@@ -106,7 +86,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MCPConnectorPage.swift:68",
+      "provenance": "MCPConnectorPage.swift:70",
       "anchor": "Button {",
       "extraction": "manual"
     },
@@ -120,15 +100,14 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MCPConnectorPage.swift:80",
+      "provenance": "MCPConnectorPage.swift:82",
       "anchor": "Label(NativeText(\"断开连接\", \"Disconnect\"), systemImage: \"rectangle.portrait.and.arr",
-      "extraction": "syntax",
-      "presents": "confirmationDialog-56"
+      "extraction": "syntax"
     }
   ],
   "presentations": [
     {
-      "id": "confirmationDialog-56",
+      "id": "confirmationDialog-55",
       "kind": "confirmationDialog",
       "title": "断开{title}？",
       "destination": null,
@@ -136,10 +115,10 @@
         "confirmDisconnect"
       ],
       "span": [
-        56,
-        61
+        55,
+        63
       ],
-      "provenance": "MCPConnectorPage.swift:56",
+      "provenance": "MCPConnectorPage.swift:55",
       "anchor": ".confirmationDialog(NativeText(\"断开\\(title)？\", \"Disconnect \\(title)?\"),",
       "triggered": true
     }
@@ -151,7 +130,7 @@
       "empty": [],
       "data": [
         {
-          "renders": "N账号 | untitled section at 46",
+          "renders": "N账号",
           "when": null,
           "provenance": "MCPConnectorPage.swift:11",
           "anchor": "struct MCPConnectorPage: View {",
@@ -193,9 +172,9 @@
   "extraction": {
     "tool": "extract_ios_pages.py",
     "mode": "syntax",
-    "sectionKeywordsInPage": 2,
+    "sectionKeywordsInPage": 1,
     "regionsExtracted": 0,
-    "sectionsExtracted": 2,
+    "sectionsExtracted": 1,
     "warnings": [
       "unsupported control flow at MCPConnectorPage.swift:20: switch service.state(connector) { case .notConnected: connec"
     ]

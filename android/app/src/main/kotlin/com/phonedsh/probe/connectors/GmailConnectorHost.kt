@@ -84,6 +84,7 @@ internal class GmailConnectorHost private constructor(context: Context) {
             is GmailConnectorAction.Open -> openMessage(action.id)
             GmailConnectorAction.RetryOpen -> open.value?.let { load(it.copy(body = null, error = null)) }
             GmailConnectorAction.CloseMessage -> closeMessage()
+            GmailConnectorAction.OpenAppPasswordSetup -> Unit
         }
     }
 
