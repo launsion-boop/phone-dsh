@@ -19,14 +19,20 @@ public actor CloudASRSession {
     /// What the handshake answered when the upgrade failed (401 → tono-account §5).
     public private(set) var handshakeStatus: Int?
     public private(set) var sentPackets = 0
+    private let onTranscriptUpdate: (@Sendable (String, Bool) -> Void)?
 
-    public init(credential: String, turnID: UInt32, session: URLSession = .shared, url: URL = CloudVoice.asrURL) {
+    public init(credential: String,
+                turnID: UInt32,
+                session: URLSession = .shared,
+                url: URL = CloudVoice.asrURL,
+                onTranscriptUpdate: (@Sendable (String, Bool) -> Void)? = nil) {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")
         request.setValue(CloudVoice.asrSubprotocol, forHTTPHeaderField: "Sec-WebSocket-Protocol")
         task = session.webSocketTask(with: request)
         task.maximumMessageSize = 16 * 1024
         self.turnID = turnID
+        self.onTranscriptUpdate = onTranscriptUpdate
     }
 
     /// Milliseconds from `open()` until `start` was written (the connection was up), and until `started`.
@@ -141,6 +147,14 @@ public actor CloudASRSession {
                 if finishSent { sendFinish() }
                 let ready = readyWaiters; readyWaiters = []
                 ready.forEach { $0.resume(returning: true) }
+            }
+            switch decoded {
+            case .partial(let partialText) where !partialText.isEmpty:
+                onTranscriptUpdate?(partialText, false)
+            case .final(_, let finalText) where !finalText.isEmpty:
+                onTranscriptUpdate?(finalText, true)
+            default:
+                break
             }
             transcript.apply(decoded)
         }

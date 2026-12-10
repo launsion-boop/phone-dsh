@@ -101,7 +101,7 @@ public enum TonoLinkCtrlCommand {
 
 public enum TonoLinkUSBFrame {
     public static let maxFrame = 1025   // kind + payload, `MAX_FRAME` in usb_network.c
-    public static let auth: UInt8 = 0, ping: UInt8 = 3, pong: UInt8 = 4
+    public static let auth: UInt8 = 0, ping: UInt8 = 3, pong: UInt8 = 4, meetingAudio: UInt8 = 5
 
     public static func encode(kind: UInt8, payload: Data = Data()) throws -> Data {
         let length = payload.count + 1

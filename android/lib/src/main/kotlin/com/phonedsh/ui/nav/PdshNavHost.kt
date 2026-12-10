@@ -596,6 +596,10 @@ public fun PdshNavHost(
     onEgressSettings: ((EgressSettingsAction) -> Unit)? = null,
     onBotDrawerVisibility: (Boolean) -> Unit = {},
     onRescanDeviceConnect: (suspend (com.phonedsh.bot.rows.BotRow) -> Unit)? = null,
+    onOpenMeetingRecording: (() -> Unit)? = null,
+    meetingRecordingSummary: String? = null,
+    /** Opens the meeting transcript from the live caption dock; null hides the pill. */
+    onOpenMeetingTranscript: (() -> Unit)? = null,
     lostSendsBanner: (@Composable () -> Unit)? = null,
     onOpenBuiltInBrowser: (() -> Unit)? = null,
     builtInBrowserSummary: String? = null,
@@ -738,6 +742,8 @@ public fun PdshNavHost(
                         peerIsMainBot = botPeerIsMainBot,
                         peerReaction = botPeerReaction,
                         hasOnlineDevices = botHasOnlineDevices,
+                        onOpenTranscript = onOpenMeetingTranscript,
+                        languageId = facts.settings.preferences.language?.id,
                     )
                 }
             }
@@ -774,6 +780,8 @@ public fun PdshNavHost(
                 onRemoveAttachment = onChatRemoveAttachment,
                 onDismissNotice = onChatDismissNotice,
                 actions = chatActions,
+                onOpenTranscript = onOpenMeetingTranscript,
+                languageId = facts.settings.preferences.language?.id,
             )
             PdshRoute.WorkspaceFolders -> WorkspaceFoldersRoute(facts, onBack, onHostAction, onNavigate)
             is PdshRoute.Files -> FilesRoute(
@@ -808,6 +816,8 @@ public fun PdshNavHost(
                 connectedComputerValue = connectedComputerValue,
                 onOpenBuiltInBrowser = onOpenBuiltInBrowser,
                 builtInBrowserSummary = builtInBrowserSummary,
+                onOpenMeetingRecording = onOpenMeetingRecording,
+                meetingRecordingSummary = meetingRecordingSummary,
             )
             PdshRoute.Discover -> com.phonedsh.ui.page.ConnectorsPage(
                 onOpen = { connector ->
@@ -1184,6 +1194,8 @@ private fun ChatRoute(
     onDismissNotice: () -> Unit,
     actions: ChatInteractionActions,
     lostSendsBanner: (@Composable () -> Unit)? = null,
+    onOpenTranscript: (() -> Unit)? = null,
+    languageId: String? = null,
 ) {
     fun available(action: PdshActionKey): Boolean =
         actionAvailability.forAction(action) is PdshActionAvailability.Available
@@ -1470,6 +1482,8 @@ private fun ChatRoute(
             approvePlans = available(PdshActionKey.APPROVE_PLAN),
             requestPlanChanges = available(PdshActionKey.REJECT_PLAN),
         ),
+        onOpenTranscript = onOpenTranscript,
+        languageId = languageId,
     )
     unavailableResource?.let { refused ->
         val tokens = LocalUiTokens.current
@@ -1944,6 +1958,8 @@ private fun SettingsRoute(
     connectedComputerValue: String? = null,
     onOpenBuiltInBrowser: (() -> Unit)? = null,
     builtInBrowserSummary: String? = null,
+    onOpenMeetingRecording: (() -> Unit)? = null,
+    meetingRecordingSummary: String? = null,
 ) {
     // 新会话默认权限 is the settings sheet's own child page in the baseline, so it
     // is a local page swap here, not a route the stack owns.
@@ -2062,6 +2078,8 @@ private fun SettingsRoute(
             onOpenPluginsTools = { onNavigate(PdshRoute.Configuration) },
             onOpenFolders = { onNavigate(PdshSettingsRows.targetOf(PdshSettingsRows.HostRow.FOLDERS)) },
             onOpenArchivedSessions = { archivedSessions = true },
+            onOpenMeetingRecording = onOpenMeetingRecording,
+            meetingRecordingSummary = meetingRecordingSummary,
             onOpenConnectedComputer = { onNavigate(PdshRoute.ConnectedComputer) },
             connectedComputerValue = connectedComputerValue,
             onOpenBuiltInBrowser = onOpenBuiltInBrowser,

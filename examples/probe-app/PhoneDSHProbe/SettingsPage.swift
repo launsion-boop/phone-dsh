@@ -64,6 +64,7 @@ struct SettingsPage: View {
 
     @State private var showSchedules = false
     @State private var account: TonoAccountState = .signedOut(notice: nil)
+    @State private var meetingStore = MeetingRecordingStore.shared
 
     init(initialTab: NativeSettingsTab = .general, isTab: Bool = false,
          onOpenSession: @escaping () -> Void = {}) {
@@ -211,6 +212,11 @@ struct SettingsPage: View {
 
     private func sessionsSection(includesArchived: Bool) -> some View {
         Section(NativeText("会话与文件", "Sessions and files")) {
+            link(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
+                 value: meetingRecordingValue) {
+                MeetingRecordingHubView()
+            }
+            .accessibilityIdentifier("settings.row.meetingRecording")
             link(NativeText("文件夹", "Folders"), icon: "folder",
                  value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)") {
                 WorkspaceFoldersPage()
@@ -347,6 +353,11 @@ struct SettingsPage: View {
                                  value: builtInBrowserSummary)
             }
             .accessibilityIdentifier("settings.row.builtInBrowser")
+            link(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
+                 value: meetingRecordingValue) {
+                MeetingRecordingHubView()
+            }
+            .accessibilityIdentifier("settings.row.me.meetingRecording")
             Button { showSchedules = true } label: {
                 SettingsRowLabel(title: NativeText("定时任务", "Scheduled tasks"), icon: "clock",
                                  value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
@@ -379,6 +390,11 @@ struct SettingsPage: View {
     private var connectedComputerValue: String {
         guard let record = workspaceModels.pcLink.record else { return NativeText("未配对", "Not paired") }
         return workspaceModels.pcLink.isOnline ? record.peerName : NativeText("离线", "Offline")
+    }
+
+    private var meetingRecordingValue: String? {
+        if meetingStore.isLiveSessionActive { return NativeText("录音中", "Recording") }
+        return meetingStore.meetings.isEmpty ? nil : "\(meetingStore.meetings.count)"
     }
 
     private var engineLabel: String {
