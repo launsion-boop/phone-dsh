@@ -189,3 +189,141 @@ final class TonoLinkVolumeCommandTests: XCTestCase {
         XCTAssertEqual(hides.count, 1, "exactly one forced hide: \(http.paths)")
     }
 }
+
+final class TonoLinkVolumeObserverTests: XCTestCase {
+    private final class ProbeBox: @unchecked Sendable {
+        var volumes: [Float]
+        var index = 0
+        var sleeps: [Duration] = []
+        init(_ volumes: [Float]) { self.volumes = volumes }
+        func nextVolume() -> Float {
+            let value = volumes[min(index, max(0, volumes.count - 1))]
+            index += 1
+            return value
+        }
+    }
+
+    func testImmediateHitOnFirstReadDoesNotSleep() async {
+        let box = ProbeBox([0.56])
+        let obs = await TonoLinkVolumeObserver.confirmChange(
+            direction: .up,
+            before: 0.50,
+            readVolume: { box.nextVolume() },
+            sleep: { box.sleeps.append($0) }
+        )
+        XCTAssertTrue(obs.changed)
+        XCTAssertFalse(obs.atLimit)
+        XCTAssertEqual(obs.samples, 1)
+        XCTAssertEqual(box.sleeps, [])
+        XCTAssertEqual(obs.reply(for: .up), "手机媒体音量已调高。")
+    }
+
+    func testDelayedAnimationHitOnFourthSampleExitsEarly() async {
+        // First read + 2 polls still at 0.50; 4th sample (at 450 ms) sees 0.5625 and returns early.
+        let box = ProbeBox([0.50, 0.50, 0.50, 0.5625, 0.625])
+        let obs = await TonoLinkVolumeObserver.confirmChange(
+            direction: .up,
+            before: 0.50,
+            readVolume: { box.nextVolume() },
+            sleep: { box.sleeps.append($0) }
+        )
+        XCTAssertTrue(obs.changed)
+        XCTAssertFalse(obs.atLimit)
+        XCTAssertEqual(obs.after, 0.5625, accuracy: 0.0001)
+        XCTAssertEqual(obs.samples, 4)
+        XCTAssertEqual(box.sleeps, [.milliseconds(150), .milliseconds(150), .milliseconds(150)])
+    }
+
+    func testAtLimitReturnsImmediatelyWithZeroReadsAndZeroSleeps() async {
+        let boxUp = ProbeBox([1.0])
+        let obsUp = await TonoLinkVolumeObserver.confirmChange(
+            direction: .up,
+            before: 1.0,
+            readVolume: { boxUp.nextVolume() },
+            sleep: { boxUp.sleeps.append($0) }
+        )
+        XCTAssertFalse(obsUp.changed)
+        XCTAssertTrue(obsUp.atLimit)
+        XCTAssertEqual(obsUp.samples, 0)
+        XCTAssertEqual(boxUp.sleeps, [])
+        XCTAssertEqual(obsUp.reply(for: .up), "手机媒体音量已经最大。")
+
+        let boxDown = ProbeBox([0.0])
+        let obsDown = await TonoLinkVolumeObserver.confirmChange(
+            direction: .down,
+            before: 0.0,
+            readVolume: { boxDown.nextVolume() },
+            sleep: { boxDown.sleeps.append($0) }
+        )
+        XCTAssertFalse(obsDown.changed)
+        XCTAssertTrue(obsDown.atLimit)
+        XCTAssertEqual(obsDown.samples, 0)
+        XCTAssertEqual(boxDown.sleeps, [])
+        XCTAssertEqual(obsDown.reply(for: .down), "手机媒体音量已经最小。")
+    }
+
+    func testTimeoutCapsTotalElapsedTimeAndNeverResends() async {
+        let box = ProbeBox([0.50])
+        let obs = await TonoLinkVolumeObserver.confirmChange(
+            direction: .down,
+            before: 0.50,
+            interval: .milliseconds(150),
+            timeout: .milliseconds(1500),
+            readVolume: { box.nextVolume() },
+            sleep: { box.sleeps.append($0) }
+        )
+        XCTAssertFalse(obs.changed)
+        XCTAssertFalse(obs.atLimit)
+        XCTAssertEqual(box.sleeps.count, 10)
+        XCTAssertEqual(obs.samples, 11)
+        XCTAssertEqual(obs.reply(for: .down), "音量键已发送，但系统音量没有可观察到的变化；我没有重复发送。")
+
+        // Non-divisible timeout clamps the final sleep to remaining duration.
+        let clampBox = ProbeBox([0.50])
+        _ = await TonoLinkVolumeObserver.confirmChange(
+            direction: .up,
+            before: 0.50,
+            interval: .milliseconds(150),
+            timeout: .milliseconds(400),
+            readVolume: { clampBox.nextVolume() },
+            sleep: { clampBox.sleeps.append($0) }
+        )
+        XCTAssertEqual(clampBox.sleeps, [.milliseconds(150), .milliseconds(150), .milliseconds(100)])
+    }
+
+    func testDegenerateInputsAndCancellationExitCleanlyWithoutLooping() async {
+        let nanBox = ProbeBox([0.5])
+        let nanObs = await TonoLinkVolumeObserver.confirmChange(
+            direction: .up,
+            before: .nan,
+            readVolume: { nanBox.nextVolume() },
+            sleep: { nanBox.sleeps.append($0) }
+        )
+        XCTAssertFalse(nanObs.changed)
+        XCTAssertEqual(nanObs.samples, 0)
+        XCTAssertEqual(nanBox.sleeps, [])
+
+        let zeroIntervalBox = ProbeBox([0.5])
+        let zeroObs = await TonoLinkVolumeObserver.confirmChange(
+            direction: .up,
+            before: 0.5,
+            interval: .zero,
+            timeout: .milliseconds(1500),
+            readVolume: { zeroIntervalBox.nextVolume() },
+            sleep: { zeroIntervalBox.sleeps.append($0) }
+        )
+        XCTAssertFalse(zeroObs.changed)
+        XCTAssertEqual(zeroObs.samples, 1)
+        XCTAssertEqual(zeroIntervalBox.sleeps, [])
+
+        let cancelBox = ProbeBox([0.5])
+        let cancelObs = await TonoLinkVolumeObserver.confirmChange(
+            direction: .up,
+            before: 0.5,
+            readVolume: { cancelBox.nextVolume() },
+            sleep: { _ in throw CancellationError() }
+        )
+        XCTAssertFalse(cancelObs.changed)
+        XCTAssertEqual(cancelObs.samples, 1)
+    }
+}
