@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<resources>
+    <string name="app_name">DSH Bot</string>
+    <string name="pdsh_signing_notice_debug">调试签名，不可发布</string>
+    <string name="pdsh_signing_notice_release">正式签名，可发布</string>
+    <string name="pdsh_ubuntu_approval_title_real">允许使用真实本地 Ubuntu 环境？</string>
+    <string name="pdsh_ubuntu_approval_title_mock">允许使用本地 Ubuntu 环境（MOCK）？</string>
+    <string name="pdsh_ubuntu_approval_allow">允许</string>
+    <string name="pdsh_ubuntu_approval_deny">拒绝</string>
+    <string name="pdsh_ubuntu_approval_env">环境：%1$s（backend=%2$s）</string>
+    <string name="pdsh_ubuntu_approval_purpose">用途：%1$s</string>
+    <string name="pdsh_ubuntu_approval_session">会话：%1$s</string>
+    <string name="pdsh_ubuntu_approval_real_intro">这是一个真实的本地 Linux 环境（Ubuntu Base 24.04.5 + Termux proot）。首次使用会从 Ubuntu 官方镜像下载约 30 MB，解压后约占 150 MB 磁盘。命令以 fakeroot 的 root 运行，exit code 是真实进程的。</string>
+    <string name="pdsh_ubuntu_approval_real_risk">它不是安全沙箱：guest 与 App 同 UID，job 期间只有 materialized/home/{sessions,storages,tool-journal} 被 chmod 000 密封；rootfs、工作区、数据库和 API 密钥文件不在 seal 内。guest 共享本机网络，执行的命令可以联网。同 UID 的代码仍可 chmod 回 seal 根，但那会触发绊线（internalAccessObserved）并在 job 结束时告诉你。</string>
+    <string name="pdsh_ubuntu_approval_mock_intro">这是 MOCK 环境：不会启动真实 Linux，也不会下载 rootfs。所有输出都是合成的（backend=mock），exit 0 不代表任何真实编译或运行。</string>
+    <string name="pdsh_ubuntu_approval_mock_risk">它能读到的只有工作区；job 期间三个内部根真的被 chmod 000 密封，同 UID 的代码仍可 chmod 回来——但那会触发绊线（internalAccessObserved），并在 job 结束时告诉你。</string>
+    <string name="pdsh_ubuntu_approval_scope">一次批准覆盖上面这个 session 内后续的 ubuntu run；停止本地引擎或 session 结束后失效。</string>
+    <string name="pdsh_ubuntu_approval_digest_hint">摘要变了，就说明是另一个 session 在请求，不是刚才那个。</string>
+    <string name="pdsh_ubuntu_approval_deny_hint">拒绝则本次 run 失败（cause=approval_denied），不会启动任何命令，也不会截断任何文件。</string>
+    <string name="pdsh_provider_saved_pending_turn">已保存模型服务，将在当前回合结束后自动生效</string>
+    <string name="pdsh_provider_saved_applying">已保存模型服务，正在自动应用</string>
+    <string name="pdsh_drawer_load_failed">会话和文件夹列表读取失败，请重试</string>
+    <string name="pdsh_provider_models_load_failed">读取模型列表失败</string>
+</resources>

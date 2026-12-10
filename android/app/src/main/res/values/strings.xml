@@ -1,34 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MIT -->
 <!--
-  The app's own statement about how this build was signed.
-
-  Why a resource and not only BuildConfig: the 关于 page and anything else that
-  renders text would rather read a string resource than a Java literal, and a
-  resource is what a translator or a store listing can be pointed at. The
-  sentence is deliberately short and unconditional — a build has exactly one
-  signature, so there is no plural form and no fallback wording.
-
-  The *truth* for a given build is `BuildConfig.SIGNING_MODE` /
-  `SIGNING_RELEASABLE` / `SIGNING_NOTICE` (see android/app/build.gradle.kts),
-  which the build computes from whether a real keystore was found. Use
-  `BuildConfig.SIGNING_RELEASABLE` to pick between the two strings below instead
-  of assuming one:
-
-    if (BuildConfig.SIGNING_RELEASABLE) R.string.pdsh_signing_notice_release
-    else                                R.string.pdsh_signing_notice_debug
-
-  The same two sentences are also in the APK's manifest as
-  `com.phonedsh.app.SIGNING_NOTICE` / `.SIGNING_MODE` <meta-data>, injected as
-  manifest placeholders so resource shrinking cannot drop them.
-
-  `android:label` is the literal "Phone DSH" in AndroidManifest.xml: a brand name is
-  not translated, and a literal label is what `dumpsys package` prints back as
-  `nonLocalizedLabel`.
+  English default string resources for :app (paired with values-zh-rCN/strings.xml).
 -->
 <resources>
-    <string name="pdsh_signing_notice_debug">调试签名，不可发布</string>
-    <string name="pdsh_signing_notice_release">正式签名，可发布</string>
+    <string name="app_name">DSH Bot</string>
+    <string name="pdsh_signing_notice_debug">Debug signing, not for release</string>
+    <string name="pdsh_signing_notice_release">Release signing, releasable</string>
     <string name="pdsh_accessibility_service_label">DSH Bot Screen Control</string>
     <string name="pdsh_accessibility_service_description">Executes visual screen-control tasks (tap, swipe, text input, and screenshot capture) only while an explicit user-initiated task is running. Stop any task immediately from the app.</string>
+    <string name="pdsh_ubuntu_approval_title_real">Allow local Ubuntu environment?</string>
+    <string name="pdsh_ubuntu_approval_title_mock">Allow local Ubuntu environment (MOCK)?</string>
+    <string name="pdsh_ubuntu_approval_allow">Allow</string>
+    <string name="pdsh_ubuntu_approval_deny">Deny</string>
+    <string name="pdsh_ubuntu_approval_env">Environment: %1$s (backend=%2$s)</string>
+    <string name="pdsh_ubuntu_approval_purpose">Purpose: %1$s</string>
+    <string name="pdsh_ubuntu_approval_session">Session: %1$s</string>
+    <string name="pdsh_ubuntu_approval_real_intro">This is a real local Linux environment (Ubuntu Base 24.04.5 + Termux proot). First use downloads about 30 MB from the official Ubuntu mirror (~150 MB unpacked). Commands run under fakeroot with real process exit codes.</string>
+    <string name="pdsh_ubuntu_approval_real_risk">This is not a security sandbox: the guest shares the App UID and network. Internal data directories are sealed with chmod 000 during the job; any unsealing triggers internalAccessObserved.</string>
+    <string name="pdsh_ubuntu_approval_mock_intro">This is a MOCK environment: no real Linux process runs and no rootfs is downloaded. Output is synthetic (backend=mock).</string>
+    <string name="pdsh_ubuntu_approval_mock_risk">Only the workspace is readable; internal roots are sealed with chmod 000 during the job and unsealing triggers internalAccessObserved.</string>
+    <string name="pdsh_ubuntu_approval_scope">One approval covers subsequent ubuntu run calls in this session until the local engine stops or the session ends.</string>
+    <string name="pdsh_ubuntu_approval_digest_hint">If the session digest changes, a different session is asking.</string>
+    <string name="pdsh_ubuntu_approval_deny_hint">Denying fails this run (cause=approval_denied) without starting any command.</string>
+    <string name="pdsh_provider_saved_pending_turn">Model provider saved. It will take effect after the current turn finishes.</string>
+    <string name="pdsh_provider_saved_applying">Model provider saved and applying now.</string>
+    <string name="pdsh_drawer_load_failed">Failed to load sessions and folders. Please try again.</string>
+    <string name="pdsh_provider_models_load_failed">Failed to fetch model list.</string>
 </resources>
