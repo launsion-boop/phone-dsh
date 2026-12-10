@@ -116,6 +116,8 @@ internal sealed interface ApiKeyState {
  *   [AndroidSecureStore] and the instrumented suite injects a fake.
  */
 internal class ApiKeyStore(private val store: SecureStore) : ModelKeySource {
+    // Non-secret status/masked-suffix cache so UI frames never block on Android Keystore/disk I/O.
+    private val factCache = java.util.concurrent.ConcurrentHashMap<String, ProviderKeyFact>()
 
     /** The strongest protection this device actually gave the wrapping key. */
     val securityLevel: SecurityLevel
@@ -132,13 +134,16 @@ internal class ApiKeyStore(private val store: SecureStore) : ModelKeySource {
         val lookup = try {
             runBlocking { store.get(account) }
         } catch (failure: Exception) {
+            factCache[account] = ProviderKeyFact(ProviderKeyStatus.UNKNOWN, null)
             return ApiKeyState.Unreadable(REASON_STORE_UNAVAILABLE)
         }
-        return when (lookup) {
+        val state = when (lookup) {
             is SecureLookup.Found -> classify(lookup.value)
             SecureLookup.Absent -> ApiKeyState.Absent
             is SecureLookup.Unreadable -> ApiKeyState.Unreadable(lookup.reason)
         }
+        factCache[account] = factForState(state)
+        return state
     }
 
     /**
@@ -163,7 +168,21 @@ internal class ApiKeyStore(private val store: SecureStore) : ModelKeySource {
      * This is the only key-shaped value the page may receive; the page re-masks it
      * through `maskKeySuffix`, so even a mistake here cannot print a whole key.
      */
-    fun fact(account: String = ACCOUNT): ProviderKeyFact = when (val state = read(account)) {
+    fun fact(account: String = ACCOUNT): ProviderKeyFact =
+        factCache[account] ?: computeFact(account)
+
+    /** Forces the next [fact] lookup for [account] (or all accounts when null) to re-read Keystore. */
+    fun invalidateFactCache(account: String? = null) {
+        if (account == null) {
+            factCache.clear()
+        } else {
+            factCache.remove(account)
+        }
+    }
+
+    private fun computeFact(account: String): ProviderKeyFact = factForState(read(account))
+
+    private fun factForState(state: ApiKeyState): ProviderKeyFact = when (state) {
         is ApiKeyState.Valid ->
             ProviderKeyFact(ProviderKeyStatus.CONFIGURED, maskKeySuffix(state.value))
         ApiKeyState.Absent -> ProviderKeyFact(ProviderKeyStatus.NOT_CONFIGURED, null)
@@ -184,6 +203,7 @@ internal class ApiKeyStore(private val store: SecureStore) : ModelKeySource {
         val bytes = key.toByteArray(Charsets.UTF_8)
         try {
             runBlocking { store.put(account, bytes) }
+            factCache[account] = ProviderKeyFact(ProviderKeyStatus.CONFIGURED, maskKeySuffix(key))
         } finally {
             // Do not keep a second copy of the secret in this frame's garbage.
             bytes.fill(0)
@@ -192,10 +212,12 @@ internal class ApiKeyStore(private val store: SecureStore) : ModelKeySource {
 
     /** Removes the stored key; succeeds when nothing was stored. */
     fun clear(account: String = ACCOUNT) {
+        factCache.remove(account)
         runBlocking { store.delete(account) }
         if (read(account) != ApiKeyState.Absent) {
             throw java.io.IOException("the stored key could not be confirmed deleted")
         }
+        factCache[account] = ProviderKeyFact(ProviderKeyStatus.NOT_CONFIGURED, null)
     }
 
     /**

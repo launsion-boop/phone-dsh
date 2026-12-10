@@ -406,5 +406,17 @@
     "android_mechanism": "BluetoothGatt onCharacteristicWrite (API 26-35, no per-write token; GAP-20)",
     "evidence_level": "spec-only",
     "baseline": "examples/probe-app/PhoneDSHProbe/DevicePanelPage.swift"
+  },
+  {
+    "id": "platform.bot-mcp-listener-background",
+    "capability": "background.keepalive",
+    "ios": "iOS suspends the App in the background, so the Worker and the Bot MCP listener it points at are unreachable; `BotMCPHTTPServer` heals the socket on every resume and the rebuilt Worker re-reads `PDSH_PHONE_MCP_URL` (BotMCPHTTPServer.swift:29-45).",
+    "android": "Activity `onStop` with a live engine keeps the loopback Bot MCP listener bound and only pauses routine scheduling (`AppBotRuntime.pauseRoutines`); on the next foreground `ensureListening()` probes/heals it before the Worker reads the URL.",
+    "divergence_class": "os-forced",
+    "rationale": "Android has no scene suspension, so a parked App can keep answering the Worker's own loopback MCP calls while iOS cannot. Equivalence is bounded: the listener is still IPv4 loopback only with the same instance-scoped Bearer compared in constant time, a rebind still publishes the new origin before use, and a changed origin still reloads the Worker - now only when no main-chat or Bot session turn is live, so the port change drains instead of cutting a turn into `worker_restarted`. Nothing widens while backgrounded: no second bind address, no unauthenticated route, no token rotation, no MCP egress outside loopback. Device evidence for a locked screen serving an auto-policy tool is still outstanding (device-gate): mechanism decided, promise pending.",
+    "spec_ref": "spec/bot/v1/mcp-endpoint.md §10",
+    "android_mechanism": "android.app.Activity.onStop",
+    "evidence_level": "device-gate",
+    "baseline": "Sources/PhoneDSHBot/MCP/BotMCPHTTPServer.swift"
   }
 ]

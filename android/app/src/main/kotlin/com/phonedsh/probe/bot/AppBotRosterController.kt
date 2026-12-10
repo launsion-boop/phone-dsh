@@ -141,6 +141,13 @@ internal class AppBotRosterController(
         return drivers.getOrPut(botId) { newDriver(botId) }
     }
 
+    /**
+     * Any Bot in this roster has a live session turn. A driver is only created
+     * by [driverFor], so an absent driver never hides a running turn.
+     */
+    @Synchronized
+    internal fun anyTurnBusy(): Boolean = drivers.values.any { it.isTurnBusy() }
+
     @Synchronized
     fun forgetWorkerAfterErasure() = drivers.values.toList().forEach { it.forgetWorkerAfterErasure() }
 

@@ -417,4 +417,30 @@ class ProviderConfigStoreTest {
         assertTrue(file.isFile)
         assertFalse(File(file.parentFile, file.name + ".tmp").exists())
     }
+
+    @Test
+    fun `cached reads stay in memory and invalidate on save and clear`() {
+        val dir = Files.createTempDirectory("provider-store-cached").toFile()
+        val file = File(dir, "settings/model-provider.v1.properties")
+        val cachedStore = ProviderConfigStore(file, cacheReads = true) { }
+        assertEquals(ProviderStoreRead.Empty, cachedStore.read())
+
+        val first = record(id = "alpha", name = "Alpha")
+        assertEquals(ProviderWriteOutcome.Saved, cachedStore.save(first))
+        assertEquals("Alpha", cachedStore.current()?.name)
+
+        // Mutating the file externally does not bypass the in-memory cache while enabled.
+        file.delete()
+        assertEquals("Alpha", cachedStore.current()?.name)
+
+        // Saving or deleting through the store invalidates the cache immediately.
+        val second = record(id = "beta", name = "Beta")
+        assertEquals(ProviderWriteOutcome.Saved, cachedStore.save(second, selectAsDefault = true))
+        assertEquals("Beta", cachedStore.current()?.name)
+
+        assertEquals(ProviderWriteOutcome.Saved, cachedStore.delete("beta"))
+        assertEquals("Alpha", cachedStore.current()?.name)
+        assertEquals(ProviderWriteOutcome.Deleted, cachedStore.delete("alpha"))
+        assertEquals(ProviderStoreRead.Empty, cachedStore.read())
+    }
 }

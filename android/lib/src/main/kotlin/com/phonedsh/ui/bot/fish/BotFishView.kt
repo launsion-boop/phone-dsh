@@ -9,16 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -28,7 +25,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.phonedsh.bot.fish.BotFishLifecycle
 import com.phonedsh.bot.profile.BotFishAppearance
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -60,6 +59,11 @@ private object BotFishRendererCache {
         }
     }
 }
+
+private data class BotFishRenderState(
+    val frame: BotFishFrame,
+    val layers: BotFishLayers,
+)
 
 /**
  * The Compose BotFish view. Its frozen inputs mirror the iOS façade in
@@ -93,8 +97,9 @@ public fun BotFishView(
     val engine = remember { BotFishEngine() }
     val effectivePaused = paused || LocalBotFishPaused.current
     val shouldSkipFrame = LocalBotFishShouldSkipFrame.current
-    var frame by remember { mutableStateOf<BotFishFrame?>(null) }
-    var layers by remember { mutableStateOf<BotFishLayers?>(null) }
+    // Single holder read exclusively inside Canvas's draw scope so ticking frames
+    // never recompose BotFishView or invalidate graphicsLayer/semantics trees.
+    val renderState = remember { mutableStateOf<BotFishRenderState?>(null) }
 
     val sizePt = size.value.toDouble()
     val displayScale = density.density.toDouble()
@@ -103,7 +108,7 @@ public fun BotFishView(
         effectivePaused, lifecycle, appearance, crowned, size, still, reducedMotion,
         reaction?.id, motionProfile, workStyle, displayScale,
     ) {
-        fun drawFrame(deltaMs: Double) {
+        suspend fun drawFrame(deltaMs: Double) {
             val next = engine.advanceBy(
                 deltaMs = deltaMs,
                 state = lifecycle,
@@ -117,15 +122,25 @@ public fun BotFishView(
                 profile = motionProfile,
                 workStyle = workStyle,
             )
-            frame = next
-            layers = renderer.render(
+            val rendered = renderer.renderIfCached(
                 frame = next,
                 sizePt = sizePt,
-                displayScale = displayScale,
                 appearance = appearance,
                 crowned = crowned,
                 profile = motionProfile,
-            )
+            ) ?: withContext(Dispatchers.Default) {
+                renderer.render(
+                    frame = next,
+                    sizePt = sizePt,
+                    displayScale = displayScale,
+                    appearance = appearance,
+                    crowned = crowned,
+                    profile = motionProfile,
+                )
+            }
+            if (rendered != null) {
+                renderState.value = BotFishRenderState(next, rendered)
+            }
         }
 
         if (effectivePaused || still || reducedMotion) {
@@ -141,17 +156,21 @@ public fun BotFishView(
             (BotFishFrameClock.intervalMilliseconds(sizePt, motionProfile) * 1_000_000).toLong()
         var lastDrawNanos = 0L
         while (isActive) {
+            var deltaToDraw: Double? = null
             withFrameNanos { now ->
                 if (shouldSkipFrame()) return@withFrameNanos
                 if (lastDrawNanos == 0L || now - lastDrawNanos >= intervalNanos) {
-                    val deltaMs = if (lastDrawNanos == 0L) {
+                    deltaToDraw = if (lastDrawNanos == 0L) {
                         0.0
                     } else {
                         (now - lastDrawNanos) / 1_000_000.0
                     }
                     lastDrawNanos = now
-                    drawFrame(deltaMs)
                 }
+            }
+            val delta = deltaToDraw
+            if (delta != null) {
+                drawFrame(delta)
             }
         }
     }
@@ -160,12 +179,13 @@ public fun BotFishView(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .semantics { contentDescription = "Bot 头像" }
-            .graphicsLayer { alpha = frame?.alpha?.toFloat() ?: 1f },
+            .semantics { contentDescription = "Bot 头像" },
     ) {
-        val currentFrame = frame
-        val currentLayers = layers
-        if (currentFrame == null || currentLayers == null) return@Canvas
+        val current = renderState.value ?: return@Canvas
+        val currentFrame = current.frame
+        val currentLayers = current.layers
+        val alpha = currentFrame.alpha.toFloat().coerceIn(0f, 1f)
+        if (alpha <= 0.001f) return@Canvas
 
         val side = this.size.minDimension
         val target = side.roundToInt().coerceAtLeast(1)
@@ -186,11 +206,13 @@ public fun BotFishView(
                 image = currentLayers.base,
                 dstOffset = IntOffset.Zero,
                 dstSize = IntSize(target, target),
+                alpha = alpha,
             )
             drawImage(
                 image = currentLayers.face,
                 dstOffset = IntOffset.Zero,
                 dstSize = IntSize(target, target),
+                alpha = alpha,
             )
         }
     }

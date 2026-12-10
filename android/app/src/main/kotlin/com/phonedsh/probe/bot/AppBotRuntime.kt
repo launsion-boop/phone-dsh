@@ -53,6 +53,7 @@ import com.phonedsh.bot.wake.BotWakeInboxStore
 import com.phonedsh.bot.wake.WakeInbox
 import com.phonedsh.engine.WorkerEnvironment
 import com.phonedsh.loopback.BotMcpEndpoint
+import com.phonedsh.loopback.BotMcpEnsureResult
 import com.phonedsh.loopback.BotMcpListener
 import com.phonedsh.loopback.BotMcpRequest
 import com.phonedsh.loopback.BotMcpRequestHandler
@@ -81,6 +82,7 @@ interface AppBotMcpServer {
     val url: String?
     val endpoint: BotMcpEndpoint? get() = null
     fun start()
+    fun ensureListening(): BotMcpEndpoint? = endpoint
     fun stop()
 }
 
@@ -89,6 +91,10 @@ interface AppBotRoutineService {
     fun presence(botID: String, foreground: Boolean): com.phonedsh.bot.routines.RoutinePresence? = null
     fun start()
     fun stop()
+
+    /** A routine session turn is live; the Worker must not be restarted under it. */
+    fun isTurnBusy(): Boolean = false
+
     suspend fun recoverHeldWake() {}
     fun catchUpRoutines() {}
     suspend fun scanConnectors() {}
@@ -124,6 +130,7 @@ private class SchedulerRoutineService(
 
     override fun start() = scheduler.start()
     override fun stop() = scheduler.stop()
+    override fun isTurnBusy(): Boolean = runner.isTurnBusy()
     override suspend fun recoverHeldWake() = replay()
     override fun catchUpRoutines() { scheduler.tick() }
     override suspend fun scanConnectors() = scan()
@@ -178,6 +185,30 @@ class ListenerAppBotMcpServer(
                     "bot mcp listener did not start on ${result.attemptedPorts}: " +
                         (result.cause.message ?: result.cause.javaClass.simpleName),
                 )
+            }
+        }
+    }
+
+    override fun ensureListening(): BotMcpEndpoint? {
+        if (!started) {
+            start()
+            return endpoint
+        }
+        return when (val result = listener.ensureListening()) {
+            is BotMcpEnsureResult.Unchanged -> result.endpoint
+            is BotMcpEnsureResult.Recovered -> {
+                logger(
+                    "bot mcp listener recovered from ${result.previous.origin} to ${result.endpoint.origin} (token redacted)",
+                )
+                result.endpoint
+            }
+            is BotMcpEnsureResult.Failed -> {
+                started = false
+                logger(
+                    "bot mcp listener recovery failed: " +
+                        (result.cause.message ?: result.cause.javaClass.simpleName),
+                )
+                null
             }
         }
     }
@@ -242,6 +273,7 @@ class AppBotRuntime internal constructor(
     internal val metalioController: com.phonedsh.probe.metalio.MetalioTransferController? = null,
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
+    private val routinesRunning = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
 
     val platformConfig: BotPlatformConfig get() = platformState?.value ?: initialPlatform
@@ -376,6 +408,25 @@ class AppBotRuntime internal constructor(
     val mcpUrl: String? get() = mcpServer.url
     val mcpEndpoint: BotMcpEndpoint? get() = mcpServer.endpoint
 
+    /**
+     * Any Bot session turn is live: a chat turn of any Bot in the roster, or a
+     * routine/held-wake turn on the shared transport
+     * (`spec/bot/v1/mcp-endpoint.md` §10). The Worker restart that repoints
+     * `PDSH_PHONE_MCP_URL` waits for this to clear so it never cuts a turn into
+     * `worker_restarted`.
+     */
+    internal fun isAnyTurnBusy(): Boolean =
+        (rosterController?.anyTurnBusy() ?: (driver as? AppBotChatDriver)?.isTurnBusy() ?: false) ||
+            routines.isTurnBusy()
+
+    /** Probes the Bot MCP listener and heals/rebinds it when the OS reaped the socket (spec §10). */
+    fun ensureMcpListening(): BotMcpEndpoint? {
+        if (closed.get()) return null
+        return runCatching { mcpServer.ensureListening() }
+            .onFailure { logger("bot mcp ensureListening failed: ${it.message}") }
+            .getOrNull()
+    }
+
     /** The Worker env keys for this listener; empty until it publishes a URL. */
     fun workerEnvironment(): Map<String, String> {
         if (!running.get()) return emptyMap()
@@ -387,16 +438,38 @@ class AppBotRuntime internal constructor(
     }
 
     fun start() {
-        if (closed.get() || !running.compareAndSet(false, true)) return
-        runCatching { mcpServer.start() }
-            .onFailure { logger("bot mcp start failed: ${it.message}") }
-        runCatching { routines.start() }
-            .onFailure { logger("routine scheduler start failed: ${it.message}") }
+        if (closed.get()) return
+        if (running.compareAndSet(false, true)) {
+            runCatching { mcpServer.start() }
+                .onFailure { logger("bot mcp start failed: ${it.message}") }
+            if (routinesRunning.compareAndSet(false, true)) {
+                runCatching { routines.start() }
+                    .onFailure { logger("routine scheduler start failed: ${it.message}") }
+            }
+            return
+        }
+        if (routinesRunning.compareAndSet(false, true)) {
+            runCatching { routines.start() }
+                .onFailure { logger("routine scheduler start failed: ${it.message}") }
+        }
+    }
+
+    /**
+     * Pauses background routine scheduling without tearing down the live Bot MCP listener.
+     * Used on Activity `onStop` while the WebView Worker is still booting or running so
+     * screen sleep / brief app switches never sever the live Worker's `PDSH_PHONE_MCP_URL`.
+     */
+    fun pauseRoutines() {
+        if (routinesRunning.compareAndSet(true, false)) {
+            runCatching { routines.stop() }
+        }
     }
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
-        runCatching { routines.stop() }
+        if (routinesRunning.compareAndSet(true, false)) {
+            runCatching { routines.stop() }
+        }
         runCatching { mcpServer.stop() }
     }
 

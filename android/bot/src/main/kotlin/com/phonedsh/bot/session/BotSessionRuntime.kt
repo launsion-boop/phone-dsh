@@ -246,6 +246,21 @@ public class BotSessionRuntime(
         }
     }
 
+    /**
+     * Any turn of this runtime is live: an active attempt, or a prompt queued
+     * behind one, on any session of any kind (main chat, held wake, admission,
+     * routine). A caller that must not cut a turn uses this, not
+     * [isMainTurnBusy]: routine and wake sessions are Bot session turns too
+     * (`spec/bot/v1/mcp-endpoint.md` §10).
+     */
+    public fun isAnyTurnBusy(): Boolean =
+        activeTurns.isNotEmpty() || queuedTurns.isNotEmpty()
+
+    /**
+     * Alias for [isAnyTurnBusy] kept for the host-side reads that predate the
+     * unified name (`AppBotRuntime.hasAnyBusyTurn`, `AppBotChatDriver`,
+     * `AppBotRoutineRunner`). New callers use [isAnyTurnBusy].
+     */
     public fun hasAnyBusyTurn(): Boolean = synchronized(stateLock) {
         hasAnyBusyTurnLocked()
     }
