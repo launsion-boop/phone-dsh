@@ -81,7 +81,9 @@ untrusted and the description reaches the model, so it carries no free text from
 5. An empty result is `设备助手`, and so is a result that is a technical id (revision v1.1): it
    starts with `PDSH-` (ASCII, case-insensitive), or is 4 or more ASCII hex digits only, or is
    three or more hex pairs joined by `:` or `-` (`AA:BB:CC`). Anything else, including `PDSH`,
-   `abc` and `灯1234`, is kept. The TonoLink board's name is the fixed `手机助手`.
+   `abc` and `灯1234`, is kept. The TonoLink / XiaoZhi Link board's name is the fixed
+   `小智Link`, plus `-<hardware suffix>` when the advertised BLE name carries one
+   (`PhoneAgent-7356` → `小智Link-7356`, one board ↔ one Bot; revision v1.2).
 6. If another Bot in the roster already has exactly that name, append ` 2`, ` 3`… (smallest
    free number ≥ 2); the base is shortened so the whole name stays within 60 scalars.
 

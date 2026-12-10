@@ -157,9 +157,16 @@ public enum DeviceBotKey {
 public enum DeviceBotText {
     public static let nameMaxScalars = 60
     public static let fallbackName = "设备助手"
-    public static let boardName = "手机助手"
+    public static let boardName = "小智Link"
     public static let boardDescription =
         "通过小智 Link 帮你操作这台 iPhone：打开 App、点按、输入、看屏幕，也能调板子的灯效。对板子说「你好小智」就会找我。"
+
+    /// Dedicated XiaoZhi Link Bot name with its hardware suffix (`小智Link-7356`), falling back
+    /// to `小智Link` when `bleName` carries no usable suffix (device-bot.md §5).
+    public static func boardName(bleName: String) -> String {
+        guard let suffix = hardwareSuffix(from: bleName) else { return boardName }
+        return "\(boardName)-\(suffix)"
+    }
 
     /// Fixed GATT label order; other profile names are ignored.
     public static let gattLabels: [(profile: String, label: String)] = [

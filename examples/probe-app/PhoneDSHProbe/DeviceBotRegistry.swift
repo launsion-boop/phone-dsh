@@ -332,7 +332,7 @@ final class DeviceBotRegistry {
             return
         }
         guard let key = DeviceBotKey.tonolink(bleName: name) else { return }
-        await run(DeviceBotRequest(key: key, rawName: DeviceBotText.boardName,
+        await run(DeviceBotRequest(key: key, rawName: DeviceBotText.boardName(bleName: name),
                                    description: DeviceBotText.boardDescription),
                   trackConnection: !explicit)
     }
@@ -600,7 +600,8 @@ final class DeviceBotRegistry {
         guard let key = DeviceBotKey.link(deviceID: device.linkDeviceID) else { return }
         let isBoard = TonoLinkPhoneControlSection.applies(to: device.name)
         let request = isBoard
-            ? DeviceBotRequest(key: key, rawName: DeviceBotText.boardName, description: DeviceBotText.boardDescription,
+            ? DeviceBotRequest(key: key, rawName: DeviceBotText.boardName(bleName: device.name),
+                               description: DeviceBotText.boardDescription,
                                alias: DeviceBotKey.tonolink(bleName: device.name))
             : DeviceBotRequest(key: key, rawName: device.name,
                                description: DeviceBotText.linkDescription(tools: device.linkTools))
@@ -608,13 +609,16 @@ final class DeviceBotRegistry {
     }
 
     private func boardLinkKey(name: String) -> String? {
-        BLEDeviceStore.shared.devices.first { $0.name == name && !$0.linkDeviceID.isEmpty && !$0.linkTools.isEmpty }
+        BLEDeviceStore.shared.devices.first {
+            $0.name.caseInsensitiveCompare(name) == .orderedSame && !$0.linkDeviceID.isEmpty && !$0.linkTools.isEmpty
+        }
             .flatMap { DeviceBotKey.link(deviceID: $0.linkDeviceID) }
     }
 
     private func connectedBoardLinkKey(name: String) -> String? {
         BLEDeviceStore.shared.devices.first {
-            $0.state == "已连接" && $0.name == name && !$0.linkDeviceID.isEmpty && !$0.linkTools.isEmpty
+            $0.state == "已连接" && $0.name.caseInsensitiveCompare(name) == .orderedSame
+                && !$0.linkDeviceID.isEmpty && !$0.linkTools.isEmpty
         }.flatMap { DeviceBotKey.link(deviceID: $0.linkDeviceID) }
     }
 

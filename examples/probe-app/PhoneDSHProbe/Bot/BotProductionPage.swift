@@ -413,7 +413,8 @@ struct BotProductionPage: View {
     @State private var infoRequest: BotInfoPresentationRequest?
     @State private var showTVMotionController = false
     @State private var tvMotionEndpoint: (host: String, port: UInt16)?
-    @State private var showDeviceConnections = false; @State private var deviceConnectSheet: BotDeviceConnectSheetTarget?
+    @State private var showDiscover = false
+    @State private var deviceConnectSheet: BotDeviceConnectSheetTarget?
     @State private var deviceCoordinator = DeviceSessionCoordinator.shared
 
     var body: some View {
@@ -435,7 +436,7 @@ struct BotProductionPage: View {
                             peerReaction: { hub.roster?.entry(for: $0)?.reaction },
                             openDrawer: openDrawer,
                             hasOnlineDevices: deviceCoordinator.hasOnlineDevices,
-                            onConnectDevice: { showDeviceConnections = true },
+                            onConnectDevice: { showDiscover = true },
                             onOpenSettings: onOpenSettings,
                             handleExternalDeepLink: { hub.handleDeepLink($0) },
                             topBanner: bannerSpec.map { AnyView(banner($0)) },
@@ -443,7 +444,7 @@ struct BotProductionPage: View {
                 .id(model.context.botID)
                 .onAppear { model.setPageActive(botPageActive) }
                 .onDisappear { model.setPageActive(false) }
-                .task(id: "watch:\(model.context.botID):\(botPageActive)") {
+                .task(id: "watch:\(model.context.botID):\(botPageActive):\(model.driverGeneration)") {
                     guard botPageActive else {
                         model.setPageActive(false)
                         return
@@ -451,7 +452,7 @@ struct BotProductionPage: View {
                     model.setPageActive(true)
                     await model.watchLoop()
                 }
-                .task(id: "live:\(model.context.botID):\(botPageActive)") {
+                .task(id: "live:\(model.context.botID):\(botPageActive):\(model.driverGeneration)") {
                     guard botPageActive else {
                         model.setPageActive(false)
                         return
@@ -459,8 +460,12 @@ struct BotProductionPage: View {
                     model.setPageActive(true)
                     await model.liveLoop()
                 }
-                .sheet(isPresented: $showDeviceConnections) {
-                    NavigationStack { NativeDeviceConnectionPage() }.homeSheetChrome()
+                .sheet(isPresented: $showDiscover) {
+                    NavigationStack {
+                        ConnectorsPage(initialTab: .devices, onCloseSheet: { showDiscover = false })
+                            .homeSheetDone()
+                    }
+                    .homeSheetChrome()
                 }.modifier(BotDeviceConnectSheetModifier(target: $deviceConnectSheet))
             } else if let error = hub.error {
                 unavailable(error)
@@ -813,7 +818,7 @@ private extension BotProductionPage {
             deviceConnectSheet = .adb
         }
         actions.openDiscoverDevices = {
-            showDeviceConnections = true
+            showDiscover = true
         }
         actions.openMetalioConnectQR = {
             deviceConnectSheet = .metalio
