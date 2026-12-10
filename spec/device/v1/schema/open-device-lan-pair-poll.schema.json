@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "pdsh-lan-pair-v1 POST /pair/poll body",
+  "description": "Closed poll object (open-device.md sec 2.3.1). Canonical wire form is compact JSON in the member order v, pairSecret. The device matches it against the RAM-only session in constant time.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "pairSecret"
+  ],
+  "properties": {
+    "v": {
+      "type": "integer",
+      "const": 1
+    },
+    "pairSecret": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    }
+  }
+}

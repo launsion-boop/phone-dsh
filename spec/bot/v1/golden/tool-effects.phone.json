@@ -781,6 +781,109 @@
         "known": true,
         "isMcp": false
       }
+    },
+    {
+      "name": "MetalioConnect",
+      "args": {
+        "host": "192.168.4.1"
+      },
+      "policy": "auto",
+      "effect": {
+        "tool": "MetalioConnect",
+        "operation": "device.metalio.connect",
+        "resource": "metalio:connect&host=192.168.4.1",
+        "target": "metalio:connect&host=192.168.4.1",
+        "mutability": "write",
+        "policy": "auto",
+        "label": "连接 Metalio 墨水屏",
+        "detail": "通过局域网 Wi-Fi 或设备热点连接 Metalio E-Ink 4 Plus 网页传输服务。",
+        "ui": false,
+        "execution": null,
+        "known": true,
+        "isMcp": false
+      }
+    },
+    {
+      "name": "MetalioAppBuild",
+      "args": {},
+      "policy": "auto",
+      "effect": {
+        "tool": "MetalioAppBuild",
+        "operation": "device.metalio.build",
+        "resource": "metalio:build",
+        "target": "metalio:build",
+        "mutability": "read",
+        "policy": "auto",
+        "label": "编译 Metalio 墨水屏应用",
+        "detail": "在手机本地离线编译 ESP32-S31 RISC-V ilp32f ELF 应用，不向设备发送任何内容。",
+        "ui": false,
+        "execution": null,
+        "known": true,
+        "isMcp": false
+      }
+    },
+    {
+      "name": "MetalioAppList",
+      "args": {},
+      "policy": "auto",
+      "effect": {
+        "tool": "MetalioAppList",
+        "operation": "device.metalio.list",
+        "resource": "metalio:list",
+        "target": "metalio:list",
+        "mutability": "read",
+        "policy": "auto",
+        "label": "查看 Metalio 已装应用",
+        "detail": "只读取 Metalio 墨水屏 SD 卡空间与 /metalio/e-ink/apps 中的已安装应用。",
+        "ui": false,
+        "execution": null,
+        "known": true,
+        "isMcp": false
+      }
+    },
+    {
+      "name": "MetalioAppInstall",
+      "args": {
+        "elfSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "appId": "tap_counter",
+        "name": "点击计数"
+      },
+      "policy": "ask",
+      "effect": {
+        "tool": "MetalioAppInstall",
+        "operation": "device.metalio.install",
+        "resource": "metalio:install&elf=1111111111111111111111111111111111111111111111111111111111111111",
+        "target": "metalio:install&elf=1111111111111111111111111111111111111111111111111111111111111111",
+        "mutability": "destructive",
+        "policy": "ask",
+        "label": "无线安装应用到 Metalio 墨水屏",
+        "detail": "通过 Wi-Fi / 热点网页传输将本次编译的 ELF 应用写入 Metalio SD 卡；每次安装都需要你确认。",
+        "ui": false,
+        "execution": null,
+        "known": true,
+        "isMcp": false
+      }
+    },
+    {
+      "name": "MetalioAppRemove",
+      "args": {
+        "name": "点击计数"
+      },
+      "policy": "ask",
+      "effect": {
+        "tool": "MetalioAppRemove",
+        "operation": "device.metalio.remove",
+        "resource": "metalio:remove&name=点击计数",
+        "target": "metalio:remove&name=点击计数",
+        "mutability": "destructive",
+        "policy": "ask",
+        "label": "删除 Metalio 墨水屏应用",
+        "detail": "通过 Wi-Fi / 热点网页传输删除 Metalio SD 卡上的指定应用目录；删除后无法恢复，每次删除都需要你确认。",
+        "ui": false,
+        "execution": null,
+        "known": true,
+        "isMcp": false
+      }
     }
   ],
   "invalid": [

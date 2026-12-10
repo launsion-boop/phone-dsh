@@ -313,6 +313,27 @@ PATH_PROJECTIONS['P18']['authority'].append('spec/device/v1/device-bot.md')
 PATH_PROJECTIONS['P07']['authority'].append('spec/device/v1/device-app.md')
 PATH_PROJECTIONS['P07']['evidence'].append('spec/v1/tools/test_device_app_golden.py')
 
+# open-device LAN pairing (PC-20261210-metalio-open-device-lan-pair): enrollment and
+# pdsh-lan-pair-v1 are P07 device contracts; the enrolled pin/token and Metalio
+# connection preferences are P18 persistence keys.
+PATH_PROJECTIONS['P07']['authority'].extend([
+    'spec/device/v1/open-device.md',
+    'spec/device/v1/open-device-ota.md',
+    'spec/device/v1/open-device-audio.md',
+    'spec/device/v1/metalio-elf-app.md',
+    'spec/device/v1/schema/open-device-enrollment.schema.json',
+    'spec/device/v1/schema/open-device-lan-pair-request.schema.json',
+    'spec/device/v1/schema/open-device-lan-pair-poll.schema.json',
+    'spec/device/v1/schema/open-device-lan-pair-response.schema.json',
+    'spec/device/v1/golden/open-device-enrollment.json',
+    'spec/device/v1/golden/open-device-lan-pair.json',
+])
+PATH_PROJECTIONS['P07']['evidence'].append('spec/device/v1/tools/check_open_device_vectors.py')
+PATH_PROJECTIONS['P18']['authority'].extend([
+    'spec/device/v1/metalio-elf-app.md',
+    'docs/protocol-changes/PC-20261210-metalio-open-device-lan-pair.md',
+])
+
 
 def registry_schema():
     string = {'type': 'string', 'minLength': 1}

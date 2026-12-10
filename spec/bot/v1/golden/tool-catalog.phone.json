@@ -776,5 +776,118 @@
         }
       }
     ]
+  },
+  "metalioElfApp": {
+    "note": "metalio-elf-app-v1 (spec/device/v1/metalio-elf-app.md §4): DEBUG builds only. Listed in the all-callers tools/list whenever the app has installed the Metalio ELF app host, and in the per-caller tools/list only for a Bot bound to a metalio: device key; the Worker caller catalog hides them for every other identified caller. Absent from the static catalog (workerDefinitions) and p0/p1. App-owned (Worker AUTO_TOOLS).",
+    "tools": [
+      {
+        "name": "MetalioConnect",
+        "visibility": "device-bound",
+        "description": "Connect this phone to a Metalio E-Ink 4 Plus over stock v2.0.89+ Wi-Fi/hotspot file transfer or reconnect an already-enrolled session. Pass host (private LAN IPv4 such as 192.168.1.50 or http://192.168.4.1/); omit host to reconnect the enrolled session, falling back to the stock hotspot 192.168.4.1 only when no session is enrolled. Returns SD card storage and installed ELF apps.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "MetalioAppBuild",
+        "visibility": "device-bound",
+        "description": "Compile and link a freestanding C ELF app (int app_main(int argc, char** argv) against app_api.h ABI 1) for Metalio E-Ink 4 Plus (ESP32-S31, RISC-V ilp32f) locally on this phone in a few seconds. Pass source (complete C source) or omit source to build the starter demo app. Validates imported symbols against app_runtime_math.def and embeds a 128x128 XZIC icon. Returns elfSha256 and bytes for MetalioAppInstall.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 262144
+            },
+            "iconPbm": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32768
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "MetalioAppList",
+        "visibility": "device-bound",
+        "description": "List ELF apps currently installed in /metalio/e-ink/apps on the connected Metalio E-Ink 4 Plus along with SD card free/total storage.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "MetalioAppInstall",
+        "visibility": "device-bound",
+        "description": "Wirelessly install an ELF app compiled earlier in this app session onto the connected Metalio E-Ink 4 Plus (stock v2.0.89+) over Wi-Fi / AP file transfer into /metalio/e-ink/apps/<name>/. Pass elfSha256 from MetalioAppBuild, appId (lowercase slug), and name (1-40 chars). Always asks the user to confirm on the phone first.",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "elfSha256",
+            "appId",
+            "name"
+          ],
+          "properties": {
+            "elfSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "appId": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "nameEn": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "MetalioAppRemove",
+        "visibility": "device-bound",
+        "description": "Delete an installed ELF app directory from /metalio/e-ink/apps/<name> on the connected Metalio E-Ink 4 Plus over Wi-Fi / AP file transfer. Pass name from MetalioAppList. Always asks the user to confirm on the phone first.",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 72
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
   }
 }
