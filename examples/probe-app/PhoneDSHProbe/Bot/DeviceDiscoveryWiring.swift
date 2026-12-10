@@ -2,6 +2,7 @@
 
 import Foundation
 import PhoneDSHBot
+import ProbeKit
 #if canImport(PhoneDSHADB)
 import PhoneDSHADB
 #endif

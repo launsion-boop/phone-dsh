@@ -213,6 +213,7 @@
 
         <activity
             android:name="com.phonedsh.probe.MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>

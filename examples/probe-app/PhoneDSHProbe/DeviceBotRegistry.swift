@@ -52,6 +52,22 @@ final class DeviceBotRegistry {
         store.bindings.filter { $0.value == botID }.map(\.key).sorted()
     }
 
+    /// Removes one device key from the binding map and from the pending-creation intents
+    /// together, using the store's lowercase key space so `Metalio-ABC` and `metalio-abc`
+    /// cannot both survive a forget. The Bot itself is kept (device-bot.md §6), and the
+    /// per-connection edge gate is cleared so a later reconnect is a fresh trigger.
+    private func unbindDeviceKey(_ key: String) {
+        let normalized = key.lowercased()
+        var bindings = store.bindings
+        var intents = store.intents
+        let removedBinding = bindings.removeValue(forKey: normalized) != nil
+        let removedIntent = intents.removeValue(forKey: normalized) != nil
+        if removedBinding || removedIntent {
+            store.write(bindings: bindings, intents: intents)
+        }
+        connectionGate.markDisconnected(normalized)
+    }
+
     /// The device a Bot manages, if any: its Link key when it has one, else its first key.
     func deviceID(forBot botID: String) -> String? {
         let keys = keys(forBot: botID)
