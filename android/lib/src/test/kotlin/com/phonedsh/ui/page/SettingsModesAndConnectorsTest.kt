@@ -19,6 +19,7 @@ import com.phonedsh.ui.sheet.SheetDetents
 import com.phonedsh.ui.theme.PdshTheme
 import com.phonedsh.ui.theme.generated.TokenDetent
 import com.phonedsh.ui.theme.generated.TokenDetentSetId
+import com.phonedsh.ui.theme.generated.UiTokenData
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -199,13 +200,14 @@ class SettingsModesAndConnectorsTest {
 
     @Test
     fun `connector sheet uses the frozen chrome and detents and closes on system back`() {
-        // The page id, not a local skipPartiallyExpanded choice: connectors is
-        // the frozen medium+large site with the connector chrome. Scrim tap and
-        // drag-down stay device-only (Robolectric does not route touches into the
-        // sheet's own window).
-        assertEquals(TokenDetentSetId.MEDIUM_LARGE, SheetDetents.forPage("connectors"))
+        // The page id, not a local skipPartiallyExpanded choice: connectors is no
+        // longer an explicit `pageDetents` site (its slot belongs to the model
+        // editor), so it takes the contract default, the system single large
+        // detent, on both ends. Scrim tap and drag-down stay device-only
+        // (Robolectric does not route touches into the sheet's own window).
+        assertEquals(UiTokenData.sheet.defaultDetents, SheetDetents.forPage("connectors"))
         assertEquals(
-            listOf(TokenDetent.MEDIUM, TokenDetent.LARGE),
+            listOf(TokenDetent.LARGE),
             SheetDetents.detents(SheetDetents.forPage("connectors")),
         )
 
