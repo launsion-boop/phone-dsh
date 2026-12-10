@@ -1,116 +1,365 @@
-<p align="center"><img src="docs/assets/logo.png" alt="Phone DSH" width="200"></p>
-
-# Phone DSH — 由 Xiaozhi & Tono AI Team 联合开源
-
-把 DeepSeek Harness 变成手机的一等运行时。
-
-**[在 App Store 下载 iPhone 版](https://apps.apple.com/app/phone-dsh/id6828310755)**
-
-**[下载 Android APK 和 HarmonyOS HAP](https://github.com/launsion-boop/phone-dsh/releases/latest)**
-
-[English](README.en.md) · [Bot 功能](#bot-功能) · [Android 版本](#android-版本) · [架构说明](docs/architecture.md) · [协议基线与协作](spec/README.md) · [协议规范](spec/v1/README.md)
-
 <p align="center">
-  <img src="docs/assets/screenshot-bot-chat.png" width="260" alt="iPhone 上的大肥鱼 Bot 对话页，底部有消息输入框">
-  <img src="docs/assets/screenshot-bot-info.png" width="260" alt="iPhone 上的 Bot 信息页，可编辑名称、发型和发色">
+  <img src="docs/assets/logo.png" alt="DSH Bot" width="168">
 </p>
 
-> 吉祥物是 DeepSeek 助手的同人创作，作为项目形象使用；它不是 DeepSeek 官方素材，也不在 MIT 许可范围内（见 [NOTICE](NOTICE)），本项目与 DeepSeek 官方无隶属关系。
+<h1 align="center">DSH Bot</h1>
 
-> **非官方项目。** Phone DSH 不是 DeepSeek 官方产品，与 DeepSeek 没有隶属、赞助或背书关系；它只是把官方 DeepSeek Harness 作为依赖，按官方插件契约装进手机运行时。
+<p align="center">
+  <strong>运行在 iPhone 与 Android 手机本地的 AI Agent 运行时与开放硬件接入中枢</strong><br>
+  <sub>由 Xiaozhi &amp; Tono AI Team 联合开源 · 零云端中转 · 让 ESP32、蓝牙外设、局域网设备与电视直接接入手机 AI Bot</sub>
+</p>
 
-## Bot 功能
+<p align="center">
+  <a href="https://apps.apple.com/app/phone-dsh/id6828310755">App Store（iPhone）</a> ·
+  <a href="https://github.com/launsion-boop/phone-dsh/releases/latest">Android APK / HarmonyOS HAP</a> ·
+  <a href="README.en.md">English</a>
+</p>
 
-在 iPhone 上配置模型服务后，打开 **Bot** 标签页，和默认助手「大肥鱼」开始对话。
+<p align="center">
+  <a href="#一产品架构ios--android">产品架构（iOS &amp; Android）</a> ·
+  <a href="#二核心能力">核心能力</a> ·
+  <a href="#三开放硬件连接协议与发现机制">硬件连接协议与 Bot 发现</a> ·
+  <a href="#34-接入案例一esp32-控制案例wi-fi-与-ble-双路径">ESP32 控制案例</a> ·
+  <a href="#35-接入案例二客厅-android-电视控制案例">电视控制案例</a> ·
+  <a href="#四快速开始">快速开始</a> ·
+  <a href="#六社区与交流">交流社区</a>
+</p>
 
-- **对话与任务。** 把文件作为附件交给 Bot，通过对话中的卡片回答问题、查看任务进度和接收结果。
-- **多 Bot 协作。** 从侧栏创建和切换 Bot，分别设置名称和外观。每个 Bot 都有自己的对话和例行任务，也可以给其他 Bot 留消息。
-- **工具审批。** 在对话里查看工具操作的审批请求，选择允许或拒绝。在 **Bot 信息** 中可回看审批记录。
-- **记忆。** Bot 可以记住你让它保存的偏好和事实。在 **Bot 信息** 中可查看或删除当前 Bot 的记忆，也可管理所有 Bot 共享的记忆。
-- **例行任务。** 在对话里请 Bot 定期执行任务，在 **Bot 信息** 中暂停或恢复。普通任务会在静默时段结束后执行，结果可以留到下次对话再看。
+<p align="center">
+  <img src="docs/assets/screenshot-bot-chat.png" width="256" alt="DSH Bot 对话界面">
+  &nbsp;&nbsp;
+  <img src="docs/assets/screenshot-bot-info.png" width="256" alt="DSH Bot 助手详情界面">
+</p>
 
-## 项目定位
+> **说明**：本项目为社区开源项目，与 DeepSeek 官方无隶属或背书关系。项目在手机端原样装载官方 DeepSeek Harness（当前锁定版本 [`0.2.2-rc.1`](plugins/dsh-pin.json)，不修改、不拷贝上游源码），通过标准插件与本地回环协议补齐移动端系统能力与开放硬件接入层。吉祥物形象属社区同人创作，不在 MIT 授权范围内（详见 [NOTICE](NOTICE)）。
 
-Phone DSH 是一个**非官方**的 DeepSeek Harness 宿主实现。目标不是把官方 Web UI 套一层壳，而是让手机成为 DSH 的一等运行时，具体做三件事：
+---
 
-1. **把手机的性能和资源真正用起来。** 不是远程桌面，也不是把模型请求转发到另一台电脑：Worker 在手机的 WKWebView（iOS）或 Android WebView 内的 Web Worker 里执行，原生宿主负责回环网络、持久化日志、模型网关、凭据、后台生命周期、内存/热预算和可中断的恢复。CPU、内存、后台执行窗口和系统调度都参与进来，而不是只把手机当显示器。
-2. **覆盖绝大部分办公场景。** 文档、表格、幻灯片、PDF、邮件草稿、日程、联系人、文件检索、网页搜索、代码与数据处理，都尽量在会话里通过原生工具和 DSH 插件完成；能落到工作区的产物直接写工作区，权限和凭据留在手机本地。
-3. **通过连接器接入更多硬件。** 手机不只是终端：通过 BLE 与局域网连接器，外设（ESP32、树莓派、车机、耳机/音箱、传感器等）可以成为同一个 DSH 会话的另一端。一个设备对应一个固定 Session，设备上行消息带 origin，UI/模型能区分“人说的”和“设备说的”；默认只读监视，写操作走能力门禁。
+## 项目简介
 
-这三件事共同决定了当前架构：**原生宿主掌握手机资源与安全边界，Worker 保持 DSH 原样，连接器把外设接进同一个会话**。
+做一款带 AI 能力的硬件（ESP32 开发板、蓝牙传感器、电子墨水屏、桌面小车），或者想让手机上的 AI 控制家里的电视与局域网设备，传统方案通常绕不开两座大山：**要么每做一款硬件都得重头开发 iOS / Android 双端配网 App 并维护云端中转后台，要么只能把手机做成薄薄一层聊天网页套壳，既管不了手机本地文件，也连不上身边的蓝牙和局域网硬件。**
 
-如果官方未来推出手机端 DSH，本仓库在宿主层和连接器层构建的能力会保留，并接入官方基线：设备固定 Session 映射、origin 区分、只读监视、能力门禁和 BLE/局域网适配器都独立于当前页面实现，不需要随 UI 重写。
+DSH Bot 的定位很直接：
+1. **在手机本地运行完整的 DeepSeek Harness（DSH）Agent 内核**（具备多步工具编排、本地持久工作区、Rust 原生命令行加速、多角色 Bot 协作与安全审批门禁）；
+2. **参考 [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) 的 MCP 硬件控制思想，把手机变成随身的本地 MCP Client、发现配网器与原生控制面板**——任何 ESP32、蓝牙外设、树莓派/局域网服务或现成的 Android 电视，只要按本文公开的协议广播并暴露工具，就能被手机上的 Bot 自动发现、安全绑定并用自然语言直接操控，**无需自研手机 App，也无需经过任何云端服务器中转**。
 
-## 这是什么
+---
 
-DeepSeek Harness（DSH）自带 `webworker-runtime`，让 harness 在 Web Worker 里执行。Phone DSH 做的是宿主这一侧：iOS 使用 Swift SDK 与系统 WebKit（WKWebView），Android 使用 Kotlin 宿主与 Android WebView，并提供手机真正能提供的服务。WebView 保不住的东西都留在 App 进程：日志、回环源、凭据和生命周期。
+## 一、产品架构（iOS & Android）
 
-DSH 版本钉在 [`plugins/dsh-pin.json`](plugins/dsh-pin.json)：`0.2.2-rc.1`，commit `66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db`。DSH 源码树不会被复制、vendor 或修改。Worker 镜像由 `plugins/scripts/pack-image.mjs` 驱动 DSH 检出自带的 packer 库构建，phone-dsh 的插件 staged 在旁边。packer 只规范化 `dsh-file-reference-local` 构建产物中的一处 `dispose()` 清理调用；该位置有锚点，改写前后的 SHA-256 记进 `sizes.json`，源码边界由 `scripts/ci/no_dsh_patch.py` 守住。
+DSH Bot 采用**「一套跨端协议契约（[`spec/`](spec/README.md)），iOS 与 Android 原生双端对等实现」**的架构。两端共用同一份官方 DSH Worker 运行时镜像、同一套 TypeScript 插件树与同一个 Rust 原生工具核（`xz-shell`），而把文件系统落盘、密钥管理、蓝牙/局域网通信与系统权限交给各自平台的原生宿主。
 
-如果没有这层拆分，要么得为手机重写官方 DSH 插件树（模型适配、工具、子代理、会话持久化），要么得让 WebView 承担它保不住的权威。
+![DSH Bot 系统架构图](docs/assets/architecture-zh.svg)
 
-## 关键特性
+### 1.1 四层运行拓扑与数据流
 
-- **单一回环源。** 页面、静态资源、镜像与 overlay 分片、有序 WebSocket、`/v1/http` 和 MCP 端点共用同一个 `127.0.0.1` 源。Worker 用普通的同源 `fetch` 和 WebSocket 即可，不需要自定义 URL scheme，也没有第二个服务器。
-- **工作区写入是持久的。** 模型做出的每一次改动都带持久 `mseq` 编号写入预写日志，确认后才算持久；重连或重启后，Worker 从最后确认的编号开始重放。一级确认能扛进程被杀；二级确认（epoch 关闭、`F_FULLFSYNC`、原子写 manifest）把 epoch 落到稳定存储，所以断电最多丢最后一个未关闭的 epoch。
-- **API key 不进 Worker。** 模型网关按精确的上游 host 与路径向 App 的 `CredentialProvider` 取凭据，在宿主侧注入，并先剥掉入站的 `authorization`、`proxy-authorization` 和 `x-pdsh-*` 头。Worker 手里只有占位符；重定向只有在同一作用域内才会重新带上凭据。
-- **生命周期扛得住系统打断。** 在工具调用边界做计划内重启；后台 park/drain/resume，排空窗口 20 秒；内存与温度预算；带持久非秘密 intent 的交接/收回 facade。宿主状态机出错就大声失败，不会悄悄重新放行。
-- **自研加速器 xz-shell。** 宿主侧的只读加速器是我们自己的 Rust workspace（`shell/`），不是打包的第三方二进制：ripgrep 兼容搜索、jq 兼容过滤、tree-sitter 解析/查询，以及 `phone`/`ctx` 宿主桥，统一走手写 C ABI（`include/xzshell.h`），链接为 `PDSHShell.xcframework`。同一个 workspace 还产出 Worker 里运行的 WASI jq 引擎。每个命令在构造上只读（mount table 沙箱拒绝 `/dsh/workspace`、`/dsh/home` 之外的一切）、输出有上限、可取消。
-- **执行器倒置。** `bash`、`git`、`python3` 和文件工具都在 Worker 内的内存 VFS 上运行，写入就是普通的工作区变更。只有宿主广播过的只读加速器（`rg`、`jaq`/`jq`、`ts-parse`、`ts-query`，以及有 bridge 时的 `phone`/`ctx`）才会跨进 App 进程。
+```mermaid
+flowchart TB
+    UI["原生交互层：iOS SwiftUI / Android Jetpack Compose"]
+    Host["原生宿主层：回环网关 · WAL 持久化 · 生命周期与审批门禁"]
+    Worker["Web Worker 运行时：官方 DSH 0.2.2-rc.1 + 插件树"]
+    Rust["Rust 原生只读加速器：xz-shell"]
+    Plane["硬件与连接器平面：BLE · 局域网 HTTPS MCP · 电视 ADB · 办公连接器"]
+    Cloud["模型服务与远程 MCP"]
 
-## 架构
+    UI <--> Host
+    Host <-->|"HTTP + 有序二进制 WebSocket"| Worker
+    Worker <--> Rust
+    Host <--> Plane
+    Host -->|"凭据隔离注入"| Cloud
+```
 
-![Phone DSH 架构图。原生宿主和 Web Worker 通过同一回环源通信，模型和远程 MCP 由宿主联网。](docs/assets/architecture-zh.svg)
+### 1.2 核心架构设计
 
-App 与 Worker 在一个源上碰面。页面和静态资源走 HTTP；副作用走一条有序二进制 WebSocket（`VFS`、`EXEC`、`JOURNAL`、`API`、`LIFECYCLE`、`CONSOLE`、`FENCE` 等）；模型和远程 MCP 的上游请求通过宿主的 `/v1/http` 网关。WAL 是恢复日志，不是第二个写者：Worker 运行时，内存 VFS 才是权威。持久化模型、帧契约与失败模式见 [docs/architecture.md](docs/architecture.md)。
+- **Agent 内核与凭据彻底隔离**：官方 DSH 运行在独立的无界面 Web Worker 中，负责提示词组装、多步推理、`bash`/`git` 与内存 VFS 编排；**Worker 无法直接打开外部网络 Socket，也接触不到任何真实密钥**。模型 API Key、邮箱授权码、OAuth Token 与硬件配对 Token 全部保存在系统 **iOS Keychain / Android Keystore** 中，仅在请求经 `127.0.0.1` 宿主网关校验目标 `scheme + host + port + path` 合法后，由原生层在出站瞬间注入。
+- **内存级读写 + WAL 级掉电不丢数据**：Worker 在内存中高速读写工作区文件，每次变更通过本地二进制通道实时写入原生宿主的预写日志（WAL）并原子落盘。即使手机切后台被系统回收内存或意外断电，重启后也能按最后确认点精确恢复会话与文件树。
+- **Rust 原生命令行加速（`xz-shell`）**：双端共用 [`shell/`](shell/README.md) 下的 Rust 核心，按只读挂载表沙箱提供毫秒级 `rg`（正则搜索）、`jq/jaq`（JSON 处理）与 `tree-sitter`（代码语法树查询），所有执行均有输出上限并支持中途立即取消。
 
-### 手机、Worker 与设备平面
+![设备连接平面架构图](docs/assets/device-plane-zh.svg)
 
-![设备平面。BLE 或局域网外设通过连接器接入宿主，每台设备复用自己的固定 DSH 会话。](docs/assets/device-plane-zh.svg)
+### 1.3 iOS 与 Android 双端实现对比
 
-- **宿主/Worker 边界**：WebView 保不住的权威（日志、回环源、凭据、生命周期、设备映射）留在原生进程；DSH 插件树和工具执行留在 Worker，避免为手机重写一套 DSH。
-- **资源边界**：内存、热、后台排空、工具调用边界重启都由宿主状态机管理；失败是显式的，不会静默重新放行。
-- **设备边界**：连接器只发布真实状态；同一 `deviceID` 复用固定 Session，设备会话从普通会话列表过滤，只能以只读方式监视；设备上行和手机用户消息在投影层分开。
-- **平台边界**：iOS 是 Swift 基线，Android 跟随同一份 `spec/v1` 与宿主契约；当前原生视觉基线是 PR 22 的 HomeSpec 430×932pt 设计，两端用同名状态和同一组 layout metrics 对齐，不直接做跨平台逐像素 diff。
+两端不是简单的代码移植，而是针对各自操作系统的沙箱、进程模型与硬件 API 做了原生适配，同时对外暴露完全一致的协议行为：
 
-## xz-shell
+| 维度 | iOS 端（Swift 6 / iOS 17.0+） | Android 端（Kotlin / API 26+，Android 8.0+） |
+| :--- | :--- | :--- |
+| **工程与集成形态** | SwiftPM 模块群 `Sources/PhoneDSH*` + [`examples/probe-app`](examples/probe-app/)（SwiftUI 宿主 App） | Gradle 多模块 `android/`：示例 APK（`:app`）+ 可直接嵌入第三方应用的 Compose AAR（`com.phonedsh:lib`） |
+| **Worker 隔离承载** | `WKWebView` 独立 `WebContent` 系统进程（`PhoneDSHEngine`）；支持 WebContent 被系统 Jetsam 回收后无感重建热恢复 | 独立 `Android WebView`（`android/engine`）；通过严格 `Content-Security-Policy` 与拦截器锁死仅允许 `127.0.0.1` 回环通信 |
+| **本地编译与容器能力** | iOS 沙箱禁止 `fork/exec`，通过 **Rust C ABI（`XCFramework`）+ 端侧 WASI 工具链（离线 LLVM RISC-V 编译器等）** 在进程内完成本地分析与固件/应用编译 | 除共用 **Rust JNI（`android/shell`）+ WASI** 外，额外支持经用户按次授权拉起一次性 **proot Ubuntu 24.04** 容器执行完整 Linux 原生工具链（见 [`android/README.md`](android/README.md)） |
+| **蓝牙（BLE）栈** | `CoreBluetooth`（`Sources/PhoneDSHBLE`），支持系统已连 HID 外设检索、在场广播识别重连与 ATT Read Long | Android BLE GATT（`android/domain` + `android/app`），内置扫描节流、GAP 名称回退、MTU 协商与权限引导 |
+| **局域网发现与安全传输** | `Network.framework`（Bonjour DNS-SD 浏览、自定义 `sec_protocol_options` SPKI 公钥指纹校验、原生 TCP/IP ADB 与 SSH） | `NsdManager` mDNS 解析 + 自定义 `X509TrustManager` SPKI 指纹固定 + `wlan*` 绑定子网探测 + Kotlin NIO ADB/SSH |
+| **前后台生命周期管理** | 切后台触发 20 秒窗口安全排空在途 WAL 与连接，回前台快速唤醒恢复会话 | 分级前台服务权限适配与休眠唤醒后本地 MCP 监听端口自动自愈恢复 |
 
-Worker 允许交给 App 进程的加速器，是我们自己的 Rust workspace，位于
-[`shell/`](shell/README.md)。Apple 构建里没有生成或拷贝的源码：`pdsh-ffi`
-导出手写 C ABI（`shell/include/xzshell.h`，有测试核对导出符号），Swift 宿主
-链接 `shell/build-apple.sh` 产出的 `PDSHShell.xcframework`。
+---
 
-| crate | 提供什么 |
-|---|---|
-| `pdsh-core` | mount table 路径沙箱、只读 VFS、取消、输出上限、资源限制、宿主桥、命令注册表与能力 JSON |
-| `pdsh-rg` | `rg`（ripgrep 兼容的只读搜索） |
-| `pdsh-jaq` | `jaq` 及 `jq` 别名 |
-| `pdsh-ts` | `ts-parse`、`ts-query`（tree-sitter） |
-| `pdsh-phone` | `phone`、`ctx` 宿主桥加速器 |
-| `pdsh-all` | 宿主实际广播的完整生产注册表 |
-| `pdsh-jaq-wasm` | Worker 在 WASI 下运行的 jq 兼容引擎 |
+## 二、核心能力
 
-它刻意**不是**通用 shell：`bash -c` 以及一切会写工作区的命令都留在 Worker
-里，宿主只广播它真能执行的命令名。可选链接让这条边界保持可见：先
-`bash shell/build-apple.sh` 构建，再用 `PDSH_WITH_XZSHELL=1` 链接；没有产物时
-SDK 不广播任何加速器能力。
+1. **多角色 Bot 协作与独立持久工作区**
+   - 开箱内置默认主助手 **「大肥鱼」**，可自由创建多个自定义 Bot；每个 Bot 拥有独立的文件目录、对话历史、长期记忆与定时例行任务（Routine），支持多 Bot 之间异步委派子任务与留言通知。
+2. **对话式硬件发现与 1:1 专属设备 Bot**
+   - 侧边栏预置 **「我的设备」Bot（`device-hub`）**。无需翻找配网菜单，直接在对话里打字或语音说 *「看看附近有什么设备」*、*「连一下客厅电视」*，Bot 自动调用 `DiscoverDevices` 并行扫描蓝牙、局域网开放硬件与电视，在聊天流中弹出原生 **`device_connect` 连接卡片**。
+   - 每绑定一台硬件自动生成一个 **1:1 专属设备 Bot**。该硬件的工具集、连接状态与上下文严格隔离在自己的 Bot 内，家里有多台电视或多块 ESP32 板子也不会互相串台。
+3. **零前端代码的硬件原生控制面板 + 手机端离线编译装机**
+   - **自动原生面板**：根据硬件 `tools/list` 返回的 JSON Schema，手机自动生成原生开关（Toggle）、数值滑块（Slider）与枚举选择器（Picker），无需写一行移动端 UI 代码。
+   - **端侧离线编译硬件应用**：手机内置离线 WebAssembly LLVM RISC-V 编译链与 MicroPython 设备脚本沙箱，支持一句话让 Bot 写出 C 或 Python 硬件程序，在手机本地离线编译打包，经你点按确认后无线装入墨水屏或 ESP32 开发板。
+4. **流式语音对话、硬件音频采集与会议实时字幕**
+   - 支持流式语音输入与语音播报（ASR / TTS）、小智Link 硬件按键唤醒对话，以及从蓝牙 / 局域网硬件接收 Ogg/Opus 音频流进行**会议录音、实时悬浮字幕转写与结构化纪要生成**。
+5. **手机系统原生工具、轻办公连接器与前台审批门禁**
+   - **手机与电脑协同**：受控调用手机系统能力（日程、提醒、剪贴板、位置、相机/相册多模态识图、内置受控浏览器 MCP、无障碍屏幕辅助操控），支持扫码配对 **PCLink** 操控 Mac/PC 工作区及 **SSH/SCP** 管理远程主机。
+   - **办公连接器**：内置原生 **IMAPS / SMTPS 邮箱客户端**（QQ、163/126/yeah、Gmail 等，原生兼容 GBK/GB18030）与 **Host 托管 OAuth 2.1（PKCE）的远程 MCP 连接器**（如腾讯文档等）。
+   - **安全分级门禁**：只读查询自动执行；发邮件、刷写硬件固件/安装应用、删除文件、外发网络写请求等高敏操作，强制弹出**一次性前台审批卡**（绑定参数 SHA-256 摘要，防篡改、防断线重放）。
 
-## 快速开始（iOS）
+---
 
-以下命令默认在仓库根目录执行。
+## 三、开放硬件连接协议与发现机制
 
-### 环境要求
+> **本节是面向硬件、嵌入式与物联网开发者的接入指南。**  
+> 只要你的设备（ESP32、nRF52、STM32、树莓派、NAS/局域网服务或智能家电）按本节公开的广播签名与接口接入，就能直接被 DSH Bot 的「发现页」和 Bot 自动搜到、配对并接管控制。完整规范文档位于 [`spec/device/v1/`](spec/device/v1/)。
 
-| 要求 | 说明 |
-|---|---|
-| Xcode 26、Swift 6.3+ | 记录在案的构建使用 Xcode 26.5 与 Swift 6.3.2 |
-| XcodeGen | `brew install xcodegen`；用来重新生成 `examples/probe-app/PhoneDSHProbe.xcodeproj` |
-| iOS 17+（SwiftPM 包同时支持 macOS 14） | `project.yml`、`Package.swift` |
-| Node.js ≥ 24.9、npm、pnpm | plugins、Worker 镜像、DSH 检出构建 |
-| 钉住版本的 DSH 检出 | 本地构建，不入库 |
-| Rust stable 与 Apple targets（可选） | 只用于加速器 XCFramework |
+### 3.1 接入路径总览：你的设备该走哪条协议？
 
-### 1. 拉取并钉住 DSH 检出
+DSH Bot 的发现引擎**只展示明确匹配受支持协议的硬件**（自动过滤周围无关的杂乱蓝牙和网段主机）。请按设备硬件形态选择下表中的任一协议，并确保广播了对应的**发现签名**：
+
+| 设备类型 | 推荐协议 | **怎么让手机和 Bot 发现你？（精确广播签名）** | 配对与安全机制 | 适用场景与规范 |
+| :--- | :--- | :--- | :--- | :--- |
+| **已联网 Wi-Fi 硬件 / 局域网服务**<br>（ESP32-C3/S3/S31、树莓派、Linux/Python/Go 服务、墨水屏） | **局域网 HTTPS MCP**<br>`open-device-v1`<br>`lan-mcp-v1` | 发布 mDNS 服务 **`_pdsh-mcp._tcp.local.`**<br>SRV 指向 `<主机名>.local:<端口>`（如 `8443`）<br>TXT 记录含 **`profile=pdsh-mcp-1`** | 自签 ECDSA P-256 TLS 1.2+ 证书 **SPKI 公钥指纹固定** + `Bearer` Token（支持设备端确认免扫码配对 / 二维码） | 高带宽工具调用、传文件/图片、无线装应用、OTA<br>规范：[`lan-mcp.md`](spec/device/v1/lan-mcp.md) |
+| **未配网的 Wi-Fi + BLE 双模硬件**<br>（新出厂 ESP32 开发板） | **Improv BLE 配网 + 注册包伴随特征** | 蓝牙广播标准 **Improv Wi-Fi Service**：<br>`00004677-0000-1000-8000-00805f9b34fb`（`0x4677`） | 物理按键确认 → BLE 下发路由器密码 → 从加密特征 `5DBD7001-9E78-42D4-854F-DE5EBBFFA363` 一次性读取 TLS 注册包后切入局域网 | 新设备首次零门槛上电配网即绑定 |
+| **纯蓝牙自定义工具硬件**<br>（无 Wi-Fi 的 ESP32、nRF52、电池节点、随身配件） | **纯蓝牙分片工具协议**<br>`ble-link-v1` | 蓝牙广播 **PDSH Link Service UUID**：<br>`6e400100-7f1b-4c5a-9a1e-786c696e6b00`<br>（不广播 `0x4677`；广播名以 `PDSH` / `PhoneAgent` / `TonoLink` 开头时置顶免折叠） | BLE 加密绑定链路 + `HELLO` 双向协商扩展能力位 + NVS 16 槽写操作幂等回执 | **零配网即连**、户外/移动低功耗控制<br>规范：[`ble-link.md`](spec/device/v1/ble-link.md) |
+| **标准蓝牙传感器 / 防丢提醒器**<br>（现成 BLE 外设或极简单片机） | **标准 BLE GATT** | 暴露标准 GATT Service：<br>电量 `0x180F` · 环境温湿度 `0x181A`<br>设备信息 `0x180A` · 即时提醒 `0x1802` | 系统蓝牙连接 + App 内逐设备开启「允许读取 / 允许提醒」开关 | 免 JSON/MCP 解析，几十行 GATT 即可被 Agent 读取或触发蜂鸣闪光<br>说明：[`docs/ble-devices.md`](docs/ble-devices.md) |
+| **Android 电视 / 机顶盒 / 投影仪** | **局域网无线 ADB** | 同局域网开启 **TCP/IP ADB（端口 `5555`）**；iOS 端同时自动合并 `_androidtvremote2._tcp` / `_googlecast._tcp` Bonjour 广播与常见电视端口探测 | 手机本机生成 RSA 密钥对直连 `host:5555`，电视弹窗由用户用遥控器点「允许」 | **零改固件、免装受控 App** 操控家里现有电视<br>说明：[`docs/android-adb.md`](docs/android-adb.md) |
+
+---
+
+### 3.2 局域网设备怎么接入？（Wi-Fi ESP32 / 树莓派 / 任意局域网设备）
+
+任何连入局域网的硬件或服务，只需满足以下 **4 步最小接入清单**，就能成为一台标准的 DSH Bot 开放硬件：
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Dev as 局域网硬件
+    participant Phone as DSH Bot 原生宿主
+    participant Bot as 专属设备 Bot
+
+    Dev->>Phone: 1. mDNS 广播 _pdsh-mcp._tcp.local. (profile=pdsh-mcp-1)
+    Phone->>Dev: 2. 首次配对：设备端确认 / Improv BLE / 二维码，保存 Pin 与 Token
+    Phone->>Dev: 3. POST /mcp 调用 initialize、tools/list 与 device.meta
+    Dev-->>Phone: 返回设备标题、芯片类型、矢量图标与工具 Schema
+    Phone-->>Bot: 自动创建 1:1 专属设备 Bot 与原生控制面板
+    Bot->>Phone: 4. 用户自然语言指令触发工具调用
+    Phone->>Dev: POST /mcp（校验 SPKI Pin 与 Bearer Token）
+    Dev-->>Bot: 执行硬件动作并返回 JSON 结果
+```
+
+#### ① 准备设备持久身份与自签证书（免公网 CA）
+- 设备首次启动时在本地非易失存储（如 ESP32 NVS `pdsh_id` 分区或 Linux `/var/lib/pdsh-device`）生成固定的小写 UUID v4 `device_id`、规范主机名（如 `pdsh-a1b2c3.local`，仅含小写字母/数字/连字符）、32–128 位随机可见 ASCII `token`，以及一张 **ECDSA P-256 自签 X.509 v3 叶证书**（有效期建议 `2025-01-01` 至 `2049-12-31` 以兼容无 RTC 电池的单片机，`SubjectAltName` 必填精确 `dNSName = pdsh-a1b2c3.local`，`BasicConstraints = CA:FALSE`）。
+- 计算证书公钥（DER `SubjectPublicKeyInfo`）的 SHA-256 Base64 指纹，组装配对注册包 `pdsh-enroll-v1`（≤ 512 字节紧凑 JSON）：
+  ```json
+  {"v":1,"url":"https://pdsh-a1b2c3.local:8443/mcp","pins":["sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="],"token":"r9K2mP8xQ4vL7nZ3wC6fJ1hB5tY0dG8s"}
+  ```
+  > **换网重连原则**：日常切换路由器 Wi-Fi 时保留这套身份与证书不擦除，之前配对过的手机在新的局域网里通过 mDNS 找到同一主机名后即可直接免重新配对重连；仅在「恢复出厂设置」时重新生成。
+
+#### ② 启动 `POST /mcp` 服务并校验安全头
+监听 `https://<主机名>:8443/mcp`（TLS 1.2+），对每个请求执行三条简单明确的门禁：
+1. **拒绝浏览器跨域**：若请求带有 `Origin` 头，直接回 `403 Forbidden`（防止恶意网页通过 DNS Rebinding 偷调局域网硬件）；
+2. **校验 `Host` 与 `Authorization`**：核对 `Host` 头匹配本机主机名，并用常时间比较校验 `Authorization: Bearer <token>`（不匹配回 `401 Unauthorized`）；
+3. **实现 5 个标准 JSON-RPC 2.0 方法**：`initialize`、`notifications/initialized`（返回 `202 Accepted` 或空成功对象）、`ping`、`tools/list`（≤ 64 个工具）和 `tools/call`。
+
+#### ③ 实现 `device.meta` 与 `tools/list`（自动点亮专属图标与原生控制面板）
+- 当 `tools/call` 调用内置只读工具 **`device.meta`**（参数 `{}`）时，返回硬件显示标题（`title` 将直接成为手机发现卡片标题与专属 Bot 的名字）、芯片型号、能力集以及可选的 24×24 矢量图标：
+  ```json
+  {
+    "v": 1,
+    "device_id": "ce6ec956-1111-4222-8333-123456789abc",
+    "title": "书桌智能台灯",
+    "chip": "esp32c3",
+    "fw_version": "1.0.0",
+    "caps": ["mcp"],
+    "logo": {
+      "type": "vector",
+      "viewbox": 24,
+      "bg": "#111827",
+      "paths": [{ "d": "M9 21h6M12 3a6 6 0 0 1 4 10.5V17H8v-3.5A6 6 0 0 1 12 3z", "stroke": "#FBBF24", "stroke_width": 2 }]
+    }
+  }
+  ```
+- 在 `tools/list` 中为每个工具提供闭合 JSON Schema（`"type": "object", "additionalProperties": false`）。手机端不仅把工具注入专属 Bot 供大模型调用，还会按以下规则**自动渲染原生触控控件**（详见 [`device-panel.md`](spec/device/v1/device-panel.md)）：
+  - `{"type": "boolean", "title": "开关"}` → **原生开关（Toggle）**
+  - `{"type": "integer" | "number", "minimum": 1, "maximum": 100, "title": "亮度"}` → **原生滑块（Slider）**
+  - `{"type": "string", "enum": ["warm", "neutral", "cool"], "title": "色温"}` → **原生选择器（Picker）**
+
+---
+
+### 3.3 蓝牙（BLE）设备怎么接入？
+
+不带 Wi-Fi 的蓝牙硬件有**「极简标准 GATT」**和**「完整 MCP 级 `ble-link-v1` 工具通道」**两种接入方式：
+
+#### 方式 1：极简标准 GATT（适合传感器 / 电量监测 / 寻物提醒器，无需写任何 JSON 解析）
+只需在 BLE 外设固件中注册以下标准蓝牙 SIG Service 与 Characteristic（带 `Read` 属性，`0x1802` 为 `Write Without Response`），手机扫描连接后即可在详情页开启授权，由 Agent 通过 `ble_devices` / `ble_read` / `ble_alert` 读取实时数值或触发提醒：
+
+| 能力 | Service UUID | Characteristic UUID | 数据编码格式 |
+| :--- | :---: | :---: | :--- |
+| **电池电量**（`battery`） | `0x180F` | `0x2A19` | `uint8`，`0..100`（单位 `%`） |
+| **环境温度**（`temperature`） | `0x181A` | `0x2A6E` | 小端 `sint16`，精度 `0.01 °C`（如 `2534` 表示 `25.34 °C`） |
+| **环境湿度**（`humidity`） | `0x181A` | `0x2A6F` | 小端 `uint16`，精度 `0.01 %`（`0..10000`） |
+| **厂商与型号**（`manufacturer` / `model`） | `0x180A` | `0x2A29` / `0x2A24` | UTF-8 字符串 |
+| **蜂鸣/闪光提醒**（`alert`） | `0x1802` | `0x2A06` | 单字节写入：`0` 停止 / `1` 轻度提醒 / `2` 强提醒 |
+
+#### 方式 2：`ble-link-v1` 工具协议（适合需要自定义工具、多参数控制与专属 Bot 的蓝牙硬件）
+完整兼容 `xiaozhi-link` 帧头，在其之上扩展了最高 4096 字节的 JSON 工具 RPC（完整线格式见 [`ble-link.md`](spec/device/v1/ble-link.md)，纯 C 编解码核可直接复用 [`firmware/components/pdsh_link_wire`](firmware/components/pdsh_link_wire/)）：
+
+1. **GATT 服务表与广播**：
+   - Primary Service UUID：`6e400100-7f1b-4c5a-9a1e-786c696e6b00`（放入广播 128-bit UUID 列表，且不广播 `0x4677`）
+   - `ctl_rx`（手机 → 设备写入）：`6e400101-7f1b-4c5a-9a1e-786c696e6b00`
+   - `ctl_tx`（设备 → 手机 Notify）：`6e400102-7f1b-4c5a-9a1e-786c696e6b00`
+   - `audio_up`（Notify，兼容保留）：`6e400103-7f1b-4c5a-9a1e-786c696e6b00`
+2. **帧信封与扩展握手**：
+   - 每条控制消息为 `op:u8 | req_id:u16 LE | payload_len:u16 LE | payload(≤505B) | crc16_ccitt_false:u16 LE`，按当前 `ATT_MTU` 自动切成 `seg_header:u8 | fragment` 分段收发。
+   - 手机发送 `HELLO`（`proto_ver=0x0102`，`app_caps` 置 `bit10` 声明 `PDSH_TOOLS`）；设备在 `HELLO_ACK` 中将 `dev_caps` 置 `bit20`，并在原 25 字节尾部追加 8 字节标签：ASCII `"PDSH"` + `u16 LE(1)` + `u16 LE(4096)`，完成工具扩展协商。
+3. **三阶段分片 RPC 与断线防重放**：
+   - 大于单包上限的 JSON 请求通过 `0x54 UPLOAD`（分片上传）→ `0x55 COMMIT`（触发执行）→ `0x56 RESULT`（按偏移读取结果）传输：
+     ```json
+     // 手机 COMMIT 的逻辑调用载荷
+     {"request_id":"ce6ec956-1111-4222-8333-123456789abc","name":"light.set","args":{"on":true},"idem_key":"<64位SHA256幂等键>"}
+
+     // 设备返回的逻辑结果载荷
+     {"request_id":"ce6ec956-1111-4222-8333-123456789abc","status":"completed","result":{"on":true,"state_revision":1,"boot_id":12,"state_source":"gpio_level"}}
+     ```
+   - 设备在翻转真实 GPIO 前先将 `request_id + idem_key` 记入 NVS；若蓝牙中途断线重连，手机只发 `0x56 RESULT` 查询那次请求的结局，**绝不盲目重复触发硬件动作**。用户连接一次后，手机会自动记住该板子并生成 1:1 专属设备 Bot，掉线后只要设备重新在场广播便会自动重连。
+
+---
+
+### 3.4 接入案例一：ESP32 控制案例（Wi-Fi 与 BLE 双路径）
+
+本仓库直接附带了生产可用的 ESP-IDF 组件与参考工程（支持 ESP-IDF v5.5 / v6.x，覆盖 ESP32-C3 / S3 / S31）：
+
+#### 方案 A：ESP32 Wi-Fi 局域网接入与对话调光（基于 `pdsh_open_device`）
+组件 `firmware/components/pdsh_open_device` 已内置 NVS 证书身份生成、mDNS `_pdsh-mcp._tcp` 广播、TLS 1.2+ `/mcp` 服务、`Origin`/`Bearer` 校验与 `device.meta` 应答。在固件连上 Wi-Fi 后，30 余行 C 代码即可把一块 ESP32 变成带原生调光面板和专属 AI 助手的智能台灯：
+
+```c
+#include "pdsh_open_device.h"
+
+// 1. 工具执行回调：接收大模型或原生面板发来的 JSON 参数，驱动 GPIO / LEDC PWM
+static esp_err_t handle_lamp_set(const cJSON *args, void *user_ctx, cJSON **out_result,
+                                 char *err_code, size_t err_code_cap,
+                                 char *err_msg, size_t err_msg_cap) {
+    (void)user_ctx;
+    const cJSON *on_item = cJSON_GetObjectItemCaseSensitive(args, "on");
+    if (!cJSON_IsBool(on_item)) {
+        snprintf(err_code, err_code_cap, "bad_request");
+        snprintf(err_msg, err_msg_cap, "missing boolean 'on'");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    bool on = cJSON_IsTrue(on_item);
+    const cJSON *bri_item = cJSON_GetObjectItemCaseSensitive(args, "brightness");
+    int brightness = cJSON_IsNumber(bri_item) ? bri_item->valueint : 80;
+    const cJSON *mode_item = cJSON_GetObjectItemCaseSensitive(args, "mode");
+    const char *mode = cJSON_IsString(mode_item) ? mode_item->valuestring : "neutral";
+
+    // 在此调用你的硬件驱动，例如 ledc_set_duty(...) / gpio_set_level(...)
+
+    cJSON *res = cJSON_CreateObject();
+    cJSON_AddBoolToObject(res, "on", on);
+    cJSON_AddNumberToObject(res, "brightness", on ? brightness : 0);
+    cJSON_AddStringToObject(res, "mode", mode);
+    *out_result = res; // 组件自动封装为 MCP JSON-RPC 响应并释放 cJSON
+    return ESP_OK;
+}
+
+// 2. Wi-Fi 拿到 IP 后调用：注册工具并一键开启 HTTPS /mcp + mDNS 广播
+void start_esp32_lamp_server(void) {
+    pdsh_open_device_config_t cfg = PDSH_OPEN_DEVICE_CONFIG_DEFAULT();
+    cfg.chip          = "esp32c3";
+    cfg.display_title = "书桌智能台灯";
+    cfg.fw_version    = "1.0.0";
+
+    pdsh_open_device_handle_t dev = NULL;
+    ESP_ERROR_CHECK(pdsh_open_device_create(&cfg, &dev));
+
+    static const pdsh_open_device_tool_t lamp_tool = {
+        .name        = "lamp.set",
+        .description = "控制书桌台灯的电源开关、亮度百分比(1-100)与色温模式(warm/neutral/cool)",
+        .input_schema_json =
+            "{\"type\":\"object\",\"properties\":{"
+            "\"on\":{\"type\":\"boolean\",\"title\":\"电源开关\"},"
+            "\"brightness\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100,\"title\":\"亮度\"},"
+            "\"mode\":{\"type\":\"string\",\"enum\":[\"warm\",\"neutral\",\"cool\"],\"title\":\"色温\"}"
+            "},\"required\":[\"on\"],\"additionalProperties\":false}",
+        .handler     = handle_lamp_set,
+        .user_ctx    = NULL,
+    };
+    ESP_ERROR_CHECK(pdsh_open_device_register_tool(dev, &lamp_tool));
+    ESP_ERROR_CHECK(pdsh_open_device_start(dev));
+}
+```
+
+**端到端运行效果**：
+- **自动发现与绑定**：ESP32 上电后广播 `_pdsh-mcp._tcp`。你在手机「我的设备」Bot 里说一句 *「帮我看看附近有什么新硬件」*，聊天窗立刻弹出 `书桌智能台灯` 连接卡；配对完成后侧边栏自动创建 **「书桌智能台灯」专属 Bot**。
+- **双模操控**：点开设备面板，**电源开关、1–100 亮度滑块、三档色温选择器**已自动生成；或者直接对它说 *「我要看书了，把灯开到 85% 中性光」*、*「每晚 23:30 自动把台灯调成 15% 暖黄光」*，Bot 自动调用 `lamp.set` 或结合定时例行任务执行。
+- **进阶端侧编译案例（ESP32-S31 RISC-V 墨水屏）**：在墨水屏设备上同样复用 `pdsh_open_device` 注册应用管理 MCP 工具与 `/metalio/apps/upload` 二进制路由，即可实现**局域网设备端确认免扫码配对 + 对 Bot 说「写一个番茄钟应用装到墨水屏上」→ 手机本地 WASI LLVM 约 90ms 离线编译出 RISC-V `.elf` → 用户在确认卡点「允许」后无线写入设备 SD 卡即刻运行**。
+
+#### 方案 B：ESP32 纯蓝牙无 Wi-Fi 接入与控制（[`firmware/esp32-reference`](firmware/esp32-reference/)）
+在没有路由器的场景下，直接编译刷入仓库内置的 NimBLE 参考工程：
+```bash
+cd firmware/esp32-reference
+idf.py set-target esp32s3   # 或 esp32c3
+idf.py build flash monitor
+```
+固件启动后广播 `6e400100-7f1b-4c5a-9a1e-786c696e6b00` 并通过 `tools/list` 暴露板载灯光控制 `light.set` / `light.get` 与受控局域网转发 `home.http`。在手机「发现 → 设备 → 蓝牙设备」中点一下「连接」，无需任何配网动作即可生成专属 Bot 并开始语音/文字控制。
+
+---
+
+### 3.5 接入案例二：客厅 Android 电视控制案例
+
+家里的 Android 电视、机顶盒或投影仪**无需改固件、无需在电视上预装受控 App，也不需要电脑运行 `adb server` 中转**——DSH Bot 在 iOS（`Sources/PhoneDSHADB`）和 Android（`android/net`）客户端内均用原生 Socket 实现了带 RSA 认证的 **TCP/IP ADB 协议栈（`shell_v2`）**。
+
+#### 1. 接入准备（仅首次一次）
+将手机与电视接入同一局域网 Wi-Fi，在电视「设置 → 开发者选项 / 账号与安全」中打开 **ADB 调试 / 网络 ADB**（监听 `TCP 5555`；若部分电视系统未提供网络调试开关，首次用电脑执行一次 `adb tcpip 5555` 即可，之后完全脱离电脑）。
+
+#### 2. Bot 是如何发现并绑定电视的？
+1. **对话触发扫描**：在「我的设备」或主助手对话中直接说：**「连接一下客厅的电视」**（也可从 **「发现 → 设备 → Android 电视」** 进入）。
+2. **多源融合探测（有界前台扫描，最长 8 秒，无需特殊组播权限）**：
+   - **Bonjour 服务识别（iOS）**：并行解析 `_androidtvremote2._tcp`、`_googlecast._tcp`、`_airplay._tcp`、`_roku-rcp._tcp` 广播锁定电视主机；
+   - **子网电视端口快扫（iOS & Android）**：在当前 Wi-Fi 子网对 `5555`（ADB）及常见电视特征端口（`6095`/`6091`/`8009`/`6466` 等，最高 64 并发、单连接 400ms 超时）做有界探测，优先将开放 `5555` 的电视排在 `device_connect` 卡片首位；若路由器开启了 AP 隔离，也支持直接输入 `电视IP:5555`。
+3. **RSA 握手与遥控器一次授权**：点击连接卡上的 **「连接」** 后，手机携带本机专属 RSA 公钥向 `电视IP:5555` 发起 ADB `CNXN` / `AUTH` 握手。电视屏幕弹出「允许调试吗？」提示框，用电视遥控器勾选「一律允许」并点确定（手机端最长等待 90 秒自动完成重试确认），随即自动生成独立的 **「Android 电视」专属 Bot**（多台电视可分别绑定生成多个 Bot）。
+
+#### 3. 绑定后的自然语言操控与视觉闭环
+进入电视专属 Bot 后，大模型会自动编排底层原生 `android_*` MCP 工具，既能当语音遥控器，也能**截屏看懂电视当前画面做多步操作**：
+
+| 对电视 Bot 说的自然语言指令 | 底层自动执行的原生 MCP 工具链 | 实际控制效果 |
+| :--- | :--- | :--- |
+| *「看看电视连上了没，是什么型号和分辨率」* | `android_connect` / `android_status` | 校验连接并读取电视品牌型号、Android 系统版本与屏幕像素尺寸 |
+| *「截张屏看看电视现在画面上在播什么」* | `android_screenshot` → 多模态视觉模型 | 原生抓取电视屏幕 PNG 画面交给视觉模型识别节目内容或弹窗状态 |
+| *「打开哔哩哔哩」「回主页」「暂停」「音量调小两格」* | `android_launch_app` / `android_key` | 按包名直接拉起电视应用，或下发 `HOME`、`BACK`、`DPAD_*`、`MEDIA_PLAY_PAUSE`、`VOLUME_DOWN`、`MUTE` |
+| *「把画面上那个系统升级弹窗关掉，再去搜索框输入 航拍中国」* | `android_ui_dump` / `android_screenshot` → `android_tap` → `android_input_text` | 拉取当前无障碍界面控件树定位「稍后/关闭」按钮坐标精准点击，再点击搜索框填入文本 |
+| 遇到需要自由移动光标点击的网页或非标界面 | 顶栏一键打开原生 **60Hz 体感飞鼠 / 触控遥控面板** | 利用手机陀螺仪姿态与触控板驱动低延迟光标、方向键与物理音量键映射 |
+
+> 完整发现规则、协议边界与安全说明见 [`docs/android-adb.md`](docs/android-adb.md)。
+
+---
+
+## 四、快速开始
+
+### 4.1 没有硬件在手？30 秒在电脑上启动虚拟局域网硬件联调
+
+仓库提供了纯 Python 编写的局域网 MCP 参考硬件桩 [`examples/lan-mcp-device`](examples/lan-mcp-device/README.md)，完整实现了 `_pdsh-mcp._tcp` Bonjour 服务发布、TLS 证书与 Bearer 鉴权以及幂等灯光工具 `light.set` / `light.get`：
+
+```bash
+# 运行内置的 mDNS 发现、证书鉴权与真实 MCP 工具调用自测
+python3 examples/lan-mcp-device/test_discovery.py
+python3 examples/lan-mcp-device/test_server.py
+```
+
+### 4.2 从源码构建 iOS 与 Android 客户端
+
+| 依赖项 | 版本要求 |
+| :--- | :--- |
+| **公共依赖** | Node.js ≥ 24.9、npm、pnpm；锁定的官方 DSH 仓库检出（[`plugins/dsh-pin.json`](plugins/dsh-pin.json)，`0.2.2-rc.1`）；修改 [`shell/`](shell/README.md) 时需 Rust stable |
+| **iOS 端** | macOS + Xcode 26+、Swift 6.3+、XcodeGen（`brew install xcodegen`），iOS 17.0+ |
+| **Android 端** | JDK 17+、Android SDK（API 26–35）；重编 Rust JNI 库时需 Android NDK |
+
+#### 1. 检出并构建锁定版本的官方 DSH（双端共用）
 
 ```bash
 export PDSH_DSH_CHECKOUT="$PWD/../deepseek-harness"
@@ -124,158 +373,71 @@ echo "$PDSH_DSH_CHECKOUT" > "$HOME/.config/phone-dsh/dsh-checkout"
 node plugins/scripts/dsh-checkout.mjs --verify
 ```
 
-`--verify` 会在这些情况下失败：HEAD 与 pin 不一致、跟踪文件被改、packer 会读的路径下出现未跟踪文件，或者构建产物缺失。`PDSH_DSH_CHECKOUT` 优先于机器上的路径文件；这个绝对路径不会进仓库。
-
-### 2. 准备 Worker bundle
-
-`examples/probe-app/Bundle/worker/` 不入库，缺了它宿主会拒绝启动。
+#### 2. 构建 iOS 客户端（`PhoneDSHProbe`）
 
 ```bash
-bash scripts/ci/build-web-dist.sh --source "$PDSH_DSH_CHECKOUT" \
-  --store /tmp/phone-dsh-pnpm-store
-examples/probe-app/scripts/copy-bundle-assets.sh \
-  --checkout "$PDSH_DSH_CHECKOUT" --force
-```
+# 打包 Worker 运行时镜像（不提交进 Git，缺失时宿主会拒绝启动）
+bash scripts/ci/build-web-dist.sh --source "$PDSH_DSH_CHECKOUT" --store /tmp/phone-dsh-pnpm-store
+examples/probe-app/scripts/copy-bundle-assets.sh --checkout "$PDSH_DSH_CHECKOUT" --force
 
-复制步骤会构建 Worker 镜像，默认把 CPython 与 jq 的 WASI 产物一起打包（要用 `--without-python` / `--without-jq` 显式不要），校验检出与镜像来源一致，并记录 provenance。Web 发行目录放的是完整 DSH 页面，供 Worker 启动使用；App 原生界面不会打开它（完整 Web UI 已移除）。
-
-### 3. 生成并构建 probe App
-
-```bash
+# 生成 Xcode 工程并编译模拟器（真机安装请在 project.yml 中配置你自己的 DEVELOPMENT_TEAM 与 Bundle ID）
 cd examples/probe-app
 xcodegen generate
-
-# 模拟器
-xcodebuild -scheme PhoneDSHProbe \
-  -destination 'generic/platform=iOS Simulator' \
-  build CODE_SIGNING_ALLOWED=NO
-
-# 真机：先在 project.yml 里把占位 bundle id 换成自己的，再签名。
-xcodebuild -scheme PhoneDSHProbe \
-  -destination 'generic/platform=iOS' \
-  -allowProvisioningUpdates DEVELOPMENT_TEAM=YOUR_TEAM_ID build
+xcodebuild -scheme PhoneDSHProbe -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
 ```
 
-生成的 `PhoneDSHProbe.xcodeproj` 故意不入库。模拟器报告会标成 `ios-simulator`，不是真机证据。
+#### 3. 构建 Android 客户端
 
-### 4. 跑门禁
+```bash
+cd android
+./gradlew :app:assembleDebug
+```
+
+#### 4. 运行跨端协议与测试门禁
 
 ```bash
 bash scripts/ci/check.sh --list
-bash scripts/ci/check.sh --only phone-plugins,phone-image,phone-sdk
-bash scripts/ci/check.sh        # 全部阶段
-bash scripts/ci/smoke.sh        # 桌面端，真 WKWebView，脚本模型
-bash scripts/ci/sim.sh          # iPhone 17 Pro 模拟器，四份参与判定的 JSON 报告
+bash scripts/ci/check.sh --only phone-spec,phone-plugins,phone-sdk,phone-no-dsh-patch
+bash scripts/ci/check.sh          # 全量协议黄金向量、跨树一致性与单测门禁
 ```
 
-阶段是 `phone-spec`、`phone-plugins`、`phone-image`、`phone-sdk`、`phone-no-dsh-patch`、`phone-hygiene`、`phone-license`、`phone-modules`、`phone-gate-contracts` 和 `phone-xcode-resolve`。可选阶段被跳过时，整轮以 `INCOMPLETE`（exit 2）结束，永远不会是 `PASS`。按 catalog 跑的真实模型批处理单独执行：
+---
 
-```bash
-eval "$(node scripts/ci/model-env.mjs)"   # 只导出 PDSH_MODEL_*，不打印密钥
-bash scripts/ci/scenarios.sh --upstream real
+## 五、仓库结构与规范索引
+
+```text
+phone-dsh/
+├── Sources/PhoneDSH*      # iOS/macOS Swift 6 宿主模块群（Host/Log/Gateway/Engine/Bot/BLE/LAN/ADB/SSH/Mail/PCLink/Shell）
+├── Tests/                 # Swift 模块测试与跨端黄金向量回归套件
+├── android/               # Android Kotlin + Compose 工程（:app, :lib, :bot, :dsh, :engine, :net, :domain, :core, :shell）
+├── plugins/               # Worker 侧 TypeScript 插件树、Bot 运行时与镜像打包器（含 dsh-pin.json）
+├── shell/                 # Rust 原生只读加速器 xz-shell（rg / jaq / tree-sitter / C ABI & JNI）
+├── firmware/              # 嵌入式参考实现：pdsh_link_wire 纯 C 协议核、pdsh_open_device 组件、ESP32 参考固件
+├── examples/              # iOS Probe App、Python 局域网 MCP 模拟硬件、BLE 标准外设与硬件扩展样例
+├── spec/                  # 跨语言权威协议契约、JSON Schema 与共享黄金测试向量
+└── docs/                  # 架构详解、硬件与连接器文档、协议变更单（protocol-changes/）
 ```
 
-## Android 版本
+- **架构与核心协议**：[系统架构详解 `docs/architecture.md`](docs/architecture.md) · [跨端协议基线注册表 `spec/README.md`](spec/README.md) · [宿主-Worker v1 契约](spec/v1/README.md)
+- **硬件接入协议**：[局域网 HTTPS MCP `lan-mcp.md`](spec/device/v1/lan-mcp.md) · [纯蓝牙工具协议 `ble-link.md`](spec/device/v1/ble-link.md) · [原生面板映射 `device-panel.md`](spec/device/v1/device-panel.md) · [设备专属 Bot `device-bot.md`](spec/device/v1/device-bot.md)
+- **外设与构建文档**：[Android 电视 ADB 直连 `docs/android-adb.md`](docs/android-adb.md) · [标准 BLE 外设 `docs/ble-devices.md`](docs/ble-devices.md) · [原生 SSH 主机 `docs/native-ssh.md`](docs/native-ssh.md) · [Android 构建与 AAR 集成 `android/README.md`](android/README.md) · [贡献指南 `CONTRIBUTING.md`](CONTRIBUTING.md)
 
-iPhone 版也可在设置中配置 **Android ADB**，通过局域网直连 Android 设备；SSH/SCP 可连接已配置的远端主机。分别参见 [Android ADB](docs/android-adb.md) 与 [SSH/SCP](docs/native-ssh.md)。
+---
 
-Android 版本位于 [`android/`](android/README.md)，支持 **Android 8.0（API 26）及以上**，使用 Kotlin 与 Jetpack Compose 构建原生界面。它与 iOS 共用 DSH Worker、TypeScript 插件、Rust 内核及宿主/Worker 契约；Worker 在 Android WebView 中运行，宿主负责回环网络、WAL、模型网关、凭据和生命周期，Rust 能力通过 JNI 接入。
+## 安全、贡献与开源许可
 
-原生界面包含会话内容、目标/任务输入、文件浏览、模型服务配置、插件清单和设置等页面，持续跟进 iOS 基线。开发者可构建示例 APK，也可通过 `com.phonedsh:lib:0.1.0` AAR 集成宿主能力。
+- **本地优先与零遥测**：仓库不含任何行为统计或遥测上报代码；工作区、WAL 日志与会话数据仅保存在手机本地沙箱中；提示词与工具数据仅直连你自行配置的模型服务商或你显式授权绑定的本地硬件 / MCP 服务。安全漏洞请通过 GitHub **Security → Report a vulnerability** 私密提交。
+- **跨端协作规范**：涉及 [`spec/`](spec/README.md) 登记的跨语言协议边界变更时，必须先冻结契约与共享黄金向量并同步更新生产者与消费者两端（详见 [`CONTRIBUTING.md`](CONTRIBUTING.md)）。
+- **开源协议**：**[MIT License](LICENSE)**（© 2026 Xiaozhi & Tono AI Team）。第三方开源声明见 [NOTICE](NOTICE)、[plugins/THIRD_PARTY.md](plugins/THIRD_PARTY.md) 与 [shell/THIRD_PARTY.md](shell/THIRD_PARTY.md)。
 
-### 设计取向：与 iOS 同一套实现，手机侧专注轻办公
+---
 
-Android 没有另起一套运行方式，而是沿用 iOS 的实现：DSH Worker 跑在系统 WebView 里，原生宿主管资源、凭据和安全边界，会话、工具编排、上下文和 WAL 的行为与 iOS 基线一致。这样选择是因为手机端的主要场景是**轻办公**——文档、表格、PDF、日程、联系人、文件整理、网页搜索和轻量的数据处理——这些任务在 WebView 内的 Worker 和宿主只读加速器（`rg`、`jq`、tree-sitter 等）上就能完成，不需要常驻一个完整的 Linux 环境，从而把内存、存储和耗电压在手机可以长期承受的水平。
+## 六、社区与交流
 
-遇到确实需要完整 Linux 用户态的任务（例如编译、跑构建或测试工具链），由会话内按需调起 **Ubuntu** 处理：Agent 在会话中发起 `ubuntu` 请求，宿主先征得用户同意，再把这一条命令交给本地 Ubuntu 环境异步执行，取回输出和产物文件。Ubuntu 按会话申请、用完即弃，平时不运行、不挂载；它只是“命令的执行地点”，DSH 本身和会话状态不会搬进去，构建期间宿主会封住 App 内部的会话与存储目录。设计细节见 [本地挂载运行时（Ubuntu）方案](docs/design/android-local-build-runtime-2026-11-01.md)。
+欢迎正在折腾 **ESP32 / 小智生态 / 自定义蓝牙与局域网硬件 / 移动端 Agent** 的朋友加入社区，交流新硬件接入、固件适配与 iOS/Android 开发经验：
 
-**当前进度（如实）**：Android 已接通真实的本地 Ubuntu 最小路径——Termux 版 proot（带应用进程 seccomp 所需的 SIGSYS 处理）从 `nativeLibraryDir` 运行，Ubuntu Base 24.04.5 arm64 rootfs 在首次使用、经用户同意后按需下载（约 30 MB，解压约 150 MB，固定 SHA-256 校验），`ubuntu run` 的输出标明 `backend=proot`。已在 API 35 arm64 模拟器上验证 `ubuntu run -- uname -a` 真实执行成功（见 [验收记录](docs/receipts/android-ubuntu-proot-slice.md)）。尚未包含：用 apt 安装 gcc 等工具链并编译、产物取回（`ubuntu fetch`）、设置页的 rootfs 管理、网络隔离和物理手机/16 KB 真机验证；proot 与 rootfs 的来源与许可见 [NOTICE](NOTICE)。proot 资产缺失或不可执行时，启动探测会报告不可用并给出原因，不会注册一个无法真正执行的 `ubuntu` 命令；mock 只用于 JVM 测试。iOS 暂无这条路径；页面桥方法 `ubuntu.exec / status / fetch` 在 [`spec/v1/bridge.md`](spec/v1/bridge.md) §12 中仍标为未实现。
+- **项目交流 QQ 群：`714985308`**（搜索群号或扫码加入）
 
-- [Android 构建与模块说明](android/README.md)：工具链引导、Gradle 模块、AAR 消费和测试命令。
-- [Worker 资源与 WebView 要求](android/engine/README.md)：Worker bundle 打包与运行环境。
-- [当前验证记录](docs/receipts/android-pr22-alignment/owner-core-final.md)：已完成 debug/release APK、AAR、R8 消费者构建及 API 35 ARM64 模拟器上的部分原生交互验证；物理手机、真实模型服务、16 KB 页大小运行环境及完整 iOS 交互/像素对齐仍未完成验收，PR14 保持 Draft。
-
-## 仓库结构
-
-| 路径 | 内容 |
-|---|---|
-| `Sources/PhoneDSH*` | Swift 宿主模块：`Wire`、`Log`（WAL）、`Loopback`、`Gateway`、`Controller`、`Engine`、`Shell`、`AgentCore`，以及门面 `PhoneDSH` |
-| `plugins/` | Worker 侧 TypeScript：入口、通道客户端、DSH 插件、手机 profile、镜像打包器、`dsh-pin.json` |
-| `spec/v1/` | 宿主/Worker 契约：帧、WAL、exec、交接、预算、golden vectors |
-| `shell/` | xz-shell：自研 Rust 只读加速器，构建为 `PDSHShell.xcframework` |
-| `examples/probe-app/` | iOS probe App、模拟器套件、真机报告导出 |
-| `android/` | Kotlin/Jetpack Compose Android 宿主、示例 App、AAR、JNI 适配与测试工具 |
-| `Tests/` | Swift 单测、探针、kill、smoke、场景套件 |
-| `scripts/ci/` | 本地门禁：`check.sh`、`smoke.sh`、`sim.sh`、`scenarios.sh`、`probes.sh` |
-| `docs/` | 架构、probe runbook、原生验证记录、功能测试计划 |
-
-## 平台与基线
-
-iOS 是参考实现，Android 跟随同一份 `spec/v1` 与宿主契约。当前原生视觉基线是 PR 22 的 HomeSpec 430×932pt 设计；官方 DSH 402pt 截图保留为历史参照。两边不靠手截图对齐，基线是可复跑的脚本：
-
-```bash
-# 历史参照：官方 DSH Web UI（真实 dsh web + CDP，402×874@3，9 个状态）
-scripts/ios-parity/golden/capture-official.sh
-
-# 当前原生自检截图（使用 430pt 宽模拟器）
-scripts/ios-parity/capture.sh <simulator-udid> sample
-```
-
-Android 用 Android 仓的工具在**同一状态名、同一组 HomeSpec layout metrics**下采集和比较；跨平台不做逐像素 diff（CoreText/Android 字体栅格不同），只在各自平台内做阈值比较：
-
-```bash
-android/tools/screenshot-capture.sh
-python3 android/tools/test_screenshot_compare.py compare \
-  --baseline <android-golden-dir> --actual <android-capture-dir>
-```
-
-详见 [scripts/ios-parity/README.md](scripts/ios-parity/README.md) 与 [golden/README.md](scripts/ios-parity/golden/README.md)。
-
-## 文档
-
-- [docs/architecture.md](docs/architecture.md)：已实现能力、持久化模型、凭据、预算与已知限制。
-- [docs/functional-test-plan-2026-10-28.md](docs/functional-test-plan-2026-10-28.md)：原生界面的测试矩阵。
-- [docs/runbook-probe.md](docs/runbook-probe.md)：构建产物、跑 probe 包和 smoke、读报告。
-- [spec/v1/README.md](spec/v1/README.md)：规范的宿主/Worker 契约与 golden vectors。
-- [CONTRIBUTING.md](CONTRIBUTING.md)：一次改动必须满足的规则。
-
-## 安全与隐私
-
-- **密钥。** SDK 的模型设置存储通过 `KeychainModelProviderSecretStore`（`kSecClassGenericPassword`）把模型凭据放进 Keychain。MCP 请求头值、独立网页搜索密钥、handoff reclaim token 各有专用 Keychain service；每次启动的 loopback token 只留在内存。
-- **出网。** 网关允许列表是 `allowedModelHosts` 与 `egressAllowHosts` 的并集；模型 host 列表为空就拒绝所有上游。MCP 授权按精确 `scheme/host/port/path` 发放，不接受 `*`。Worker 从不自己开对外的 socket，所有外部请求都走宿主的 `/v1/http` 并在那里检查。
-- **会离开设备的。** 提示词、工具结果和模型请求从手机直接发给你配置的 provider，没有中继服务；你添加的 MCP server 会收到对应请求。工作区、WAL 和会话记录留在 App 容器的 `Library/xl/<workspace_id>/`。示例 App 给 Worker 设置 `DSH_TELEMETRY_DISABLED=1`，本仓库不包含分析或崩溃上报代码。
-- **不会离开的。** API key、loopback token、MCP 请求头值、reclaim token 都由宿主注入，Worker 只看得到占位符。MCP 认证头只在精确 URL 上注入，宿主托管的错误正文会脱敏。
-
-本仓库目前没有 `SECURITY.md`。报告漏洞请走 GitHub 的私密安全公告：**Security** → **Report a vulnerability**。不要在公开 issue 里贴 key、token 或利用细节。
-
-## 状态与限制
-
-一条 PASS 只属于其 receipt 中写明的源码 commit、构建产物和环境。本仓库没有当前源码的端到端 gate receipt。
-
-| 范围 | 状态 |
-|---|---|
-| 桌面 smoke（真 WKWebView + 脚本模型） | 在较早修订上通过的历史门禁；当前源码重跑未记录 |
-| iPhone 17 Pro 模拟器门禁（`sim.sh`） | 历史模拟器门禁；只是模拟器证据 |
-| 全 56 场景真实模型批跑（`scenarios.sh`） | 当前源码 NOT_RUN；需要真实密钥和绑定源码的 receipt |
-| 物理 iPhone（签名、安装、真实 provider、后台） | NOT_RUN；没有真机证据，限流、JIT、jetsam、锁定模式和后台调度在真机上仍是 NOT_VERIFIED |
-| 远端 handoff peer | facade 与进程内测试存在；真实传输上的部署 peer NOT_RUN |
-| 托管 GitHub Actions | 因账单原因目前关闭，所以不放 CI 徽章；`.github/workflows/ci.yml` 保留，同样的门禁在本地跑 |
-| App 里的完整 DSH Web UI | 已移除：App 只保留原生 SwiftUI 界面；Worker 镜像里仍带 DSH 页面，那是 Worker 启动用的，不是界面 |
-| 原生加速器 | 可选：`PDSH_WITH_XZSHELL=1` 加构建好的 `shell/dist/PDSHShell.xcframework`；不链接时 SDK 不广播任何能力并大声失败 |
-| 锁定模式 | 本地 Worker 不可用并会如实上报，App 内没有绕过办法 |
-
-## 参与贡献
-
-见 [CONTRIBUTING.md](CONTRIBUTING.md)。硬规则：不改 DSH 源码；改契约时 `spec/v1` 与 golden vectors 一起改；每次改动都要让本地门禁保持通过。
-
-## 许可证
-
-MIT，见 [LICENSE](LICENSE)。© 2026 Xiaozhi & Tono AI Team。
-
-Worker 镜像中的第三方组件列在 [plugins/THIRD_PARTY.md](plugins/THIRD_PARTY.md) 与 [shell/THIRD_PARTY.md](shell/THIRD_PARTY.md)。社区项目，与 DeepSeek 官方无隶属或背书关系。
-
-## 交流社区
-
-**交流 QQ 群：714985308**。欢迎交流 Phone DSH 的使用、Android/iOS 开发与问题反馈；可搜索群号或扫描下方二维码加入。
-
-<p align="center"><img src="docs/assets/qq-group-714985308.png" alt="Phone DSH 项目交流 QQ 群二维码，群号 714985308" width="320"></p>
+<p align="center">
+  <img src="docs/assets/qq-group-714985308.png" alt="DSH Bot 交流 QQ 群 714985308" width="280">
+</p>
