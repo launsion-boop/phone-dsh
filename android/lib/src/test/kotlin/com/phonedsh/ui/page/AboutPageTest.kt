@@ -62,7 +62,7 @@ class AboutPageTest {
         show(AboutFacts())
         compose.onNodeWithTag(UiTags.ABOUT_LIST).assertIsDisplayed()
         compose.onNodeWithTag("pdsh.about.brand-logo").assertIsDisplayed()
-        compose.onNodeWithText("Phone DSH").assertIsDisplayed()
+        compose.onNodeWithText("DSH Bot").assertIsDisplayed()
         compose.onNodeWithText("运行在手机上的 DeepSeek Harness").assertIsDisplayed()
         compose.onAllNodesWithText(UiStrings.UNKNOWN).assertCountEquals(2)
         compose.onNodeWithText(UiStrings.ABOUT_LOCAL_NOTE).assertIsDisplayed()
@@ -119,7 +119,7 @@ class AboutPageTest {
     @Test
     fun `branding and package rows are content rather than section headers`() {
         show(facts)
-        compose.onNodeWithText("Phone DSH").assertIsDisplayed()
+        compose.onNodeWithText("DSH Bot").assertIsDisplayed()
         compose.onNodeWithText("构建").assertIsDisplayed()
         compose.onNodeWithText(UiStrings.ABOUT_SECTION_SYSTEM).assertDoesNotExist()
         compose.onNodeWithText(UiStrings.ABOUT_API_LEVEL).assertDoesNotExist()

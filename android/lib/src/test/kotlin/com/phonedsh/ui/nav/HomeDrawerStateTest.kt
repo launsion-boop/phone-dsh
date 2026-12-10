@@ -26,7 +26,7 @@ import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.theme.PdshTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,9 +90,10 @@ class HomeDrawerStateTest {
                 Box(Modifier.fillMaxSize()) { HomeDrawer(HomeDrawerFacts(), onClose = { closed = true }) }
             }
         }
-        val dialog = ShadowDialog.getLatestDialog()
-        assertNotNull(dialog)
-        (dialog as OnBackPressedDispatcherOwner).onBackPressedDispatcher.onBackPressed()
+        assertNull(ShadowDialog.getLatestDialog())
+        compose.runOnUiThread {
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
         // Rule 9 uses the same 220 ms close animation; nothing is instant.
         compose.mainClock.advanceTimeBy(300)
         compose.runOnIdle { assertEquals(true, closed) }
@@ -128,7 +129,7 @@ class HomeDrawerStateTest {
             }
         }
         compose.onNodeWithTag(HomeDrawerTags.FOLDER_PREFIX + "daily")
-            .assertContentDescriptionEquals("Phone Workspace，0 个会话")
+            .assertContentDescriptionEquals("Phone Workspace, 0 sessions")
     }
 
     @Test fun blockedNewSessionShowsItsReasonBelowTheDisabledCapsule() {

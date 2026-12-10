@@ -302,10 +302,12 @@ class PcDrawerTest {
             UiPageTags.SETTINGS_INDEX_ROW_PREFIX + SettingsScreenState.CONNECTED_COMPUTER_ROW_ID,
         )
         connected.assertTextContains("未配对")
-        val settingsRow = compose.onNodeWithTag(UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.settings")
+        list.performScrollToNode(hasTestTag(UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.remoteConnections"))
+        compose.waitForIdle()
+        val remoteRow = compose.onNodeWithTag(UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.remoteConnections")
         val connectedTop = connected.getUnclippedBoundsInRoot().top
-        val settingsTop = settingsRow.getUnclippedBoundsInRoot().top
-        assertTrue("已连接的电脑 must be the first row of its group", connectedTop < settingsTop)
+        val remoteTop = remoteRow.getUnclippedBoundsInRoot().top
+        assertTrue("已连接的电脑 must sit before 远程与扩展连接 in the Devices & connections group", connectedTop < remoteTop)
 
         compose.runOnUiThread { value.value = "离线" }
         compose.waitForIdle()

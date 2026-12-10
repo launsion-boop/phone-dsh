@@ -255,6 +255,9 @@
       "provenance": "NativeAutomationPage.swift:280",
       "anchor": "Button(saving ? \"保存中…\" : \"保存\") { save() }",
       "extraction": "syntax",
+      "labelAlternatives": [
+        "保存中…"
+      ],
       "presentedBy": "sheet-85"
     },
     {

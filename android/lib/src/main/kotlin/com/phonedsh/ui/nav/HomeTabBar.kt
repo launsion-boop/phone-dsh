@@ -19,26 +19,40 @@
 // convention for a bottom bar; iOS has no back gesture on a tab root to mirror).
 package com.phonedsh.ui.nav
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -50,6 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phonedsh.lib.R
 import com.phonedsh.ui.HomeMetrics
+import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.i18n.LocalAppLocale
+import com.phonedsh.ui.i18n.pdshIsEnglishForLanguage
+import com.phonedsh.ui.i18n.pdshString
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
@@ -66,6 +84,17 @@ public enum class HomeTab(public val title: String) {
     DISCOVER("发现"),
     ME("我的"),
     ;
+
+    /** Locale-aware tab label, aligned with `ConnectorsPage` and `SettingsPage`. */
+    public fun localizedTitle(languageId: String? = null): String {
+        val english = pdshIsEnglishForLanguage(languageId, defaultToSystem = true)
+        return when (this) {
+            BOT -> "Bot"
+            TASKS -> "DSH"
+            DISCOVER -> if (english) "Discover" else "发现"
+            ME -> if (english) "Me" else "我的"
+        }
+    }
 
     /** The tab's root page. */
     public val root: PdshRoute
@@ -94,6 +123,13 @@ public enum class HomeTab(public val title: String) {
 public object HomeTabBarTags {
     public const val BAR: String = "pdsh.home.tabbar"
     public const val TAB_PREFIX: String = "pdsh.home.tabbar."
+}
+
+/** Test tags of the 2-item Bot | DSH bottom switcher inside Me (`BUG-AND-735`). */
+public object WorkspaceModeBarTags {
+    public const val BAR: String = "pdsh.me.workspaceBar"
+    public const val BOT: String = "pdsh.me.workspaceBar.bot"
+    public const val DSH: String = "pdsh.me.workspaceBar.dsh"
 }
 
 /**
@@ -130,6 +166,8 @@ public fun HomeTabBar(
      * unchanged (`HomeTab.visibleTabs(false)`).
      */
     showBot: Boolean = false,
+    /** Stored language preference (`"zh"`, `"en"`, `"system"` or `null` for system locale). */
+    languageId: String? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -146,22 +184,37 @@ public fun HomeTabBar(
         HomeTab.visibleTabs(showBot).forEach { tab ->
             val selected = tab == selection
             val ink = if (selected) tokens.colors.textPrimary else tokens.colors.textPlaceholder
+            val appLocale = LocalAppLocale.current
+            val label = if (languageId != null) {
+                tab.localizedTitle(languageId)
+            } else if (appLocale.languageId != null) {
+                when (tab) {
+                    HomeTab.BOT -> pdshString(R.string.pdsh_tab_bot)
+                    HomeTab.TASKS -> pdshString(R.string.pdsh_tab_dsh)
+                    HomeTab.DISCOVER -> pdshString(R.string.pdsh_tab_discover)
+                    HomeTab.ME -> pdshString(R.string.pdsh_tab_me)
+                }
+            } else {
+                tab.localizedTitle(null)
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .padding(horizontal = 4.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(role = Role.Tab) { if (!selected) onSelect(tab) }
                     .semantics(mergeDescendants = true) {
-                        contentDescription = tab.title
+                        contentDescription = label
                         this.selected = selected
                     }
                     .testTag(HomeTabBarTags.TAB_PREFIX + tab.name.lowercase())
-                    .padding(top = 4.dp),
+                    .padding(top = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                // iOS gives the DSH tab a 25 pt DeepSeek logo inside the 28 pt
-                // icon box (`HomeTabBar.swift:109-120`); the other tabs keep
-                // their existing 23 pt share of the box.
+                // iOS gives the DSH tab a 25 pt DeepSeek logo and the Bot tab a
+                // 27 pt fish glyph inside the 28 pt icon box (`HomeTabBar.swift:109-120`);
+                // the other tabs keep their 23 pt share of the box.
                 Box(Modifier.size(HomeMetrics.tabIcon), contentAlignment = Alignment.Center) {
                     val glyphSize = HomeMetrics.tabIcon * TAB_GLYPH_SHARE
                     when (tab) {
@@ -187,15 +240,155 @@ public fun HomeTabBar(
                             BotFishGlyph(
                                 filled = selected,
                                 ink = ink,
-                                modifier = Modifier.size(glyphSize),
+                                modifier = Modifier.size(HomeMetrics.tabIcon * BOT_FISH_GLYPH_SHARE),
                             )
                         }
                     }
                 }
-                BasicText(
-                    text = tab.title,
-                    style = type.caption.copy(color = ink, fontSize = HomeMetrics.TAB_LABEL_SIZE_PT.sp, fontWeight = FontWeight.Medium),
+                Box(modifier = Modifier.height(14.dp), contentAlignment = Alignment.Center) {
+                    BasicText(
+                        text = label,
+                        style = type.caption.copy(color = ink, fontSize = HomeMetrics.TAB_LABEL_SIZE_PT.sp, fontWeight = FontWeight.Medium),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Fixed 2-item bottom workspace switcher (`Bot` | `DSH`) pinned at the bottom of
+ * the full-screen Me page (`BUG-AND-735`, matching iOS `BUG-IOS-319`).
+ *
+ * Reuses the exact `HomeTabBar` glyphs, typography, and colors. Both buttons are
+ * clickable even when active so tapping the current workspace cleanly exits Me
+ * back to its chat root, while tapping the other switches workspace immediately.
+ */
+@Composable
+public fun WorkspaceModeBottomBar(
+    currentIsBot: Boolean,
+    onSelectBot: () -> Unit,
+    onSelectDsh: () -> Unit,
+    modifier: Modifier = Modifier,
+    languageId: String? = null,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    val appLocale = LocalAppLocale.current
+    val darkTheme = com.phonedsh.ui.theme.LocalUiDarkTheme.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val pillWidth = 182.dp
+    val pillHeight = 44.dp
+    val pillInset = 3.dp
+    val segmentWidth = (pillWidth - pillInset * 2) / 2
+    val indicatorOffsetState = animateDpAsState(
+        targetValue = if (currentIsBot) 0.dp else segmentWidth,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = 700f,
+        ),
+        label = "workspacePillIndicator",
+    )
+    val pillShape = CircleShape
+    val glassBg = if (darkTheme) Color(0xFF23262D).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.90f)
+    val glassBorder = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFF14161A).copy(alpha = 0.08f)
+    val indicatorBg = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFF14161A).copy(alpha = 0.08f)
+    val items = listOf(
+        Triple(HomeTab.BOT, currentIsBot, onSelectBot),
+        Triple(HomeTab.TASKS, !currentIsBot, onSelectDsh),
+    )
+    Box(
+        modifier = modifier
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+            .padding(bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(pillWidth)
+                .height(pillHeight)
+                .testTag(WorkspaceModeBarTags.BAR)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = pillShape,
+                    ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.38f else 0.12f),
+                    spotColor = Color.Black.copy(alpha = if (darkTheme) 0.38f else 0.12f),
                 )
+                .clip(pillShape)
+                .background(glassBg, pillShape)
+                .border(0.5.dp, glassBorder, pillShape)
+                .padding(pillInset),
+        ) {
+            // Sliding capsule highlight indicator driven in GPU draw phase (0 recompositions during spring).
+            Box(
+                modifier = Modifier
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        translationX = indicatorOffsetState.value.toPx()
+                    }
+                    .clip(pillShape)
+                    .background(indicatorBg, pillShape),
+            )
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEach { (tab, selected, onClick) ->
+                    val ink = if (selected) tokens.colors.textPrimary else tokens.colors.textSecondary
+                    val label = if (languageId != null) {
+                        tab.localizedTitle(languageId)
+                    } else if (appLocale.languageId != null) {
+                        when (tab) {
+                            HomeTab.BOT -> pdshString(R.string.pdsh_tab_bot)
+                            else -> pdshString(R.string.pdsh_tab_dsh)
+                        }
+                    } else {
+                        tab.localizedTitle(null)
+                    }
+                    val itemTag = if (tab == HomeTab.BOT) WorkspaceModeBarTags.BOT else WorkspaceModeBarTags.DSH
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(pillShape)
+                            .clickable(role = Role.Tab) {
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                onClick()
+                            }
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = label
+                                this.selected = selected
+                            }
+                            .testTag(itemTag),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                            if (tab == HomeTab.BOT) {
+                                BotFishGlyph(
+                                    filled = selected,
+                                    ink = ink,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            } else {
+                                DeepSeekLogo(
+                                    ink = ink,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        BasicText(
+                            text = label,
+                            style = type.caption.copy(
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = ink,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }
@@ -209,6 +402,9 @@ private const val TAB_GLYPH_BOX: Float = 23f
 
 /** The DSH logo's 25 pt artwork in the 28 pt icon box (`HomeTabBar.swift:109-118`). */
 private const val DEEPSEEK_GLYPH_SHARE: Float = 25f / 28f
+
+/** The Bot fish glyph's 27 pt artwork in the 28 pt icon box (`HomeTabBar.swift:116-117`). */
+private const val BOT_FISH_GLYPH_SHARE: Float = 27f / 28f
 
 /**
  * The DSH tab's DeepSeek mark: the iOS template asset

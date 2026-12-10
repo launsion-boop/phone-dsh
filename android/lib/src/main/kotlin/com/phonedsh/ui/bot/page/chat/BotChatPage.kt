@@ -2,7 +2,10 @@
 package com.phonedsh.ui.bot.page.chat
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -21,11 +24,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,24 +35,21 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +57,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -68,15 +68,24 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phonedsh.bot.attachments.BotAttachment
 import com.phonedsh.bot.rows.BotApprovalDecision
 import com.phonedsh.bot.rows.BotRow
 import com.phonedsh.bot.rows.BotRowBodyType
+import com.phonedsh.ui.ChatMetrics
 import com.phonedsh.ui.HomeMetrics
+import com.phonedsh.lib.R
+import com.phonedsh.ui.i18n.PdshStrings
+import com.phonedsh.ui.i18n.pdshIsEnglish
+import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.i18n.pdshString
+import com.phonedsh.ui.i18n.pdshText
 import com.phonedsh.ui.bot.driver.BotChatSnapshot
 import com.phonedsh.ui.bot.driver.BotDraftAttachment
+import com.phonedsh.ui.bot.driver.BotModelProviderPrompt
 import com.phonedsh.ui.bot.page.BotFishSlot
 import com.phonedsh.ui.bot.state.BotUICardContent
 import com.phonedsh.ui.bot.state.BotUIRendering
@@ -85,10 +94,14 @@ import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.menu.ContextMenuRowState
 import com.phonedsh.ui.menu.PdshContextMenu
+import com.phonedsh.ui.surface.PdshChatScaffold
+import com.phonedsh.ui.surface.PdshFloatingSurfaceButton
+import com.phonedsh.ui.surface.PdshHeaderActionPill
+import com.phonedsh.ui.surface.PdshIconButton
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
+import com.phonedsh.ui.theme.PdshAlertDialog
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * The Bot chat page, ported from `BotChatPage.swift:9-1096`.
@@ -138,6 +151,9 @@ public fun BotChatPage(
     peerIsMainBot: (String) -> Boolean = { false },
     peerReaction: (String) -> com.phonedsh.ui.bot.state.BotFishReaction? = { null },
     hasOnlineDevices: Boolean = false,
+    onConfigureModelProvider: (() -> Unit)? = null,
+    onDismissModelProviderPrompt: () -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /** Opens the meeting transcript from the live caption dock; null hides the pill. */
     onOpenTranscript: (() -> Unit)? = null,
@@ -148,7 +164,9 @@ public fun BotChatPage(
     var sourceRow by remember { mutableStateOf<BotRow?>(null) }
     var documentRow by remember { mutableStateOf<BotRow?>(null) }
     val transcriptState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    val liveSplit = state.liveInsertIndex.coerceIn(0, state.rows.size)
+    val beforeLiveRows = remember(state.rows, liveSplit) { state.rows.take(liveSplit) }
+    val afterLiveRows = remember(state.rows, liveSplit) { state.rows.drop(liveSplit) }
 
     val visibleRows = remember(state.rows) { BotUIRendering.visibleRows(state.rows) }
     val visibleRowIds = remember(visibleRows) { visibleRows.mapTo(HashSet()) { it.id } }
@@ -222,42 +240,106 @@ public fun BotChatPage(
             val lastRowIndex = leadingItems +
                 (if (liveSplit < visibleRows.size) liveItems else 0) +
                 visibleRows.lastIndex
-            scope.launch { transcriptState.scrollToItem(lastRowIndex) }
+            transcriptState.scrollToItem(lastRowIndex)
         }
     }
 
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val activityVisible = state.presence.line != null
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .imePadding()
-            .background(tokens.colors.page),
-    ) {
-        BotHeader(
-            state = state,
-            fish = fish,
-            pageActive = pageActive,
-            hasOnlineDevices = hasOnlineDevices,
-            onOpenDrawer = onOpenDrawer,
-            onOpenInfo = onOpenInfo,
-            onConnectDevice = onConnectDevice,
-            onInteraction = onInteraction,
-        )
-        Box(Modifier.weight(1f).pointerInput(focus, keyboard) {
-            detectTapGestures(onTap = { focus.clearFocus(); keyboard?.hide() })
-        }) {
+    // Read `nearBottomState.value` only inside effects so scroll-offset ticks
+    // never trigger outer `BotChatPage` recompositions at 120Hz (BUG-AND-751).
+    val nearBottomState = remember(transcriptState) {
+        derivedStateOf {
+            val info = transcriptState.layoutInfo
+            if (info.totalItemsCount == 0) return@derivedStateOf true
+            val tail = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
+            tail.index >= info.totalItemsCount - 2
+        }
+    }
+    PdshChatScaffold(
+        modifier = modifier,
+        pageColor = tokens.colors.page,
+        topChrome = {
+            BotHeader(
+                state = state,
+                fish = fish,
+                pageActive = pageActive,
+                hasOnlineDevices = hasOnlineDevices,
+                onOpenDrawer = onOpenDrawer,
+                onOpenInfo = onOpenInfo,
+                onConnectDevice = onConnectDevice,
+                onOpenSettings = onOpenSettings,
+                onInteraction = onInteraction,
+            )
+        },
+        bottomChrome = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                state.modelProviderPrompt?.let { prompt ->
+                    BotModelProviderPromptBanner(
+                        prompt = prompt,
+                        onConfigure = {
+                            onDismissModelProviderPrompt()
+                            onConfigureModelProvider?.invoke()
+                        },
+                        onDismiss = onDismissModelProviderPrompt,
+                    )
+                }
+                // #250: the fixed-height band stays mounted so starting/settling a
+                // turn never shifts the transcript or the composer.
+                BotActivityBubbleBand(
+                    visible = state.presence.line != null,
+                    text = pdshLocalize(state.activityLine.text),
+                    category = state.presence.line?.category,
+                    quiet = state.presence.lineIsQuiet,
+                    problem = state.presence.lineIsProblem,
+                    pageActive = pageActive,
+                )
+                com.phonedsh.ui.surface.LiveVoiceCaptionDock(
+                    streamingOutputText = state.streamingText.orEmpty(),
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    onOpenTranscript = onOpenTranscript,
+                    languageId = languageId,
+                )
+                BotComposer(
+                    state = state,
+                    onDraftChange = onDraftChange,
+                    onSend = onSend,
+                    onStop = onStop,
+                    onAttach = onAttach,
+                    onPicked = onPicked,
+                    onRemoveAttachment = onRemoveAttachment,
+                    onDismissAttachmentNotice = onDismissAttachmentNotice,
+                    onInteraction = onInteraction,
+                )
+            }
+        },
+    ) { chromePadding ->
+        val bottomInset = chromePadding.calculateBottomPadding()
+        LaunchedEffect(bottomInset) {
+            if (state.rows.isNotEmpty() && nearBottomState.value && !transcriptState.isScrollInProgress) {
+                val lastRowIndex = leadingItems +
+                    (if (liveSplit < state.rows.size) liveItems else 0) +
+                    state.rows.lastIndex
+                transcriptState.scrollToItem(lastRowIndex)
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(focus, keyboard) {
+                    detectTapGestures(onTap = { focus.clearFocus(); keyboard?.hide() })
+                },
+        ) {
             LazyColumn(
                 state = transcriptState,
                 modifier = Modifier.fillMaxSize().testTag(BotChatTags.TRANSCRIPT),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    top = HomeMetrics.BLOCK_GAP_PT.dp,
-                    bottom = BotChatMetrics.TRANSCRIPT_BOTTOM_PAD_PT.dp,
+                    top = chromePadding.calculateTopPadding() + HomeMetrics.BLOCK_GAP_PT.dp,
+                    bottom = bottomInset + BotChatMetrics.TRANSCRIPT_BOTTOM_PAD_PT.dp,
                 ),
             ) {
                 if (state.hasMoreHistory) {
-                    item(key = "history-loader") {
+                    item(key = "history-loader", contentType = "history-loader") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -272,7 +354,10 @@ public fun BotChatPage(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             BasicText(
-                                text = if (state.loadingHistory) "正在加载历史" else "向上加载历史",
+                                text = pdshString(
+                                    if (state.loadingHistory) R.string.pdsh_bot_loading_history
+                                    else R.string.pdsh_bot_load_history,
+                                ),
                                 style = LocalUiType.current.caption.copy(
                                     color = tokens.colors.textTertiary),
                             )
@@ -280,7 +365,7 @@ public fun BotChatPage(
                     }
                 }
                 if (state.isEmpty) {
-                    item(key = "empty") {
+                    item(key = "empty", contentType = "empty") {
                         Box(
                             modifier = Modifier
                                 .fillParentMaxHeight(0.90f)
@@ -292,16 +377,16 @@ public fun BotChatPage(
                     }
                 }
                 val liveSplit = visibleLiveSplit.coerceIn(0, visibleRows.size)
-                items(visibleRows.take(liveSplit), key = { it.id }) { row ->
+                items(visibleRows.take(liveSplit), key = { it.id }, contentType = ::botRowContentType) { row ->
                     transcriptRow(row)
                 }
                 state.live?.let { live ->
-                    item(key = "live-turn") {
+                    item(key = "live-turn", contentType = "live-turn") {
                         BotLiveTurnView(live)
                     }
                 }
                 state.streamingText?.takeIf { botAnswerHasContent(it) }?.let { streaming ->
-                    item(key = "live-stream") {
+                    item(key = "live-stream", contentType = "live-stream") {
                         BotAnswerBubble(
                             text = streaming,
                             streaming = true,
@@ -312,37 +397,14 @@ public fun BotChatPage(
                         )
                     }
                 }
-                items(visibleRows.drop(liveSplit), key = { it.id }) { row ->
+                items(visibleRows.drop(liveSplit), key = { it.id }, contentType = ::botRowContentType) { row ->
                     transcriptRow(row)
                 }
-                item(key = "transcript-bottom") { Spacer(Modifier.height(BotChatMetrics.GAP_1_PT.dp)) }
+                item(key = "transcript-bottom", contentType = "transcript-bottom") {
+                    Spacer(Modifier.height(BotChatMetrics.GAP_1_PT.dp))
+                }
             }
         }
-        BotActivityBubbleBand(
-            visible = activityVisible,
-            text = state.activityLine.text,
-            category = state.presence.line?.category,
-            quiet = state.presence.lineIsQuiet,
-            problem = state.presence.lineIsProblem,
-            pageActive = pageActive,
-        )
-        com.phonedsh.ui.surface.LiveVoiceCaptionDock(
-            streamingOutputText = state.streamingText.orEmpty(),
-            modifier = Modifier.padding(horizontal = 12.dp),
-            onOpenTranscript = onOpenTranscript,
-            languageId = languageId,
-        )
-        BotComposer(
-            state = state,
-            onDraftChange = onDraftChange,
-            onSend = onSend,
-            onStop = onStop,
-            onAttach = onAttach,
-            onPicked = onPicked,
-            onRemoveAttachment = onRemoveAttachment,
-            onDismissAttachmentNotice = onDismissAttachmentNotice,
-            onInteraction = onInteraction,
-        )
     }
 
     sourceRow?.let { row ->
@@ -364,10 +426,10 @@ private fun BotHeader(
     onOpenDrawer: (() -> Unit)?,
     onOpenInfo: () -> Unit,
     onConnectDevice: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
     onInteraction: () -> Unit,
 ) {
     val tokens = LocalUiTokens.current
-    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -381,46 +443,22 @@ private fun BotHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onOpenDrawer != null) {
-            Box(
+            PdshFloatingSurfaceButton(
+                onClick = {
+                    onInteraction()
+                    onOpenDrawer()
+                },
+                contentDescription = pdshString(R.string.pdsh_bot_drawer_open),
                 modifier = Modifier
                     .size(HomeMetrics.navButton)
-                    .shadow(
-                        elevation = tokens.shadow.floatingRadius,
-                        shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
-                        spotColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
-                    )
-                    .clip(CircleShape)
-                    .background(tokens.colors.surface)
-                    .clickable(role = Role.Button) {
-                        onInteraction()
-                        onOpenDrawer()
-                    }
-                    .semantics { contentDescription = BotChatCopy.DRAWER_OPEN }
                     .testTag(BotChatTags.DRAWER_OPEN),
-                contentAlignment = Alignment.Center,
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(
-                        BotChatMetrics.DRAWER_STROKE_GAP_PT.dp,
-                    ),
-                    horizontalAlignment = Alignment.Start,
-                ) {
-                    Box(
-                        Modifier
-                            .width(BotChatMetrics.DRAWER_STROKE_LONG_PT.dp)
-                            .height(BotChatMetrics.DRAWER_STROKE_HEIGHT_PT.dp)
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(tokens.colors.primaryButton),
-                    )
-                    Box(
-                        Modifier
-                            .width(BotChatMetrics.DRAWER_STROKE_SHORT_PT.dp)
-                            .height(BotChatMetrics.DRAWER_STROKE_HEIGHT_PT.dp)
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(tokens.colors.primaryButton),
-                    )
-                }
+                PdshIconView(
+                    icon = PdshIcon.CHAT_DRAWER,
+                    size = HomeMetrics.navIcon,
+                    tint = tokens.colors.primaryButton,
+                    contentDescription = null,
+                )
             }
             Spacer(
                 Modifier.width(
@@ -431,157 +469,81 @@ private fun BotHeader(
             Spacer(Modifier.width(HomeMetrics.navPillWidth))
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            Row(
+            PdshFloatingSurfaceButton(
+                onClick = {
+                    onInteraction()
+                    onOpenInfo()
+                },
+                shape = RoundedCornerShape(percent = 50),
+                contentDescription = pdshString(R.string.pdsh_bot_info_open),
                 modifier = Modifier
                     .height(HomeMetrics.navButton)
-                    .shadow(
-                        elevation = tokens.shadow.floatingRadius,
-                        shape = RoundedCornerShape(percent = 50),
-                        ambientColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
-                        spotColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
-                    )
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(tokens.colors.surface)
-                    .clickable(role = Role.Button) {
-                        onInteraction()
-                        onOpenInfo()
-                    }
-                    .semantics { contentDescription = BotChatCopy.INFO_OPEN }
-                    .testTag(BotChatTags.INFO_OPEN)
-                    .padding(
+                    .testTag(BotChatTags.INFO_OPEN),
+            ) {
+                Row(
+                    modifier = Modifier.padding(
                         start = BotChatMetrics.HEADER_NAME_PAD_LEADING_PT.dp,
                         end = BotChatMetrics.HEADER_NAME_PAD_TRAILING_PT.dp,
                     ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
-            ) {
-                fish(
-                    state.presence.fishState,
-                    state.appearance,
-                    state.isMainBot,
-                    BotChatMetrics.HEADER_AVATAR_PT.dp,
-                    !pageActive,
-                    Modifier.size(BotChatMetrics.HEADER_AVATAR_PT.dp),
-                )
-                BasicText(
-                    text = com.phonedsh.ui.bot.state.localizedBotDisplayName(
-                        botId = state.context.botID,
-                        rawName = state.botName,
-                        isEnglish = false,
-                    ),
-                    style = LocalUiType.current.body.copy(
-                        fontSize = BotChatMetrics.HEADER_NAME_SIZE_PT.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = tokens.colors.textPrimary,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Row(
-            modifier = Modifier
-                .size(width = HomeMetrics.navPillWidth, height = HomeMetrics.navButton)
-                .shadow(
-                    elevation = tokens.shadow.floatingRadius,
-                    shape = RoundedCornerShape(percent = 50),
-                    ambientColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
-                    spotColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
-                )
-                .clip(RoundedCornerShape(percent = 50))
-                .background(tokens.colors.surface),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(role = Role.Button) {
-                            onInteraction()
-                            onConnectDevice()
-                        }
-                        .semantics {
-                            contentDescription = if (hasOnlineDevices) {
-                                "连接设备，有在线设备"
-                            } else {
-                                "连接设备"
-                            }
-                        }
-                        .testTag(BotChatTags.CONNECT_DEVICE),
-                    contentAlignment = Alignment.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
                 ) {
-                    PdshIconView(
-                        PdshIcon.DEVICE_RADIO,
-                        BotChatMetrics.HEADER_PILL_ICON_PT.dp,
-                        tokens.colors.primaryButton,
-                        null,
+                    val headerHardwareAvatar = com.phonedsh.ui.icon.LocalBotHardwareAvatarResolver.current(
+                        state.context.botID,
+                        state.botName,
                     )
-                    if (hasOnlineDevices) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(BotChatMetrics.HEADER_DEVICE_DOT_INSET_PT.dp)
-                                .size(BotChatMetrics.HEADER_DEVICE_DOT_PT.dp)
-                                .clip(CircleShape)
-                                .background(tokens.colors.homeSuccess)
-                                .border(
-                                    BotChatMetrics.HEADER_DEVICE_DOT_BORDER_PT.dp,
-                                    tokens.colors.page,
-                                    CircleShape,
-                                ),
+                    if (headerHardwareAvatar != null) {
+                        com.phonedsh.ui.icon.HardwareAvatar(
+                            spec = headerHardwareAvatar,
+                            size = BotChatMetrics.HEADER_AVATAR_PT.dp,
+                            circular = true,
+                        )
+                    } else {
+                        fish(
+                            state.presence.fishState,
+                            state.appearance,
+                            state.isMainBot,
+                            BotChatMetrics.HEADER_AVATAR_PT.dp,
+                            !pageActive,
+                            Modifier.size(BotChatMetrics.HEADER_AVATAR_PT.dp),
                         )
                     }
-                }
-            }
-            Box(Modifier.weight(1f)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(role = Role.Button) { menuOpen = true }
-                        .semantics { contentDescription = "更多" }
-                        .testTag(BotChatTags.HEADER_MENU),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    PdshIconView(
-                        PdshIcon.CHAT_MORE,
-                        BotChatMetrics.HEADER_MENU_ICON_PT.dp,
-                        tokens.colors.primaryButton,
-                        null,
+                    BasicText(
+                        text = state.botName,
+                        style = LocalUiType.current.body.copy(
+                            fontSize = BotChatMetrics.HEADER_NAME_SIZE_PT.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.colors.textPrimary,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    BotUiStrings.format(
-                                        "chat.menu.summary",
-                                        "following" to state.followingCount,
-                                        "attention" to state.needsAttentionCount,
-                                    ),
-                                )
-                            },
-                            onClick = {},
-                            enabled = false,
-                        )
-                        HorizontalDivider()
-                        listOf(
-                            BotChatCopy.MENU_INFO,
-                            BotChatCopy.MENU_MEMORY,
-                            BotChatCopy.MENU_ROUTINES,
-                            BotChatCopy.MENU_APPROVALS,
-                        ).forEach { label ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = {
-                                    menuOpen = false
-                                    onInteraction()
-                                    onOpenInfo()
-                                },
-                            )
-                        }
-                    }
                 }
             }
         }
+        PdshHeaderActionPill(
+            hasOnlineDevices = hasOnlineDevices,
+            onDeviceClick = {
+                onInteraction()
+                onConnectDevice()
+            },
+            onMenuClick = {
+                onInteraction()
+                onOpenSettings?.invoke()
+            },
+            deviceTestTag = BotChatTags.CONNECT_DEVICE,
+            menuTestTag = BotChatTags.HEADER_MENU,
+            leadingIcon = PdshIcon.DEVICE_RADIO,
+            trailingIcon = PdshIcon.CHAT_MORE,
+            leadingContentDescription = pdshString(R.string.pdsh_tab_discover),
+            menuContentDescription = pdshString(R.string.pdsh_settings_title),
+            showOnlineDot = hasOnlineDevices,
+            deviceIconSize = BotChatMetrics.HEADER_PILL_ICON_PT.dp,
+            menuIconSize = BotChatMetrics.HEADER_MENU_ICON_PT.dp,
+            deviceDotSize = BotChatMetrics.HEADER_DEVICE_DOT_PT.dp,
+            deviceDotInset = ChatMetrics.CHAT_DEVICE_STATUS_INSET_PT.dp,
+            deviceDotBorder = BotChatMetrics.HEADER_DEVICE_DOT_BORDER_PT.dp,
+        )
     }
 }
 
@@ -603,24 +565,29 @@ private fun BotEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        fish(
-            state.fishState,
-            state.appearance,
-            state.isMainBot,
-            BotChatMetrics.EMPTY_AVATAR_PT.dp,
-            !pageActive,
-            Modifier.size(BotChatMetrics.EMPTY_AVATAR_PT.dp),
+        val emptyHardwareAvatar = com.phonedsh.ui.icon.LocalBotHardwareAvatarResolver.current(
+            state.context.botID,
+            state.botName,
         )
+        if (emptyHardwareAvatar != null) {
+            com.phonedsh.ui.icon.HardwareAvatar(
+                spec = emptyHardwareAvatar,
+                size = BotChatMetrics.EMPTY_AVATAR_PT.dp,
+                circular = true,
+            )
+        } else {
+            fish(
+                state.fishState,
+                state.appearance,
+                state.isMainBot,
+                BotChatMetrics.EMPTY_AVATAR_PT.dp,
+                !pageActive,
+                Modifier.size(BotChatMetrics.EMPTY_AVATAR_PT.dp),
+            )
+        }
         Spacer(Modifier.height(BotChatMetrics.EMPTY_GAP_PT.dp))
         BasicText(
-            text = BotChatCopy.EMPTY_TITLE.replace(
-                "{name}",
-                com.phonedsh.ui.bot.state.localizedBotDisplayName(
-                    botId = state.context.botID,
-                    rawName = state.botName,
-                    isEnglish = false,
-                ),
-            ),
+            text = pdshString(R.string.pdsh_bot_empty_title, state.botName),
             style = LocalUiType.current.body.copy(
                 fontSize = BotChatMetrics.EMPTY_TITLE_SIZE_PT.sp,
                 lineHeight = BotChatMetrics.EMPTY_TITLE_LINE_PT.sp,
@@ -631,7 +598,7 @@ private fun BotEmptyState(
         )
         Spacer(Modifier.height(BotChatMetrics.EMPTY_GAP_PT.dp))
         BasicText(
-            text = BotChatCopy.EMPTY_BODY,
+            text = pdshString(R.string.pdsh_bot_empty_body),
             style = LocalUiType.current.body.copy(
                 fontSize = BotChatMetrics.EMPTY_BODY_SIZE_PT.sp,
                 lineHeight = BotChatMetrics.EMPTY_BODY_LINE_PT.sp,
@@ -644,6 +611,12 @@ private fun BotEmptyState(
 }
 
 // ---------------------------------------------------------------- transcript
+
+private fun botRowContentType(row: BotRow): String = when {
+    BotAgentCommRendering.presentation(row) != null -> "comm"
+    row.body.type == BotRowBodyType.TEXT -> if (row.role == "user") "text-user" else "text-bot"
+    else -> "card:${row.body.type.name}"
+}
 
 @Composable
 private fun BotTranscriptRow(
@@ -671,7 +644,7 @@ private fun BotTranscriptRow(
     onInteraction: () -> Unit,
     onViewSource: (BotRow) -> Unit,
 ) {
-    val comm = BotAgentCommRendering.presentation(row)
+    val comm = remember(row) { BotAgentCommRendering.presentation(row) }
     when {
         comm != null -> {
             BotAgentCommRow(
@@ -688,11 +661,16 @@ private fun BotTranscriptRow(
         }
         row.body.type == BotRowBodyType.TEXT -> {
             BotMessageContextMenu(row = row, onViewSource = onViewSource) {
-                BotTextRow(row)
+                BotTextRow(
+                    row = row,
+                    modifier = Modifier
+                        .padding(horizontal = HomeMetrics.contentInset)
+                        .padding(vertical = HomeMetrics.BLOCK_GAP_PT.dp / 2),
+                )
             }
         }
         else -> {
-            val card = BotUICardContent.parse(row) ?: return
+            val card = remember(row) { BotUICardContent.parse(row) } ?: return
             BotCardView(
                 row = row,
                 card = card,
@@ -712,6 +690,9 @@ private fun BotTranscriptRow(
                 onOpenManualAdb = onOpenManualAdb,
                 onOpenBleSettings = onOpenBleSettings,
                 onOpenDeviceDiscover = onOpenDeviceDiscover,
+                modifier = Modifier
+                    .padding(horizontal = HomeMetrics.contentInset)
+                    .padding(vertical = HomeMetrics.BLOCK_GAP_PT.dp / 2),
             )
         }
     }
@@ -739,17 +720,26 @@ private fun BotMessageContextMenu(
 }
 
 @Composable
-private fun BotTextRow(row: BotRow) {
+private fun BotTextRow(
+    row: BotRow,
+    modifier: Modifier = Modifier,
+) {
     val tokens = LocalUiTokens.current
     val isUser = row.role == "user"
     val text = (row.body["text"] as? com.phonedsh.agentcore.JsonString)?.value ?: ""
-    val attachments = if (isUser) {
-        com.phonedsh.ui.bot.state.BotUIAttachmentParser.parseList(row.body["attachments"])
-    } else {
-        emptyList()
+    val attachments = remember(row, isUser) {
+        if (isUser) {
+            com.phonedsh.ui.bot.state.BotUIAttachmentParser.parseList(row.body["attachments"])
+        } else {
+            emptyList()
+        }
     }
     if (isUser) {
-        BotContentWidth(ratio = BotChatMetrics.USER_BUBBLE_RATIO, trailing = true) {
+        BotContentWidth(
+            ratio = BotChatMetrics.USER_BUBBLE_RATIO,
+            trailing = true,
+            modifier = modifier,
+        ) {
             Column(
                 modifier = Modifier
                     .background(
@@ -783,7 +773,7 @@ private fun BotTextRow(row: BotRow) {
             }
         }
     } else {
-        BotAnswerBubble(text = text, streaming = false)
+        BotAnswerBubble(text = text, streaming = false, modifier = modifier)
     }
 }
 
@@ -829,7 +819,7 @@ private fun BotUserAttachmentCard(attachment: BotAttachment) {
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                text = "${sizeLabel(attachment.size)} · ${kindLabel(attachment.kind)}",
+                text = "${sizeLabel(attachment.size)} · ${pdshLocalize(kindLabel(attachment.kind))}",
                 style = LocalUiType.current.caption.copy(
                     fontSize = BotChatMetrics.ATTACHMENT_META_SIZE_PT.sp,
                     color = tokens.colors.textSecondary,
@@ -872,9 +862,9 @@ internal fun BotAnswerBubble(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalUiTokens.current
-    BotContentWidth {
+    BotContentWidth(modifier = modifier) {
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .background(
                     tokens.colors.surface,
                     RoundedCornerShape(
@@ -930,18 +920,18 @@ private fun BotComposer(
 ) {
     val tokens = LocalUiTokens.current
     var picking by remember { mutableStateOf(false) }
+    var inputFocused by remember { mutableStateOf(false) }
+    val isExpanded = inputFocused || state.draft.isNotEmpty() || state.draftAttachments.isNotEmpty()
     val canSend = !state.importingAttachments && (state.draft.trim().isNotEmpty() || state.draftAttachments.isNotEmpty())
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(tokens.colors.page)
             .padding(
                 start = HomeMetrics.chromeInset,
                 end = HomeMetrics.chromeInset,
                 top = BotChatMetrics.COMPOSER_TOP_PAD_PT.dp,
                 bottom = BotChatMetrics.COMPOSER_BOTTOM_PAD_PT.dp,
-            )
-            .navigationBarsPadding(),
+            ),
         verticalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
     ) {
         if (state.draftAttachments.isNotEmpty()) {
@@ -949,8 +939,11 @@ private fun BotComposer(
                 modifier = Modifier.fillMaxWidth().height(BotChatMetrics.CHIP_TRAY_HEIGHT_PT.dp),
                 horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_8_PT.dp),
             ) {
-                items(state.draftAttachments) { item ->
-                    val index = state.draftAttachments.indexOf(item)
+                itemsIndexed(
+                    items = state.draftAttachments,
+                    key = { _, item -> item.id },
+                    contentType = { _, _ -> "attachment-chip" },
+                ) { index, item ->
                     BotAttachmentChip(
                         item = item,
                         index = index,
@@ -967,58 +960,55 @@ private fun BotComposer(
             ) {
                 PdshIconView(PdshIcon.WARNING, BotChatMetrics.GAP_12_PT.dp, tokens.colors.pageDanger, null)
                 BasicText(
-                    text = state.attachmentNotice,
+                    text = pdshLocalize(state.attachmentNotice),
                     style = LocalUiType.current.caption.copy(color = tokens.colors.pageDanger),
                     modifier = Modifier.weight(1f),
                     maxLines = 2,
                 )
-                Box(
-                    modifier = Modifier
-                        .size(BotChatMetrics.SETTLEMENT_MIN_HEIGHT_PT.dp)
-                        .clickable(role = Role.Button, onClick = onDismissAttachmentNotice)
-                        .semantics {
-                            contentDescription = BotChatCopy.DISMISS_ATTACHMENT_NOTICE
-                        },
-                    contentAlignment = Alignment.Center,
+                PdshIconButton(
+                    onClick = onDismissAttachmentNotice,
+                    size = BotChatMetrics.SETTLEMENT_MIN_HEIGHT_PT.dp,
+                    contentDescription = pdshLocalize(BotChatCopy.DISMISS_ATTACHMENT_NOTICE),
                 ) {
                     PdshIconView(PdshIcon.CLOSE, BotChatMetrics.GAP_10_PT.dp, tokens.colors.pageDanger, null)
                 }
             }
         }
-        Row(
+        val composerShape = RoundedCornerShape(BotChatMetrics.COMPOSER_RADIUS_PT.dp)
+        val attachDesc = pdshString(R.string.pdsh_bot_attach)
+        val placeholderText = pdshString(R.string.pdsh_bot_input_placeholder, state.botName)
+        val stopDesc = pdshString(R.string.pdsh_bot_stop)
+        val steerDesc = pdshString(R.string.pdsh_bot_steer)
+        val sendDesc = pdshString(R.string.pdsh_bot_send)
+        BotComposerLayout(
+            expanded = isExpanded,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = BotChatMetrics.COMPOSER_MIN_HEIGHT_PT.dp)
+                .animateContentSize(animationSpec = tween(durationMillis = 180))
                 .shadow(
-                    elevation = tokens.shadow.floatingRadius,
-                    shape = RoundedCornerShape(BotChatMetrics.COMPOSER_RADIUS_PT.dp),
-                    ambientColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
-                    spotColor = Color.Black.copy(alpha = tokens.shadow.floatingOpacity),
+                    elevation = tokens.shadow.composerRadius,
+                    shape = composerShape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = tokens.shadow.composerOpacity),
+                    spotColor = Color.Black.copy(alpha = tokens.shadow.composerOpacity),
                 )
-                .clip(RoundedCornerShape(BotChatMetrics.COMPOSER_RADIUS_PT.dp))
+                .clip(composerShape)
                 .background(tokens.colors.surface)
                 .border(
                     BotChatMetrics.HAIRLINE_PT.dp,
                     tokens.colors.borderList,
-                    RoundedCornerShape(BotChatMetrics.COMPOSER_RADIUS_PT.dp),
-                )
-                .padding(
-                    horizontal = BotChatMetrics.COMPOSER_INSET_PT.dp,
-                    vertical = BotChatMetrics.COMPOSER_INSET_PT.dp,
+                    composerShape,
                 ),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(BotChatMetrics.COMPOSER_INPUT_GAP_PT.dp),
         ) {
             Box(
                 modifier = Modifier
                     .size(BotChatMetrics.COMPOSER_CONTROL_PT.dp)
                     .clip(CircleShape)
-                    .background(tokens.colors.userBubble)
                     .clickable(role = Role.Button) {
                         onInteraction()
                         if (onPicked == null) onAttach() else picking = true
                     }
-                    .semantics { contentDescription = BotChatCopy.ATTACH }
+                    .semantics { contentDescription = attachDesc }
                     .testTag(BotChatTags.COMPOSER_ATTACH),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1042,20 +1032,20 @@ private fun BotComposer(
                     onInteraction()
                 },
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = BotChatMetrics.COMPOSER_INPUT_PAD_V_PT.dp)
+                    .onFocusChanged { inputFocused = it.isFocused }
+                    .padding(vertical = 12.dp)
                     .testTag(BotChatTags.COMPOSER_INPUT),
                 textStyle = LocalUiType.current.body.copy(
                     fontSize = HomeMetrics.BODY_SIZE_PT.sp,
                     color = tokens.colors.textPrimary,
                 ),
+                cursorBrush = SolidColor(tokens.colors.textPrimary),
                 maxLines = BotChatMetrics.COMPOSER_MAX_LINES,
                 decorationBox = { inner ->
-                    Box {
+                    Box(contentAlignment = Alignment.CenterStart) {
                         if (state.draft.isEmpty()) {
                             BasicText(
-                                text = BotChatCopy.INPUT_PLACEHOLDER.replace(
-                                    "{name}", state.botName),
+                                text = placeholderText,
                                 style = LocalUiType.current.body.copy(
                                     fontSize = HomeMetrics.BODY_SIZE_PT.sp,
                                     color = tokens.colors.inputPlaceholder,
@@ -1085,9 +1075,9 @@ private fun BotComposer(
                     }
                     .semantics {
                         contentDescription = when {
-                            state.runningTurnID != null && !canSend -> BotChatCopy.STOP
-                            state.runningTurnID != null -> BotChatCopy.STEER
-                            else -> BotChatCopy.SEND
+                            state.runningTurnID != null && !canSend -> stopDesc
+                            state.runningTurnID != null -> steerDesc
+                            else -> sendDesc
                         }
                     }
                     .testTag(
@@ -1118,6 +1108,81 @@ private fun BotComposer(
                         null,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Kimi-style adaptive composer layout (`BUG-AND-741` / `BUG-IOS-327`):
+ * - Collapsed (`!expanded`): compact 52dp single-line capsule (`+` | input | `↑`).
+ * - Expanded (`expanded`, on focus / non-empty draft / attachments): two-row card
+ *   with full-width input on Row 1 and trailing transparent `+` + circular `↑` on Row 2,
+ *   keeping the same 3 children mounted so the keyboard never flickers on focus.
+ */
+@Composable
+private fun BotComposerLayout(
+    expanded: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = content,
+        modifier = modifier,
+    ) { measurables, constraints ->
+        require(measurables.size == 3) { "BotComposerLayout expects attach, input, and action" }
+        val insetPx = BotChatMetrics.COMPOSER_INSET_PT.dp.roundToPx()
+        val controlPx = BotChatMetrics.COMPOSER_CONTROL_PT.dp.roundToPx()
+        val gapPx = BotChatMetrics.COMPOSER_INPUT_GAP_PT.dp.roundToPx()
+        val minHeightPx = BotChatMetrics.COMPOSER_MIN_HEIGHT_PT.dp.roundToPx()
+        val expandedPadHPx = 16.dp.roundToPx()
+        val rowGapPx = 2.dp.roundToPx()
+        val actionGapPx = 6.dp.roundToPx()
+
+        val width = constraints.maxWidth
+        val controlConstraints = Constraints.fixed(controlPx, controlPx)
+        val attachPlaceable = measurables[0].measure(controlConstraints)
+        val sendPlaceable = measurables[2].measure(controlConstraints)
+
+        if (expanded) {
+            val inputWidth = (width - expandedPadHPx * 2).coerceAtLeast(0)
+            val inputPlaceable = measurables[1].measure(
+                Constraints(
+                    minWidth = inputWidth,
+                    maxWidth = inputWidth,
+                    minHeight = 0,
+                    maxHeight = constraints.maxHeight,
+                ),
+            )
+            val actionY = inputPlaceable.height + rowGapPx
+            val height = actionY + controlPx + insetPx
+            layout(width, height) {
+                inputPlaceable.placeRelative(expandedPadHPx, 0)
+                attachPlaceable.placeRelative(insetPx, actionY)
+                sendPlaceable.placeRelative(width - insetPx - controlPx, actionY)
+            }
+        } else {
+            val inputWidth = (width - insetPx * 2 - controlPx * 2 - gapPx * 2).coerceAtLeast(0)
+            val inputPlaceable = measurables[1].measure(
+                Constraints(
+                    minWidth = inputWidth,
+                    maxWidth = inputWidth,
+                    minHeight = 0,
+                    maxHeight = constraints.maxHeight,
+                ),
+            )
+            val height = maxOf(minHeightPx, inputPlaceable.height)
+            val singleLine = inputPlaceable.height <= minHeightPx
+            val controlY = if (singleLine) {
+                (height - controlPx) / 2
+            } else {
+                height - controlPx - insetPx
+            }
+            val inputY = ((height - inputPlaceable.height) / 2).coerceAtLeast(0)
+            layout(width, height) {
+                attachPlaceable.placeRelative(insetPx, controlY)
+                inputPlaceable.placeRelative(insetPx + controlPx + gapPx, inputY)
+                sendPlaceable.placeRelative(width - insetPx - controlPx, controlY)
             }
         }
     }
@@ -1161,22 +1226,18 @@ private fun BotAttachmentChip(
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                text = "${sizeLabel(item.attachment.size)} · ${kindLabel(item.attachment.kind)}",
+                text = "${sizeLabel(item.attachment.size)} · ${pdshLocalize(kindLabel(item.attachment.kind))}",
                 style = LocalUiType.current.caption.copy(
                     fontSize = BotChatMetrics.ATTACHMENT_META_SIZE_PT.sp,
                     color = tokens.colors.textTertiary,
                 ),
             )
         }
-        Box(
-            modifier = Modifier
-                .size(BotChatMetrics.CHIP_REMOVE_TARGET_PT.dp)
-                .clickable(role = Role.Button, onClick = onRemove)
-                .semantics {
-                    contentDescription = BotChatCopy.REMOVE_ATTACHMENT.replace(
-                        "{name}", item.attachment.name)
-                },
-            contentAlignment = Alignment.Center,
+        PdshIconButton(
+            onClick = onRemove,
+            size = BotChatMetrics.CHIP_REMOVE_TARGET_PT.dp,
+            contentDescription = if (pdshIsEnglish()) "Remove attachment ${item.attachment.name}"
+                else BotChatCopy.REMOVE_ATTACHMENT.replace("{name}", item.attachment.name),
         ) {
             PdshIconView(PdshIcon.CLOSE, BotChatMetrics.GAP_10_PT.dp, tokens.colors.textSecondary, null)
         }
@@ -1188,22 +1249,25 @@ private fun BotAttachmentChip(
 @Composable
 private fun BotSourceDialog(row: BotRow, onDismiss: () -> Unit) {
     val tokens = LocalUiTokens.current
-    AlertDialog(
+    PdshAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("好", color = tokens.colors.textPrimary)
+                Text(pdshString(R.string.pdsh_common_ok), color = tokens.colors.textPrimary)
             }
         },
-        title = { Text("消息来源", color = tokens.colors.textPrimary) },
+        title = { Text(pdshString(R.string.pdsh_bot_source_title), color = tokens.colors.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(BotChatMetrics.GAP_4_PT.dp)) {
                 SourceLine("rowID", row.id)
                 SourceLine("botID", row.botID)
-                SourceLine("表面", BotUIRendering.surface(row))
-                SourceLine("序号", "${row.seq} / ${row.updatedSeq}")
-                SourceLine("信任", row.provenance.trust)
-                SourceLine("外部内容", if (row.provenance.tainted) "是" else "否")
+                SourceLine(pdshText("表面", "Surface"), BotUIRendering.surface(row))
+                SourceLine(pdshText("序号", "Sequence"), "${row.seq} / ${row.updatedSeq}")
+                SourceLine(pdshText("信任", "Trust"), row.provenance.trust)
+                SourceLine(
+                    pdshText("外部内容", "External content"),
+                    if (row.provenance.tainted) pdshString(R.string.pdsh_common_yes) else pdshString(R.string.pdsh_common_no),
+                )
                 row.provenance.eventIDs.forEach { eventID ->
                     BasicText(
                         text = eventID,
@@ -1233,15 +1297,15 @@ private fun SourceLine(label: String, value: String) {
 @Composable
 private fun BotDocumentPreview(row: BotRow, onDismiss: () -> Unit) {
     val tokens = LocalUiTokens.current
-    val title = firstString(row.body, "title", "name", "fileName") ?: BotChatCopy.DOCUMENT_TITLE_FALLBACK
+    val title = firstString(row.body, "title", "name", "fileName") ?: pdshLocalize(BotChatCopy.DOCUMENT_TITLE_FALLBACK)
     val content = firstString(row.body, "content", "markdown")
     val summary = firstString(row.body, "summary", "description")
     val path = firstString(row.body, "path", "url")
-    AlertDialog(
+    PdshAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("完成", color = tokens.colors.textPrimary)
+                Text(pdshString(R.string.pdsh_common_done), color = tokens.colors.textPrimary)
             }
         },
         title = { Text(title, color = tokens.colors.textPrimary) },
@@ -1263,7 +1327,7 @@ private fun BotDocumentPreview(row: BotRow, onDismiss: () -> Unit) {
                                 color = tokens.colors.textSecondary),
                         )
                     }
-                    BotFailureRow(BotChatCopy.DOCUMENT_NO_BODY)
+                    BotFailureRow(pdshLocalize(BotChatCopy.DOCUMENT_NO_BODY))
                 }
                 if (path != null) {
                     BasicText(
@@ -1275,6 +1339,93 @@ private fun BotDocumentPreview(row: BotRow, onDismiss: () -> Unit) {
             }
         },
     )
+}
+
+/**
+ * Floating card above the Bot composer when sending is blocked by a missing or
+ * unreadable model provider (aligned with iOS `BUG-IOS-210`).
+ */
+@Composable
+private fun BotModelProviderPromptBanner(
+    prompt: BotModelProviderPrompt,
+    onConfigure: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    val localizedPrompt = PdshStrings.localizeBotPrompt(prompt, pdshIsEnglish())
+    val dismissDesc = pdshString(R.string.pdsh_bot_dismiss_prompt)
+    val cardShape = RoundedCornerShape(BotChatMetrics.CARD_RADIUS_PT.dp)
+    val pillShape = RoundedCornerShape(percent = 50)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HomeMetrics.contentInset)
+            .padding(top = 6.dp, bottom = 6.dp)
+            .clip(cardShape)
+            .background(tokens.colors.surface, cardShape)
+            .border(0.5.dp, tokens.colors.borderList, cardShape)
+            .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+            .testTag(BotChatTags.PROVIDER_PROMPT),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PdshIconView(
+            icon = PdshIcon.CPU,
+            size = 18.dp,
+            tint = tokens.colors.pageWarning,
+            contentDescription = null,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            BasicText(
+                text = localizedPrompt.title,
+                style = type.body.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = tokens.colors.textPrimary,
+                ),
+            )
+            BasicText(
+                text = localizedPrompt.detail,
+                style = type.caption.copy(color = tokens.colors.textSecondary),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(pillShape)
+                .background(tokens.colors.textPrimary, pillShape)
+                .clickable(role = Role.Button, onClick = onConfigure)
+                .padding(horizontal = 14.dp, vertical = 7.dp)
+                .testTag(BotChatTags.PROVIDER_CONFIGURE),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = localizedPrompt.actionTitle,
+                style = type.caption.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = tokens.colors.page,
+                ),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onDismiss)
+                .semantics { contentDescription = dismissDesc }
+                .testTag(BotChatTags.PROVIDER_DISMISS),
+            contentAlignment = Alignment.Center,
+        ) {
+            PdshIconView(
+                icon = PdshIcon.CLOSE,
+                size = 12.dp,
+                tint = tokens.colors.textSecondary,
+                contentDescription = null,
+            )
+        }
+    }
 }
 
 /** Convenience for previews/tests: the page's page-active local provider. */

@@ -94,15 +94,16 @@ internal fun BotCardView(
     onOpenManualAdb: () -> Unit = {},
     onOpenBleSettings: () -> Unit = {},
     onOpenDeviceDiscover: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val settlement = state.settlements[row.id]
     if (settlement != null) {
-        BotContentWidth {
+        BotContentWidth(modifier = modifier) {
             BotCardSettledLine(settlement)
         }
         return
     }
-    BotContentWidth {
+    BotContentWidth(modifier = modifier) {
         when (card.kind) {
             BotUICardKind.QUESTION, BotUICardKind.STEPS -> BotChoiceCardView(
                 row, card, state, onAnswer, onDismiss,

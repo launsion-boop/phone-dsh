@@ -362,14 +362,24 @@ private struct BotApprovalCardView: View {
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    allowOnceButton.frame(maxWidth: .infinity)
-                    alwaysButton.frame(maxWidth: .infinity)
-                    denyButton.frame(maxWidth: .infinity)
+                    if onceOnlyCard {
+                        denyButton.frame(maxWidth: .infinity)
+                        allowOnceButton.frame(maxWidth: .infinity)
+                    } else {
+                        allowOnceButton.frame(maxWidth: .infinity)
+                        alwaysButton.frame(maxWidth: .infinity)
+                        denyButton.frame(maxWidth: .infinity)
+                    }
                 }
                 VStack(spacing: 8) {
-                    allowOnceButton
-                    alwaysButton
-                    denyButton
+                    if onceOnlyCard {
+                        allowOnceButton
+                        denyButton
+                    } else {
+                        allowOnceButton
+                        alwaysButton
+                        denyButton
+                    }
                 }
             }
             .disabled(busy)
@@ -392,7 +402,8 @@ private struct BotApprovalCardView: View {
         }
     }
 
-    /// No standing or session scope is offered: the card has "允许" and "拒绝" only.
+    /// No standing or session scope is offered: the card has "拒绝" (left, secondary)
+    /// and "允许" (right, emphasized primary accent) only.
     private var onceOnlyCard: Bool { standingScope == nil && offeredScope != "session" }
 
     private var allowOnceButton: some View {
@@ -400,11 +411,14 @@ private struct BotApprovalCardView: View {
             model.decide(row: row, decision: .allowOnce)
         } label: {
             HStack(spacing: 5) {
-                if busy { ProgressView().tint(HomeSpec.textPrimary) }
+                if busy { ProgressView().tint(onceOnlyCard ? theme.buttonInk : HomeSpec.textPrimary) }
                 Text(onceOnlyCard ? "允许" : "允许一次").lineLimit(1).minimumScaleFactor(0.8)
             }
         }
-        .buttonStyle(BotCardButtonStyle(kind: .secondary))
+        .buttonStyle(BotCardButtonStyle(
+            kind: onceOnlyCard ? .primary : .secondary,
+            tint: onceOnlyCard ? theme.accent : nil
+        ))
         .accessibilityIdentifier("bot.approval.once")
     }
 

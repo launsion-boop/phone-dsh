@@ -10,6 +10,7 @@
 // its callback is invoked and no library overlay is opened.
 package com.phonedsh.ui.bot.page
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +34,8 @@ import com.phonedsh.ui.bot.state.BotInfoIntent
 import com.phonedsh.ui.bot.state.BotInfoModelState
 import com.phonedsh.ui.bot.state.BotRosterEntry
 import com.phonedsh.ui.bot.state.BotUiContext
+import com.phonedsh.ui.nav.PdshRecessedNavContainer
+import com.phonedsh.ui.nav.PdshRevealSide
 import com.phonedsh.ui.page.PageFrame
 
 /** Test ids for the surfaces this layer owns rather than a K5b page. */
@@ -136,52 +139,81 @@ public fun BotPageLayer(
         }
     }
 
-    Box(modifier.fillMaxSize()) {
-        content(openDrawer, openInfo)
+    @Composable
+    fun renderChatAndOverlays() {
+        Box(Modifier.fillMaxSize()) {
+            content(openDrawer, openInfo)
 
-        when (overlay) {
-            BotPageOverlay.NONE -> Unit
-            BotPageOverlay.DRAWER -> BotDrawer(
-                entries = botRoster,
-                selection = botContext.botID,
-                onIntent = { intent ->
-                    when (intent) {
-                        BotDrawerIntent.Close -> overlay = BotPageOverlay.NONE
-                        is BotDrawerIntent.Appearance -> overlay = BotPageOverlay.APPEARANCE
-                        else -> onBotDrawerIntent(intent)
-                    }
-                },
-                fish = fish,
-                isOpen = true,
-            )
-            BotPageOverlay.INFO -> com.phonedsh.ui.sheet.PdshSheet(
-                pageId = "botInfo",
-                innerNavigation = com.phonedsh.ui.sheet.SheetInnerNavigation(infoBack::consume),
-                chrome = com.phonedsh.ui.sheet.SheetChrome.HomeSheet,
-                onDismissRequest = { overlay = BotPageOverlay.NONE },
-            ) {
-                BotInfoPage(
-                    profileName = botContext.botName,
-                    backLevel = infoBack,
-                    readPresence = readBotPresence?.let { read -> { read(botContext.botID) } },
-                    state = botInfoState,
+            when (overlay) {
+                BotPageOverlay.NONE, BotPageOverlay.DRAWER -> Unit
+                BotPageOverlay.INFO -> com.phonedsh.ui.sheet.PdshSheet(
+                    pageId = "botInfo",
+                    innerNavigation = com.phonedsh.ui.sheet.SheetInnerNavigation(infoBack::consume),
+                    chrome = com.phonedsh.ui.sheet.SheetChrome.HomeSheet,
+                    onDismissRequest = { overlay = BotPageOverlay.NONE },
+                ) {
+                    BotInfoPage(
+                        profileName = botContext.botName,
+                        backLevel = infoBack,
+                        readPresence = readBotPresence?.let { read -> { read(botContext.botID) } },
+                        state = botInfoState,
+                        appearance = botAppearance,
+                        isMainBot = botIsMainBot,
+                        onIntent = onBotInfoIntent,
+                        fish = fish,
+                        onAppearanceIntent = onBotAppearanceIntent,
+                        botDescription = botDescription,
+                        onBack = { overlay = BotPageOverlay.NONE },
+                    )
+                }
+                BotPageOverlay.APPEARANCE -> AppearanceOverlay(
                     appearance = botAppearance,
                     isMainBot = botIsMainBot,
-                    onIntent = onBotInfoIntent,
                     fish = fish,
-                    onAppearanceIntent = onBotAppearanceIntent,
-                    botDescription = botDescription,
-                    onBack = { overlay = BotPageOverlay.NONE },
+                    onIntent = onBotAppearanceIntent,
+                    onClose = { overlay = BotPageOverlay.NONE },
                 )
             }
-            BotPageOverlay.APPEARANCE -> AppearanceOverlay(
-                appearance = botAppearance,
-                isMainBot = botIsMainBot,
-                fish = fish,
-                onIntent = onBotAppearanceIntent,
-                onClose = { overlay = BotPageOverlay.NONE },
-            )
         }
+    }
+
+    if (hostOnOpenDrawer != null) {
+        Box(modifier.fillMaxSize()) {
+            renderChatAndOverlays()
+        }
+    } else {
+        BackHandler(enabled = active && overlay == BotPageOverlay.DRAWER) {
+            overlay = BotPageOverlay.NONE
+        }
+        PdshRecessedNavContainer(
+            revealedSide = if (active && overlay == BotPageOverlay.DRAWER) PdshRevealSide.LEFT else PdshRevealSide.NONE,
+            onRevealedSideChange = { next ->
+                overlay = if (next == PdshRevealSide.LEFT) BotPageOverlay.DRAWER else BotPageOverlay.NONE
+            },
+            modifier = modifier.fillMaxSize(),
+            gesturesEnabled = active && overlay != BotPageOverlay.INFO && overlay != BotPageOverlay.APPEARANCE,
+            snapHidden = !active || overlay == BotPageOverlay.APPEARANCE,
+            leftUnderContent = { dismiss ->
+                BotDrawer(
+                    entries = botRoster,
+                    selection = botContext.botID,
+                    isOpen = active && overlay == BotPageOverlay.DRAWER,
+                    recessed = true,
+                    handleBack = false,
+                    fish = fish,
+                    onClose = dismiss,
+                    onIntent = { intent ->
+                        when (intent) {
+                            BotDrawerIntent.Close -> dismiss()
+                            is BotDrawerIntent.Appearance -> overlay = BotPageOverlay.APPEARANCE
+                            else -> onBotDrawerIntent(intent)
+                        }
+                    },
+                )
+            },
+            rightUnderContent = {},
+            chatContent = { renderChatAndOverlays() },
+        )
     }
 }
 

@@ -215,7 +215,7 @@ public fun AboutPage(
     onOpenDeveloper: (() -> Unit)? = null,
 ) {
     SettingsSubPageFrame(
-        title = UiStrings.ABOUT,
+        title = com.phonedsh.ui.i18n.pdshText("关于 DSH Bot", "About DSH Bot"),
         backGlyph = PAGE_BACK_GLYPH,
         showSheetHandle = false,
         onBack = onBack,
@@ -259,7 +259,7 @@ public fun AboutPage(
                                 .testTag("pdsh.about.brand-logo"),
                         )
                         BasicText(
-                            text = "Phone DSH",
+                            text = "DSH Bot",
                             style = type.pageTitle.copy(
                                 fontSize = HomeMetrics.NAV_TITLE_SIZE_PT.sp,
                                 fontWeight = FontWeight.SemiBold,

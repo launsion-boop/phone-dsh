@@ -66,8 +66,11 @@
 package com.phonedsh.ui.surface
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -76,6 +79,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -127,11 +131,19 @@ public fun GlassPill(
     // resolver here, so render the nearest reviewed control surface explicitly.
     val fill = tokens.colors.selector
     val ink = if (enabled) tokens.colors.textPrimary else tokens.colors.textTertiary
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressIndication = LocalIndication.current
     Row(
         modifier = modifier
             .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .semantics { contentDescription = accessibilityLabel ?: label },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
@@ -140,6 +152,7 @@ public fun GlassPill(
             modifier = Modifier
                 .clip(shape)
                 .background(fill, shape)
+                .indication(interactionSource, pressIndication)
                 .padding(
                     horizontal = tokens.spacing.cardInset,
                     vertical = tokens.spacing.badgeInsetV,

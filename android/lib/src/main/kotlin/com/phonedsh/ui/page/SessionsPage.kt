@@ -2294,19 +2294,18 @@ internal fun pinnedFirst(
     return sessions.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
 }
 
-/** One Chinese relative time, the same thresholds as the iOS baseline. */
-public fun relativeTime(updatedAtMs: Long, nowMs: Long, zone: ZoneId): String {
-    val delta = nowMs - updatedAtMs
-    return when {
-        delta < MINUTE_MS -> UiStrings.JUST_NOW
-        delta < HOUR_MS -> UiStrings.MINUTES_AGO.format(delta / MINUTE_MS)
-        delta < DAY_MS -> UiStrings.HOURS_AGO.format(delta / HOUR_MS)
-        else -> {
-            val date = Instant.ofEpochMilli(updatedAtMs).atZone(zone)
-            UiStrings.MONTH_DAY.format(date.monthValue, date.dayOfMonth)
-        }
-    }
-}
+/** Locale-aware relative time using the iOS baseline thresholds. */
+public fun relativeTime(
+    updatedAtMs: Long,
+    nowMs: Long,
+    zone: ZoneId,
+    languageId: String? = null,
+): String = com.phonedsh.ui.i18n.PdshStrings.formatRelativeTime(
+    updatedAtMs = updatedAtMs,
+    nowMs = nowMs,
+    zone = zone,
+    languageId = languageId,
+)
 
 /** The row label for a run status; the baseline only renders RUNNING. */
 internal val SessionRunStatus.label: String

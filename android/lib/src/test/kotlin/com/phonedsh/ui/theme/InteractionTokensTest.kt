@@ -76,7 +76,6 @@ class InteractionTokensTest {
         assertColorRef(json.obj("background"), UiTokenData.sheet.background)
         assertEquals(json.paramText("backgroundClear"), UiTokenData.sheet.backgroundClear.spec)
         assertMeasured(json.obj("cornerRadiusDefault"), UiTokenData.sheet.cornerRadiusDefault)
-        assertEquals(json.paramNumber("cornerRadiusConnector"), UiTokenData.sheet.cornerRadiusConnector.value, 0f)
         assertEquals(json.paramNumber("cornerRadiusCatalog"), UiTokenData.sheet.cornerRadiusCatalog.value, 0f)
         assertMeasured(json.obj("presentMotion"), UiTokenData.sheet.presentMotion)
         assertMeasured(json.obj("dismissMotion"), UiTokenData.sheet.dismissMotion)
@@ -193,7 +192,7 @@ class InteractionTokensTest {
         assertTrue("chatSessions must carry a note", note != null)
         assertTrue(note!!.startsWith("debug-only:"))
         assertTrue(note.contains("PDSH_DEBUG_SHEET=sessions"))
-        assertTrue(note.contains("ChatPage.swift:905"))
+        assertTrue(note.contains("ChatPage.swift:964"))
         assertNull(UiTokenData.sheet.pageDetents.single { it.id == "settings" }.note)
     }
 

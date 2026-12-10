@@ -23,16 +23,16 @@
 
 | 鍵 | 值 | 說明 |
 |---|---|---|
-| `width` | `geometry.drawerWidth` | 抽屜寬 320pt，`scalesWith: null` |
-| `panelTrailingRadius` | `radius.drawerTrailing` | 右側上下圓角 22 |
-| `shadow` | `shadows.drawer` | opacity 0.12 / radius 20 / x 6 / y 0 |
-| `openMotion` | `motion.drawerOpen` | 280ms easeInOut once |
-| `closeMotion` | `motion.drawerClose` | 220ms easeInOut once |
-| `settleMotion` | `motion.drawerClose` | 未過門檻以 220ms 彈回 |
-| `closedOverhang` | 32pt | 關閉時 x = −(width + 32)，陰影一併出屏 |
-| `scrimMaxOpacity` | 0.28 opacity | 黑色遮罩最大不透明度 |
+| `width` | `geometry.shellSidebarMaxWidth` | 下沉殼層左側抽屜最大展開寬 288pt，`scalesWith: null` |
+| `panelTrailingRadius` | `radius.drawerTrailing` | 寬屏/獨立面板右側上下圓角 22（下沉態上浮對話頁為 `geometry.shellCornerRadius` 26） |
+| `shadow` | `shadows.drawer` | opacity 0.10 / radius 26 / x -6 / y 4（`HomeSpec.swift:604`） |
+| `openMotion` | `motion.drawerOpen` | 340ms shellOpen once（cubic-bezier(0.20, 0.92, 0.28, 1.0)） |
+| `closeMotion` | `motion.drawerClose` | 280ms shellClose once（cubic-bezier(0.25, 0.95, 0.32, 1.0)） |
+| `settleMotion` | `motion.drawerClose` | 未過門檻或鬆手彈簧回彈上限 280ms（`NativeShell.swift:835`） |
+| `closedOverhang` | 28pt | 出屏位移額外富餘 28pt，陰影一併出屏（`NativeShell.swift:163`） |
+| `scrimMaxOpacity` | 0.16 opacity | 上浮對話頁露邊遮罩最大不透明度（`HomeSpec.swift:216`） |
 | `dragMinimumDistance` | 12pt | 起拖最小歐氏距離 |
-| `closeThreshold` | 0.5 widthFraction | `valueLiteral: "-drawerWidth / 2"` |
+| `closeThreshold` | 0.36 widthFraction | 回拖超過 36%（展開保留門檻 64%，`valueLiteral: "sidebarMaxX * 0.36"`）即收起 |
 | `velocityProjection` | 0.25s | 速度投影，`needsDeviceMeasure: true` |
 
 共享 golden：`golden/drawer-gesture.golden.json`（`release` / `follow` / `minimumDistance` / `scrim` 四組，浮點比較容差 1e-9）。
@@ -51,12 +51,12 @@
    `.homeSheetChrome()` 為出處，且同一 `.sheet` body 內沒有 `.presentationDetents`；其他列必須以 `.presentationDetents(` 為出處。
    未列出的 sheet 一律 `default`。
 3. `.medium` 的螢幕佔比由系統決定（`mediumFraction`，`needsDeviceMeasure: true`）；不得寫死高度或比例。
-4. grabber：`homeSheetChrome()`（`HomeSpec.swift:213`）與 ConnectorsPage（`ConnectorsPage.swift:107`）可見；
+4. grabber：`homeSheetChrome()`（`HomeSpec.swift:498`）可見；
    子代理目錄顯式隱藏（`NativeSubagentCatalogSheet.swift:434`）；其餘跟系統默認（隱藏）。
-5. 背景：`homeSheetChrome()` 與 ConnectorsPage 用 `colors.page`（`HomeSpec.swift:214`、`ConnectorsPage.swift:108`）；
+5. 背景：`homeSheetChrome()` 用 `colors.page`（`HomeSpec.swift:499`）；
    子代理目錄用 `Color.clear`（`NativeSubagentCatalogSheet.swift:435`）；其餘系統默認。
-6. 圓角：ConnectorsPage 32（`ConnectorsPage.swift:109`）；子代理目錄 16（`NativeParityTokens.swift:114` 的 `radiusLG`）；
-   其餘系統默認，源碼不可讀，標 `needsDeviceMeasure: true`，不得猜。
+6. 圓角：子代理目錄 16（`NativeParityTokens.swift:114` 的 `radiusLG`）；
+   其餘系統默認，源碼不可讀，標 `needsDeviceMeasure: true`，不得猜。（舊 `ConnectorsPage` sheet 32pt 圓角已隨雙分段發現頁改 push 於 `PC-20261202-p09-recessed-shell-and-discover` 退役。）
 7. 彈出與收起動效由系統提供（`presentMotion` / `dismissMotion`，`needsDeviceMeasure: true`）；源碼沒有自訂 transition。
    Android 用平台 bottom sheet 動效，不自創時長；曲線與時長待真機量測。
 8. 鍵盤：sheet 內容由系統避讓（resize / 推擠），app 沒有自訂 keyboard avoidance，也沒有
@@ -71,9 +71,9 @@
 | `mediumFraction` | 系統比例，`needsDeviceMeasure` | 系統 API，源碼不可讀 |
 | `detentSets` | `default` / `medium` / `medium+large` / `large` 四組 | 四個站點，見 tokens |
 | `pageDetents` | 20 個頁面 id：13 個顯式 detent 頁面 + 7 個 default `homeSheetChrome()` 頁面 → detent 組 | 13 個 `.presentationDetents` 站點 |
-| `grabberVisible` / `grabberHidden` | 可見 / 隱藏 | `HomeSpec.swift:213` / `NativeSubagentCatalogSheet.swift:434` |
-| `background` / `backgroundClear` | `colors.page` / `Color.clear` | `HomeSpec.swift:214` / `NativeSubagentCatalogSheet.swift:435` |
-| `cornerRadiusConnector` / `cornerRadiusCatalog` / `cornerRadiusDefault` | 32 / 16 / 系統 | `ConnectorsPage.swift:109` / `NativeParityTokens.swift:114` / 系統 |
+| `grabberVisible` / `grabberHidden` | 可見 / 隱藏 | `HomeSpec.swift:498` / `NativeSubagentCatalogSheet.swift:434` |
+| `background` / `backgroundClear` | `colors.page` / `Color.clear` | `HomeSpec.swift:499` / `NativeSubagentCatalogSheet.swift:435` |
+| `cornerRadiusCatalog` / `cornerRadiusDefault` | 16 / 系統 | `NativeParityTokens.swift:114` / 系統 |
 | `presentMotion` / `dismissMotion` | 系統，`needsDeviceMeasure` | 系統 API |
 
 `chatSessions` 是 debug-only：只由 DEBUG 的 `PDSH_DEBUG_SHEET=sessions` 鉤子（`ChatPage.swift:922`）打開，產品沒有路由使用這個 id；Android 抽屜推送的 SessionsPage 不是這個 sheet。
@@ -94,7 +94,7 @@
 4. `kind`：`action` 執行動作；`share` 走系統 share sheet（不註冊外部分享目標、不做深鏈）；`info` 是不可點的說明列
    （`botRow` 最後一個 Bot 用）。
 5. 狀態相關的標籤：`botRow` 的「隱藏」在已隱藏時顯示「取消隱藏」，`altLabel` 是另一個字面值。
-6. 預覽：11 個站點全部是無參 `.contextMenu` 閉包，沒有自訂 preview；iOS 的系統預覽是平台 chrome，
+6. 預覽：13 個站點全部是無參 `.contextMenu` 閉包，沒有自訂 preview；iOS 的系統預覽是平台 chrome，
    Android 不要求等價預覽，但選單必須錨定在被按的 row 上。
 7. 關閉：選擇一項、點外面、系統返回都關閉選單；一次只執行一次動作。選單關閉後才執行動作，
    Android 也必須先關選單再改底層狀態。
@@ -110,10 +110,12 @@
 | `assistantBody` | `ChatPage.swift:4390` | 複製全文（hasText） |
 | `disclosurePayload` | `ChatPage.swift:5683` | 複製事件數據 |
 | `botLink` | `BotWorkCardView.swift:228` | 打開鏈接；複製鏈接 |
-| `botRow` | `BotDrawer.swift:341` | 改名；外觀；設為主 Bot（notMainBot）；隱藏／取消隱藏；分隔線；刪除 Bot（destructive，notLastBot）或「這是最後一個 Bot，不能刪除。」（info，lastBot） |
+| `botRow` | `BotDrawer.swift:395` | 重命名；修改外觀；設為主 Bot（notMainBot）；隱藏／取消隱藏；分隔線；刪除 Bot（destructive，notLastBot）或「這是最後一個 Bot，不能刪除。」（info，lastBot） |
 | `botMessageRow` | `BotChatPage.swift:1254` | 複製；查看來源 |
-| `hostAddress` | `NativeShell.swift:643` | 刪除這個地址（destructive） |
-| `sessionsRow` | `SessionsPage.swift:612` | 重命名會話；歸檔會話 |
+| `hostAddress` | `NativeShell.swift:1045` | 刪除這個地址（destructive） |
+| `sessionsRow` | `SessionsPage.swift:618` | 重命名會話；歸檔會話 |
+| `providerPresetPill` | `ModelProviderSettingsPage.swift:341` | 删除服务（destructive，hasSavedProfile） |
+| `providerCustomPill` | `ModelProviderSettingsPage.swift:362` | 删除服务（destructive） |
 
 ## 4. Push 與返回
 

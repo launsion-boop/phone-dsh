@@ -13,7 +13,7 @@
   "source": {
     "file": "FilesPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/FilesPage.swift",
-    "lines": 215,
+    "lines": 218,
     "structLine": 9,
     "renderedFrom": [
       "body",
@@ -28,7 +28,7 @@
   },
   "sections": [
     {
-      "id": "section-110",
+      "id": "section-113",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -38,7 +38,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "navigation-112",
+          "id": "navigation-115",
           "label": null,
           "labelExpr": "folder",
           "kind": "navigation",
@@ -48,13 +48,13 @@
           "destination": "FilesPage",
           "writes": false,
           "condition": null,
-          "provenance": "FilesPage.swift:112",
+          "provenance": "FilesPage.swift:115",
           "anchor": "NavigationLink {",
           "extraction": "manual",
           "collection": "folders, id: \\.self"
         },
         {
-          "id": "action-120",
+          "id": "action-123",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -64,25 +64,25 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "FilesPage.swift:120",
+          "provenance": "FilesPage.swift:123",
           "anchor": "Button {",
           "extraction": "manual",
           "collection": "children"
         }
       ],
-      "provenance": "FilesPage.swift:110",
+      "provenance": "FilesPage.swift:113",
       "anchor": "Section(fileGroupTitle) {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "folder",
-        "provenance": "FilesPage.swift:112"
+        "provenance": "FilesPage.swift:115"
       }
     }
   ],
   "actions": [
     {
-      "id": "navigation-112",
+      "id": "navigation-115",
       "label": null,
       "labelExpr": "folder",
       "kind": "navigation",
@@ -91,12 +91,12 @@
       "writes": false,
       "destination": "FilesPage",
       "condition": null,
-      "provenance": "FilesPage.swift:112",
+      "provenance": "FilesPage.swift:115",
       "anchor": "NavigationLink {",
       "extraction": "manual"
     },
     {
-      "id": "button-120",
+      "id": "button-123",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -105,7 +105,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "FilesPage.swift:120",
+      "provenance": "FilesPage.swift:123",
       "anchor": "Button {",
       "extraction": "manual",
       "labelAlternatives": [],
@@ -149,8 +149,8 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "FilesPage.swift:68",
-      "anchor": "Button(NativeText(\"完成\", \"Done\")) { showingDemo = false }.fontWeight(.semibold)",
+      "provenance": "FilesPage.swift:71",
+      "anchor": ".accessibilityLabel(NativeText(\"完成\", \"Done\"))",
       "extraction": "syntax",
       "presents": "sheet-60"
     },
@@ -164,7 +164,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "FilesPage.swift:77",
+      "provenance": "FilesPage.swift:80",
       "anchor": "Label(NativeText(\"3D 示例\", \"3D Example\"), systemImage: \"cube\")",
       "extraction": "syntax"
     },
@@ -217,7 +217,7 @@
       ],
       "span": [
         60,
-        73
+        76
       ],
       "provenance": "FilesPage.swift:60",
       "anchor": ".sheet(isPresented: $showingDemo) {",
@@ -232,13 +232,13 @@
         {
           "renders": "还没有文件",
           "when": "model.files.isEmpty",
-          "provenance": "FilesPage.swift:99",
+          "provenance": "FilesPage.swift:102",
           "anchor": "Text(NativeText(\"还没有文件\", \"No Files Yet\"))"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 110",
+          "renders": "untitled section at 113",
           "when": null,
           "provenance": "FilesPage.swift:9",
           "anchor": "struct FilesPage: View {",

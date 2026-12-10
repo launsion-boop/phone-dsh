@@ -7,7 +7,6 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,7 +14,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.phonedsh.bot.attachments.BotAttachment
 import com.phonedsh.bot.attachments.BotAttachmentPolicy
+import com.phonedsh.lib.R
 import com.phonedsh.ui.bot.driver.BotDraftAttachment
+import com.phonedsh.ui.i18n.pdshString
+import com.phonedsh.ui.theme.LocalUiTokens
+import com.phonedsh.ui.theme.PdshDropdownMenu
+import com.phonedsh.ui.theme.pdshMenuItemColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,15 +61,25 @@ internal fun BotAttachmentMenu(
         ActivityResultContracts.PickMultipleVisualMedia(BotAttachmentPolicy.MAX_COUNT), accept,
     )
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), accept)
-    DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
-        DropdownMenuItem(text = { Text("照片") }, onClick = {
-            dismiss()
-            photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        })
-        DropdownMenuItem(text = { Text("文件") }, onClick = {
-            dismiss()
-            documents.launch(arrayOf("*/*"))
-        })
+    val tokens = LocalUiTokens.current
+    val itemColors = pdshMenuItemColors(tokens)
+    PdshDropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+        DropdownMenuItem(
+            text = { Text(pdshString(R.string.pdsh_bot_attach_photos)) },
+            colors = itemColors,
+            onClick = {
+                dismiss()
+                photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(pdshString(R.string.pdsh_bot_attach_files)) },
+            colors = itemColors,
+            onClick = {
+                dismiss()
+                documents.launch(arrayOf("*/*"))
+            },
+        )
     }
 }
 

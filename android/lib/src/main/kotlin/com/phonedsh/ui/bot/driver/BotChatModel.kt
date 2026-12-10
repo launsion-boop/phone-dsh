@@ -221,6 +221,8 @@ public data class BotChatSnapshot(
     public val awaitingTurn: Boolean,
     public val scrollRequestID: String?,
     public val importingAttachments: Boolean = false,
+    /** Shown when an interactive send is blocked because no usable model provider is configured. */
+    public val modelProviderPrompt: BotModelProviderPrompt? = null,
 ) {
     /** True when the message area has no content (`bot.chat.empty`). */
     public val isEmpty: Boolean
@@ -258,6 +260,7 @@ public class BotChatModel(
     botName: String = context.botName,
     appearance: BotFishAppearance = BotFishAppearance.CLASSIC,
     isMainBot: Boolean = false,
+    private val modelProviderPromptProvider: (() -> BotModelProviderPrompt?)? = null,
 ) {
     private var transcript: BotTranscriptState = BotTranscriptState(
         rows = initialRows.sortedBy { it.seq },
@@ -283,6 +286,7 @@ public class BotChatModel(
     private var idleSleeping: Boolean = false
     private var reaction: com.phonedsh.ui.bot.state.BotFishReaction? = null
     private var deepLinkError: String? = null
+    private var modelProviderPrompt: BotModelProviderPrompt? = null
     private var draft: String = ""
     private val draftAttachments: MutableList<BotDraftAttachment> = mutableListOf()
     private var attachmentNotice: String? = null
@@ -386,6 +390,7 @@ public class BotChatModel(
         pageActive = active
         if (active) {
             start()
+            refreshModelProviderPrompt()
             if (transcript.runtimeNotice != null) armNoticeExpiry()
             if (awaitingTurn) markAwaitingTurn()
             scheduleIdleSleep()
@@ -483,6 +488,46 @@ public class BotChatModel(
         tick()
     }
 
+    /**
+     * Checks model provider readiness before sending an interactive user message.
+     * Returns `false` and publishes [modelProviderPrompt] when no usable provider
+     * is configured (preserving draft and attachments); clears any stale prompt
+     * and returns `true` when ready.
+     */
+    public fun ensureModelProviderReadyForSend(): Boolean {
+        val prompt = modelProviderPromptProvider?.invoke()
+        if (prompt != null) {
+            modelProviderPrompt = prompt
+            tick()
+            return false
+        }
+        if (modelProviderPrompt != null) {
+            modelProviderPrompt = null
+            tick()
+        }
+        return true
+    }
+
+    /** Dismisses an active provider-setup prompt without clearing the draft. */
+    public fun dismissModelProviderPrompt() {
+        if (modelProviderPrompt == null) return
+        modelProviderPrompt = null
+        tick()
+    }
+
+    /**
+     * Re-evaluates an already visible provider prompt after settings or account
+     * changes. Never flashes a prompt passively before a send attempt.
+     */
+    public fun refreshModelProviderPrompt() {
+        if (modelProviderPrompt == null) return
+        val next = modelProviderPromptProvider?.invoke()
+        if (next != modelProviderPrompt) {
+            modelProviderPrompt = next
+            tick()
+        }
+    }
+
     /** Sends the current draft and attachments as one `chat` action. */
     public fun send() {
         if (importingAttachments) return
@@ -491,6 +536,8 @@ public class BotChatModel(
             send(draft, picked.map { it.attachment })
             return
         }
+        if (draft.trim().isEmpty() && picked.isEmpty()) return
+        if (!ensureModelProviderReadyForSend()) return
         val importer = driver as? BotDraftImporter ?: return
         noteInteraction()
         clearRuntimeNotice()
@@ -526,6 +573,7 @@ public class BotChatModel(
     public fun send(text: String, attachments: List<BotAttachment> = emptyList()) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() && attachments.isEmpty()) return
+        if (!ensureModelProviderReadyForSend()) return
         noteInteraction()
         clearRuntimeNotice()
         draft = ""
@@ -560,6 +608,7 @@ public class BotChatModel(
             ),
             streaming = false,
             createdAt = clock(),
+            chatActionNonce = nonce,
         )
         upsertRow(local)
 
@@ -589,6 +638,7 @@ public class BotChatModel(
         if (message.trim().isEmpty()) return
         val progress = checklistProgress[rowID]
         if (progress?.sent == true || progress?.sending == true) return
+        if (!ensureModelProviderReadyForSend()) return
         checklistProgress[rowID] = BotChecklistProgress(done, total, sending = true, sent = false)
         pendingChecklist = ChecklistSend(rowID, done, total)
         send(text = message)
@@ -845,6 +895,7 @@ public class BotChatModel(
             runningTurnID = runningTurnID,
             awaitingTurn = awaitingTurn,
             scrollRequestID = scrollRequestID,
+            modelProviderPrompt = modelProviderPrompt,
         )
     }
 
@@ -1061,8 +1112,20 @@ public class BotChatModel(
             val eventID = result.eventIDOrNull
             if (eventID != null) {
                 if (localRowID != null) {
-                    replaceRow(localRowID) { row ->
-                        row.copy(provenance = row.provenance.copy(eventIDs = listOf(eventID)))
+                    val alreadyProjected = transcript.rows.any { candidate ->
+                        !candidate.id.startsWith(BotTranscriptState.LOCAL_PREFIX) && (
+                            eventID in candidate.provenance.eventIDs ||
+                                (action.nonce.isNotEmpty() && candidate.chatActionNonce == action.nonce)
+                            )
+                    }
+                    if (alreadyProjected) {
+                        transcript = transcript.copy(
+                            rows = transcript.rows.filterNot { it.id == localRowID },
+                        )
+                    } else {
+                        replaceRow(localRowID) { row ->
+                            row.copy(provenance = row.provenance.copy(eventIDs = listOf(eventID)))
+                        }
                     }
                 }
                 val decision = action.decision

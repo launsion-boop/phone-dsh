@@ -110,6 +110,8 @@ public fun ThinkingPill(
     // The tag sits on the merged header (see ToolRow). The disclosure owns the
     // tap; a pill with no source keeps the local disabled row because
     // `PdshDisclosure` cannot express `enabled = false` (component gap).
+    val thinkingTitle = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.THINKING)
+    val expandedDesc = com.phonedsh.ui.i18n.pdshLocalize(if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED)
     val header: @Composable () -> Unit = {
         Row(
             modifier = Modifier
@@ -123,8 +125,8 @@ public fun ThinkingPill(
                     },
                 )
                 .semantics(mergeDescendants = true) {
-                    stateDescription = if (expanded) UiStrings.EXPANDED else UiStrings.COLLAPSED
-                    contentDescription = if (showsSummary) "${UiStrings.THINKING} · $summary" else UiStrings.THINKING
+                    stateDescription = expandedDesc
+                    contentDescription = if (showsSummary) "$thinkingTitle · $summary" else thinkingTitle
                 }
                 .testTag(UiTags.THINKING_PILL),
             verticalAlignment = Alignment.CenterVertically,
@@ -150,7 +152,7 @@ public fun ThinkingPill(
                 )
             }
             BasicText(
-                text = UiStrings.THINKING,
+                text = thinkingTitle,
                 style = type.processBody.copy(color = tokens.colors.textSecondary),
                 maxLines = 1,
             )

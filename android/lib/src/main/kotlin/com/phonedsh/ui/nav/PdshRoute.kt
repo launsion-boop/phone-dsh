@@ -626,18 +626,17 @@ public data class PdshNavState(
         return (tabStack.lastIndex - floorIndex).coerceAtLeast(0)
     }
 
-    /** Opens [route] on top of the selected tab's current page. */
+    /**
+     * Opens [route] on top of the selected tab's current page.
+     *
+     * Without a bottom tab bar (BUG-AND-730 / BUG-AND-734), `Discover` and `MeTab`
+     * are pushed directly onto the active workspace stack (`HomeTab.BOT` or
+     * `HomeTab.TASKS`) rather than switching `selectedTab`, so workspace mode
+     * detection (`nav.selectedTab == HomeTab.BOT`), `<` back, and system back
+     * (`BackCoordinator` depth > 0) all stay anchored to the caller's workspace.
+     * Explicit workspace switching uses [selectHomeTab].
+     */
     public fun push(route: PdshRoute): PdshNavState {
-        // Bot is selected from the bar, never pushed as a target: its root is the
-        // shared chat surface, so a pushed Chat from 会话 stays a page instead of
-        // switching (wrongly) to the Bot tab.
-        val target = HomeTab.entries.firstOrNull {
-            it != selectedTab && it != HomeTab.BOT && it.root == route
-        }
-        // A tab root pushed from another tab's floor shows that tab, it is not a
-        // page over the current one. Once a page is pushed, a tab root is just a
-        // page: 会话 → 对话 pushes Chat one level above its floor.
-        if (target != null && depthOf(selectedTab) == 0) return selectHomeTab(target)
         val next = stacks.toMutableMap()
         next[selectedTab] = stack + route
         return PdshNavState(next.toMap(), selectedTab)

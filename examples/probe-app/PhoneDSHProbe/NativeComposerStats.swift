@@ -17,16 +17,41 @@ struct NativeComposerStats: View {
 
     @State private var preferences = NativeChatPreferences.shared
 
-    /// The row's final height: 20pt pill + its 2pt top padding. Reserving it
-    /// even with no metrics keeps a session switch from moving the composer
-    /// when the new session's stats arrive after the history replaced the page.
-    static let reservedHeight: CGFloat = 22
+    /// Compact height of the stats pill row when metrics are present.
+    static let pillHeight: CGFloat = 20
+
+    /// True only when at least one metric pill will actually be rendered for
+    /// the selected display mode. When false, the composer omits the row so
+    /// empty sessions do not leave a tall blank gap above the home indicator.
+    static func hasVisibleContent(
+        stats: NativeSessionStats?,
+        usage: NativeTokenUsage?,
+        pressure: NativeContextPressure?,
+        mode: NativePerformanceUsage
+    ) -> Bool {
+        switch mode {
+        case .compact:
+            return stats?.tokensPerSecond != nil || nativePercent(usage?.cacheHitPercent) != nil
+        case .detailed:
+            let hasActivity = stats.map { $0.steps > 0 || $0.tokensPerSecond != nil } ?? false
+            let hasUsage = usage.map { $0.billedInputTokens > 0 || $0.outputTokens > 0 } ?? false
+            let hasContext = pressure?.percent != nil
+            return hasActivity || hasUsage || hasContext
+        }
+    }
+
+    private var showsContent: Bool {
+        Self.hasVisibleContent(stats: stats, usage: usage, pressure: pressure,
+                               mode: preferences.performanceUsage)
+    }
 
     var body: some View {
-        Group {
-            if preferences.performanceUsage == .compact { compactView } else { detailedView }
+        if showsContent {
+            Group {
+                if preferences.performanceUsage == .compact { compactView } else { detailedView }
+            }
+            .frame(height: Self.pillHeight)
         }
-        .frame(height: Self.reservedHeight)
     }
 
     private var compactView: some View {
@@ -42,7 +67,6 @@ struct NativeComposerStats: View {
         }
         .modifier(NativeStatPill())
         .frame(maxWidth: .infinity)
-        .padding(.top, 2)
     }
 
     private var detailedView: some View {
@@ -84,7 +108,6 @@ struct NativeComposerStats: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 2)
         .sheet(item: $detail) { selected in
             NavigationStack {
                 List {

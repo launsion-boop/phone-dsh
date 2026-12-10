@@ -1,14 +1,14 @@
-// The home drawer dialog follows the app theme's system-bar glyphs (issue 9).
+// The in-window home drawer inherits the host Activity's theme & system-bar glyphs (BUG-AND-701).
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.nav
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,7 +17,7 @@ import com.phonedsh.ui.theme.UiTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -32,17 +32,19 @@ class HomeDrawerTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun `a dark app theme gives the drawer dialog light status-bar glyphs`() {
+    fun `a dark app theme keeps light status-bar glyphs in the host window without a dialog`() {
         show(darkTheme = true)
-        val controller = dialogController()
+        assertNull("in-window drawer must not open a secondary Dialog", ShadowDialog.getLatestDialog())
+        val controller = hostWindowController()
         assertFalse("dark chrome needs light status-bar glyphs", controller.isAppearanceLightStatusBars)
         assertFalse("dark chrome needs light navigation-bar glyphs", controller.isAppearanceLightNavigationBars)
     }
 
     @Test
-    fun `a light app theme gives the drawer dialog dark status-bar glyphs`() {
+    fun `a light app theme keeps dark status-bar glyphs in the host window without a dialog`() {
         show(darkTheme = false)
-        val controller = dialogController()
+        assertNull("in-window drawer must not open a secondary Dialog", ShadowDialog.getLatestDialog())
+        val controller = hostWindowController()
         assertTrue("light chrome needs dark status-bar glyphs", controller.isAppearanceLightStatusBars)
         assertTrue("light chrome needs dark navigation-bar glyphs", controller.isAppearanceLightNavigationBars)
     }
@@ -69,11 +71,8 @@ class HomeDrawerTest {
         compose.waitForIdle()
     }
 
-    private fun dialogController(): WindowInsetsControllerCompat {
-        val dialog = ShadowDialog.getLatestDialog()
-        assertNotNull(dialog)
-        val window = dialog.window
-        assertNotNull(window)
-        return WindowCompat.getInsetsController(window!!, window.decorView)
+    private fun hostWindowController(): WindowInsetsControllerCompat {
+        val window = compose.activity.window
+        return WindowCompat.getInsetsController(window, window.decorView)
     }
 }

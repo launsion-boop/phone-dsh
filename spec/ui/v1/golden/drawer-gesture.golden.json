@@ -2,10 +2,10 @@
   "kind": "drawer-gesture",
   "version": 1,
   "source": "tokens.json#interaction.drawer",
-  "width": 320,
-  "closeThreshold": 0.5,
+  "width": 288,
+  "closeThreshold": 0.36,
   "velocityProjection": 0.25,
-  "scrimMaxOpacity": 0.28,
+  "scrimMaxOpacity": 0.16,
   "dragMinimumDistance": 12,
   "release": [
     {
@@ -15,27 +15,27 @@
       "result": "close"
     },
     {
-      "id": "release-t-160-v0",
-      "dx": -160,
+      "id": "release-t-103-v0",
+      "dx": -103,
       "velocity": 0,
       "result": "settle"
     },
     {
-      "id": "release-t-150-v0",
-      "dx": -150,
+      "id": "release-t-90-v0",
+      "dx": -90,
       "velocity": 0,
       "result": "settle"
     },
     {
-      "id": "release-t-100-v-300",
-      "dx": -100,
-      "velocity": -300,
+      "id": "release-t-60-v-200",
+      "dx": -60,
+      "velocity": -200,
       "result": "close"
     },
     {
-      "id": "release-t-100-v-200",
-      "dx": -100,
-      "velocity": -200,
+      "id": "release-t-60-v-160",
+      "dx": -60,
+      "velocity": -160,
       "result": "settle"
     },
     {
@@ -45,21 +45,21 @@
       "result": "close"
     },
     {
-      "id": "release-t-40-v-600",
+      "id": "release-t-40-v-300",
       "dx": -40,
-      "velocity": -600,
+      "velocity": -300,
       "result": "close"
     },
     {
-      "id": "release-t-20-v-560",
+      "id": "release-t-20-v-320",
       "dx": -20,
-      "velocity": -560,
+      "velocity": -320,
       "result": "settle"
     },
     {
-      "id": "release-t-20-v-600",
+      "id": "release-t-20-v-360",
       "dx": -20,
-      "velocity": -600,
+      "velocity": -360,
       "result": "close"
     },
     {
@@ -122,22 +122,22 @@
     {
       "id": "scrim-offset-0",
       "offset": 0,
-      "opacity": 0.28
+      "opacity": 0.16
     },
     {
-      "id": "scrim-offset-minus160",
-      "offset": -160,
-      "opacity": 0.14
+      "id": "scrim-offset-minus72",
+      "offset": -72,
+      "opacity": 0.12
     },
     {
-      "id": "scrim-offset-minus320",
-      "offset": -320,
+      "id": "scrim-offset-minus144",
+      "offset": -144,
+      "opacity": 0.08
+    },
+    {
+      "id": "scrim-offset-minus288",
+      "offset": -288,
       "opacity": 0
-    },
-    {
-      "id": "scrim-offset-minus80",
-      "offset": -80,
-      "opacity": 0.21
     },
     {
       "id": "scrim-offset-minus400",

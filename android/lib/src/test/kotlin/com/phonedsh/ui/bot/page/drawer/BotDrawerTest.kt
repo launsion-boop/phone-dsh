@@ -278,15 +278,31 @@ class BotDrawerTest {
     // --------------------------------------------------------------- management
 
     @Test
-    fun `the management list is the only place a hidden Bot remains visible`() {
+    fun `hidden Bots live in the collapsible hidden section and header uses compact add without manage`() {
         val main = BotPageFixtures.rosterEntry()
         val hidden = main.copy(id = "hidden", name = "隐藏 Bot", isMainBot = false, isHidden = true)
         show(listOf(main, hidden))
 
+        compose.onNodeWithTag(BotDrawerTags.MANAGE).assertDoesNotExist()
+        compose.onNodeWithTag(BotDrawerTags.ADD).assertIsDisplayed()
         compose.onNodeWithTag(BotDrawerTags.row("hidden")).assertDoesNotExist()
-        compose.onNodeWithTag(BotDrawerTags.MANAGE).performClick()
-        compose.onNodeWithTag(BotDrawerTags.manageRow("hidden")).assertIsDisplayed()
-        assertTrue(intents.contains(BotDrawerIntent.Manage))
+        compose.onNodeWithTag(BotDrawerTags.HIDDEN_TOGGLE).assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(BotDrawerTags.row("hidden")).assertIsDisplayed()
+
+        openRowMenu("hidden")
+        chooseMenu(BotUiStrings.DRAWER_MENU_UNHIDE)
+        assertEquals(BotDrawerIntent.SetHidden("hidden", false), intents.last())
+    }
+
+    @Test
+    fun `drawer omits the removed Me footer and back arrow with left-aligned Bot title`() {
+        show(listOf(BotPageFixtures.rosterEntry()))
+
+        compose.onNodeWithTag(BotDrawerTags.ME_FOOTER).assertDoesNotExist()
+        compose.onNodeWithTag(BotDrawerTags.CLOSE).assertDoesNotExist()
+        compose.onNodeWithText(BotUiStrings.DRAWER_TITLE).assertIsDisplayed()
+        compose.onNodeWithTag(BotDrawerTags.ADD).assertIsDisplayed()
     }
 
     private companion object {
