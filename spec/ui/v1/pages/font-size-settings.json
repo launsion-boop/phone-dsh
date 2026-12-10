@@ -7,14 +7,14 @@
   "sectionNote": null,
   "title": {
     "text": "字号",
-    "provenance": "SettingsPage.swift:488",
+    "provenance": "SettingsPage.swift:504",
     "anchor": ".navigationTitle(NativeText(\"字号\", \"Text size\"))"
   },
   "source": {
     "file": "SettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SettingsPage.swift",
-    "lines": 682,
-    "structLine": 478,
+    "lines": 698,
+    "structLine": 494,
     "renderedFrom": [
       "body",
       "section"
@@ -38,7 +38,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "custom-495",
+          "id": "custom-511",
           "label": null,
           "labelExpr": "Stepper",
           "kind": "custom",
@@ -48,7 +48,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:495",
+          "provenance": "SettingsPage.swift:511",
           "anchor": "Stepper(value: Binding(get: { size }, set: { preferences.setFontSize(role, $0) }",
           "extraction": "manual",
           "template": "Stepper"
@@ -64,19 +64,19 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:499",
+          "provenance": "SettingsPage.swift:515",
           "anchor": "TextField(NativeText(\"字体（留空使用系统默认）\", \"Font family (system default)\"), text: Bind",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:483",
+      "provenance": "SettingsPage.swift:499",
       "anchor": "section(.text, NativeText(\"会话内容\", \"Conversation\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "未安装字体 %@，将使用系统回退字体",
         "labelExpr": null,
-        "provenance": "SettingsPage.swift:508",
+        "provenance": "SettingsPage.swift:524",
         "anchor": "Text(String(format: NativeText(\"未安装字体 %@，将使用系统回退字体\", \"Font %@ is unavailable; sy"
       }
     },
@@ -91,7 +91,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "custom-495",
+          "id": "custom-511",
           "label": null,
           "labelExpr": "Stepper",
           "kind": "custom",
@@ -101,7 +101,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:495",
+          "provenance": "SettingsPage.swift:511",
           "anchor": "Stepper(value: Binding(get: { size }, set: { preferences.setFontSize(role, $0) }",
           "extraction": "manual",
           "template": "Stepper"
@@ -117,19 +117,19 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:499",
+          "provenance": "SettingsPage.swift:515",
           "anchor": "TextField(NativeText(\"字体（留空使用系统默认）\", \"Font family (system default)\"), text: Bind",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:484",
+      "provenance": "SettingsPage.swift:500",
       "anchor": "section(.code, NativeText(\"代码\", \"Code\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "未安装字体 %@，将使用系统回退字体",
         "labelExpr": null,
-        "provenance": "SettingsPage.swift:508",
+        "provenance": "SettingsPage.swift:524",
         "anchor": "Text(String(format: NativeText(\"未安装字体 %@，将使用系统回退字体\", \"Font %@ is unavailable; sy"
       }
     },
@@ -144,7 +144,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "custom-495",
+          "id": "custom-511",
           "label": null,
           "labelExpr": "Stepper",
           "kind": "custom",
@@ -154,7 +154,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:495",
+          "provenance": "SettingsPage.swift:511",
           "anchor": "Stepper(value: Binding(get: { size }, set: { preferences.setFontSize(role, $0) }",
           "extraction": "manual",
           "template": "Stepper"
@@ -170,19 +170,19 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:499",
+          "provenance": "SettingsPage.swift:515",
           "anchor": "TextField(NativeText(\"字体（留空使用系统默认）\", \"Font family (system default)\"), text: Bind",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:485",
+      "provenance": "SettingsPage.swift:501",
       "anchor": "section(.terminal, NativeText(\"终端\", \"Terminal\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "未安装字体 %@，将使用系统回退字体",
         "labelExpr": null,
-        "provenance": "SettingsPage.swift:508",
+        "provenance": "SettingsPage.swift:524",
         "anchor": "Text(String(format: NativeText(\"未安装字体 %@，将使用系统回退字体\", \"Font %@ is unavailable; sy"
       }
     }
@@ -198,7 +198,7 @@
         {
           "renders": "会话内容 | 代码 | 终端",
           "when": null,
-          "provenance": "SettingsPage.swift:478",
+          "provenance": "SettingsPage.swift:494",
           "anchor": "private struct FontSizeSettingsPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -230,76 +230,76 @@
       "sections": [
         {
           "title": "模型与智能体",
-          "provenance": "SettingsPage.swift:140"
+          "provenance": "SettingsPage.swift:141"
         },
         {
           "title": "权限与隐私",
-          "provenance": "SettingsPage.swift:158"
+          "provenance": "SettingsPage.swift:159"
         },
         {
           "title": "对话",
-          "provenance": "SettingsPage.swift:186"
+          "provenance": "SettingsPage.swift:187"
         },
         {
           "title": "会话与文件",
-          "provenance": "SettingsPage.swift:213"
+          "provenance": "SettingsPage.swift:214"
         },
         {
           "title": "引擎",
-          "provenance": "SettingsPage.swift:223"
+          "provenance": "SettingsPage.swift:229"
         },
         {
           "title": "关于",
-          "provenance": "SettingsPage.swift:240"
+          "provenance": "SettingsPage.swift:246"
         }
       ],
       "provenance": "SettingsPage.swift:52"
     },
     {
       "name": "ConversationSettingsPage",
-      "line": 516,
+      "line": 532,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "工作步骤",
-          "provenance": "SettingsPage.swift:521"
+          "provenance": "SettingsPage.swift:537"
         },
         {
           "title": "发送与用量",
-          "provenance": "SettingsPage.swift:540"
+          "provenance": "SettingsPage.swift:556"
         }
       ],
-      "provenance": "SettingsPage.swift:516"
+      "provenance": "SettingsPage.swift:532"
     },
     {
       "name": "ArchivedSessionsPage",
-      "line": 565,
+      "line": 581,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:565"
+      "provenance": "SettingsPage.swift:581"
     },
     {
       "name": "PermissionDefaultsPage",
-      "line": 627,
+      "line": 643,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "只影响之后新开的会话，当前会话保持不变。",
-          "provenance": "SettingsPage.swift:632"
+          "provenance": "SettingsPage.swift:648"
         }
       ],
-      "provenance": "SettingsPage.swift:627"
+      "provenance": "SettingsPage.swift:643"
     },
     {
       "name": "LicensesPage",
-      "line": 665,
+      "line": 681,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:665"
+      "provenance": "SettingsPage.swift:681"
     }
   ],
   "unreachable": [],

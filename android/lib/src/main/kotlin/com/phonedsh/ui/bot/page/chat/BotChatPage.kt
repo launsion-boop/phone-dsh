@@ -139,6 +139,9 @@ public fun BotChatPage(
     peerReaction: (String) -> com.phonedsh.ui.bot.state.BotFishReaction? = { null },
     hasOnlineDevices: Boolean = false,
     modifier: Modifier = Modifier,
+    /** Opens the meeting transcript from the live caption dock; null hides the pill. */
+    onOpenTranscript: (() -> Unit)? = null,
+    languageId: String? = null,
 ) {
     val pageActive = LocalBotPageActive.current
     val tokens = LocalUiTokens.current
@@ -322,6 +325,12 @@ public fun BotChatPage(
             quiet = state.presence.lineIsQuiet,
             problem = state.presence.lineIsProblem,
             pageActive = pageActive,
+        )
+        com.phonedsh.ui.surface.LiveVoiceCaptionDock(
+            streamingOutputText = state.streamingText.orEmpty(),
+            modifier = Modifier.padding(horizontal = 12.dp),
+            onOpenTranscript = onOpenTranscript,
+            languageId = languageId,
         )
         BotComposer(
             state = state,

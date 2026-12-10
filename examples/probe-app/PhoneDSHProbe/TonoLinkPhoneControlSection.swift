@@ -44,6 +44,12 @@ struct TonoLinkPhoneControlSection: View {
                 .disabled(!TonoLinkUnlock.isValidPasscode(draft))
             }
             if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            NavigationLink {
+                MeetingRecordingHubView()
+            } label: {
+                Label("会议录音与纪要", systemImage: "waveform.and.mic")
+            }
+            .accessibilityIdentifier("tonolink.phoneControl.meetingRecording")
         } header: {
             Text("手机控制")
         } footer: {

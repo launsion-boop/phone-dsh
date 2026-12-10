@@ -14,7 +14,13 @@ import Network
     }
 
     public func openSession(token: String) async throws -> TonoLinkUSBSession {
-        let session = TonoLinkUSBSocketSession(host: host, port: port)
+        try await openSession(token: token, onMeetingAudio: nil)
+    }
+
+    /// Opens an authenticated USB NCM `:8768` session that also forwards `kind=5`
+    /// meeting recording audio payloads to `onMeetingAudio`.
+    public func openSession(token: String, onMeetingAudio: ((Data) -> Void)?) async throws -> TonoLinkUSBSession {
+        let session = TonoLinkUSBSocketSession(host: host, port: port, onMeetingAudio: onMeetingAudio)
         try await session.start(token: token, timeout: attemptTimeout)
         return session
     }
@@ -28,9 +34,11 @@ import Network
     private var started: CheckedContinuation<Void, Error>?
     private var keepAlive: Task<Void, Never>?
     private var lastPong = ContinuousClock.now
+    private let onMeetingAudio: ((Data) -> Void)?
     private(set) var isAlive = false
 
-    init(host: String, port: UInt16) {
+    init(host: String, port: UInt16, onMeetingAudio: ((Data) -> Void)? = nil) {
+        self.onMeetingAudio = onMeetingAudio
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         tcp.connectionTimeout = 3
@@ -105,6 +113,8 @@ import Network
                     started?.resume(); started = nil
                 } else if frame.kind == TonoLinkUSBFrame.pong {
                     lastPong = .now
+                } else if frame.kind == TonoLinkUSBFrame.meetingAudio {
+                    onMeetingAudio?(frame.payload)
                 }
             }
         } catch { fail(error) }

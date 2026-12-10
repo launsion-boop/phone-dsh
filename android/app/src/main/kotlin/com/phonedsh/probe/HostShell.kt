@@ -453,6 +453,28 @@ internal fun HostShell(
     val bleDevices = remember { AndroidBleDevices.get(context) }
     BindBluetoothHost(bleDevices)
     val bluetoothFacts by bleDevices.facts.collectAsState()
+    var showMeetingRecording by remember { mutableStateOf(false) }
+    var confirmStopMeetingFromChrome by remember { mutableStateOf(false) }
+    val meetingRecordingController = remember(context) {
+        com.phonedsh.probe.meeting.AndroidMeetingRecordingController.get(context)
+    }
+    val meetingRecordingUi by meetingRecordingController.state.collectAsState()
+    val meetingLanguageId = preferences.language.id
+    val meetingRecordingSummary: String? = when {
+        meetingRecordingUi.activeRecording != null ->
+            com.phonedsh.ui.UiStrings.settingsNativeText(meetingLanguageId, "录音中", "Recording")
+        meetingRecordingUi.sessions.isNotEmpty() -> meetingRecordingUi.sessions.size.toString()
+        else -> null
+    }
+    DisposableEffect(bleDevices, meetingRecordingController) {
+        bleDevices.setTonoLinkMeetingDeviceHandler { device, deviceName ->
+            meetingRecordingController.connectToBluetoothDevice(device, deviceName)
+            showMeetingRecording = true
+        }
+        onDispose {
+            bleDevices.setTonoLinkMeetingDeviceHandler(null)
+        }
+    }
     // SSH 主机: the process-wide saved connections (docs/native-ssh.md).
     val sshSettings = remember { SshSettingsStore.get(context) }
     val sshFacts by sshSettings.facts.collectAsState()
@@ -1406,6 +1428,20 @@ internal fun HostShell(
                         onDismiss = { tonoAccount.handle(PdshHostAction.TonoAccountDismissCreditsNotice) },
                     )
                 }
+                val activeChromeMeeting = meetingRecordingUi.activeRecording?.takeIf { !it.finalized }
+                if (!showMeetingRecording && activeChromeMeeting != null) {
+                    val chromePaused = activeChromeMeeting.state == com.phonedsh.domain.device.tonolink.meeting.MeetingSessionState.PAUSED ||
+                        activeChromeMeeting.state == com.phonedsh.domain.device.tonolink.meeting.MeetingSessionState.PAUSED_BY_CALL
+                    com.phonedsh.probe.meeting.MeetingActiveRecordingBanner(
+                        elapsedClock = com.phonedsh.domain.device.tonolink.meeting.MeetingSummaryBuilder.formatClock(
+                            activeChromeMeeting.durationMs,
+                        ),
+                        paused = chromePaused,
+                        languageId = meetingLanguageId,
+                        onOpen = { showMeetingRecording = true },
+                        onStopClick = { confirmStopMeetingFromChrome = true },
+                    )
+                }
                 // PR #60's bottom menu (`NativeShell.tabPages`): it belongs to the
                 // first-level pages only, and leaves while the keyboard is up so the
                 // composer rides the keyboard. The drawer is drawn over it below.
@@ -1428,6 +1464,9 @@ internal fun HostShell(
                     PdshNavHost(
                         nav = nav,
                         facts = shownFacts,
+                        onOpenMeetingRecording = { showMeetingRecording = true },
+                        meetingRecordingSummary = meetingRecordingSummary,
+                        onOpenMeetingTranscript = { showMeetingRecording = true },
                         lostSendsBanner = {
                             val lost by engine.lostSends.collectAsState()
                             LostSendBanner(lost, chatUi.workerSessionId) { rpcId, target ->
@@ -2347,6 +2386,30 @@ internal fun HostShell(
                         onboardingRestoring = false
                         onboardingIsFirstRun = false
                     },
+                )
+            }
+            if (confirmStopMeetingFromChrome) {
+                com.phonedsh.probe.meeting.MeetingStopConfirmDialog(
+                    languageId = meetingLanguageId,
+                    onConfirm = {
+                        confirmStopMeetingFromChrome = false
+                        meetingRecordingController.stopRecording()
+                    },
+                    onDismiss = { confirmStopMeetingFromChrome = false },
+                )
+            }
+            if (showMeetingRecording) {
+                androidx.activity.compose.BackHandler(enabled = true) {
+                    if (meetingRecordingUi.selectedDetail != null) {
+                        meetingRecordingController.closeMeetingDetail()
+                    } else {
+                        showMeetingRecording = false
+                    }
+                }
+                com.phonedsh.probe.meeting.MeetingRecordingScreen(
+                    controller = meetingRecordingController,
+                    onDismiss = { showMeetingRecording = false },
+                    languageId = meetingLanguageId,
                 )
             }
         }

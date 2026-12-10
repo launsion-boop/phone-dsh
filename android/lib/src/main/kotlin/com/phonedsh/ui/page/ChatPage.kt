@@ -335,6 +335,9 @@ public fun ChatPage(
     /** Opens a subagent only after the host confirms its Worker identity/history. */
     onOpenSubagentSession: (suspend (ChatSubagentEntry) -> String?)? = null,
     lostSendsBanner: (@Composable () -> Unit)? = null,
+    /** Opens the meeting transcript from the live caption dock; null hides the pill. */
+    onOpenTranscript: (() -> Unit)? = null,
+    languageId: String? = null,
 ) {
     val tokens = LocalUiTokens.current
     val boundTimelineRetry = (timelineRetryAvailability as? PdshActionAvailability.Available)?.callback
@@ -538,6 +541,8 @@ public fun ChatPage(
                 },
                 queueEditNotice = queueEditNotice,
                 onDismissQueueEditNotice = { queueEditNotice = null },
+                onOpenTranscript = onOpenTranscript,
+                languageId = languageId,
             )
         }
     }
@@ -2563,6 +2568,8 @@ private fun ComposerDock(
     onEditQueueItem: (ManagedQueueItemState) -> Unit,
     queueEditNotice: String? = null,
     onDismissQueueEditNotice: () -> Unit = {},
+    onOpenTranscript: (() -> Unit)? = null,
+    languageId: String? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -2758,6 +2765,10 @@ private fun ComposerDock(
                     onPickReference(value)
                 })
             }
+            com.phonedsh.ui.surface.LiveVoiceCaptionDock(
+                onOpenTranscript = onOpenTranscript,
+                languageId = languageId,
+            )
         }
         if (pendingQuestion != null) {
             val plan = pendingQuestion.questionItems.singleOrNull()?.takeIf {

@@ -59,6 +59,13 @@ internal class AndroidBleDevices internal constructor(
     private val sdkInt: Int = Build.VERSION.SDK_INT,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
+    @Volatile
+    private var onTonoLinkMeetingDeviceConnected: ((BluetoothDevice, String) -> Unit)? = null
+
+    fun setTonoLinkMeetingDeviceHandler(handler: ((BluetoothDevice, String) -> Unit)?) {
+        onTonoLinkMeetingDeviceConnected = handler
+    }
+
     /**
      * Bounded, TTL-backed scan lease for non-Bluetooth-page callers (e.g. `DiscoverDevices`).
      * Closing is idempotent; TTL auto-expiry prevents leaks on coroutine cancellation or crash.
@@ -335,6 +342,17 @@ internal class AndroidBleDevices internal constructor(
                 if (!current(conn, gatt) || conn.phase != BluetoothDevicePhase.CONNECTING) return@post
                 if (status != BluetoothGatt.GATT_SUCCESS) { close(conn, "服务发现失败（GATT 状态 $status）"); publish(); return@post }
                 conn.connectDeadline?.let { main.removeCallbacks(it) }; conn.connectDeadline = null
+                val meetingHandler = onTonoLinkMeetingDeviceConnected
+                if (meetingHandler != null &&
+                    gatt.getService(com.phonedsh.domain.device.tonolink.meeting.MeetingGattSpec.SERVICE_UUID) != null
+                ) {
+                    val targetDevice = conn.device
+                    val targetName = conn.name
+                    close(conn, "已连上 Link，正在打开会议录音…")
+                    publish()
+                    meetingHandler(targetDevice, targetName)
+                    return@post
+                }
                 conn.profiles.clear()
                 for (service in gatt.services) for (characteristic in service.characteristics) {
                     val profile = StandardBleProfile.matching(service.uuid, characteristic.uuid) ?: continue
