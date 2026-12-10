@@ -37,17 +37,16 @@ struct MCPConnectorPage: View {
             } header: {
                 Text(NativeText("\(title)账号", "\(title) account"))
             } footer: {
-                Text(NativeText(
-                    "授权在\(title)的页面完成。访问令牌只保存在本机钥匙串，由本机在调用时附加，不会进入对话引擎。",
-                    "You authorize on \(title)'s own page. The access token stays in this phone's keychain and is attached by the app on each call; it never enters the chat engine."))
-            }
-
-            if let error = service.errorText[connector.id] {
-                Section {
-                    Text(error)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("connector.\(connector.id).error")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(NativeText(
+                        "授权在\(title)的页面完成。访问令牌只保存在本机钥匙串，由本机在调用时附加，不会进入对话引擎。",
+                        "You authorize on \(title)'s own page. The access token stays in this phone's keychain and is attached by the app on each call; it never enters the chat engine."))
+                    if let error = service.errorText[connector.id] {
+                        Text(error)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("connector.\(connector.id).error")
+                    }
                 }
             }
         }
@@ -57,6 +56,9 @@ struct MCPConnectorPage: View {
                             isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button(NativeText("断开连接", "Disconnect"), role: .destructive) {
                 Task { await service.disconnect(connector) }
+            }
+            Button(NativeText("取消", "Cancel"), role: .cancel) {
+                confirmDisconnect = false
             }
         } message: {
             Text(NativeText("将删除本机保存的授权，对话里不再能使用\(title)的工具。",

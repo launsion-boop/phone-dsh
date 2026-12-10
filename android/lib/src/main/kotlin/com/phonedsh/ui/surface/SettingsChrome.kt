@@ -86,6 +86,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +97,7 @@ import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.SettingsMetrics
 import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.disclosure.PdshDisclosureTags
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.page.PageTone
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.theme.LocalUiTokens
@@ -429,6 +432,45 @@ public fun SettingsNavBar(
         Box(modifier = Modifier.align(Alignment.CenterEnd)) {
             trailing?.invoke()
         }
+    }
+}
+
+/**
+ * A bar affordance: the baseline's 完成, a ✕, or the `‹` back chevron.
+ *
+ * @param a11yLabel the spoken label. A ✕ on a pushed page is still a *back*
+ *   action to a screen reader, so the sub-page frame passes `返回` here while
+ *   the glyph stays the baseline's.
+ */
+@Composable
+public fun SettingsNavIconAction(
+    icon: PdshIcon,
+    onClick: () -> Unit,
+    a11yLabel: String,
+    modifier: Modifier = Modifier,
+    tag: String? = null,
+    enabled: Boolean = true,
+) {
+    val tokens = LocalUiTokens.current
+    val localizedDesc = pdshLocalize(a11yLabel)
+    val shape = androidx.compose.foundation.shape.CircleShape
+    val iconTint = if (enabled) tokens.colors.textPrimary else tokens.colors.textTertiary
+    Box(
+        modifier = modifier
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .heightIn(min = 40.dp)
+            .widthIn(min = 40.dp)
+            .clip(shape)
+            .background(tokens.colors.surface, shape)
+            .border(tokens.stroke.hairline, tokens.colors.borderList, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = localizedDesc
+                this.text = AnnotatedString(localizedDesc)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        PdshIconView(icon, 18.dp, iconTint, null)
     }
 }
 

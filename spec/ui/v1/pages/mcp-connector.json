@@ -1,0 +1,182 @@
+{
+  "schema": "pdsh.ui.page-structure/1",
+  "page": "MCPConnectorPage",
+  "pageId": "mcp-connector",
+  "structure": "swiftui-view",
+  "sectionModel": "section",
+  "sectionNote": null,
+  "title": null,
+  "source": {
+    "file": "MCPConnectorPage.swift",
+    "path": "examples/probe-app/PhoneDSHProbe/MCPConnectorPage.swift",
+    "lines": 86,
+    "structLine": 11,
+    "renderedFrom": [
+      "body",
+      "connectButton",
+      "disconnectButton"
+    ],
+    "sectionOrder": "declaration order inside the page struct"
+  },
+  "android": {
+    "screen": "McpConnectorPage",
+    "file": "android/lib/src/main/kotlin/com/phonedsh/ui/page/McpConnectorPage.kt",
+    "match": "alias"
+  },
+  "sections": [
+    {
+      "id": "n账号",
+      "title": "N账号",
+      "titleTemplate": "{title}账号",
+      "dynamicTitle": true,
+      "titleExpression": null,
+      "titleSource": "header",
+      "condition": null,
+      "collection": null,
+      "rows": [],
+      "provenance": "MCPConnectorPage.swift:38",
+      "anchor": "Text(NativeText(\"\\(title)账号\", \"\\(title) account\"))",
+      "extraction": "syntax",
+      "hasHeader": true,
+      "footer": {
+        "text": "授权在\\(title)的页面完成。访问令牌只保存在本机钥匙串，由本机在调用时附加，不会进入对话引擎。",
+        "labelExpr": null,
+        "provenance": "MCPConnectorPage.swift:42",
+        "anchor": "\"授权在\\(title)的页面完成。访问令牌只保存在本机钥匙串，由本机在调用时附加，不会进入对话引擎。\","
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "断开连接",
+      "label": "断开连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "dialog-button",
+      "semantic": "{ Task { await service.disconnect(connector) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MCPConnectorPage.swift:57",
+      "anchor": "Button(NativeText(\"断开连接\", \"Disconnect\"), role: .destructive) {",
+      "extraction": "syntax"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "dialog-button",
+      "semantic": "{ confirmDisconnect = false",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MCPConnectorPage.swift:60",
+      "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {",
+      "extraction": "syntax",
+      "presents": "confirmationDialog-55"
+    },
+    {
+      "id": "button-70",
+      "label": null,
+      "labelExpr": "label",
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { await service.connect(connector) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MCPConnectorPage.swift:70",
+      "anchor": "Button {",
+      "extraction": "manual"
+    },
+    {
+      "id": "断开连接",
+      "label": "断开连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ confirmDisconnect = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "MCPConnectorPage.swift:82",
+      "anchor": "Label(NativeText(\"断开连接\", \"Disconnect\"), systemImage: \"rectangle.portrait.and.arr",
+      "extraction": "syntax"
+    }
+  ],
+  "presentations": [
+    {
+      "id": "confirmationDialog-55",
+      "kind": "confirmationDialog",
+      "title": "断开{title}？",
+      "destination": null,
+      "triggerBindings": [
+        "confirmDisconnect"
+      ],
+      "span": [
+        55,
+        63
+      ],
+      "provenance": "MCPConnectorPage.swift:55",
+      "anchor": ".confirmationDialog(NativeText(\"断开\\(title)？\", \"Disconnect \\(title)?\"),",
+      "triggered": true
+    }
+  ],
+  "states": {
+    "advisory": true,
+    "note": "advisory only: marker-based; row placeholders (未配置/未设置/—) are not page states, so the checker never compares this object",
+    "sites": {
+      "empty": [],
+      "data": [
+        {
+          "renders": "N账号",
+          "when": null,
+          "provenance": "MCPConnectorPage.swift:11",
+          "anchor": "struct MCPConnectorPage: View {",
+          "note": "structural default: the sections above, when no condition overrides them"
+        }
+      ],
+      "failure": [],
+      "unknown": [],
+      "loading": [
+        {
+          "renders": "正在等待\\(title)授权…",
+          "when": null,
+          "provenance": "MCPConnectorPage.swift:26",
+          "anchor": "Text(NativeText(\"正在等待\\(title)授权…\", \"Waiting for \\(title) authorization…\"))"
+        },
+        {
+          "renders": "ProgressView",
+          "when": null,
+          "provenance": "MCPConnectorPage.swift:25",
+          "anchor": "ProgressView()"
+        }
+      ]
+    },
+    "absent": [
+      "empty",
+      "failure",
+      "unknown"
+    ],
+    "coverage": {
+      "empty": 0,
+      "data": 1,
+      "failure": 0,
+      "unknown": 0,
+      "loading": 2
+    }
+  },
+  "subpages": [],
+  "unreachable": [],
+  "extraction": {
+    "tool": "extract_ios_pages.py",
+    "mode": "syntax",
+    "sectionKeywordsInPage": 1,
+    "regionsExtracted": 0,
+    "sectionsExtracted": 1,
+    "warnings": [
+      "unsupported control flow at MCPConnectorPage.swift:20: switch service.state(connector) { case .notConnected: connec"
+    ]
+  }
+}
