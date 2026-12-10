@@ -131,6 +131,7 @@
 	<array>
 		<string>_pdsh._tcp.</string>
 		<string>_pdsh-mcp._tcp.</string>
+		<string>_adb._tcp.</string>
 		<string>_androidtvremote2._tcp.</string>
 		<string>_googlecast._tcp.</string>
 		<string>_airplay._tcp.</string>

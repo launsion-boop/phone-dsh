@@ -595,30 +595,49 @@ public final class WebEngine: NSObject {
     }
 
     private func performLoad(_ url: URL, bootID: String?) async throws {
+        try Task.checkCancellation()
         let timeout = max(1, configuration.bootTimeout)
-        try await withCheckedThrowingContinuation {
-            (continuation: CheckedContinuation<Void, Error>) in
-            if let pending = pendingNavigation {
-                pending.timeoutTask.cancel()
-                pending.continuation.resume(throwing: WebEngineError.navigationSuperseded)
-                pendingNavigation = nil
+        let identifier = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation {
+                (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                if let pending = pendingNavigation {
+                    pending.timeoutTask.cancel()
+                    pending.continuation.resume(throwing: WebEngineError.navigationSuperseded)
+                    pendingNavigation = nil
+                }
+                beginBootCycle(bootID: bootID)
+                let timeoutTask = Task { @WebEngineUIActor [weak self] in
+                    try? await Task.sleep(for: .seconds(timeout))
+                    guard let self, !Task.isCancelled else { return }
+                    self.finishNavigation(
+                        identifier: identifier,
+                        result: .failure(WebEngineError.navigationTimedOut(timeout)))
+                }
+                pendingNavigation = PendingNavigation(identifier: identifier, url: url,
+                                                      continuation: continuation,
+                                                      timeoutTask: timeoutTask)
+                view.load(URLRequest(url: url,
+                                     cachePolicy: .reloadIgnoringLocalCacheData,
+                                     timeoutInterval: timeout))
             }
-            beginBootCycle(bootID: bootID)
-            let identifier = UUID()
-            let timeoutTask = Task { @WebEngineUIActor [weak self] in
-                try? await Task.sleep(for: .seconds(timeout))
-                guard let self, !Task.isCancelled else { return }
-                self.finishNavigation(
-                    identifier: identifier,
-                    result: .failure(WebEngineError.navigationTimedOut(timeout)))
+        } onCancel: {
+            Task { @WebEngineUIActor [weak self] in
+                self?.cancelNavigation(identifier: identifier)
             }
-            pendingNavigation = PendingNavigation(identifier: identifier, url: url,
-                                                  continuation: continuation,
-                                                  timeoutTask: timeoutTask)
-            view.load(URLRequest(url: url,
-                                 cachePolicy: .reloadIgnoringLocalCacheData,
-                                 timeoutInterval: timeout))
         }
+    }
+
+    private func cancelNavigation(identifier: UUID) {
+        guard let pending = pendingNavigation, pending.identifier == identifier else { return }
+        pendingNavigation = nil
+        pending.timeoutTask.cancel()
+        view.stopLoading()
+        pending.continuation.resume(throwing: CancellationError())
     }
 
     private func beginBootCycle(bootID: String?) {
@@ -652,21 +671,42 @@ public final class WebEngine: NSObject {
         if let status = bootStatusValue, status.state == .ready {
             return status
         }
+        try Task.checkCancellation()
         let identifier = UUID()
         let budget = max(1, timeout)
-        return try await withCheckedThrowingContinuation { continuation in
-            let timeoutTask = Task { @WebEngineUIActor [weak self] in
-                try? await Task.sleep(for: .seconds(budget))
-                guard let self, !Task.isCancelled else { return }
-                guard let waiter = self.bootWaiters.removeValue(forKey: identifier) else {
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if let status = bootStatusValue, status.state == .ready {
+                    continuation.resume(returning: status)
                     return
                 }
-                waiter.continuation.resume(
-                    throwing: WebEngineError.bootTimedOut(budget))
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                let timeoutTask = Task { @WebEngineUIActor [weak self] in
+                    try? await Task.sleep(for: .seconds(budget))
+                    guard let self, !Task.isCancelled else { return }
+                    guard let waiter = self.bootWaiters.removeValue(forKey: identifier) else {
+                        return
+                    }
+                    waiter.continuation.resume(
+                        throwing: WebEngineError.bootTimedOut(budget))
+                }
+                bootWaiters[identifier] = BootWaiter(continuation: continuation,
+                                                     timeoutTask: timeoutTask)
             }
-            bootWaiters[identifier] = BootWaiter(continuation: continuation,
-                                                 timeoutTask: timeoutTask)
+        } onCancel: {
+            Task { @WebEngineUIActor [weak self] in
+                self?.cancelBootWaiter(identifier: identifier)
+            }
         }
+    }
+
+    private func cancelBootWaiter(identifier: UUID) {
+        guard let waiter = bootWaiters.removeValue(forKey: identifier) else { return }
+        waiter.timeoutTask.cancel()
+        waiter.continuation.resume(throwing: CancellationError())
     }
 
     private func resolveBootWaiters(with status: WebEngineBootStatus) {

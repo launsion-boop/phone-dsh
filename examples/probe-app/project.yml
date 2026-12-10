@@ -442,6 +442,12 @@ targets:
       - path: PhoneDSHProbe/NativeStreamDraftStore.swift
       # PhoneDSHSimTests/DSHApprovalMemoryTests needs it here too (parity with PhoneDSHSimTests).
       - path: PhoneDSHProbe/DSHApprovalMemory.swift
+      # The Bot chat's Tono sign-in rule (and the pure provider-readiness
+      # projection it carries) plus the boot/replay rules the shared suite
+      # instantiates; parity with PhoneDSHSimTests.
+      - path: PhoneDSHProbe/Bot/BotSignInRequirement.swift
+      - path: PhoneDSHProbe/ChatSessionBoot.swift
+      - path: PhoneDSHProbe/Bot/BotPendingActionReplayWindow.swift
       # NativeConversationModels / NativeTranscriptProjector moved into
       # ProbeKit/Transcript, and the perf helpers into ProbeKit/Perf;
       # the test targets import ProbeKit instead.

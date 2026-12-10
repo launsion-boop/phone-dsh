@@ -120,15 +120,15 @@ struct HomeWindowTopBarProbe: UIViewRepresentable {
 
         func evaluate() {
             guard let window else { return }
-            let winSize = window.bounds.size
-            let topSafe = window.safeAreaInsets.top
             let next = HomeSpec.resolveInlineTopBar(window: window)
             guard !hasReported || lastReported != next else { return }
             hasReported = true
             lastReported = next
-            ChatModel.appendDiagnostic(
-                "duo-topbar: win=\(Int(winSize.width))x\(Int(winSize.height)) safeTop=\(topSafe) resolved=\(String(describing: next))"
-            )
+            #if !PDSH_PROBE_HOSTLESS_TESTS
+            let winSize = window.bounds.size
+            let topSafe = window.safeAreaInsets.top
+            ChatModel.appendDiagnostic("duo-topbar: win=\(Int(winSize.width))x\(Int(winSize.height)) safeTop=\(topSafe) resolved=\(String(describing: next))")
+            #endif
             let callback = onChange
             DispatchQueue.main.async {
                 callback?(next)
