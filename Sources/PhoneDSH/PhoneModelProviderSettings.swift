@@ -29,6 +29,10 @@ public struct ProviderModelDefinition: Codable, Equatable, Sendable {
     public var imageInput: Bool
     public var reasoningEffort: String?
 
+    private enum CodingKeys: String, CodingKey {
+        case id, name, contextWindow, maxTokens, textInput, imageInput, reasoningEffort
+    }
+
     public init(id: String, name: String? = nil, contextWindow: Int? = nil, maxTokens: Int? = nil,
                 textInput: Bool = true, imageInput: Bool = false, reasoningEffort: String? = nil) {
         self.id = id
@@ -38,6 +42,17 @@ public struct ProviderModelDefinition: Codable, Equatable, Sendable {
         self.textInput = textInput
         self.imageInput = imageInput
         self.reasoningEffort = reasoningEffort
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(String.self, forKey: .id)
+        self.name = try container.decodeIfPresent(String.self, forKey: .name)
+        self.contextWindow = try container.decodeIfPresent(Int.self, forKey: .contextWindow)
+        self.maxTokens = try container.decodeIfPresent(Int.self, forKey: .maxTokens)
+        self.textInput = try container.decodeIfPresent(Bool.self, forKey: .textInput) ?? true
+        self.imageInput = try container.decodeIfPresent(Bool.self, forKey: .imageInput) ?? false
+        self.reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoningEffort)
     }
 }
 
@@ -51,7 +66,15 @@ public struct ProviderProfile: Codable, Identifiable, Equatable, Sendable {
     public var models: [ProviderModelDefinition]?
 
     public var modelDefinitions: [ProviderModelDefinition] {
-        models ?? [ProviderModelDefinition(id: model, reasoningEffort: reasoningEffort)]
+        if let models, !models.isEmpty {
+            return models
+        }
+        return [
+            ProviderModelDefinition(
+                id: model,
+                reasoningEffort: reasoningEffort
+            )
+        ]
     }
 
     public init(id: String,
@@ -108,7 +131,7 @@ private struct PublicProviderProfile: Codable, Equatable, Sendable {
     let displayName: String
     let baseURL: String
     let model: String
-    let models: [ProviderModelDefinition]
+    let models: [ProviderModelDefinition]?
     let reasoningEffort: String?
 
     init(_ profile: ProviderProfile) {
@@ -116,7 +139,7 @@ private struct PublicProviderProfile: Codable, Equatable, Sendable {
         self.displayName = profile.displayName
         self.baseURL = profile.baseURL
         self.model = profile.model
-        self.models = profile.modelDefinitions
+        self.models = (profile.models?.isEmpty == false) ? profile.models : nil
         self.reasoningEffort = profile.reasoningEffort
     }
 }
@@ -1279,11 +1302,36 @@ public final class PhoneModelProviderSettings {
             throw ModelProviderSettingsError.invalidID("credential reference for \(id) is empty")
         }
         let reasoning = raw.reasoningEffort?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var normalizedModels: [ProviderModelDefinition]?
+        if let rawModels = raw.models {
+            var cleaned: [ProviderModelDefinition] = []
+            var seenIDs = Set<String>()
+            for item in rawModels {
+                let modelID = item.id.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !modelID.isEmpty, seenIDs.insert(modelID).inserted else { continue }
+                let trimmedName = item.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedEffort = item.reasoningEffort?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let textInput = (item.textInput || item.imageInput) ? item.textInput : true
+                cleaned.append(ProviderModelDefinition(
+                    id: modelID,
+                    name: (trimmedName?.isEmpty == true) ? nil : trimmedName,
+                    contextWindow: (item.contextWindow ?? 0) > 0 ? item.contextWindow : nil,
+                    maxTokens: (item.maxTokens ?? 0) > 0 ? item.maxTokens : nil,
+                    textInput: textInput,
+                    imageInput: item.imageInput,
+                    reasoningEffort: (trimmedEffort?.isEmpty == true) ? nil : trimmedEffort
+                ))
+            }
+            if !cleaned.isEmpty {
+                normalizedModels = cleaned
+            }
+        }
         return ProviderProfile(id: id,
                                displayName: displayName,
                                baseURL: baseURL,
                                model: model,
                                reasoningEffort: (reasoning?.isEmpty == true) ? nil : reasoning,
-                               credentialRef: credentialRef)
+                               credentialRef: credentialRef,
+                               models: normalizedModels)
     }
 }
