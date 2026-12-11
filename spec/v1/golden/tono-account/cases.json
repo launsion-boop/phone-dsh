@@ -5,6 +5,7 @@
     "account_origin": "https://account.tonoai.cn",
     "cloud_origin": "https://pdsh.tonoai.cn",
     "client_id": "phone-dsh-ios",
+    "revoke_path": "/v1/oauth/revoke",
     "otp_grant_type": "urn:tono:params:oauth:grant-type:phone-otp",
     "default_access_lifetime_seconds": 7200,
     "refresh_skew_seconds": 300,

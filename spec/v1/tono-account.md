@@ -55,6 +55,9 @@ follow no redirect (a 3xx is a `transient` failure). Bodies and headers are pinn
    `%XX` with uppercase hex. Outcomes: `refresh_outcomes`.
 4. **Sign out.** `POST https://account.tonoai.cn/v1/auth/logout` with
    `Authorization: Bearer <access token>` and an empty body.
+5. **Revoke.** `POST https://account.tonoai.cn/v1/oauth/revoke`, JSON
+   `{"token": <refresh token>, "client_id"}`, no credential header. Used only when a
+   sign-out has no usable access token left (§3). `revoke_path` in `constants` pins the path.
 
 **Token response** (`token_responses`). A 2xx JSON object with:
 
@@ -132,9 +135,20 @@ store has no access token and refreshes before first use.
 notice after an automatic end: `session_ended` (「登录已失效，请重新登录」) or
 `reverify_required` (「登录已满 180 天，请重新验证手机号」). The UI never shows a token.
 
-**Sign out.** If an unexpired access token is in memory, send §2.4 once, best effort (bounded
-timeout, outcome ignored). Independently of that answer, delete the store item, drop the
-memory copies and start a new generation. Sign-out succeeds offline.
+**Sign out.** Local state goes first, unconditionally: delete the store item, drop the memory
+copies and start a new generation. Only then, best effort (bounded timeout, outcome ignored,
+offline-safe), the server is told once:
+
+- if an unexpired access token is in memory, send §2.4 with it;
+- otherwise, when a refresh token is present (the normal cold-launch case, where the record is
+  restored without an access token), send §2.5 `POST /v1/oauth/revoke` with
+  `{"token": <refresh token>, "client_id": "phone-dsh-ios"}` on the **current environment's**
+  account origin (§12);
+- otherwise send nothing.
+
+A sign-out never refreshes first, never retries and never surfaces the answer; any network or HTTP
+error is ignored. Because the local state is already gone, neither request can leave a usable local
+session behind.
 
 ## 4. Credential precedence at the gateway (P05)
 
@@ -275,7 +289,8 @@ Rules for every credits condition:
    `insufficient`; for `unspecified` it follows the re-read wallet: `claimable: true` → `claim`,
    `false` → `exhausted`, no `wallet` outcome → `unknown`.
 3. **Texts.** `claim`: 「还没有领取积分，领取后即可继续使用」 with the 「领取积分」 control.
-   `exhausted`: 「积分已用完」 and no retry control. `unknown`: 「云端服务需要积分，请在 Tono 账号中查看」.
+   `exhausted`: 「积分已用完」 and no retry control (§13.9 adds one top-up control when `can_topup`
+   is true). `unknown`: 「云端服务需要积分，请在 Tono 账号中查看」.
    A notice raised while the same guidance is already shown replaces it; it is dismissed by the
    person, by a successful claim, or by signing out.
 4. A voice turn that ends in a credits condition fails like any other failed turn
@@ -369,6 +384,14 @@ and any other value shows 其他变动. `lot_kind` is `gift`, `paid` or `null`; 
   show 已入账 / 已退款 / 已撤销 / 处理中 / 未入账, and **any unrecognised value shows 处理中**.
   A 404 is `not_found` (another account's order) and is not retried.
 
+  The `{id}` is one path segment: it must satisfy the `Id` grammar (`[A-Za-z0-9._:-]{1,128}`) and be
+  neither `.` nor `..`, so an id can never become a second segment or a traversal and the host sends
+  no request for a malformed one. The detail sheet re-reads the order (pull-to-refresh and one
+  control) so a status that changed on the server shows without reloading the page; because a
+  refund takes credits back, a **changed** `status` also re-reads the wallet (§10.1). The answer is
+  one bare order object, and a `{"order": {…}}` wrapper is accepted because both are one clean
+  decode of the same required members — anything else is `protocol_error`.
+
 ### 13.5 Reporting an Apple transaction
 
 `POST /v1/topup/apple/transactions` with `{"signed_transaction_info": <JWS>}` (the
@@ -429,6 +452,20 @@ codes: §11.1 (no retry of the failed turn) still applies, the person is told to
 following `Retry-After`, and it never counts as `insufficient_credits`. `insufficient_credits` with
 `can_topup: true` offers the top-up page; with `can_topup: false` (or unknown) the text stays
 「积分已用完」 and nothing is retried.
+
+Texts and controls (one notice, §11 rule 3):
+
+- `credits_not_claimed` → 「还没有领取积分，领取后即可继续使用」 with the 「领取积分」 control.
+- `insufficient_credits`, `can_topup: true` → 「积分已用完，充值后即可继续使用」 with one control that
+  opens §13.4's top-up page. Closing that page re-reads the wallet (§10.1) and drops the notice once
+  `available_micro_credits` is no longer zero.
+- `insufficient_credits`, `can_topup: false` or absent → 「积分已用完」, no top-up control, no retry.
+- `concurrency_limit` → 「有进行中的请求占用了余额，请 N 秒后再试」 where N is `Retry-After` (§6), or
+  「…请稍后再试」 when the answer carried no usable value; dismissible, with no retry and no top-up
+  control. It never raises the 「积分已用完」 notice.
+- `unspecified` (§11) → follows the re-read wallet as §11 rule 2 already says.
+
+A notice is not persisted: it belongs to one app session and one deployment (§12.4).
 
 ### 13.10 App Store rules (P09)
 

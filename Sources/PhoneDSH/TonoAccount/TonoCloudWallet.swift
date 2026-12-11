@@ -13,6 +13,8 @@ import Foundation
 import PhoneDSHGateway
 
 public typealias TonoCreditsCondition = TonoCloudResponsePolicy.CreditsCondition
+/// §11 + §13.9: the billing answer the host broadcasts (`TonoCloudCreditsSignal`).
+public typealias TonoBillingNotice = TonoCloudResponsePolicy.BillingNotice
 
 /// What the wallet page may show. Counters are micro-credit decimal strings.
 ///
@@ -286,16 +288,24 @@ public struct TonoCloudWalletClient: Sendable {
     }
 }
 
-/// Process-wide broadcast of §11 credits conditions. Posting has no side
-/// effect when nobody listens (tests, a host without the credits UI).
+/// Process-wide broadcast of §11 credits conditions and the §13.9 429
+/// `concurrency_limit`. Posting has no side effect when nobody listens (tests, a
+/// host without the credits UI). The failed request is never re-sent by any of
+/// these paths.
 public enum TonoCloudCreditsSignal {
     private static let state = Locked()
 
+    /// §11: one credits condition (the ASR handshake knows only that one).
     public static func post(_ condition: TonoCreditsCondition) {
-        for continuation in state.snapshot() { continuation.yield(condition) }
+        post(.init(condition))
     }
 
-    public static func conditions() -> AsyncStream<TonoCreditsCondition> {
+    /// §11 + §13.9: one billing answer, including the 429 `concurrency_limit`.
+    public static func post(_ notice: TonoBillingNotice) {
+        for continuation in state.snapshot() { continuation.yield(notice) }
+    }
+
+    public static func conditions() -> AsyncStream<TonoBillingNotice> {
         AsyncStream { continuation in
             let id = state.add(continuation)
             continuation.onTermination = { _ in state.remove(id) }
@@ -305,9 +315,9 @@ public enum TonoCloudCreditsSignal {
     private final class Locked: @unchecked Sendable {
         private let lock = NSLock()
         private var next = 0
-        private var listeners: [Int: AsyncStream<TonoCreditsCondition>.Continuation] = [:]
+        private var listeners: [Int: AsyncStream<TonoBillingNotice>.Continuation] = [:]
 
-        func add(_ continuation: AsyncStream<TonoCreditsCondition>.Continuation) -> Int {
+        func add(_ continuation: AsyncStream<TonoBillingNotice>.Continuation) -> Int {
             lock.lock(); defer { lock.unlock() }
             next += 1
             listeners[next] = continuation
@@ -319,7 +329,7 @@ public enum TonoCloudCreditsSignal {
             listeners[id] = nil
         }
 
-        func snapshot() -> [AsyncStream<TonoCreditsCondition>.Continuation] {
+        func snapshot() -> [AsyncStream<TonoBillingNotice>.Continuation] {
             lock.lock(); defer { lock.unlock() }
             return Array(listeners.values)
         }

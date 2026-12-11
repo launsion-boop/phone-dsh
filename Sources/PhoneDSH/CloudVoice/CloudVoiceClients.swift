@@ -199,13 +199,19 @@ public struct CloudTTSClient: Sendable {
             let work = Task {
                 do {
                     let (bytes, response) = try await session.bytes(for: request)
-                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    let http = response as? HTTPURLResponse
+                    let status = http?.statusCode ?? 0
                     guard status == 200 else {
                         var body = Data()
                         for try await byte in bytes { body.append(byte); if body.count >= 16_384 { break } }
-                        if status == 402 {
-                            // tono-account.md §11: no retry; one notice.
-                            TonoCloudCreditsSignal.post(TonoCloudResponsePolicy.creditsCondition(status402Body: body))
+                        // tono-account.md §11/§13.9: no retry; one notice for the 402
+                        // credits answers and for a 429 `concurrency_limit`. The
+                        // policy inspects this client's own endpoint, so the dev
+                        // deployment is covered as well as production.
+                        let policy = TonoCloudResponsePolicy(origins: [url.absoluteString])
+                        if let notice = policy.billingNotice(url: url, status: status,
+                                                            headers: Self.headers(http), body: body) {
+                            TonoCloudCreditsSignal.post(notice)
                         }
                         throw Self.error(status: status, body: body)
                     }
@@ -223,6 +229,18 @@ public struct CloudTTSClient: Sendable {
             }
             continuation.onTermination = { _ in work.cancel() }
         }
+    }
+
+    /// The answer's header names lowercased, exactly the shape the policy reads.
+    static func headers(_ response: HTTPURLResponse?) -> [String: String] {
+        guard let response else { return [:] }
+        var headers: [String: String] = [:]
+        for (key, value) in response.allHeaderFields {
+            if let key = key as? String, let value = value as? String {
+                headers[key.lowercased()] = value
+            }
+        }
+        return headers
     }
 
     static func error(status: Int, body: Data) -> CloudVoiceError {

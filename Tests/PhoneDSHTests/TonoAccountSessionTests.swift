@@ -42,6 +42,7 @@ final class TonoAccountCasesTests: XCTestCase {
         let constants = try XCTUnwrap(try cases()["constants"] as? [String: Any])
         XCTAssertEqual(constants["account_origin"] as? String, TonoAccountProtocol.accountOrigin.absoluteString)
         XCTAssertEqual(constants["client_id"] as? String, TonoAccountProtocol.clientID)
+        XCTAssertEqual(constants["revoke_path"] as? String, TonoAccountProtocol.revokePath)
         XCTAssertEqual(constants["otp_grant_type"] as? String, TonoAccountProtocol.otpGrantType)
         XCTAssertEqual(constants["default_access_lifetime_seconds"] as? Int, TonoAccountProtocol.defaultAccessLifetimeSeconds)
         XCTAssertEqual(constants["refresh_skew_seconds"] as? Int, TonoAccountProtocol.refreshSkewSeconds)
@@ -214,6 +215,7 @@ final class FakeTonoAccountService: TonoAccountTransport, @unchecked Sendable {
     var refreshDelayNanoseconds: UInt64 = 0
     private(set) var refreshTokensSent: [String] = []
     private(set) var logoutAuthorizations: [String] = []
+    private(set) var revokeRequests: [URLRequest] = []
     private(set) var paths: [String] = []
 
     var refreshCount: Int { lock.withLock { refreshTokensSent.count } }
@@ -257,6 +259,12 @@ final class FakeTonoAccountService: TonoAccountTransport, @unchecked Sendable {
                 revoked = true
             }
             return json(204, [:])
+        case "/v1/oauth/revoke":
+            lock.withLock {
+                revokeRequests.append(request)
+                revoked = true
+            }
+            return json(200, [:])
         default:
             return json(404, [:])
         }
@@ -513,10 +521,86 @@ final class TonoAccountSessionTests: XCTestCase {
         await session.signOut()
         XCTAssertNil(store.data)
         XCTAssertEqual(service.logoutAuthorizations, ["Bearer at_TEST_ACCESS_1"])
+        XCTAssertTrue(service.revokeRequests.isEmpty, "a valid access token logs out, it does not revoke")
         let state = await session.state
         XCTAssertEqual(state, .signedOut(notice: nil))
         let token = try await session.accessToken()
         XCTAssertNil(token)
+    }
+
+    /// §3/§2.5: an expired access token cannot log out, so the refresh token is
+    /// revoked instead — after the local state is already gone.
+    func testSignOutWithExpiredAccessTokenRevokesTheRefreshToken() async throws {
+        let service = FakeTonoAccountService()
+        let store = MemoryTonoAccountStore()
+        let clock = TestClock()
+        let session = makeSession(service, store, clock)
+        try await signIn(session)
+        clock.advance(7200)          // the access token is past its lifetime
+        XCTAssertEqual(store.record?.refreshToken, "rt_TEST_REFRESH_1")
+        await session.signOut()
+        XCTAssertNil(store.data)
+        XCTAssertTrue(service.logoutAuthorizations.isEmpty, "an expired token is not sent")
+        let request = try XCTUnwrap(service.revokeRequests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://account.tonoai.cn/v1/oauth/revoke")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertEqual(String(decoding: request.httpBody ?? Data(), as: UTF8.self),
+                       #"{"client_id":"phone-dsh-ios","token":"rt_TEST_REFRESH_1"}"#)
+        XCTAssertEqual(service.refreshTokensSent, [], "sign-out never refreshes first")
+        XCTAssertEqual(service.refreshCount, 0)
+    }
+
+    /// A cold launch with only a persisted refresh token has no access token at
+    /// all; signing out must still revoke it, and the dev deployment's own
+    /// account origin is the one that is called.
+    func testColdLaunchSignOutRevokesOnTheActiveEnvironmentOrigin() async throws {
+        let service = FakeTonoAccountService()
+        let store = MemoryTonoAccountStore(TonoAccountProtocol.encodeRecord(.init(
+            refreshToken: "rt_TEST_REFRESH_DEV", loginAtMs: 1_000, userID: nil, phoneHint: "1234")))
+        let clock = TestClock()
+        let session = TonoAccountSession(client: TonoAccountClient(origin: TonoEnvironment.dev.accountOrigin,
+                                                                  transport: service),
+                                         store: store, environment: .dev, device: device, now: { clock.now })
+        guard case .signedIn = await session.state else { return XCTFail("cold launch must load the record") }
+        await session.signOut()
+        XCTAssertNil(store.data)
+        XCTAssertTrue(service.logoutAuthorizations.isEmpty)
+        let request = try XCTUnwrap(service.revokeRequests.first)
+        XCTAssertEqual(request.url?.host, TonoEnvironment.dev.accountOrigin.host)
+        XCTAssertEqual(request.url?.path, "/v1/oauth/revoke")
+        XCTAssertEqual(String(decoding: request.httpBody ?? Data(), as: UTF8.self),
+                       #"{"client_id":"phone-dsh-ios","token":"rt_TEST_REFRESH_DEV"}"#)
+    }
+
+    /// §3: sign-out succeeds even when the revoke call cannot be delivered.
+    func testRevokeSignOutSucceedsWhenTheTransportThrows() async throws {
+        let store = MemoryTonoAccountStore(TonoAccountProtocol.encodeRecord(.init(
+            refreshToken: "rt_TEST_REFRESH_OFFLINE", loginAtMs: 1_000, userID: nil, phoneHint: nil)))
+        let session = TonoAccountSession(client: TonoAccountClient(transport: OfflineTransport()),
+                                         store: store, device: device, now: { Date(timeIntervalSince1970: 2) })
+        await session.signOut()
+        XCTAssertNil(store.data)
+        let state = await session.state
+        XCTAssertEqual(state, .signedOut(notice: nil))
+        XCTAssertFalse(session.hasSession)
+    }
+
+    /// The request builder itself: no redirect is followed by the transport, no
+    /// credential header is sent, and the body is exactly §2.5's two members.
+    func testRevokeRequestEncoding() throws {
+        let request = TonoAccountProtocol.revokeRequest(refreshToken: "rt_TEST+/=~-._0001")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.absoluteString, "https://account.tonoai.cn/v1/oauth/revoke")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
+        XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(request.value(forHTTPHeaderField: "x-api-key"))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? NSDictionary)
+        XCTAssertEqual(body, ["token": "rt_TEST+/=~-._0001", "client_id": "phone-dsh-ios"] as NSDictionary)
+        let dev = TonoAccountProtocol.revokeRequest(refreshToken: "rt_TEST_1", origin: TonoEnvironment.dev.accountOrigin)
+        XCTAssertEqual(dev.url?.absoluteString, "https://account.dev.tonolive.cn/v1/oauth/revoke")
     }
 
     func testSignOutSucceedsOffline() async throws {

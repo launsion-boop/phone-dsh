@@ -261,7 +261,10 @@ public actor TonoAccountSession: TonoAccessTokenSource {
     }
 
     /// §3 sign-out: local state is cleared first and unconditionally; the
-    /// server call is best effort.
+    /// server call is best effort. A still-valid access token logs the session
+    /// out (§2.4); with no usable access token the refresh token is revoked
+    /// instead (§2.5), so a cold launch that signs out cannot leave a live
+    /// refresh token behind. Both are ignored, so sign-out succeeds offline.
     public func signOut() async {
         loadIfNeeded()
         var token: String?
@@ -271,8 +274,14 @@ public actor TonoAccountSession: TonoAccessTokenSource {
                                              nowMs: Self.milliseconds(now())) == .use {
             token = access.token
         }
+        // Read before `endLocally` drops the record.
+        let refreshToken = record?.refreshToken
         endLocally(notice: nil)
-        if let token { await client.signOut(accessToken: token) }
+        if let token {
+            await client.signOut(accessToken: token)
+        } else if let refreshToken {
+            await client.revoke(refreshToken: refreshToken)
+        }
     }
 
     // MARK: - TonoAccessTokenSource

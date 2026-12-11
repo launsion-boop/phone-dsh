@@ -62,7 +62,8 @@ base: 8b81f7b9a
 | Transaction report | none → three StoreKit sources, one serialized pipeline per `transaction.id`, signed-out guard (§13.5, P2-1.1–3) |
 | `finish()` | none → whitelist of §13.6 only: 200 with a **known** `result`, or 400 `invalid_transaction`. 413, `invalid_request`, unknown `result`, HTML/200, 403, 401-after-retry, 429/5xx/transport never finish (P0-1) |
 | Billing answers | 402 × 2 → plus 429 `concurrency_limit`, classified and surfaced with `Retry-After`, never retried (§13.9) |
-| Orders | none → `GET /v1/topup/orders[/{id}]`, unknown `status` shows 处理中 (§13.4, P1-4) |
+| Sign-out network call | `POST /v1/auth/logout` only → that when an unexpired access token is in memory, otherwise `POST /v1/oauth/revoke` with the refresh token; local state is cleared first either way (§2.5, §3) |
+| Orders | none → `GET /v1/topup/orders[/{id}]`, unknown `status` shows 处理中; the detail sheet re-reads its one order and re-reads the wallet when the status changed (§13.4, P1-4) |
 | App Store copy | — → no web top-up link, no external payment wording, no non-IAP path (§13.10, 3.1.1) |
 
 Self-check (AGENTS §2): one authority (the cloud package stays the producer contract; the consumer
@@ -84,7 +85,31 @@ that keeps the §10 minimum mandatory. No Worker-visible change.
 | rollback | removing the code drops the `dev` item path and the new pages; the production item and its record are untouched |
 | duplicate reports | `transactionId` dedup on the server plus the host-side in-flight set: a double report is `already_credited`, never a double credit |
 
-## 4. What is not verified by this change
+## 4. Additive follow-up on the same revision (2026-12-11)
+
+Three consumer-side gaps closed without a new wire member, envelope, header or error code. Every
+existing shared case is byte-identical; the only fixture edit is one new `constants` member:
+`revoke_path` = `/v1/oauth/revoke`. Both readers (`TonoAccountCasesTest.kt`,
+`TonoAccountSessionTests.swift`) read `constants` member by member, so an extra member is additive there.
+
+| Item | Consumer delta | Compatibility |
+| --- | --- | --- |
+| Sign-out when the access token is gone (§2.5/§3) | `TonoAccountProtocol.revokeRequest`, `TonoAccountClient.revoke`, and `TonoAccountSession.signOut()` picks revoke only when no unexpired access token exists. Local state and Keychain are cleared **before** either call and any answer is ignored. | Additive: an access-token sign-out is unchanged. An account service without the route answers 404/405 or throws, and sign-out still succeeds; the local session is already gone, so the worst case is a refresh token that its next use ends (`session_ended`), which the app already handles. `requests` in the shared cases is deliberately **not** extended: that list is judged by the Android end too, which has no revoke builder yet, so a new operation there would be a cross-end change of its own. |
+| Single-order detail (§13.4) | `TonoTopupOrderDetailProtocol.path(orderID:)` + `.classify`; probe `TonoTopupOrdersPage` refresh control and pull-to-refresh. | Additive: the route is already in the cloud's wallet-topup v1 package; a 404 stays `not_found` and is not retried. `{"order": {…}}` is accepted as one clean decode of the same required members, never as a second shape with new fields. |
+| Billing answer surface (§11 + §13.9) | `TonoCloudResponsePolicy.BillingNotice` + `billingNotice(url:status:headers:body:)`; `TonoCloudCreditsSignal` carries `TonoBillingNotice`; the gateway reads a 429 body only to see `error.code` and still forwards it (`decide` stays `forward`); TTS/ASR post the same value; `CloudCreditsCenter`/`CloudCreditsBanner` render claim / exhausted (top-up control only on `can_topup: true`) / concurrency (`Retry-After`, no retry, no top-up). | Additive: §11's three `credits_responses` results and `billingAnswer` are unchanged, and a 402 that cannot be read is still `unspecified`. The failed turn is never re-sent in any branch, and a 429 never becomes `insufficient_credits`. No new Worker variable and no invented `/v1/usage` or `/v1/prices` surface. |
+
+Not verified: a real 429 `concurrency_limit` from production (the `dev` deployment serves no metered
+route) and a real server-side revoke; both are exercised only against local fakes and unit tests.
+
+Registered divergence (no wire effect): the Kotlin end keeps §11's 402-only surface — its
+`TonoCloudResponsePolicy.inspects` does not read a 429 body and its UI has no credits banner for
+`concurrency_limit` — and it has no `/v1/oauth/revoke` sign-out path. Nothing on the wire differs: this
+change adds no header, field or code, the cloud's 429 keeps being forwarded byte-identical by both
+gateways, and an account service without the revoke route answers the same to either end. The
+clause's cross-end state stays tracked by GAP-34 in [spec/README.md](../../spec/README.md) §7 until
+the Kotlin end makes the same two additions under its own change.
+
+## 5. What is not verified by this change
 
 - Real StoreKit 2 sandbox purchases, Apple JWS verification, App Store Server Notifications V2 and
   the server's make-up path (§8.9 of the cloud contract) — none of them can be exercised by a unit

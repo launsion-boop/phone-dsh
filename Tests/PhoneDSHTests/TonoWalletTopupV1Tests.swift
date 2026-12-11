@@ -398,6 +398,84 @@ final class TonoWalletTopupV1Tests: XCTestCase {
         XCTAssertEqual(TonoTopupOrdersProtocol.request(limit: 999).first?.value, "100")
     }
 
+    /// §13.4: `GET /v1/topup/orders/{id}` for the detail sheet. The id becomes one
+    /// path segment and nothing else, and a 404 is `not_found`, never a retry.
+    func testOrderDetailPathAndOutcomes() throws {
+        // Valid: exactly the payload `Id` grammar, at its length limit.
+        XCTAssertEqual(TonoTopupOrderDetailProtocol.path(orderID: "top_01"), "/v1/topup/orders/top_01")
+        XCTAssertEqual(TonoTopupOrderDetailProtocol.path(orderID: "1f0a8c4e-9b2d-4a7e-8f11-000000000001"),
+                       "/v1/topup/orders/1f0a8c4e-9b2d-4a7e-8f11-000000000001")
+        XCTAssertEqual(TonoTopupOrderDetailProtocol.path(orderID: String(repeating: "a", count: 128)),
+                       "/v1/topup/orders/" + String(repeating: "a", count: 128))
+        XCTAssertEqual(TonoTopupOrderDetailProtocol.ordersPath, TonoTopupOrdersProtocol.path)
+        XCTAssertEqual(try constants()["topup_orders_path"] as? String,
+                       TonoTopupOrderDetailProtocol.ordersPath)
+
+        // Never a path segment: traversal, separators, emptiness, whitespace,
+        // controls and over-length values are refused before a request exists.
+        for rejected in ["../x", "a/b", "", ".", "..", " ", "top 01", "top\n01", "top\u{0}1",
+                         String(repeating: "a", count: 129), "top?x", "top#x", "http://x",
+                         "top%2Fx"] {
+            XCTAssertNil(TonoTopupOrderDetailProtocol.path(orderID: rejected), rejected)
+        }
+
+        let canonical = try jsonBody([
+            "id": "top_01", "channel": "apple_iap", "sku": "c6i",
+            "store_product_id": "pdsh.credits.6", "status": "paid", "environment": "Production",
+            "credits_micro_credits": "6000000000", "refunded_micro_credits": "0",
+            "paid_currency": "CNY", "paid_amount_milli": "6000",
+            "store_transaction_id": "2000000812345678",
+            "created_at": "2026-12-10T09:30:40Z", "paid_at": "2026-12-10T09:31:00Z",
+        ])
+        func outcome(_ status: Int, _ body: Data) -> TonoTopupOrderDetailProtocol.Outcome {
+            TonoTopupOrderDetailProtocol.classify(.answer(TonoCloudAnswer(status: status, headers: [:], body: body)))
+        }
+
+        // 200 bare and `{"order": …}` wrapped are both one clean decode.
+        guard case .order(let direct) = outcome(200, canonical) else {
+            return XCTFail("a bare order object must decode")
+        }
+        XCTAssertEqual(direct.id, "top_01")
+        XCTAssertEqual(direct.status, .paid)
+        XCTAssertEqual(direct.displayCredits, "6000")
+        guard case .order(let wrapped) = outcome(200, try jsonBody(["order": [
+            "id": "top_02", "channel": "apple_iap", "sku": NSNull(),
+            "store_product_id": "pdsh.credits.6", "status": "held_for_review",
+            "environment": "Sandbox", "credits_micro_credits": "6000000000",
+            "refunded_micro_credits": "0", "store_transaction_id": "2000000812345678",
+            "created_at": "2026-12-10T09:30:40Z",
+        ]])) else {
+            return XCTFail("a wrapped order object must decode")
+        }
+        XCTAssertEqual(wrapped.status.label, "处理中")
+        XCTAssertTrue(wrapped.isSandbox)
+
+        // A required member missing or of the wrong type fails the whole object,
+        // in both shapes.
+        XCTAssertEqual(outcome(200, Data("{\"id\":\"top_01\"}".utf8)), .protocolError)
+        XCTAssertEqual(outcome(200, Data("{\"order\":{\"id\":\"top_01\"}}".utf8)), .protocolError)
+        XCTAssertEqual(outcome(200, Data("[]".utf8)), .protocolError)
+        XCTAssertEqual(outcome(200, Data("not json".utf8)), .protocolError)
+        XCTAssertEqual(outcome(200, Data()), .protocolError)
+        var missingStatus = try XCTUnwrap(JSONSerialization.jsonObject(with: canonical) as? [String: Any])
+        missingStatus.removeValue(forKey: "status")
+        XCTAssertEqual(outcome(200, try jsonBody(missingStatus)), .protocolError)
+        var wrongCredits = try XCTUnwrap(JSONSerialization.jsonObject(with: canonical) as? [String: Any])
+        wrongCredits["credits_micro_credits"] = 6000
+        XCTAssertEqual(outcome(200, try jsonBody(wrongCredits)), .protocolError)
+
+        XCTAssertEqual(outcome(404, Data("{\"error\":{\"code\":\"not_found\"}}".utf8)), .notFound)
+        XCTAssertEqual(outcome(401, Data()), .unauthorized)
+        XCTAssertEqual(outcome(403, Data()), .rejected)
+        XCTAssertEqual(outcome(500, Data()), .transient)
+        XCTAssertEqual(outcome(429, Data()), .transient)
+        XCTAssertEqual(TonoTopupOrderDetailProtocol.classify(.transportFailure), .transient)
+        XCTAssertEqual(TonoTopupOrderDetailProtocol.classify(.signedOut), .signedOut)
+        // An over-long body is unreadable by design.
+        XCTAssertEqual(TonoTopupOrderDetailProtocol.classify(.answer(TonoCloudAnswer(
+            status: 200, headers: [:], body: Data(), bodyTruncated: true))), .protocolError)
+    }
+
     func testTopupProductResponses() throws {
         for item in try items("topup_product_responses") {
             let name = try XCTUnwrap(item["name"] as? String)
@@ -769,6 +847,51 @@ final class TonoWalletTopupV1Tests: XCTestCase {
                      "another deployment's 402 is not inspected by the production policy")
         XCTAssertEqual(policy.creditsCondition(url: url, status: 402,
                                                body: body("insufficient_credits")), .insufficient)
+    }
+
+    /// §11 + §13.9: the one value the app renders. A 429 is never
+    /// `insufficient_credits`, and `Retry-After` is only named when the cloud
+    /// actually sent a usable one.
+    func testBillingNoticeCoversAllThreeAnswers() {
+        let policy = TonoCloudResponsePolicy(origins: [TonoEnvironment.production.cloudOrigin.absoluteString])
+        let url = TonoEnvironment.production.cloudOrigin.appendingPathComponent("v1/llm/anthropic/v1/messages")
+        func body(_ code: String) -> Data {
+            Data("{\"error\":{\"type\":\"billing_error\",\"code\":\"\(code)\"}}".utf8)
+        }
+        func notice(_ status: Int, _ headers: [String: String], _ body: Data) -> TonoBillingNotice? {
+            policy.billingNotice(url: url, status: status, headers: headers, body: body)
+        }
+
+        XCTAssertEqual(notice(402, [:], body("credits_not_claimed")), .creditsNotClaimed)
+        XCTAssertEqual(notice(402, [:], body("insufficient_credits")), .insufficientCredits)
+        // §11: an unreadable 402 is still a credits answer, never nil.
+        XCTAssertEqual(notice(402, [:], Data()), .unspecifiedCredits)
+        XCTAssertEqual(notice(402, [:], Data("not json".utf8)), .unspecifiedCredits)
+
+        XCTAssertEqual(notice(429, ["Retry-After": "7"], body("concurrency_limit")),
+                       .concurrencyLimited(retryAfterSeconds: 7))
+        XCTAssertEqual(notice(429, ["retry-after": "90"], body("concurrency_limit")),
+                       .concurrencyLimited(retryAfterSeconds: 30), "§6 caps the wait at 30 s")
+        XCTAssertEqual(notice(429, [:], body("concurrency_limit")),
+                       .concurrencyLimited(retryAfterSeconds: nil),
+                       "no header: the UI says 稍后再试, not 1 秒")
+        XCTAssertEqual(notice(429, ["Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"],
+                              body("concurrency_limit")),
+                       .concurrencyLimited(retryAfterSeconds: nil))
+        XCTAssertNil(notice(429, ["Retry-After": "3"], body("rate_limited")))
+        XCTAssertNil(notice(429, [:], Data()), "a bodiless 429 is not a billing answer")
+        XCTAssertNil(notice(500, [:], body("concurrency_limit")))
+
+        // §5's origin rule: another origin is not inspected.
+        let devURL = TonoEnvironment.dev.cloudOrigin.appendingPathComponent("v1/llm/anthropic/v1/messages")
+        XCTAssertNil(policy.billingNotice(url: devURL, status: 429,
+                                          headers: ["Retry-After": "1"], body: body("concurrency_limit")))
+
+        // The 429 is a billing answer, not a credits condition: §11's `decide`
+        // still forwards it and never re-sends the failed turn.
+        XCTAssertEqual(policy.decide(url: url, status: 429, headers: [:], body: body("concurrency_limit")),
+                       .forward)
+        XCTAssertEqual(policy.creditsCondition(url: url, status: 429, body: body("concurrency_limit")), nil)
     }
 
     /// Cold launch while `dev` is selected must talk to `dev.accountOrigin`

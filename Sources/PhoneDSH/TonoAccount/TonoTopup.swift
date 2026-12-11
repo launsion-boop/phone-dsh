@@ -305,3 +305,51 @@ public enum TonoTopupOrdersProtocol {
                               storeTransactionID: transactionID, createdAt: createdAt, paidAt: paidAt)
     }
 }
+
+/// `GET /v1/topup/orders/{id}` — one order, re-read by the detail sheet so a
+/// status that changed on the server (a refund, a manual review finishing) shows
+/// without reloading the whole page. spec/v1/tono-account.md §13.4.
+public enum TonoTopupOrderDetailProtocol {
+    public static let ordersPath = TonoTopupOrdersProtocol.path
+    /// One order id is one path segment: the same `Id` grammar the payload uses
+    /// (`[A-Za-z0-9._:-]{1,128}`), so no `/`, whitespace, control character or
+    /// `..` can ever reach the URL.
+    public static func path(orderID: String) -> String? {
+        guard TonoCloudProfile.isID(orderID), orderID != ".", orderID != ".." else { return nil }
+        return "\(TonoTopupOrdersProtocol.path)/\(orderID)"
+    }
+
+    public enum Outcome: Equatable, Sendable {
+        case order(TonoTopupOrder)
+        /// §13.4: another account's order; not retried.
+        case notFound
+        case protocolError
+        case signedOut
+        case unauthorized
+        case rejected
+        case transient
+    }
+
+    /// §13.4. The cloud answers a bare order object; a `{"order": {...}}`
+    /// wrapper is accepted as a fallback because both are one clean object
+    /// decode of the same fields, never a made-up shape.
+    public static func classify(_ outcome: TonoCloudOutcome) -> Outcome {
+        switch outcome {
+        case .signedOut: return .signedOut
+        case .transportFailure: return .transient
+        case .answer(let answer):
+            switch answer.status {
+            case 200:
+                guard let object = answer.object() else { return .protocolError }
+                if let order = TonoTopupOrdersProtocol.order(object) { return .order(order) }
+                if let wrapped = object["order"] as? [String: Any],
+                   let order = TonoTopupOrdersProtocol.order(wrapped) { return .order(order) }
+                return .protocolError
+            case 401: return .unauthorized
+            case 403: return .rejected
+            case 404: return .notFound
+            default: return .transient
+            }
+        }
+    }
+}

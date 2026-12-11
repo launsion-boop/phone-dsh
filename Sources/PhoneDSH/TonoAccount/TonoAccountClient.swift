@@ -91,6 +91,12 @@ public struct TonoAccountClient: Sendable {
         _ = await exchange(TonoAccountProtocol.signOutRequest(accessToken: accessToken, origin: origin))
     }
 
+    /// §2.5/§3 sign-out without a usable access token: revoke the refresh token.
+    /// Best effort, and the token never reaches a log or an error message.
+    public func revoke(refreshToken: String) async {
+        _ = await exchange(TonoAccountProtocol.revokeRequest(refreshToken: refreshToken, origin: origin))
+    }
+
     private func exchange(_ request: URLRequest) async -> TonoAccountProtocol.Answer? {
         try? await transport.send(request)
     }

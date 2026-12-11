@@ -14,6 +14,11 @@
 // §11 (PC-20261121-cloud-wallet-credits): a 402 from the cloud origin is a
 // credits answer. It is never re-sent; `creditsCondition(url:status:body:)`
 // classifies it (`credits_responses`) so the host can raise one notice.
+//
+// §13.9 (PC-20261210-wallet-topup-v1): a 429 `concurrency_limit` is the third
+// billing answer. It is never re-sent and never counted as
+// `insufficient_credits`; `billingNotice(url:status:headers:body:)` reports all
+// three (plus §11's `unspecified` 402) as one value the app can render.
 
 import Foundation
 
@@ -65,6 +70,29 @@ public struct TonoCloudResponsePolicy: Equatable, Sendable {
         case concurrencyLimited(retryAfterSeconds: TimeInterval)
     }
 
+    /// §11 + §13.9: one billing answer as the host reports it. Unlike
+    /// ``BillingAnswer`` it also keeps §11's `unspecified` 402 — a cloud-origin
+    /// 402 whose body could not be read still needs the wallet-following
+    /// guidance — and shortens §6's 1 s default to `nil`, so the UI can say
+    /// 「稍后再试」 instead of naming a made-up count.
+    public enum BillingNotice: Equatable, Sendable {
+        case creditsNotClaimed
+        case insufficientCredits
+        /// §11: a 402 with no known `error.code` (or an unreadable body).
+        case unspecifiedCredits
+        /// §13.9: never `insufficient_credits`, never retried.
+        case concurrencyLimited(retryAfterSeconds: Int?)
+
+        /// §11: the notice for one credits condition.
+        public init(_ condition: CreditsCondition) {
+            switch condition {
+            case .notClaimed: self = .creditsNotClaimed
+            case .insufficient: self = .insufficientCredits
+            case .unspecified: self = .unspecifiedCredits
+            }
+        }
+    }
+
     public static let creditsNotClaimedCode = "credits_not_claimed"
     public static let insufficientCreditsCode = "insufficient_credits"
     public static let concurrencyLimitCode = "concurrency_limit"
@@ -105,8 +133,10 @@ public struct TonoCloudResponsePolicy: Equatable, Sendable {
     }
 
     /// True for a status whose body must be read before anything is forwarded.
+    /// A 429 is read only to recognise `concurrency_limit` (§13.9); its
+    /// decision stays ``Decision/forward`` so no billing answer is re-sent.
     public func inspects(url: URL, status: Int) -> Bool {
-        (status == 401 || status == 402 || status == 503) && applies(to: url)
+        (status == 401 || status == 402 || status == 429 || status == 503) && applies(to: url)
     }
 
     /// §11: the credits condition of one answer, or `nil` when it is not a
@@ -146,6 +176,23 @@ public struct TonoCloudResponsePolicy: Equatable, Sendable {
         return .concurrencyLimited(retryAfterSeconds: Self.retryAfterSeconds(raw))
     }
 
+    /// §11 + §13.9: the one billing answer this response carries, or `nil`.
+    /// Built on ``billingAnswer(url:status:headers:body:)``, so the three §13.9
+    /// codes are judged by exactly one function.
+    public func billingNotice(url: URL, status: Int, headers: [String: String],
+                              body: Data) -> BillingNotice? {
+        guard applies(to: url) else { return nil }
+        switch billingAnswer(url: url, status: status, headers: headers, body: body) {
+        case .creditsNotClaimed?: return .creditsNotClaimed
+        case .insufficientCredits?: return .insufficientCredits
+        case .concurrencyLimited?:
+            return .concurrencyLimited(retryAfterSeconds: Self.retryAfterHeaderSeconds(headers))
+        case nil:
+            // §11: a 402 this policy could not name is still a credits answer.
+            return status == 402 ? .unspecifiedCredits : nil
+        }
+    }
+
     /// The decision for one complete (at most ``inspectBodyLimit`` bytes) answer.
     public func decide(url: URL, status: Int, headers: [String: String], body: Data) -> Decision {
         guard inspects(url: url, status: status), body.count <= Self.inspectBodyLimit else {
@@ -165,13 +212,23 @@ public struct TonoCloudResponsePolicy: Equatable, Sendable {
     /// §6: a non-negative ASCII decimal integer of seconds, capped; anything
     /// else (absent, negative, fractional, an HTTP date) is the default.
     public static func retryAfterSeconds(_ raw: String?) -> TimeInterval {
-        guard let raw else { return identityRetryDefaultSeconds }
+        headerSeconds(raw) ?? identityRetryDefaultSeconds
+    }
+
+    /// §6/§13.9: the `Retry-After` value of one answer, or `nil` when the header
+    /// is absent or unusable — the UI then says 稍后再试 rather than 1 秒.
+    public static func retryAfterHeaderSeconds(_ headers: [String: String]) -> Int? {
+        let raw = headers.first { $0.key.lowercased() == "retry-after" }?.value
+        return headerSeconds(raw).map { Int($0.rounded()) }
+    }
+
+    /// §6: the parsed, capped header value; `nil` for anything unusable.
+    static func headerSeconds(_ raw: String?) -> TimeInterval? {
+        guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, trimmed.utf8.count <= 10,
               trimmed.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
-              let seconds = Int(trimmed) else {
-            return identityRetryDefaultSeconds
-        }
+              let seconds = Int(trimmed) else { return nil }
         return min(TimeInterval(seconds), identityRetryCapSeconds)
     }
 

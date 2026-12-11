@@ -226,6 +226,10 @@ final class TonoCloudWalletTests: XCTestCase {
         var iterator = TonoCloudCreditsSignal.conditions().makeAsyncIterator()
         TonoCloudCreditsSignal.post(.notClaimed)
         let first = await iterator.next()
-        XCTAssertEqual(first, .notClaimed)
+        XCTAssertEqual(first, .creditsNotClaimed)
+        // §13.9: the 429 answer travels the same channel and stays distinct.
+        TonoCloudCreditsSignal.post(.concurrencyLimited(retryAfterSeconds: 7))
+        let second = await iterator.next()
+        XCTAssertEqual(second, .concurrencyLimited(retryAfterSeconds: 7))
     }
 }
