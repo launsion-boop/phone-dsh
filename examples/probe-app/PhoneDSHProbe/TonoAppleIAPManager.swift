@@ -95,8 +95,16 @@ final class TonoAppleIAPManager {
     /// After a successful sign-in and on every return to the foreground: report
     /// what was paid and never finished. Idempotent server-side (§8.4).
     func sweepUnfinished() async {
+        var swept = 0
         for await verification in StoreKit.Transaction.unfinished {
+            swept += 1
             await report(verification)
+        }
+        if swept > 0 {
+            DebugTelemetry.action("iap", "unfinished_sweep", fields: [
+                "count": swept,
+                "env": TonoAccountSession.shared.environment.rawValue,
+            ])
         }
     }
 
@@ -131,6 +139,24 @@ final class TonoAppleIAPManager {
         defer { loadingProducts = false }
         banner = nil
         lastResult = nil
+        let startedAt = Date()
+        var requestedIDs: [String] = []
+        var fetchedCount = 0
+        var storefrontCountryCode = ""
+        var errorText: String?
+        defer {
+            DebugTelemetry.result("iap", "products_load", ok: errorText == nil,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: errorText,
+                                  fields: [
+                                      "env": TonoAccountSession.shared.environment.rawValue,
+                                      "requested_ids": requestedIDs.joined(separator: ","),
+                                      "requested_count": requestedIDs.count,
+                                      "fetched_count": fetchedCount,
+                                      "storefront_country_code": storefrontCountryCode,
+                                      "unavailable_reason": unavailableReason ?? "",
+                                  ])
+        }
         let outcome = TonoTopupProductsProtocol.classify(
             await TonoTopupTransport.client().get(TonoTopupProductsProtocol.path,
                                                  query: TonoTopupProductsProtocol.query()))
@@ -143,10 +169,13 @@ final class TonoAppleIAPManager {
                 return
             }
             let requested = list.products.map(\.storeProductID)
+            requestedIDs = requested
             let fetched: [Product]
             do {
                 fetched = try await Product.products(for: requested)
+                fetchedCount = fetched.count
             } catch {
+                errorText = error.localizedDescription
                 products = []
                 #if DEBUG
                 unavailableReason = "暂时无法连接苹果商店（\(error.localizedDescription)）"
@@ -158,9 +187,11 @@ final class TonoAppleIAPManager {
             // §13.4: only what StoreKit returned is shown — a product missing from
             // this storefront is not an error and has no price to show.
             products = fetched
+            fetchedCount = fetched.count
             if fetched.isEmpty {
                 let storefront = await Storefront.current
                 let code = storefront?.countryCode ?? "未知"
+                storefrontCountryCode = code
                 if code != "CHN" {
                     unavailableReason = "当前 App Store 地区（\(code)）暂不支持充值，仅支持中国大陆"
                 } else {
@@ -175,12 +206,16 @@ final class TonoAppleIAPManager {
             }
         case .signedOut, .unauthorized:
             unavailableReason = "请先登录 Tono 账号"
+            errorText = "signed_out"
         case .rejected:
             unavailableReason = "当前账号不能充值"
+            errorText = "rejected"
         case .unavailable:
             unavailableReason = "当前环境暂不支持充值"
+            errorText = "unavailable"
         case .protocolError, .transient:
             unavailableReason = "暂时无法读取充值商品，请稍后再试"
+            errorText = "transient"
         }
     }
 
@@ -197,6 +232,12 @@ final class TonoAppleIAPManager {
         defer { purchasing = false }
         banner = nil
         lastResult = nil
+        let startedAt = Date()
+        let fields: [String: Any] = [
+            "env": TonoAccountSession.shared.environment.rawValue,
+            "product_id": product.id,
+        ]
+        DebugTelemetry.action("iap", "purchase_tap", fields: fields)
         let token: String
         do {
             token = try await accountToken()
@@ -204,26 +245,42 @@ final class TonoAppleIAPManager {
             // Never fall back to a purchase without `appAccountToken`: the cloud
             // could not attribute it and a refund notification would lose the account.
             banner = .failure("暂时无法开始购买，请稍后再试。")
+            DebugTelemetry.result("iap", "purchase", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: "account_token", fields: fields)
             return
         }
         guard let uuid = UUID(uuidString: token) else {
             banner = .failure("充值账号凭据无效，请稍后再试。")
+            DebugTelemetry.result("iap", "purchase", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: "bad_app_account_token", fields: fields)
             return
         }
         do {
             let result = try await product.purchase(options: [.appAccountToken(uuid)])
+            var storekitOutcome = "unknown"
             switch result {
             case .success(let verification):
+                if case .verified = verification { storekitOutcome = "verified" } else { storekitOutcome = "unverified" }
                 await report(verification)
             case .pending:
+                storekitOutcome = "pending"
                 banner = .info("购买待确认（例如家长审批），确认后会自动到账。")
             case .userCancelled:
-                break
+                storekitOutcome = "cancelled"
             @unknown default:
                 break
             }
+            DebugTelemetry.result("iap", "purchase", ok: storekitOutcome == "verified" || storekitOutcome == "pending",
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  fields: fields.merging(["storekit": storekitOutcome]) { _, new in new })
         } catch {
             banner = .failure("购买未完成，请稍后再试。")
+            DebugTelemetry.result("iap", "purchase", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: error.localizedDescription,
+                                  fields: fields.merging(["storekit": "error"]) { _, new in new })
         }
     }
 
@@ -269,7 +326,17 @@ final class TonoAppleIAPManager {
         let id = String(transaction.id)
         pending[id] = transaction
         lastTransactionID = id
+        let startedAt = Date()
         let outcome = await reporter.submit(transactionID: id, jws: verification.jwsRepresentation)
+        var telemetry: [String: Any] = [
+            "transaction_id": id,
+            "env": TonoAccountSession.shared.environment.rawValue,
+        ]
+        defer {
+            DebugTelemetry.result("iap", "transaction_report", ok: telemetry["verdict"] != nil,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  fields: telemetry)
+        }
         switch outcome {
         case .signedOut:
             // No request, no finish, no prompt: the next sign-in sweeps it again.
@@ -279,6 +346,12 @@ final class TonoAppleIAPManager {
         case .report(let report):
             lastRequestID = report.verdict.requestID
             if report.finished { pending[id] = nil }
+            telemetry["verdict"] = Self.decisionName(report.verdict.decision)
+            telemetry["cloud_result"] = Self.cloudResultName(report.verdict.decision)
+            telemetry["finished"] = report.finished
+            telemetry["request_id"] = report.verdict.requestID ?? ""
+            telemetry["http_status"] = report.verdict.httpStatus ?? 0
+            telemetry["error_code"] = report.verdict.errorCode ?? ""
             apply(report.verdict)
         }
     }
@@ -333,6 +406,22 @@ final class TonoAppleIAPManager {
         banner = nil
         lastResult = nil
         await sweepUnfinished()
+    }
+
+    /// The verdict's own name (never a user-facing sentence).
+    static func decisionName(_ decision: TonoAppleTopupFinishPolicy.Decision) -> String {
+        switch decision {
+        case .finish(let answer): return answer == nil ? "finish_no_answer" : "finish"
+        case .reauthenticate: return "reauthenticate"
+        case .retry: return "retry"
+        case .hold(let failure): return "hold_\(failure)"
+        }
+    }
+
+    /// The cloud's `result` value, or `none` when the verdict carried no answer.
+    static func cloudResultName(_ decision: TonoAppleTopupFinishPolicy.Decision) -> String {
+        guard case .finish(let answer?) = decision else { return "none" }
+        return answer.result.raw ?? "unknown"
     }
 
     /// One line for the top-up page footer; zero external payment wording (§13.10).

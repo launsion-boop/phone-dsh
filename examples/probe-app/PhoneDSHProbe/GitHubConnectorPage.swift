@@ -176,6 +176,8 @@ final class GitHubConnectorModel {
     }
 
     private func authorize(configuration: GitHubOAuthConfiguration, id: UUID) async {
+        let startedAt = Date()
+        DebugTelemetry.action("github_connector", "authorize")
         do {
             let attempt = try GitHubOAuthPKCE.makeAttempt()
             guard epoch == id else { return }
@@ -495,6 +497,7 @@ struct GitHubConnectorPage: View {
                 "Phone DSH clears this connection and asks GitHub to revoke this session."
             ))
         }
+        .trackDebugPage("github_connector_page")
     }
 
     private var disconnectedSection: some View {

@@ -103,6 +103,7 @@ struct SSHSettingsPage: View {
             if let error { Text(error).foregroundStyle(.red) }
         }
         .navigationTitle("SSH")
+        .trackDebugPage("ssh_settings_page")
     }
 }
 
@@ -187,12 +188,19 @@ private struct SSHConnectionEditor: View {
             Button("取消", role: .cancel) { pendingKey = nil }
             Button("确认并信任") { connection.trustedHostKey = pendingKey ?? ""; pendingKey = nil }
         } message: { Text(pendingKey.map(SSHConnection.fingerprint) ?? "") }
+        .trackDebugPage("ssh_connection_editor")
     }
 
     private func save() {
         error = nil
+        let startedAt = Date()
+        DebugTelemetry.action("ssh", "save_connection", fields: [
+            "auth": connection.usePrivateKey ? "private_key" : "password",
+            "port": connection.port,
+        ])
         guard connection.usePrivateKey ? !credentials.privateKey.isEmpty : !credentials.password.isEmpty else {
             self.error = SSHFailure("请填写密码或私钥。").localizedDescription
+            DebugTelemetry.result("ssh", "save_connection", ok: false, error: "missing_credentials")
             return
         }
         var saved = credentials
@@ -212,11 +220,18 @@ private struct SSHConnectionEditor: View {
                     _ = try await SSHPrivateKeyLoader.loadAsync(rawKey, passphrase: passphrase)
                     try Task.checkCancellation()
                     try SSHSettingsStore.shared.save(snapshotConnection, credentials: saved)
+                    DebugTelemetry.result("ssh", "save_connection", ok: true,
+                                          durationMs: DebugTelemetry.ms(since: startedAt),
+                                          fields: ["auth": "private_key"])
                     dismiss()
                 } catch is CancellationError {
+                    DebugTelemetry.result("ssh", "save_connection", ok: false, error: "cancelled")
                     return
                 } catch {
                     self.error = error.localizedDescription
+                    DebugTelemetry.result("ssh", "save_connection", ok: false,
+                                          durationMs: DebugTelemetry.ms(since: startedAt),
+                                          error: error.localizedDescription)
                 }
             }
         } else {
@@ -224,9 +239,15 @@ private struct SSHConnectionEditor: View {
             saved.passphrase = ""
             do {
                 try SSHSettingsStore.shared.save(connection, credentials: saved)
+                DebugTelemetry.result("ssh", "save_connection", ok: true,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      fields: ["auth": "password"])
                 dismiss()
             } catch {
                 self.error = error.localizedDescription
+                DebugTelemetry.result("ssh", "save_connection", ok: false,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: error.localizedDescription)
             }
         }
     }
@@ -234,13 +255,27 @@ private struct SSHConnectionEditor: View {
     private func inspect() {
         busy = true; error = nil
         let host = connection.host, port = connection.port
+        let startedAt = Date()
+        DebugTelemetry.action("ssh", "host_key_inspect", fields: [
+            "port": port,
+            "auth": connection.usePrivateKey ? "private_key" : "password",
+        ])
         Task {
             defer { busy = false }
             do {
                 let key = try await SSHConnection.inspectHostKey(host: host, port: port)
                 guard connection.host == host, connection.port == port else { return }
                 pendingKey = key; confirmingKey = true
-            } catch { self.error = error.localizedDescription }
+                DebugTelemetry.result("ssh", "host_key_inspect", ok: true,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      fields: ["port": port])
+            } catch {
+                self.error = error.localizedDescription
+                DebugTelemetry.result("ssh", "host_key_inspect", ok: false,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: error.localizedDescription,
+                                      fields: ["port": port])
+            }
         }
     }
 }

@@ -229,6 +229,7 @@ struct SettingsPage: View {
         .task {
             for await value in await TonoAccountSession.shared.states() { account = value }
         }
+        .trackDebugPage("settings_page")
     }
 
     private var title: String {
@@ -555,6 +556,7 @@ private struct RemoteConnectionsSettingsPage: View {
         .navigationTitle(NativeText("远程与扩展连接", "Remote and extensions"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .trackDebugPage("settings_remote_connections_page")
     }
 }
 
@@ -602,6 +604,7 @@ private struct GeneralDisplaySettingsPage: View {
         .navigationTitle(NativeText("通用与显示", "General and display"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .trackDebugPage("settings_general_display_page")
     }
 }
 
@@ -641,6 +644,7 @@ private struct EngineRuntimeSettingsPage: View {
         .navigationTitle(NativeText("引擎与运行状态", "Engine and runtime"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .trackDebugPage("settings_engine_runtime_page")
     }
 }
 
@@ -680,6 +684,7 @@ private struct AboutHubSettingsPage: View {
         .navigationTitle(NativeText("关于 DSH Bot", "About DSH Bot"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .trackDebugPage("settings_about_page")
     }
 }
 
@@ -707,6 +712,7 @@ private struct DeveloperFirmwareSettingsPage: View {
         .navigationTitle(NativeText("板子与固件工具", "Board and firmware tools"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .trackDebugPage("settings_developer_firmware_page")
     }
 }
 #endif
@@ -724,6 +730,7 @@ private struct FontSizeSettingsPage: View {
         .homeGroupedList()
         .navigationTitle(NativeText("字号", "Text size"))
         .navigationBarTitleDisplayMode(.inline)
+        .trackDebugPage("settings_font_size_page")
     }
 
     private func section(_ role: NativeFontRole, _ title: String) -> some View {
@@ -792,6 +799,7 @@ private struct ConversationSettingsPage: View {
         .homeGroupedList()
         .navigationTitle(NativeText("工作过程", "Work details"))
         .navigationBarTitleDisplayMode(.inline)
+        .trackDebugPage("settings_conversation_page")
     }
 }
 
@@ -838,6 +846,7 @@ private struct ArchivedSessionsPage: View {
         .navigationTitle(NativeText("已归档会话", "Archived sessions"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await management.refresh() }
+        .trackDebugPage("settings_archived_sessions_page")
     }
 }
 
@@ -889,6 +898,7 @@ private struct PermissionDefaultsPage: View {
         .homeGroupedList()
         .navigationTitle(NativeText("新会话默认权限", "Default permission"))
         .task { await model.refresh() }
+        .trackDebugPage("settings_permission_defaults_page")
     }
 }
 
@@ -908,5 +918,6 @@ private struct LicensesPage: View {
         }
         .homeGroupedList()
         .navigationTitle(NativeText("开源许可", "Open-source licenses"))
+        .trackDebugPage("settings_licenses_page")
     }
 }

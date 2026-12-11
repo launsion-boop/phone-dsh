@@ -2,6 +2,7 @@
 import Foundation
 import Network
 import Observation
+import dnssd
 
 // lan-mcp.md discovery: one `_pdsh-mcp._tcp` service is advertised as an address
 // (host + port) and a TXT record (`profile=pdsh-mcp-1`). The two do not arrive
@@ -9,18 +10,22 @@ import Observation
 //
 // `NetService` publishes them through different callbacks and in no fixed order:
 // `netServiceDidResolveAddress` can fire **before** the TXT record exists, and
-// `txtRecordData()` then answers `nil`. The previous implementation read both in
+// `txtRecordData()` then answers `nil`. An earlier implementation read both in
 // `netServiceDidResolveAddress` only, so a device whose TXT record arrived one
 // callback later was dropped silently — Metalio E-Ink 4 Plus on iOS 27 published
 // `metalio-d02cc6.local.:8443` and `profile=pdsh-mcp-1`, and never appeared.
 //
-// Two fixes, both here:
+// Three rules, all here:
 //  1. keep the parts of a service in `LANDiscoveryRecord` and re-evaluate on
 //     every arrival, with `startMonitoring()` plus `netService(_:didUpdateTXTRecord:)`
 //     so a late TXT record emits the candidate immediately;
 //  2. browse the same type with the modern `NWBrowser` (`.bonjourWithTXTRecord`),
-//     which delivers the TXT record with the service itself, and resolve any
-//     service it knows through `NetService(domain:type:name:)`.
+//     which delivers the TXT record with the service itself, and resolve every
+//     result with `DNSServiceResolve` — the C API answers host, port and TXT in
+//     one atomic reply, where `NetService.resolve(withTimeout:)` on iOS 27 never
+//     called back for the Metalio unit at all;
+//  3. keep `NetServiceBrowser` as a **non-destructive** fallback: its failures
+//     may never delete what the modern pass already established.
 //
 // Validation is unchanged: a candidate is only ever built by
 // `LANDeviceCandidate`, which rejects a non-`pdsh-mcp-1` profile, a non-RFC-1123
@@ -52,6 +57,10 @@ struct LANDiscoveryRecord: Equatable {
         }
         return nil
     }
+
+    /// Whether anything usable is known yet. A resolve failure for a service in
+    /// this state is the only case that may drop the entry.
+    var hasAddressOrBrowserTXT: Bool { host != nil || browserTXT != nil }
 }
 
 /// The parts of every discovered service, keyed by service instance name (one
@@ -87,6 +96,18 @@ struct LANDiscoveryTable: Equatable {
 
     mutating func remove(name: String) { records.removeValue(forKey: name) }
 
+    /// Drops a service only while nothing usable is known about it. Both passes
+    /// resolve the same names, so one pass failing must not erase an address or
+    /// a TXT record the other pass already delivered.
+    mutating func dropIfUnresolved(name: String) {
+        guard let record = records[name], !record.hasAddressOrBrowserTXT else { return }
+        records.removeValue(forKey: name)
+    }
+
+    func record(named name: String) -> LANDiscoveryRecord? { records[name] }
+
+    var count: Int { records.count }
+
     /// Newest set of candidates, by name, in the order the pages list them.
     var candidates: [LANDeviceCandidate] {
         records.values.compactMap(\.candidate).sorted {
@@ -114,21 +135,175 @@ enum LANTextRecord {
     }
 }
 
+/// The two conversions `DNSServiceResolve`'s C reply needs, kept in one place so
+/// the byte order of the port is stated (and unit-tested) instead of implied.
+enum LANServiceResolve {
+    /// `DNSServiceResolve` reports the port in **network** byte order.
+    static func port(_ networkOrder: UInt16) -> Int { Int(UInt16(bigEndian: networkOrder)) }
+
+    static func host(_ cString: UnsafePointer<CChar>?) -> String {
+        guard let cString else { return "" }
+        return String(cString: cString)
+    }
+
+    /// Why `LANDeviceCandidate` refused a resolved service, in the order of its
+    /// own `guard`s, so a diagnostic names the failing part instead of saying
+    /// "invalid". Empty when the record is a valid candidate.
+    static func rejection(service: String, host: String, port: Int, txt: Data) -> String {
+        if LANDeviceCandidate(service: service, host: host, port: port, txt: txt) != nil { return "" }
+        if !(1...63).contains(service.utf8.count) { return "service_length" }
+        if !(1...65535).contains(port) { return "port" }
+        if LANDeviceCandidate.hostname(host) == nil { return "hostname" }
+        return "profile"
+    }
+}
+
+/// Everything a `DNSServiceResolve` reply needs, kept out of the class so the C
+/// callback can hop back to the main actor with a weak owner.
+private final class LANResolveContext {
+    let name: String
+    weak var owner: LANDeviceDiscovery?
+
+    init(name: String, owner: LANDeviceDiscovery) {
+        self.name = name
+        self.owner = owner
+    }
+}
+
+/// `DNSServiceResolveReply`: cannot capture, so it reads its context and hops to
+/// the main actor with plain values only.
+private func lanResolveReply(
+    _ sdRef: DNSServiceRef?,
+    _ flags: DNSServiceFlags,
+    _ interfaceIndex: UInt32,
+    _ errorCode: DNSServiceErrorType,
+    _ fullname: UnsafePointer<CChar>?,
+    _ hosttarget: UnsafePointer<CChar>?,
+    _ port: UInt16,
+    _ txtLen: UInt16,
+    _ txtRecord: UnsafePointer<UInt8>?,
+    _ context: UnsafeMutableRawPointer?
+) {
+    guard let context else { return }
+    let box = Unmanaged<LANResolveContext>.fromOpaque(context).takeUnretainedValue()
+    let name = box.name
+    let owner = box.owner
+    guard errorCode == kDNSServiceErr_NoError else {
+        let code = Int32(errorCode)
+        Task { @MainActor in
+            owner?.noteResolveFailure(name: name, source: "dnssd", detail: "error \(code)")
+        }
+        return
+    }
+    let host = LANServiceResolve.host(hosttarget)
+    let resolvedPort = LANServiceResolve.port(port)
+    var txt = Data()
+    if let txtRecord, txtLen > 0 { txt = Data(bytes: txtRecord, count: Int(txtLen)) }
+    guard !host.isEmpty, resolvedPort > 0 else {
+        Task { @MainActor in
+            owner?.noteResolveFailure(name: name, source: "dnssd", detail: "empty reply")
+        }
+        return
+    }
+    Task { @MainActor in
+        owner?.noteResolved(name: name, host: host, port: resolvedPort, txt: txt)
+    }
+}
+
+/// One in-flight `DNSServiceResolve`, owning its `DNSServiceRef` **and** its
+/// callback context. Dropping the last reference deallocates both on the
+/// resolver's own serial queue, so `stop()` can never leave a dangling ref or a
+/// reply arriving into a torn-down discovery.
+final class LANServiceResolver: @unchecked Sendable {
+    let key: String
+    let name: String
+    private let queue: DispatchQueue
+    private var ref: DNSServiceRef?
+    private var context: UnsafeMutableRawPointer?
+
+    private init(key: String, name: String, queue: DispatchQueue,
+                 ref: DNSServiceRef, context: UnsafeMutableRawPointer) {
+        self.key = key
+        self.name = name
+        self.queue = queue
+        self.ref = ref
+        self.context = context
+    }
+
+    static func start(name: String, type: String, domain: String, interfaceIndex: UInt32,
+                      owner: LANDeviceDiscovery) -> LANServiceResolver? {
+        let queue = DispatchQueue(label: "phone-dsh.lan.resolve", qos: .userInitiated)
+        let box = LANResolveContext(name: name, owner: owner)
+        let context = Unmanaged.passRetained(box).toOpaque()
+        var ref: DNSServiceRef?
+        let error = DNSServiceResolve(&ref, 0, interfaceIndex, name, type, domain,
+                                      lanResolveReply, context)
+        guard error == kDNSServiceErr_NoError, let ref else {
+            Unmanaged<LANResolveContext>.fromOpaque(context).release()
+            return nil
+        }
+        guard DNSServiceSetDispatchQueue(ref, queue) == kDNSServiceErr_NoError else {
+            DNSServiceRefDeallocate(ref)
+            Unmanaged<LANResolveContext>.fromOpaque(context).release()
+            return nil
+        }
+        return LANServiceResolver(key: "\(name)@\(interfaceIndex)", name: name,
+                                  queue: queue, ref: ref, context: context)
+    }
+
+    func invalidate() {
+        guard let ref else { return }
+        self.ref = nil
+        let context = self.context
+        self.context = nil
+        queue.async {
+            // A nil queue cancels the dispatch association and waits for an
+            // in-flight reply, so the deallocation cannot race one.
+            _ = DNSServiceSetDispatchQueue(ref, nil)
+            DNSServiceRefDeallocate(ref)
+            if let context { Unmanaged<LANResolveContext>.fromOpaque(context).release() }
+        }
+    }
+}
+
 /// Foreground-only discovery. Candidates are untrusted until a user grants an MCP endpoint.
 @MainActor @Observable public final class LANDeviceDiscovery: NSObject, @preconcurrency NetServiceBrowserDelegate, @preconcurrency NetServiceDelegate {
     public private(set) var candidates: [LANDeviceCandidate] = []
-    public private(set) var scanning = false
+    /// Internal setter: the resolve tests drive the reply handlers without
+    /// starting a browse on the test machine's link.
+    public internal(set) var scanning = false
     public private(set) var status = "点击扫描局域网设备"
+    /// `kDNSServiceErr_PolicyDenied` (`-65570`) from the modern browser: the
+    /// person has not allowed local network access for this app.
+    public private(set) var permissionDenied = false
+    /// One line the UI can show verbatim, e.g. `ready · 原始服务 1` or
+    /// `waiting(-65570)`.
+    public private(set) var diagnosticSummary = ""
+
+    /// DEBUG telemetry sink, installed by the app at launch (one line in
+    /// `PhoneDSHProbeApp`). `nil` — the only state a Release build can reach —
+    /// makes every emission a no-op, and `emit` compiles its body out entirely
+    /// under `!DEBUG`, so no field ever leaves the process in Release.
+    public static var debugEventSink: (@Sendable (_ event: String, _ fields: [String: String]) -> Void)?
+
     @ObservationIgnored private var browser: NetServiceBrowser?
     @ObservationIgnored private var modernBrowser: NWBrowser?
     @ObservationIgnored private var services: [String: NetService] = [:]
-    @ObservationIgnored private var table = LANDiscoveryTable()
+    /// One `DNSServiceResolve` per `name@interface`; removed on its reply or on `stop()`.
+    @ObservationIgnored private var resolvers: [String: LANServiceResolver] = [:]
+    /// Internal so the discovery tests can drive the merge/resolver rules without
+    /// starting a real browse on the link.
+    @ObservationIgnored var table = LANDiscoveryTable()
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
+    @ObservationIgnored private var browserState = "idle"
+    @ObservationIgnored private var rawServiceCount = 0
 
     static let serviceType = "_pdsh-mcp._tcp"
     static let serviceDomain = "local."
     static let maximumServices = 100
+    /// `kDNSServiceErr_PolicyDenied` from `<dns_sd.h>`.
+    static let policyDeniedCode = Int32(kDNSServiceErr_PolicyDenied)
 
     public override init() { super.init() }
 
@@ -136,12 +311,19 @@ enum LANTextRecord {
         stop()
         expiryTask?.cancel(); expiryTask = nil
         table = LANDiscoveryTable()
+        permissionDenied = false
+        rawServiceCount = 0
         publish()
         let browser = NetServiceBrowser()
         browser.delegate = self
+        // A SwiftUI `List` scrolls in the main run loop's tracking mode; a browse
+        // scheduled for `.default` only is starved for the whole scroll.
+        browser.schedule(in: .main, forMode: .common)
         self.browser = browser
         scanning = true
         status = "正在扫描局域网设备"
+        noteBrowserState("browsing")
+        emit("lan.scan.start", ["service_type": Self.serviceType, "domain": Self.serviceDomain])
         browser.searchForServices(ofType: "\(Self.serviceType).", inDomain: Self.serviceDomain)
         startModernBrowser()
         scanTask = Task { [weak self] in
@@ -162,15 +344,26 @@ enum LANTextRecord {
         scanTask?.cancel(); scanTask = nil
         browser?.delegate = nil
         browser?.stop(); browser = nil
+        modernBrowser?.stateUpdateHandler = nil
+        modernBrowser?.browseResultsChangedHandler = nil
         modernBrowser?.cancel(); modernBrowser = nil
         for service in services.values {
             service.delegate = nil
             service.stopMonitoring()
             service.stop()
+            service.remove(from: .main, forMode: .common)
         }
         services.removeAll()
+        for resolver in resolvers.values { resolver.invalidate() }
+        let hadResolvers = !resolvers.isEmpty
+        resolvers.removeAll()
+        let wasScanning = scanning
         scanning = false
         status = candidates.isEmpty ? "未发现设备，可重新扫描或手动添加" : "选择设备并确认地址与凭证"
+        noteBrowserState("stopped")
+        if wasScanning || hadResolvers {
+            emit("lan.scan.stop", ["candidates": String(candidates.count)])
+        }
     }
 
     public func clear() {
@@ -179,36 +372,65 @@ enum LANTextRecord {
         candidates = []
     }
 
+    // MARK: - Diagnostics
+
+    private func noteBrowserState(_ state: String) {
+        browserState = state
+        diagnosticSummary = "\(state) · 原始服务 \(rawServiceCount)"
+    }
+
+    /// DEBUG-only emission. The body — sink lookup included — is compiled out
+    /// under `!DEBUG`, so Release records, formats and sends nothing.
+    private func emit(_ event: String, _ fields: [String: String] = [:]) {
+        #if DEBUG
+        Self.debugEventSink?(event, fields)
+        #endif
+    }
+
     /// Publishes the merged set; a late TXT record therefore appears in the UI at
     /// the callback that delivered it, not at the next scan.
     private func publish() {
         let next = table.candidates
         if next != candidates { candidates = next }
+        diagnosticSummary = "\(browserState) · 原始服务 \(rawServiceCount)"
     }
 
-    // MARK: - Modern pass (TXT with the service)
+    // MARK: - Modern pass (TXT with the service, atomic resolve)
 
     /// `.bonjourWithTXTRecord` delivers the TXT record together with the service,
-    /// so the profile is known even when the deprecated resolver never delivers
-    /// it. Host and port still need a resolver, which `NetService` provides.
+    /// and `DNSServiceResolve` then answers the address for that exact result.
     private func startModernBrowser() {
         let parameters = NWParameters()
         parameters.includePeerToPeer = false
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: Self.serviceType, domain: Self.serviceDomain),
-                               using: parameters)
+                                using: parameters)
         browser.stateUpdateHandler = { [weak self] state in
-            guard case .failed = state else { return }
-            Task { @MainActor [weak self] in self?.modernBrowserFailed() }
+            switch state {
+            case .ready:
+                Task { @MainActor [weak self] in self?.noteBrowserReady() }
+            case .waiting(let error):
+                Task { @MainActor [weak self] in self?.noteBrowserWaiting(error) }
+            case .failed(let error):
+                Task { @MainActor [weak self] in self?.noteBrowserFailed(error) }
+            default:
+                break
+            }
         }
         browser.browseResultsChangedHandler = { [weak self] results, _ in
-            var known: [(name: String, txt: Data?)] = []
+            var known: [(name: String, type: String, domain: String, interfaceIndex: UInt32,
+                         interfaceName: String, txt: Data?)] = []
             for result in results {
-                guard case let .service(name, _, _, _) = result.endpoint else { continue }
+                guard case let .service(name, type, domain, interface) = result.endpoint else { continue }
                 var txt: Data?
                 if case let .bonjour(record) = result.metadata {
                     txt = LANTextRecord.wire(record.dictionary)
                 }
-                known.append((name, txt))
+                known.append((
+                    name: name, type: type, domain: domain,
+                    interfaceIndex: UInt32(interface?.index ?? 0),
+                    interfaceName: interface?.name ?? "-",
+                    txt: txt
+                ))
             }
             Task { @MainActor [weak self] in self?.noteBrowserResults(known) }
         }
@@ -216,32 +438,143 @@ enum LANTextRecord {
         modernBrowser = browser
     }
 
-    private func noteBrowserResults(_ known: [(name: String, txt: Data?)]) {
+    private func noteBrowserReady() {
+        guard scanning else { return }
+        permissionDenied = false
+        noteBrowserState("ready")
+        emit("lan.browser.state", ["state": "ready", "summary": diagnosticSummary])
+    }
+
+    private func noteBrowserWaiting(_ error: NWError) {
+        guard scanning else { return }
+        var code = ""
+        var denied = false
+        if case let .dns(dnsCode) = error {
+            code = "\(dnsCode)"
+            denied = dnsCode == Self.policyDeniedCode
+        }
+        permissionDenied = denied
+        noteBrowserState(code.isEmpty ? "waiting" : "waiting(\(code))")
+        if denied {
+            status = "未开启本地网络权限，请在系统设置中允许本地网络"
+        } else {
+            status = "局域网浏览器等待中：\(error.localizedDescription)"
+        }
+        emit("lan.browser.state", [
+            "state": "waiting",
+            "error": error.localizedDescription,
+            "code": code,
+            "permission_denied": denied ? "true" : "false",
+        ])
+    }
+
+    private func noteBrowserFailed(_ error: NWError) {
+        var code = ""
+        if case let .dns(dnsCode) = error { code = "\(dnsCode)" }
+        noteBrowserState(code.isEmpty ? "failed" : "failed(\(code))")
+        emit("lan.browser.state", ["state": "failed", "error": error.localizedDescription, "code": code])
+        modernBrowserFailed()
+    }
+
+    private func noteBrowserResults(_ known: [(name: String, type: String, domain: String,
+                                               interfaceIndex: UInt32, interfaceName: String, txt: Data?)]) {
         guard scanning else { return }
         for item in known {
+            if table.record(named: item.name) == nil { rawServiceCount += 1 }
             table.applyBrowserTXT(name: item.name, data: item.txt)
-            // A service the deprecated browser missed is resolved here instead.
-            if services[item.name] == nil, services.count < Self.maximumServices {
-                resolve(name: item.name)
-            }
+            emit("lan.service.found", [
+                "source": "nw",
+                "name": item.name,
+                "has_txt": item.txt == nil ? "false" : "true",
+                "interface": item.interfaceName,
+                "interface_index": String(item.interfaceIndex),
+            ])
+            // The deprecated browser may already have resolved the address; the
+            // C resolver is started per NW result regardless, because its reply
+            // also carries the TXT record atomically.
+            resolveModern(name: item.name, type: item.type, domain: item.domain,
+                          interfaceIndex: item.interfaceIndex)
         }
         publish()
     }
 
     private func modernBrowserFailed() {
         // The deprecated browser is still running; only its TXT records are lost.
+        modernBrowser?.stateUpdateHandler = nil
+        modernBrowser?.browseResultsChangedHandler = nil
         modernBrowser?.cancel(); modernBrowser = nil
     }
 
+    private func resolveModern(name: String, type: String, domain: String, interfaceIndex: UInt32) {
+        let key = "\(name)@\(interfaceIndex)"
+        guard resolvers[key] == nil, resolvers.count < Self.maximumServices else { return }
+        guard let resolver = LANServiceResolver.start(name: name, type: type, domain: domain,
+                                                     interfaceIndex: interfaceIndex, owner: self) else {
+            emit("lan.resolve.fail", ["source": "dnssd", "name": name, "error": "start"])
+            return
+        }
+        resolvers[key] = resolver
+    }
+
+    /// A `DNSServiceResolve` reply: host, port and TXT in one callback.
+    func noteResolved(name: String, host: String, port: Int, txt: Data) {
+        dropResolvers(for: name)
+        guard scanning else { return }
+        table.resolve(name: name, host: host, port: port)
+        if !txt.isEmpty { table.applyAddressTXT(name: name, data: txt) }
+        publish()
+        let known = table.record(named: name)
+        let txtForCheck: Data = {
+            if !txt.isEmpty { return txt }
+            return known?.browserTXT ?? known?.addressTXT ?? Data()
+        }()
+        let rejection = LANServiceResolve.rejection(service: name, host: host, port: port, txt: txtForCheck)
+        emit("lan.resolve.ok", [
+            "source": "dnssd",
+            "name": name,
+            "host": host,
+            "port": String(port),
+            "txt_bytes": String(txt.count),
+            "candidate_valid": rejection.isEmpty ? "true" : "false",
+            "invalid_because": rejection,
+        ])
+    }
+
+    /// A resolve attempt from either pass failed. The entry is dropped only when
+    /// nothing usable is known about it yet, so a `NetService` timeout can never
+    /// erase an address or TXT record the modern pass delivered.
+    func noteResolveFailure(name: String, source: String, detail: String) {
+        dropResolvers(for: name)
+        table.dropIfUnresolved(name: name)
+        publish()
+        emit("lan.resolve.fail", ["source": source, "name": name, "error": detail])
+    }
+
+    private func dropResolvers(for name: String) {
+        for (key, resolver) in resolvers where resolver.name == name {
+            resolver.invalidate()
+            resolvers.removeValue(forKey: key)
+        }
+    }
+
+    // MARK: - Deprecated pass (non-destructive fallback)
+
     private func resolve(name: String) {
+        guard services[name] == nil else { return }
         let service = NetService(domain: Self.serviceDomain, type: "\(Self.serviceType).", name: name)
         service.delegate = self
+        service.schedule(in: .main, forMode: .common)
         services[name] = service
         service.resolve(withTimeout: 5)
     }
 
     private func remove(name: String) {
-        services.removeValue(forKey: name)?.stop()
+        if let service = services.removeValue(forKey: name) {
+            service.delegate = nil
+            service.stopMonitoring()
+            service.stop()
+            service.remove(from: .main, forMode: .common)
+        }
         table.remove(name: name)
         publish()
     }
@@ -253,10 +586,13 @@ enum LANTextRecord {
         let name = service.name
         // One resolver per service name: the modern pass may already have started it.
         guard services[name] == nil else { return }
-        services[name] = service
         service.delegate = self
+        service.schedule(in: .main, forMode: .common)
+        services[name] = service
+        if table.record(named: name) == nil { rawServiceCount += 1 }
         table.applyAddressTXT(name: name, data: service.txtRecordData())
-        service.resolve(withTimeout: 5)
+        resolve(name: name)
+        publish()
     }
 
     public func netServiceBrowser(_ browser: NetServiceBrowser, didRemove service: NetService, moreComing: Bool) {
@@ -290,8 +626,14 @@ enum LANTextRecord {
 
     public func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
         let name = sender.name
-        if services[name] === sender { services.removeValue(forKey: name) }
-        table.remove(name: name)
-        publish()
+        if let service = services[name], service === sender {
+            services.removeValue(forKey: name)
+            service.delegate = nil
+            service.stop()
+            service.remove(from: .main, forMode: .common)
+        }
+        let code = errorDict[NetService.errorCode]?.stringValue ?? ""
+        noteResolveFailure(name: name, source: "netservice",
+                           detail: code.isEmpty ? "didNotResolve" : "error \(code)")
     }
 }

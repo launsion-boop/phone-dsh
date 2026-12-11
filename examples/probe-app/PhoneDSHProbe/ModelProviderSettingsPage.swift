@@ -356,6 +356,7 @@ struct ModelProviderSettingsPage: View {
         .onChange(of: model.isStarted) { _, _ in
             refreshSnapshot()
         }
+        .trackDebugPage("model_provider_settings_page")
     }
 
     // MARK: - Sections
@@ -915,6 +916,8 @@ struct ModelProviderSettingsPage: View {
     // MARK: - Model Operations
 
     private func setAsDefault(modelID: String) {
+        DebugTelemetry.action("model_provider", "set_default_model",
+                              fields: ["model_id": modelID])
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         draft.model = modelID
         guard !isNew else { return }
@@ -997,7 +1000,21 @@ struct ModelProviderSettingsPage: View {
         guard !fetchingModels else { return }
         fetchingModels = true
         catalogStatus = nil
-        defer { fetchingModels = false }
+        let startedAt = Date()
+        let fetchFields: [String: Any] = [
+            "provider_id": draft.id,
+            "auth_mode": isTonoCloudProfile ? "tono_account" : "api_key",
+            "host": DebugTelemetry.text(URL(string: draft.baseURL)?.host ?? "", maxChars: 80),
+        ]
+        DebugTelemetry.action("model_provider", "fetch_models", fields: fetchFields)
+        defer {
+            fetchingModels = false
+            DebugTelemetry.result("model_provider", "fetch_models",
+                                  ok: catalogStatus == nil,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: catalogStatus,
+                                  fields: fetchFields.merging(["models": modelDrafts.count]) { _, new in new })
+        }
         let base = draft.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let url = URL(string: base), url.scheme == "https", url.host != nil,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
@@ -1104,8 +1121,16 @@ struct ModelProviderSettingsPage: View {
     }
 
     private func save() {
+        let startedAt = Date()
+        DebugTelemetry.action("model_provider", "save", fields: [
+            "provider_id": draft.id,
+            "is_new": isNew,
+            "models": draft.models?.count ?? 0,
+        ])
         guard modelValidationError == nil else {
             errorText = modelValidationError
+            DebugTelemetry.result("model_provider", "save", ok: false, error: "validation",
+                                  fields: ["is_new": isNew])
             return
         }
         let resolvedModels = effectiveModelsForSave
@@ -1145,9 +1170,15 @@ struct ModelProviderSettingsPage: View {
             }
             loadSavedProfile(saved)
             showTransientNotice(NativeText("已保存", "Saved"))
+            DebugTelemetry.result("model_provider", "save", ok: true,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  fields: ["provider_id": saved.id, "is_new": wasNew])
             Task { await ChatModel.shared.reloadModelProvider() }
         } catch {
             errorText = error.localizedDescription
+            DebugTelemetry.result("model_provider", "save", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: error.localizedDescription)
         }
     }
 
@@ -1336,6 +1367,7 @@ struct ModelProviderEditorPage: View {
 
     var body: some View {
         ModelProviderSettingsPage()
+        .trackDebugPage("model_provider_editor_page")
     }
 }
 

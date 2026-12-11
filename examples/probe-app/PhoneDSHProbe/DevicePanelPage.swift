@@ -470,10 +470,25 @@ final class DevicePanelModel {
         let idempotencyKey = UUID().uuidString.lowercased()
         inFlightTool = toolName
         inFlightPreset = preset
+        // This file is also compiled into the hostless simulator suite, which has
+        // no app telemetry: the DEBUG events are guarded like the adoption sheet.
+        #if !PDSH_PROBE_HOSTLESS_TESTS
+        let startedAt = Date()
+        DebugTelemetry.action("device_panel", "invoke", fields: [
+            "tool": toolName,
+            "preset": preset != nil,
+            "idempotency_key": idempotencyKey,
+        ])
+        #endif
         do {
             let outcome = try await source.invoke(tool: toolName, arguments: arguments,
                                                   idempotencyKey: idempotencyKey)
             apply(outcome, tool: toolName)
+            #if !PDSH_PROBE_HOSTLESS_TESTS
+            DebugTelemetry.result("device_panel", "invoke", ok: true,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  fields: ["tool": toolName])
+            #endif
             if case .completed? = lastResults[toolName]?.state {
                 showFlash(DevicePanelFlash(tool: toolName, preset: preset,
                                            succeeded: lastResults[toolName]?.summary?.succeeded ?? true))
@@ -482,8 +497,18 @@ final class DevicePanelModel {
             // Admission rejected before any journal write: nothing was sent and
             // there is no request UUID to query. The user may send again.
             errorText = "设备正忙：本次没有发出，也没有记录。请等当前操作结束后重新发送。"
+            #if !PDSH_PROBE_HOSTLESS_TESTS
+            DebugTelemetry.result("device_panel", "invoke", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: "link_busy", fields: ["tool": toolName])
+            #endif
         } catch {
             errorText = "调用未完成：\(error.localizedDescription)"
+            #if !PDSH_PROBE_HOSTLESS_TESTS
+            DebugTelemetry.result("device_panel", "invoke", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: error.localizedDescription, fields: ["tool": toolName])
+            #endif
         }
         inFlightTool = nil
         inFlightPreset = nil
@@ -879,6 +904,9 @@ struct DevicePanelPage: View {
             .onChange(of: device?.linkToolDescriptors) { _, _ in model.refresh() }
             .onChange(of: device?.grantedTools) { _, _ in model.refresh() }
             .onChange(of: device?.linkDeviceID) { _, _ in model.refresh() }
+        #if !PDSH_PROBE_HOSTLESS_TESTS
+        .trackDebugPage("device_panel_page")
+        #endif
     }
 
     /// Current record for the peripheral this page was opened for. A missing

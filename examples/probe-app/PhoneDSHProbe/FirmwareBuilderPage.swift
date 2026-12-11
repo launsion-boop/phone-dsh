@@ -200,7 +200,19 @@ struct FirmwareBuilderError: LocalizedError {
         UIApplication.shared.isIdleTimerDisabled = true
         let started = Date()
         startedAt = started
-        defer { running = false; seconds = Date().timeIntervalSince(started); UIApplication.shared.isIdleTimerDisabled = false; tearDown() }
+        defer {
+            running = false
+            seconds = Date().timeIntervalSince(started)
+            UIApplication.shared.isIdleTimerDisabled = false
+            tearDown()
+            DebugTelemetry.result("firmware_builder", "build", ok: image != nil,
+                                  durationMs: DebugTelemetry.ms(since: started),
+                                  error: failure?.code,
+                                  fields: ["overrides": overrides.count,
+                                           "stage": stage,
+                                           "bytes": image.map { _ in imageSHA256.count } ?? 0])
+        }
+        DebugTelemetry.action("firmware_builder", "build", fields: ["overrides": overrides.count])
         do {
             let pack = try Self.pack().get()
             try await openPage()
@@ -508,6 +520,7 @@ struct FirmwareBuilderPage: View {
             }
         }
         .navigationTitle(NativeText("固件构建", "Firmware builder"))
+        .trackDebugPage("firmware_builder_page")
     }
 }
 

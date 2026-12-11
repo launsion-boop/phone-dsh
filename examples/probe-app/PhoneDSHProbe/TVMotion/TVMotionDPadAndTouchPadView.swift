@@ -391,5 +391,6 @@ struct TVMotionLiveScreenView: View {
 
             Spacer()
         }
+        .trackDebugPage("tv_motion_live_screen")
     }
 }

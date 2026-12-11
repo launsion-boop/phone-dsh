@@ -127,6 +127,292 @@ struct MetalioDiscoverShortcut: View {
 
 typealias MetalioConnectView = MetalioConnectPage
 
+/// The manual LAN address entry — the one screen for "auto-discovery cannot see
+/// my Metalio".
+///
+/// It is presented **in place**: the Discover guide page shows it as its own
+/// sheet instead of pushing a second page (`用户：为什么要进到一个新的页面？它在当前页面拉起就可以了`),
+/// and `MetalioConnectPage`'s toolbar menu shows the same view. One input, one
+/// validation, one pairing turn, one success path — everywhere.
+@MainActor
+struct MetalioManualAddressSheet: View {
+    /// Pre-filled address, e.g. `metalio-000001.local` or `host:port`.
+    var initialAddress: String = ""
+    /// Called once pairing enrolled the device and selected its dedicated Bot.
+    /// The presenting page closes its own sheet here.
+    var onConnectedToBot: (() -> Void)? = nil
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var model = MetalioTransferModel.shared
+    @State private var addressInput = ""
+    @State private var addressError = ""
+    @State private var phase: Phase = .idle
+    @State private var target: Target?
+    @State private var startedAt = Date()
+
+    private struct Target: Equatable {
+        let name: String
+        let host: String
+        let port: Int
+    }
+
+    private enum Phase: Equatable {
+        case idle
+        case pairing
+        case approved
+        case failed(String)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 4) {
+                Text(NativeText("手动输入地址", "Enter LAN Address"))
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                Text(NativeText("当局域网无法自动发现设备时使用", "Use when LAN auto-discovery cannot find Metalio"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(HomeSpec.textPlaceholder)
+            }
+            .padding(.top, 8)
+
+            switch phase {
+            case .idle, .failed:
+                editor
+            case .pairing, .approved:
+                progress
+            }
+
+            Spacer(minLength: 4)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(HomeSpec.surface.ignoresSafeArea())
+        .accessibilityIdentifier("metalio.manual.sheet")
+        .onAppear {
+            if addressInput.isEmpty {
+                addressInput = initialAddress.isEmpty
+                    ? (model.lastHost.isEmpty ? "metalio-" : model.lastHost)
+                    : initialAddress
+            }
+            DebugTelemetry.action("metalio_lan", "manual_sheet_open", fields: [
+                "prefilled": addressInput.isEmpty ? "false" : "true",
+                "input": DebugTelemetry.text(addressInput, maxChars: 60),
+            ])
+        }
+        .onDisappear {
+            // A swipe-down mid-turn must not leave the polling loop running.
+            if phase != .approved { model.cancelLanPairing() }
+        }
+        .trackDebugPage("metalio_manual_address_sheet")
+    }
+
+    // MARK: - Editor
+
+    private var editor: some View {
+        VStack(spacing: 12) {
+            TextField("metalio-000001.local", text: $addressInput)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled(true)
+                .font(.system(size: 14.5, design: .monospaced))
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(HomeSpec.page, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(HomeSpec.borderList, lineWidth: 1)
+                )
+                .submitLabel(.go)
+                .onSubmit { submit() }
+                .accessibilityIdentifier("metalio.connect.manualAddressField")
+
+            if case .failed(let message) = phase {
+                errorText(message)
+            } else if !addressError.isEmpty {
+                errorText(addressError)
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    model.cancelLanPairing()
+                    DebugTelemetry.action("metalio_lan", "manual_cancel", fields: ["phase": "editor"])
+                    dismiss()
+                } label: {
+                    Text(NativeText("取消", "Cancel"))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("metalio.connect.manualCancel")
+
+                Button {
+                    submit()
+                } label: {
+                    Text(NativeText("发起配对", "Start Pairing"))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(HomeSpec.primaryButton, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(trimmedInput.isEmpty)
+                .accessibilityIdentifier("metalio.connect.manualSubmit")
+            }
+        }
+    }
+
+    private func errorText(_ message: String) -> some View {
+        Text(message)
+            .font(.system(size: 12.5))
+            .foregroundStyle(NativeParityTokens.error)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: - Pairing turn (confirmed on the device itself)
+
+    @ViewBuilder
+    private var progress: some View {
+        if phase == .approved {
+            VStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(HomeSpec.success.opacity(0.14))
+                        .frame(width: 48, height: 48)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(HomeSpec.success)
+                }
+                Text(NativeText("配对成功", "Paired"))
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                Text(NativeText("正在进入墨水屏对话…", "Opening the Metalio chat…"))
+                    .font(.system(size: 13))
+                    .foregroundStyle(HomeSpec.textPlaceholder)
+            }
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+        } else {
+            VStack(spacing: 12) {
+                VStack(spacing: 6) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(.secondarySystemBackground))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: "checkmark.shield")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    Text(NativeText("在墨水屏上允许", "Approve on Metalio"))
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                    if let target {
+                        Text("\(target.host):\(target.port)")
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .foregroundStyle(HomeSpec.textPlaceholder)
+                            .lineLimit(1)
+                    }
+                }
+
+                Text(NativeText(
+                    "墨水屏会显示这台手机的名称与来源 IP，请在设备上点「允许」",
+                    "Metalio shows this phone's name and source IP; tap \"Allow\" on the device"
+                ))
+                .font(.system(size: 14))
+                .foregroundStyle(HomeSpec.textPrimary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityIdentifier("metalio.connect.lanPairingWaiting")
+
+                HStack(spacing: 7) {
+                    ProgressView().controlSize(.small)
+                    Text(model.pairingStatusText.isEmpty
+                         ? NativeText("正在发起配对…", "Starting pairing…")
+                         : model.pairingStatusText)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(HomeSpec.textPlaceholder)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Button {
+                    model.cancelLanPairing()
+                    target = nil
+                    phase = .idle
+                    DebugTelemetry.action("metalio_lan", "manual_cancel", fields: ["phase": "pairing"])
+                } label: {
+                    Text(NativeText("取消", "Cancel"))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("metalio.connect.lanPairingCancel")
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private var trimmedInput: String {
+        addressInput.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func submit() {
+        guard let parsed = MetalioTransferModel.parseManualAddress(addressInput) else {
+            addressError = NativeText(
+                "请输入有效的局域网主机名（如 metalio-000001.local）",
+                "Enter a valid LAN hostname (e.g. metalio-000001.local)"
+            )
+            DebugTelemetry.result("metalio_lan", "manual_submit", ok: false, error: "parse",
+                                  fields: ["input": DebugTelemetry.text(addressInput, maxChars: 60)])
+            return
+        }
+        addressError = ""
+        let next = Target(name: MetalioTransferModel.defaultDeviceName,
+                          host: parsed.host, port: parsed.port)
+        target = next
+        phase = .pairing
+        startedAt = Date()
+        DebugTelemetry.action("metalio_lan", "manual_submit", fields: [
+            "host": next.host,
+            "port": next.port,
+        ])
+        Task { @MainActor in
+            let ok = await model.startLanPairing(host: next.host, port: next.port)
+            let elapsed = DebugTelemetry.ms(since: startedAt)
+            guard target == next else { return }
+            if ok {
+                phase = .approved
+                DebugTelemetry.result("metalio_lan", "manual_pair", ok: true, durationMs: elapsed,
+                                      fields: ["host": next.host, "port": next.port])
+                try? await Task.sleep(for: .milliseconds(700))
+                finish()
+            } else {
+                let reason = model.errorText.isEmpty
+                    ? NativeText("未能完成配对，请重试", "Pairing did not complete. Please try again.")
+                    : model.errorText
+                phase = .failed(reason)
+                DebugTelemetry.result("metalio_lan", "manual_pair", ok: false, durationMs: elapsed,
+                                      error: reason, fields: ["host": next.host, "port": next.port])
+            }
+        }
+    }
+
+    private func finish() {
+        onConnectedToBot?()
+        dismiss()
+    }
+}
+
 /// Clean v2 connection & device management page for Metalio E-Ink:
 /// - "我的墨水屏" (bound devices, hidden when empty): `[ⓘ] [去对话 / 连接]`
 /// - "附近的设备" (auto LAN discovery, excludes bound devices): `[配对]`
@@ -134,9 +420,6 @@ typealias MetalioConnectView = MetalioConnectPage
 @MainActor
 struct MetalioConnectPage: View {
     var autoLaunchQRScanner: Bool = false
-    /// The「手动输入地址」entry on Discover: the page opens the manual address
-    /// sheet itself instead of showing the scan result the person just rejected.
-    var autoShowManualEntry: Bool = false
     var onConnectedToBot: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -147,10 +430,8 @@ struct MetalioConnectPage: View {
     @State private var pairingPhase: MetalioPairingSheetPhase = .starting
     @State private var detailDevice: MetalioBoundDeviceItem?
     @State private var showManualSheet = false
-    @State private var didAutoOpenManual = false
     @State private var showHelpAlert = false
     @State private var manualAddressInput: String = ""
-    @State private var manualAddressError: String = ""
     @State private var connectingDeviceID: String?
     @State private var pageErrorText: String = ""
 
@@ -193,11 +474,11 @@ struct MetalioConnectPage: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
-                        manualAddressError = ""
                         if manualAddressInput.isEmpty {
                             manualAddressInput = model.lastHost.isEmpty ? "metalio-" : model.lastHost
                         }
                         showManualSheet = true
+                        DebugTelemetry.action("metalio_connect", "menu_manual_address")
                     } label: {
                         Label(
                             NativeText("手动输入局域网地址", "Enter LAN address"),
@@ -270,26 +551,17 @@ struct MetalioConnectPage: View {
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showManualSheet) {
-            manualAddressSheetContent
-                .presentationDetents([.height(265)])
-                .presentationDragIndicator(.visible)
+            MetalioManualAddressSheet(
+                initialAddress: manualAddressInput,
+                onConnectedToBot: {
+                    pageErrorText = ""
+                    navigateToBotChat()
+                }
+            )
+            .presentationDetents([.height(280), .medium])
+            .presentationDragIndicator(.visible)
         }
         .onAppear {
-            // Once per push, and only before anything is entered: opening the sheet
-            // again after a dismissal would trap the person in it. One run-loop hop
-            // lets the push transition finish, which SwiftUI needs before a sheet
-            // presented from the appeared page is shown.
-            if autoShowManualEntry, !didAutoOpenManual {
-                didAutoOpenManual = true
-                manualAddressError = ""
-                if manualAddressInput.isEmpty {
-                    manualAddressInput = model.lastHost.isEmpty ? "metalio-" : model.lastHost
-                }
-                Task {
-                    try? await Task.sleep(for: .milliseconds(320))
-                    showManualSheet = true
-                }
-            }
             if !lanDiscovery.scanning {
                 lanDiscovery.start()
             }
@@ -298,6 +570,7 @@ struct MetalioConnectPage: View {
             lanDiscovery.stop()
             model.cancelLanPairing()
         }
+        .trackDebugPage("metalio_connect_page")
     }
 
     // MARK: - Bound & Nearby Data Sources (Zero Duplication)
@@ -731,76 +1004,6 @@ struct MetalioConnectPage: View {
         .accessibilityIdentifier("metalio.connect.lanPairingCard")
     }
 
-    // MARK: - Sheet 3: Manual LAN Address Sheet
-
-    private var manualAddressSheetContent: some View {
-        VStack(spacing: 14) {
-            VStack(spacing: 4) {
-                Text(NativeText("手动输入地址", "Enter LAN Address"))
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                Text(NativeText("当局域网无法自动发现设备时使用", "Use when LAN auto-discovery cannot find Metalio"))
-                    .font(.system(size: 13))
-                    .foregroundStyle(HomeSpec.textPlaceholder)
-            }
-            .padding(.top, 8)
-
-            TextField("metalio-000001.local", text: $manualAddressInput)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .font(.system(size: 14.5, design: .monospaced))
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .background(HomeSpec.page, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(HomeSpec.borderList, lineWidth: 1)
-                )
-                .accessibilityIdentifier("metalio.connect.manualAddressField")
-
-            if !manualAddressError.isEmpty {
-                Text(manualAddressError)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(NativeParityTokens.error)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            HStack(spacing: 10) {
-                Button {
-                    showManualSheet = false
-                } label: {
-                    Text(NativeText("取消", "Cancel"))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    submitManualAddress()
-                } label: {
-                    Text(NativeText("发起配对", "Start Pairing"))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(HomeSpec.primaryButtonInk)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(HomeSpec.primaryButton, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(manualAddressInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("metalio.connect.manualSubmit")
-            }
-
-            Spacer(minLength: 4)
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .background(HomeSpec.surface.ignoresSafeArea())
-    }
-
     // MARK: - Actions
 
     private func beginPairing(name: String, host: String, port: Int) {
@@ -826,22 +1029,6 @@ struct MetalioConnectPage: View {
                     : model.errorText
                 pairingPhase = .failed(reason)
             }
-        }
-    }
-
-    private func submitManualAddress() {
-        guard let parsed = MetalioTransferModel.parseManualAddress(manualAddressInput) else {
-            manualAddressError = NativeText(
-                "请输入有效的局域网主机名（如 metalio-000001.local）",
-                "Enter a valid LAN hostname (e.g. metalio-000001.local)"
-            )
-            return
-        }
-        manualAddressError = ""
-        showManualSheet = false
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(250))
-            beginPairing(name: MetalioTransferModel.defaultDeviceName, host: parsed.host, port: parsed.port)
         }
     }
 
@@ -1056,6 +1243,7 @@ private struct MetalioDeviceDetailSheet: View {
             .padding(.vertical, 14)
         }
         .background(HomeSpec.surface.ignoresSafeArea())
+        .trackDebugPage("metalio_device_detail_sheet")
     }
 
     private var statusSummary: String {

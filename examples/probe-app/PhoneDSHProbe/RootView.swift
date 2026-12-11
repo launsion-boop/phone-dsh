@@ -81,6 +81,7 @@ struct RootView: View {
             )) {
                 BuiltInBrowserSheet(controller: builtInBrowser)
             }
+        .trackDebugPage("root_view")
     }
 
     /// §4.6 new-pairing notice: name + the new phone's fingerprint, warning

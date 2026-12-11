@@ -104,6 +104,7 @@ struct NativeAutomationPage: View {
                 }
                 Button("取消", role: .cancel) { deleting = nil }
             } message: { Text("删除会停止后续投递，并保留已保存的会话历史。") }
+        .trackDebugPage("native_automation_page")
     }
 
     private func sessionTitle(_ sessionID: String) -> String {
@@ -171,6 +172,7 @@ private struct ScheduleDetailPage: View {
             }
             Button("取消", role: .cancel) { }
         }
+        .trackDebugPage("native_schedule_detail_page")
     }
 }
 
@@ -206,6 +208,7 @@ private struct ScheduleHistoryPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await management.loadScheduleHistory(schedule) }
         .refreshable { await management.loadScheduleHistory(schedule) }
+        .trackDebugPage("native_schedule_history_page")
     }
 }
 
@@ -299,6 +302,7 @@ private struct ScheduleEditorPage: View {
                 .accessibilityLabel(saving ? "保存中" : "保存")
             }
         }
+        .trackDebugPage("native_schedule_editor_page")
     }
 
     @ViewBuilder

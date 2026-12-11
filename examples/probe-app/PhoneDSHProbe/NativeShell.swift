@@ -467,6 +467,7 @@ struct NativeShell: View {
             }
         }
         #endif
+        .trackDebugPage("native_shell")
     }
 
     @Environment(\.colorScheme) private var colorScheme
@@ -1076,6 +1077,7 @@ struct SessionsDrawerPanel: View {
             .accessibilityAction(named: Text("关闭会话列表")) { close() }
             // 这句会念出来,也让这条退路在无障碍树里查得到:自定义动作本身不进 describe-ui。
             .accessibilityHint(isPersistent ? "" : "两指画 Z 或从转子里选「关闭会话列表」都能收回。")
+            .trackDebugPage("native_sessions_drawer_panel")
     }
 
     private func close() {
@@ -1159,6 +1161,7 @@ struct WorkspaceFoldersPage: View {
             Text("会在 DSH 工作区里新建同名文件夹并登记为工作文件夹。")
         }
         .homeGroupedList()
+        .trackDebugPage("native_workspace_folders_page")
     }
 
     /// 自带的那个文件夹叫「默认文件夹」,用户自己建的按原名显示。
@@ -1322,6 +1325,7 @@ struct EgressAllowListPage: View {
             }
         }
         .onDisappear { stash() }
+        .trackDebugPage("native_egress_allow_list_page")
     }
 
     // MARK: - 开关
@@ -1696,6 +1700,7 @@ struct SettingsAboutPage: View {
         .homeGroupedList()
         .navigationTitle(NativeText("关于 DSH Bot", "About DSH Bot"))
         .navigationBarTitleDisplayMode(.inline)
+        .trackDebugPage("native_settings_about_page")
     }
 }
 #if DEBUG

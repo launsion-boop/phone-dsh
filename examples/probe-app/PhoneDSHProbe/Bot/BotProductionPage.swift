@@ -207,6 +207,7 @@ final class BotProductionHub {
            localHydrationTasks[botID] == nil {
             return
         }
+        DebugTelemetry.action("bot", "select", fields: ["bot_id": botID])
         selectionGeneration &+= 1
         let generation = selectionGeneration
         selectionHydrationTask?.cancel()
@@ -369,7 +370,15 @@ final class BotProductionHub {
 
     func deleteBot(_ botID: String) async throws {
         guard let composition else { throw BotRuntimeError.unavailable }
-        try await composition.deleteBot(botID)
+        DebugTelemetry.action("bot", "delete", fields: ["bot_id": botID])
+        do {
+            try await composition.deleteBot(botID)
+            DebugTelemetry.result("bot", "delete", ok: true, fields: ["bot_id": botID])
+        } catch {
+            DebugTelemetry.result("bot", "delete", ok: false,
+                                  error: error.localizedDescription, fields: ["bot_id": botID])
+            throw error
+        }
         dropCaches(botID)
         ChatModel.shared.withdrawExternalAdmissions(forDeletedBot: botID)
         if let next = composition.rosterModel.selectedBotID {
@@ -381,8 +390,21 @@ final class BotProductionHub {
     func createBot(name: String, description: String, color: BotFishColor?,
                    hairstyle: BotFishHairstyle?) async throws -> BotProfile {
         guard let composition else { throw BotRuntimeError.unavailable }
-        return try await composition.createBot(
-            name: name, description: description, color: color, hairstyle: hairstyle)
+        DebugTelemetry.action("bot", "create", fields: [
+            "name_length": name.count,
+            "has_description": !description.isEmpty,
+            "has_color": color != nil,
+            "has_hairstyle": hairstyle != nil,
+        ])
+        do {
+            let profile = try await composition.createBot(
+                name: name, description: description, color: color, hairstyle: hairstyle)
+            DebugTelemetry.result("bot", "create", ok: true, fields: ["bot_id": profile.id])
+            return profile
+        } catch {
+            DebugTelemetry.result("bot", "create", ok: false, error: error.localizedDescription)
+            throw error
+        }
     }
 
     /// Loads (and installs on demand) one Bot's info model for the management
@@ -730,6 +752,7 @@ struct BotProductionPage: View {
             guard new == .ready, old != .ready else { return }
             Task { await hub.resyncSelectedBot() }
         }
+        .trackDebugPage("bot_production_page")
     }
 
     private func presentInfo(_ section: BotInfoSection?) {
@@ -879,6 +902,7 @@ struct BotDrawerHost: View {
                     await hub.connect(chat: ChatModel.shared)
                 }
             }
+        .trackDebugPage("bot_drawer_host")
     }
 
     private var actions: BotDrawerActions {
@@ -961,6 +985,7 @@ private struct BotAppearanceSheet: View {
             do { model = try await hub.infoModel(for: botID) }
             catch { loadError = error.localizedDescription }
         }
+        .trackDebugPage("bot_appearance_sheet")
     }
 }
 

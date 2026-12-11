@@ -139,6 +139,7 @@ struct BuiltInBrowserSheet: View {
         .onDisappear {
             controller.hideBrowserUI()
         }
+        .trackDebugPage("browser_page")
     }
 
     private func closeBrowser() {
@@ -616,6 +617,7 @@ private struct BrowserTabsGridView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.secondarySystemGroupedBackground))
+        .trackDebugPage("browser_tabs_grid_page")
     }
 
     private func tabCard(_ tab: BrowserTabInfo) -> some View {

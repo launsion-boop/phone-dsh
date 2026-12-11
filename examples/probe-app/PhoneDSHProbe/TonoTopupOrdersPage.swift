@@ -61,6 +61,7 @@ struct TonoTopupOrdersPage: View {
                 .presentationDragIndicator(.visible)
         }
         .accessibilityIdentifier("tonoOrders.page")
+        .trackDebugPage("tono_topup_orders_page")
     }
 
     // MARK: - Rows
@@ -139,6 +140,8 @@ struct TonoTopupOrdersPage: View {
         loading = true
         defer { loading = false }
         if !more { nextCursor = nil }
+        let startedAt = Date()
+        DebugTelemetry.action("wallet", "orders_load", fields: ["more": more])
         let outcome = TonoTopupOrdersProtocol.classify(
             await TonoTopupTransport.client().get(TonoTopupOrdersProtocol.path,
                                                  query: TonoTopupOrdersProtocol.request(cursor: more ? nextCursor : nil)))
@@ -164,6 +167,9 @@ struct TonoTopupOrdersPage: View {
         case .transient:
             errorText = "暂时无法读取充值记录，请稍后再试。"
         }
+        DebugTelemetry.result("wallet", "orders_load", ok: errorText == nil,
+                              durationMs: DebugTelemetry.ms(since: startedAt), error: errorText,
+                              fields: ["more": more, "rows": orders.count, "has_next": nextCursor != nil])
     }
 }
 
@@ -247,6 +253,7 @@ private struct TonoOrderDetailSheet: View {
                 }
             }
         }
+        .trackDebugPage("tono_order_detail_sheet")
     }
 
     // MARK: - Refresh control
@@ -327,6 +334,8 @@ private struct TonoOrderDetailSheet: View {
         }
         refreshing = true
         defer { refreshing = false }
+        let startedAt = Date()
+        DebugTelemetry.action("wallet", "order_detail_refresh", fields: ["status": TonoOrderStyle.raw(order.status)])
         switch TonoTopupOrderDetailProtocol.classify(await TonoTopupTransport.client().get(path)) {
         case .order(let fresh):
             order = fresh
@@ -343,6 +352,9 @@ private struct TonoOrderDetailSheet: View {
         case .transient:
             errorText = "暂时无法刷新订单状态，请稍后再试。"
         }
+        DebugTelemetry.result("wallet", "order_detail_refresh", ok: errorText == nil,
+                              durationMs: DebugTelemetry.ms(since: startedAt), error: errorText,
+                              fields: ["status": TonoOrderStyle.raw(order.status)])
     }
 }
 

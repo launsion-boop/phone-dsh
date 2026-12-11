@@ -73,6 +73,7 @@ struct TonoUsageSummaryPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { if !loadedOnce { await load() } }
         .accessibilityIdentifier("tonoUsage.page")
+        .trackDebugPage("tono_usage_summary_page")
     }
 
     // MARK: - Range
@@ -318,6 +319,8 @@ struct TonoUsageSummaryPage: View {
             errorText = "时间范围无效。"
             return
         }
+        let startedAt = Date()
+        DebugTelemetry.action("wallet", "usage_summary_load", fields: ["range": span.rawValue])
         let outcome = TonoUsageProtocol.classify(
             await TonoTopupTransport.client().get(TonoUsageProtocol.path, query: window.query))
         loadedOnce = true
@@ -347,5 +350,9 @@ struct TonoUsageSummaryPage: View {
             summary = nil
             errorText = "暂时无法读取用量，请稍后再试。"
         }
+        DebugTelemetry.result("wallet", "usage_summary_load", ok: errorText == nil,
+                              durationMs: DebugTelemetry.ms(since: startedAt), error: errorText,
+                              fields: ["range": span.rawValue,
+                                       "days": summary?.days.count ?? 0])
     }
 }

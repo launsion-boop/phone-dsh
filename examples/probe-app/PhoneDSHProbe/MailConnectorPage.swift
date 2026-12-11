@@ -82,18 +82,28 @@ final class MailConnectorModel {
         }
         verifying = true
         defer { verifying = false }
+        let startedAt = Date()
+        DebugTelemetry.action("mail_connector", "add", fields: ["provider": provider.rawValue])
         do {
             try await service.verify(account, secret: trimmedSecret)
             try store.save(account, secret: trimmedSecret)
             accounts = store.accounts()
+            DebugTelemetry.result("mail_connector", "add", ok: true,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  fields: ["provider": provider.rawValue])
             return true
         } catch {
             errorText = error.localizedDescription
+            DebugTelemetry.result("mail_connector", "add", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: error.localizedDescription,
+                                  fields: ["provider": provider.rawValue])
             return false
         }
     }
 
     func remove(_ account: MailAccount) {
+        DebugTelemetry.action("mail_connector", "remove", fields: ["provider": account.provider.rawValue])
         do {
             try store.remove(account.address)
             accounts = store.accounts()
@@ -189,6 +199,7 @@ struct MailConnectorPage: View {
             Text(NativeText("将删除本机保存的授权码，DSH 不再能读取或发送这个邮箱的邮件。",
                             "The saved code is deleted from this phone; DSH can no longer read or send from this mailbox."))
         }
+        .trackDebugPage("mail_connector_page")
     }
 
     static func help(_ provider: MailProvider) -> String {

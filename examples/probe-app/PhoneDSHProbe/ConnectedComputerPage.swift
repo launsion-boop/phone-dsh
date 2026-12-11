@@ -57,6 +57,7 @@ struct ConnectedComputerPage: View {
         } message: {
             Text(unpairError ?? "")
         }
+        .trackDebugPage("connected_computer_page")
     }
 
     private func connectedSection(_ record: PCLinkPairingRecord) -> some View {

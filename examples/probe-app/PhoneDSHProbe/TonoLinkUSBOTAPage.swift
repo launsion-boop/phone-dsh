@@ -69,6 +69,7 @@ import PhoneDSHBLE
     /// for other apps (e.g. Settings) while the computer keeps reaching the board.
     func startRelay() {
         guard relayServer == nil else { return }
+        DebugTelemetry.action("tonolink_relay", "start", fields: ["ports": Self.forwardedPorts.count])
         let name = nameHint
         let relay = TonoLinkRelay(
             http: TonoLinkURLSessionHTTP(),
@@ -103,7 +104,13 @@ import PhoneDSHBLE
             try server.start()
             relayServer = server
             UIApplication.shared.isIdleTimerDisabled = true
-        } catch { relayState = "failed: \(error.localizedDescription)"; return }
+        } catch {
+            relayState = "failed: \(error.localizedDescription)"
+            DebugTelemetry.result("tonolink_relay", "start", ok: false, error: error.localizedDescription)
+            return
+        }
+        DebugTelemetry.result("tonolink_relay", "start", ok: true,
+                              fields: ["forwards": Self.forwardedPorts.count])
         for port in Self.forwardedPorts { startForward(board: port, listen: port) }
         heartbeat = Task { [weak self] in
             while !Task.isCancelled {
@@ -141,6 +148,7 @@ import PhoneDSHBLE
     }
 
     func stopRelay() {
+        DebugTelemetry.action("tonolink_relay", "stop", fields: ["was_running": relayServer != nil])
         relayServer?.stop(); relayServer = nil
         forwards.forEach { $0.stop() }; forwards = []; forwardStates = [:]
         heartbeat?.cancel(); heartbeat = nil
@@ -323,6 +331,7 @@ struct TonoLinkUSBOTAPage: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { picked in
             do { try model.load(try picked.get()); message = "" } catch { message = error.localizedDescription }
         }
+        .trackDebugPage("tonolink_usb_ota_page")
     }
 }
 

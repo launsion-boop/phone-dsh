@@ -85,6 +85,7 @@ struct SecureEnrollmentSection: View {
                     }
                 }
         }
+        .trackDebugPage("device_enrollment_section")
     }
 
     @ViewBuilder private var keyRows: some View {
@@ -176,6 +177,7 @@ struct SecureDeviceControls: View {
             return (row.label ?? "未命名设备", r)
         }
         let selected = coordinator.selection?.peripheral == device.id ? coordinator.selection : nil
+        Group {
         if let selected {
             Text("安全任务设备：\(selected.label) · \(selected.deviceID)").font(.footnote)
             if !device.secureState.isEmpty { Text(device.secureState).font(.footnote) }
@@ -201,6 +203,8 @@ struct SecureDeviceControls: View {
                 }
             }
         }
+        }
+        .trackDebugPage("secure_device_controls")
     }
 }
 #endif

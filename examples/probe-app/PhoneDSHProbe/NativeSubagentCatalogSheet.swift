@@ -113,6 +113,7 @@ struct NativeSubagentCatalogSheet: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("子智能体会话"))
+        .trackDebugPage("native_subagent_catalog_sheet")
     }
 
     // MARK: - Geometry

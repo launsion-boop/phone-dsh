@@ -100,6 +100,7 @@ struct PCPairingPage: View {
                 }
             }
         }
+        .trackDebugPage("pc_pairing_page")
     }
 
     #if DEBUG
@@ -324,6 +325,7 @@ struct PCPairingPage: View {
         guard !code.isEmpty else { return }
         interrupted = false
         showOldPCHint = false
+        DebugTelemetry.action("pc_pairing", "begin_qr", fields: ["code_length": code.count])
         Task { await flow?.begin(qrURI: code) }
     }
 
@@ -339,13 +341,23 @@ struct PCPairingPage: View {
         }
     }
 
+    private static func isPaired(_ state: PCPairingPageState?) -> Bool {
+        if case .paired? = state { return true }
+        return false
+    }
+
     private func startManual() {
         interrupted = false
         showOldPCHint = false
         let code = manualCode
+        let startedAt = Date()
+        DebugTelemetry.action("pc_pairing", "begin_manual", fields: ["code_length": code.count])
         Task {
             await flow?.beginManual(code: code,
                                     relayOrigin: PCLinkRelayConfiguration.manualPairingOrigin)
+            DebugTelemetry.result("pc_pairing", "begin_manual", ok: Self.isPaired(flow?.state),
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: Self.isPaired(flow?.state) ? nil : "not_paired")
         }
     }
 
@@ -372,6 +384,7 @@ private struct PCPairingScannerView: View {
                     .ignoresSafeArea()
             }
         }
+        .trackDebugPage("pc_pairing_scanner_view")
     }
 }
 

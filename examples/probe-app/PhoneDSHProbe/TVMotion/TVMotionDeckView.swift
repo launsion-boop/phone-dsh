@@ -59,6 +59,7 @@ struct TVMotionDeckView: View {
                 dsuGamepadDeck
             }
         }
+        .trackDebugPage("tv_motion_deck_view")
     }
 
     private var buttonDeck: some View {

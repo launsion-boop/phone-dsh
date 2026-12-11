@@ -66,6 +66,7 @@ struct DevicePanelAdoptionSheet: View {
         } message: {
             Text("面板会回到设备自报的工具列表。工作区里的文件不会被改动。")
         }
+        .trackDebugPage("device_panel_adoption_sheet")
     }
 
     // MARK: Active descriptor
@@ -321,10 +322,18 @@ struct DevicePanelAdoptionSheet: View {
     }
 
     private func adopt() {
-        guard let bytes, review?.isOK == true else { return }
+        guard let bytes, review?.isOK == true else {
+            DebugTelemetry.result("device_panel", "adopt_descriptor", ok: false, error: "not_reviewed")
+            return
+        }
         adopting = true
         adoptOutcome = nil
         adoptError = nil
+        let startedAt = Date()
+        DebugTelemetry.action("device_panel", "adopt_descriptor", fields: [
+            "bytes": bytes.count,
+            "path_tail": DebugTelemetry.text(selectedPath ?? "", maxChars: 80),
+        ])
         Task {
             let result = await model.adoptDescriptor(bytes)
             adopting = false
@@ -335,8 +344,15 @@ struct DevicePanelAdoptionSheet: View {
                     self.bytes = nil
                     self.review = nil
                 }
+                DebugTelemetry.result("device_panel", "adopt_descriptor", ok: result == .ok,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: result == .ok ? nil : "\(result)",
+                                      fields: ["bytes": bytes.count])
             } else {
                 adoptError = model.errorText ?? "采用失败。"
+                DebugTelemetry.result("device_panel", "adopt_descriptor", ok: false,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: adoptError)
             }
         }
     }

@@ -85,6 +85,7 @@ struct TonoWalletLedgerPage: View {
             if !usageLoadedOnce { await loadUsage() }
         }
         .accessibilityIdentifier("tonoLedger.page")
+        .trackDebugPage("tono_wallet_ledger_page")
     }
 
     // MARK: - 消耗明细
@@ -350,6 +351,7 @@ struct TonoWalletLedgerPage: View {
     // MARK: - Loading
 
     private func refresh() async {
+        DebugTelemetry.action("wallet", "refresh", fields: ["segment": segment.rawValue])
         switch segment {
         case .usage: await loadUsage()
         case .ledger: await loadLedger()
@@ -372,9 +374,11 @@ struct TonoWalletLedgerPage: View {
             usageError = "时间范围无效。"
             return
         }
+        let startedAt = Date()
         let outcome = TonoUsageProtocol.classify(
             await TonoTopupTransport.client().get(TonoUsageProtocol.path, query: window.query))
         usageLoadedOnce = true
+        var errorKind = ""
         switch outcome {
         case .summary(let value):
             usageSummary = value
@@ -382,22 +386,31 @@ struct TonoWalletLedgerPage: View {
         case .rangeTooLarge:
             usageSummary = nil
             usageError = "时间范围超过 92 天，请缩小范围。"
+            errorKind = "range_too_large"
         case .invalidRequest:
             usageSummary = nil
             usageError = "时间范围无效。"
+            errorKind = "invalid_request"
         case .signedOut, .unauthorized:
             usageSummary = nil
             usageError = "登录已失效，请重新登录。"
+            errorKind = "signed_out"
         case .rejected:
             usageSummary = nil
             usageError = "当前账号不能查看用量。"
+            errorKind = "rejected"
         case .protocolError:
             usageSummary = nil
             usageError = "用量数据格式无法识别，请稍后再试。"
+            errorKind = "protocol"
         case .transient:
             usageSummary = nil
             usageError = "暂时无法读取用量，请稍后再试。"
+            errorKind = "transient"
         }
+        DebugTelemetry.result("wallet", "usage_load", ok: errorKind.isEmpty,
+                              durationMs: DebugTelemetry.ms(since: startedAt), error: errorKind,
+                              fields: ["days": usageSpanDays, "error_kind": errorKind])
     }
 
     private func loadLedger(more: Bool = false) async {
@@ -405,6 +418,8 @@ struct TonoWalletLedgerPage: View {
         ledgerLoading = true
         defer { ledgerLoading = false }
         if !more { nextCursor = nil }
+        let startedAt = Date()
+        DebugTelemetry.action("wallet", "ledger_load", fields: ["more": more, "page_from_cursor": more])
         let outcome = TonoLedgerProtocol.classify(
             await TonoTopupTransport.client().get(TonoLedgerProtocol.path,
                                                  query: TonoLedgerProtocol.request(cursor: more ? nextCursor : nil)))
@@ -431,5 +446,10 @@ struct TonoWalletLedgerPage: View {
         case .transient:
             ledgerError = "暂时无法读取积分流水，请稍后再试。"
         }
+        DebugTelemetry.result("wallet", "ledger_load", ok: ledgerError == nil,
+                              durationMs: DebugTelemetry.ms(since: startedAt),
+                              error: ledgerError,
+                              fields: ["more": more, "rows": entries.count,
+                                       "has_next": nextCursor != nil])
     }
 }

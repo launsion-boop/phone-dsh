@@ -179,6 +179,7 @@ struct HomeDrawer: View {
         } message: { _ in
             Text("里面的会话会留着，只是不再放在这个文件夹里。")
         }
+        .trackDebugPage("home_drawer")
     }
 
     private var drawerHeader: some View {

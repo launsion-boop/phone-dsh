@@ -87,6 +87,7 @@ struct BotAppearancePicker: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
+        .trackDebugPage("bot_appearance_picker")
     }
 
     /// The preview for one hairstyle keeps the selected colour and drops the

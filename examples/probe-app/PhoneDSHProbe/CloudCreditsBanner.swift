@@ -57,11 +57,15 @@ struct CloudCreditsBanner: View {
 
             if notice == .claim {
                 pill("领取积分", identifier: "credits.banner.claim") {
+                    DebugTelemetry.action("billing", "banner_claim_tap",
+                                          fields: ["kind": CloudCreditsCenter.noticeLabel(notice)])
                     Task { await center.claim() }
                 }
                 .disabled(center.claiming)
             } else if presentation.showsTopUp {
                 pill("去充值", identifier: "credits.banner.topup") {
+                    DebugTelemetry.action("billing", "banner_topup_tap",
+                                          fields: ["kind": CloudCreditsCenter.noticeLabel(notice)])
                     showingTopup = true
                 }
             }
@@ -87,6 +91,12 @@ struct CloudCreditsBanner: View {
         .padding(.horizontal, HomeSpec.contentInset)
         .padding(.top, 6)
         .accessibilityIdentifier("credits.banner")
+        .onAppear {
+            DebugTelemetry.action("billing", "banner_shown", fields: [
+                "kind": CloudCreditsCenter.noticeLabel(notice),
+                "shows_topup": presentation.showsTopUp,
+            ])
+        }
     }
 
     /// The crisp capsule the wallet pages use for a one-tap action.

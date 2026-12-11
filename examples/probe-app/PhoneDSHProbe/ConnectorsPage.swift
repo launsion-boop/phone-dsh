@@ -22,6 +22,7 @@ import PhoneDSHMail
 import PhoneDSHPCLink
 import ProbeKit
 import SwiftUI
+import UIKit
 
 enum DiscoverTab: String, CaseIterable, Identifiable {
     case devices
@@ -417,6 +418,7 @@ struct ConnectorsPage: View {
                 discovery.stopDiscoverPageScan()
             }
         }
+        .trackDebugPage("connectors_page")
     }
 
     private var tabBar: some View {
@@ -890,9 +892,9 @@ private struct DiscoverDeviceGuidePage: View {
     @State private var tvScanTask: Task<Void, Never>?
     @State private var connectingBLEID: UUID?
     @State private var openPrimaryDestination = false
-    /// Set by「手动输入地址」so the pushed Metalio page opens its manual sheet
-    /// directly, instead of landing back in the auto-scan the person just left.
-    @State private var metalioManualEntry = false
+    /// 「手动输入地址」presents the address sheet **on this page**. The person
+    /// stays where they are instead of landing on a second Metalio page.
+    @State private var showMetalioManualSheet = false
     @State private var guideExpanded = false
     @State private var showDeleteConfirm = false
     @State private var pendingDeleteUnit: BoundHardwareUnit?
@@ -1005,6 +1007,17 @@ private struct DiscoverDeviceGuidePage: View {
         .navigationDestination(isPresented: $openPrimaryDestination) {
             primaryDestination
         }
+        .sheet(isPresented: $showMetalioManualSheet) {
+            MetalioManualAddressSheet(
+                initialAddress: metalioManualPrefill,
+                onConnectedToBot: {
+                    refreshNonce &+= 1
+                    onCloseSheet?()
+                }
+            )
+            .presentationDetents([.height(280), .medium])
+            .presentationDragIndicator(.visible)
+        }
         .fullScreenCover(isPresented: $showTVMotionController) {
             TVMotionControllerView(
                 initialHost: tvRemoteTarget?.host ?? adbConfig.host,
@@ -1072,6 +1085,7 @@ private struct DiscoverDeviceGuidePage: View {
                 reconnectingUnitID = nil
             }
         }
+        .trackDebugPage("discover_device_guide_page")
     }
 
     @ViewBuilder
@@ -1234,15 +1248,73 @@ private struct DiscoverDeviceGuidePage: View {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    /// Seed for the manual sheet: the bound/last Metalio host when there is one,
+    /// otherwise the `metalio-` prefix so only the suffix has to be typed.
+    private var metalioManualPrefill: String {
+        let last = metalioModel.lastHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        return last.isEmpty ? "metalio-" : last
+    }
+
+    /// 「附近的设备」with no candidate. The discovery's own status is shown —
+    /// a local-network permission denial or a browser error must not read as a
+    /// generic "no devices" — with the Settings shortcut when that is the cause.
+    @ViewBuilder
+    private var metalioEmptyState: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if metalioLanDiscovery.scanning {
+                    ProgressView().controlSize(.small)
+                    Text(NativeText("正在搜索同一局域网设备…", "Searching devices on this Wi-Fi…"))
+                        .font(.system(size: 14))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                } else {
+                    Text(metalioLanDiscovery.status)
+                        .font(.system(size: 14))
+                        .foregroundStyle(metalioEmptyStatusStyle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if metalioLanDiscovery.permissionDenied {
+                Button {
+                    openLocalNetworkSettings()
+                } label: {
+                    Text(NativeText("去系统设置开启本地网络", "Open Settings › Local Network"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background(HomeSpec.primaryButton, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("discover.metalio.openLocalNetworkSettings")
+            }
+            #if DEBUG
+            if !metalioLanDiscovery.scanning {
+                Text(metalioLanDiscovery.diagnosticSummary)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(HomeSpec.textPlaceholder)
+                    .accessibilityIdentifier("discover.metalio.diagnosticSummary")
+            }
+            #endif
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var metalioEmptyStatusStyle: Color {
+        metalioLanDiscovery.permissionDenied ? HomeSpec.textPrimary : HomeSpec.textSecondary
+    }
+
+    private func openLocalNetworkSettings() {
+        DebugTelemetry.action("metalio_lan", "open_local_network_settings")
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
+
     @ViewBuilder
     private var metalioInlineNearbyRows: some View {
         let candidates = filteredMetalioLANCandidates
         if candidates.isEmpty {
-            inlineNearbyStatusRow(
-                scanning: metalioLanDiscovery.scanning,
-                scanningText: NativeText("正在搜索同一局域网设备…", "Searching devices on this Wi-Fi…"),
-                emptyText: NativeText("未发现附近设备", "No nearby devices found")
-            )
+            metalioEmptyState
         } else {
             ForEach(candidates) { candidate in
                 let urlString = candidate.url.absoluteString
@@ -1274,8 +1346,15 @@ private struct DiscoverDeviceGuidePage: View {
                     if enrolled {
                         Button {
                             Task {
+                                let startedAt = Date()
+                                DebugTelemetry.action("metalio_lan", "one_tap_connect", fields: [
+                                    "host": host, "port": port, "enrolled": true,
+                                ])
                                 do {
                                     let snap = try await metalioModel.connectEnrolledOpenDevice(urlString: urlString)
+                                    DebugTelemetry.result("metalio_lan", "one_tap_connect", ok: true,
+                                                          durationMs: DebugTelemetry.ms(since: startedAt),
+                                                          fields: ["host": host, "port": port])
                                     let label = metalioModel.openDeviceMeta?.title
                                     let deviceID = metalioModel.openDeviceMeta?.deviceId
                                     if let botID = await DeviceBotRegistry.shared.ensureMetalioBot(
@@ -1289,6 +1368,10 @@ private struct DiscoverDeviceGuidePage: View {
                                         onCloseSheet?()
                                     }
                                 } catch {
+                                    DebugTelemetry.result("metalio_lan", "one_tap_connect", ok: false,
+                                                          durationMs: DebugTelemetry.ms(since: startedAt),
+                                                          error: error.localizedDescription,
+                                                          fields: ["host": host, "port": port])
                                     refreshNonce &+= 1
                                 }
                             }
@@ -1306,11 +1389,19 @@ private struct DiscoverDeviceGuidePage: View {
                     } else {
                         Button {
                             Task {
+                                let startedAt = Date()
+                                DebugTelemetry.action("metalio_lan", "pair_tap", fields: [
+                                    "host": host, "port": port, "name": candidate.name,
+                                ])
                                 let ok = await metalioModel.startLanPairing(
                                     host: host,
                                     port: port,
                                     onConnected: onCloseSheet
                                 )
+                                DebugTelemetry.result("metalio_lan", "pair_tap", ok: ok,
+                                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                                      error: ok ? nil : metalioModel.errorText,
+                                                      fields: ["host": host, "port": port])
                                 if ok {
                                     refreshNonce &+= 1
                                 }
@@ -1510,8 +1601,13 @@ private struct DiscoverDeviceGuidePage: View {
         Section {
             if device == .metalioEInk {
                 Button {
-                    metalioManualEntry = true
-                    openPrimaryDestination = true
+                    // Same page, same sheet: no second Metalio page is pushed.
+                    showMetalioManualSheet = true
+                    DebugTelemetry.action("metalio_lan", "manual_entry_tap", fields: [
+                        "source": "discover_guide",
+                        "candidates": metalioLanDiscovery.candidates.count,
+                        "permission_denied": metalioLanDiscovery.permissionDenied,
+                    ])
                 } label: {
                     SettingsRowLabel(
                         title: NativeText("手动输入地址", "Enter address manually"),
@@ -1559,6 +1655,10 @@ private struct DiscoverDeviceGuidePage: View {
         switch device {
         case .metalioEInk:
             metalioLanDiscovery.start()
+            DebugTelemetry.action("metalio_lan", "scan_start", fields: [
+                "bound_units": boundHardwareUnits.count,
+                "already_scanning": metalioLanDiscovery.scanning,
+            ])
         case .androidTV:
             tvScanTask?.cancel()
             tvScanning = true
@@ -1589,6 +1689,11 @@ private struct DiscoverDeviceGuidePage: View {
     private func stopInlineCategoryScan() {
         switch device {
         case .metalioEInk:
+            DebugTelemetry.action("metalio_lan", "scan_stop", fields: [
+                "candidates": metalioLanDiscovery.candidates.count,
+                "permission_denied": metalioLanDiscovery.permissionDenied,
+                "summary": metalioLanDiscovery.diagnosticSummary,
+            ])
             metalioLanDiscovery.stop()
             metalioModel.cancelLanPairing()
         case .androidTV:
@@ -2137,11 +2242,17 @@ private struct DiscoverDeviceGuidePage: View {
                 switch outcome {
                 case .success:
                     unitErrors.removeValue(forKey: unit.id)
+                    DebugTelemetry.result("metalio_lan", "reconnect_unit", ok: true)
                     DeviceDiscoveryCoordinator.shared.refreshConnectedDevices()
                 case .failure(let err):
                     unitErrors[unit.id] = err.message
+                    DebugTelemetry.result("metalio_lan", "reconnect_unit", ok: false,
+                                          error: err.message, fields: ["kind": "\(err.kind)"])
                     if err.kind == .unauthorized || err.kind == .tlsPinMismatch {
-                        openPrimaryDestination = true
+                        // A refused credential or a changed pin needs a new pairing
+                        // turn; that is the in-place sheet, not another page.
+                        if device == .metalioEInk { showMetalioManualSheet = true }
+                        else { openPrimaryDestination = true }
                     }
                 }
             }
@@ -2431,8 +2542,9 @@ private struct DiscoverDeviceGuidePage: View {
         case .xiaozhiLink, .bluetoothPeripherals:
             BluetoothDevicesPage()
         case .metalioEInk:
-            MetalioConnectPage(autoShowManualEntry: metalioManualEntry, onConnectedToBot: onCloseSheet)
-                .onDisappear { metalioManualEntry = false }
+            // The Metalio category never pushes a second page: its manual entry
+            // is a sheet on the guide page itself.
+            EmptyView()
         case .computer:
             ConnectedComputerPage()
         case .androidTV:

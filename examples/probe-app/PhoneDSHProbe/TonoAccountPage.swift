@@ -60,6 +60,7 @@ struct TonoAccountPage: View {
             credits.start()
             environment = session.environment
         }
+        .trackDebugPage("tono_account_page")
     }
 
     // MARK: - Hero wallet card
@@ -463,6 +464,11 @@ struct TonoAccountPage: View {
     private func refreshAll() async {
         state = session.state
         environment = session.environment
+        let signedIn = { if case .signedIn = state { return true } else { return false } }()
+        DebugTelemetry.action("account", "refresh", fields: [
+            "signed_in": signedIn,
+            "env": environment.rawValue,
+        ])
         if case .signedIn = state {
             await credits.refresh()
             await TonoAppleIAPManager.shared.sweepUnfinished()
@@ -471,31 +477,65 @@ struct TonoAccountPage: View {
 
     private func requestCode() {
         busy = true; errorText = nil
+        let startedAt = Date()
+        DebugTelemetry.action("account", "otp_request", fields: [
+            "env": TonoEnvironmentSelection.shared.current.rawValue,
+            "phone_length": phone.count,
+        ])
         Task {
             defer { busy = false }
             do {
                 challenge = try await session.requestCode(phone: phone)
                 code = ""
                 await session.clearNotice()
-            } catch { errorText = error.localizedDescription }
+                DebugTelemetry.result("account", "otp_request", ok: true,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      fields: ["has_hint": challenge?.phoneHint != nil])
+            } catch {
+                errorText = error.localizedDescription
+                DebugTelemetry.result("account", "otp_request", ok: false,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: error.localizedDescription)
+            }
         }
     }
 
     private func signIn() {
         guard let challenge else { return }
         busy = true; errorText = nil
+        let startedAt = Date()
+        DebugTelemetry.action("account", "sign_in", fields: [
+            "env": TonoEnvironmentSelection.shared.current.rawValue,
+            "code_length": code.count,
+        ])
         Task {
             defer { busy = false }
             do {
                 try await session.signIn(challenge, code: code)
                 // 号码和验证码只在登录这一步需要，用完就清掉。
                 phone = ""; code = ""; self.challenge = nil
-            } catch { errorText = error.localizedDescription }
+                DebugTelemetry.result("account", "sign_in", ok: true,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      fields: ["env": TonoEnvironmentSelection.shared.current.rawValue])
+            } catch {
+                errorText = error.localizedDescription
+                DebugTelemetry.result("account", "sign_in", ok: false,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: error.localizedDescription,
+                                      fields: ["env": TonoEnvironmentSelection.shared.current.rawValue])
+            }
         }
     }
 
     private func signOut() {
         busy = true; errorText = nil
+        let startedAt = Date()
+        // §13.5: this is the revoke path, not a local logout — the cloud forgets
+        // the phone first, then the session is cleared and the tasks cancelled.
+        DebugTelemetry.action("account", "sign_out", fields: [
+            "env": TonoEnvironmentSelection.shared.current.rawValue,
+            "path": "revoke",
+        ])
         Task {
             defer { busy = false }
             // The cloud forgets this phone while the token still works; then the session
@@ -505,6 +545,9 @@ struct TonoAccountPage: View {
             await session.signOut()
             await cloudTasks.accountDidSignOut()
             credits.environmentDidChange()
+            DebugTelemetry.result("account", "sign_out", ok: true,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  fields: ["path": "revoke"])
         }
     }
 
@@ -513,15 +556,24 @@ struct TonoAccountPage: View {
     /// survives the switch — including the `app_account_token` and the wallet.
     private func switchEnvironment(to value: TonoEnvironment) {
         guard value != environment else { return }
+        let from = environment
         environment = value
         errorText = nil
         phone = ""; code = ""; challenge = nil
+        DebugTelemetry.action("account", "environment_switch", fields: [
+            "from": from.rawValue,
+            "to": value.rawValue,
+        ])
         Task {
             TonoEnvironmentSelection.shared.select(value)
             await TonoAppleIAPManager.shared.accountDidSignOut(environmentChanged: true)
             await session.switchEnvironment(to: value)
             credits.environmentDidChange()
             await credits.refresh()
+            DebugTelemetry.action("account", "environment_switch_done", fields: [
+                "from": from.rawValue,
+                "to": value.rawValue,
+            ])
         }
     }
 }

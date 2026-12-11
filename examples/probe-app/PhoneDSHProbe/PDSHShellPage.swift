@@ -97,6 +97,7 @@ struct PDSHShellPage: View {
         .navigationTitle("命令")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if command.isEmpty { command = commands.first ?? "" } }
+        .trackDebugPage("pdsh_shell_page")
     }
 
     @MainActor

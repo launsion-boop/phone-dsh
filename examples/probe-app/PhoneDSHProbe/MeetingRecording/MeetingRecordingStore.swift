@@ -603,6 +603,9 @@ final class MeetingRecordingStore {
         refreshAudioSources()
         let source = selectedAudioSource
         errorMessage = nil
+        DebugTelemetry.action("meeting", "start_recording", fields: [
+            "source": source.kind.rawValue,
+        ])
         if source.kind == .tonoLinkBoard {
             activeRecordingSource = source
             statusMessage = "正在启动会议录音…"
@@ -632,6 +635,9 @@ final class MeetingRecordingStore {
 
 
     func pauseRecording() {
+        DebugTelemetry.action("meeting", "pause_recording", fields: [
+            "direct": directSession != nil,
+        ])
         if let session = directSession {
             session.isPaused = true
             systemMicCapture.setPaused(true)
@@ -720,6 +726,10 @@ final class MeetingRecordingStore {
     }
 
     func stopRecording() {
+        DebugTelemetry.action("meeting", "stop_recording", fields: [
+            "direct": directSession != nil,
+            "has_active_rec": activeRecID != nil,
+        ])
         if directSession != nil {
             errorMessage = nil
             finalizeDirectRecording(reason: "录音已保存为 audio.opus")

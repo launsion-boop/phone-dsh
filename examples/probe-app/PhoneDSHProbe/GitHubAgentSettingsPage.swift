@@ -81,6 +81,7 @@ struct GitHubAgentSettingsPage: View {
             }
         }
         .task { reload() }
+        .trackDebugPage("github_agent_settings_page")
     }
 
     private func reload() {

@@ -32,6 +32,7 @@ struct BotFilePreviewSheet: View {
             PreviewSurface(target: target)
         }
         .homeSheetChrome()
+        .trackDebugPage("bot_file_preview_sheet")
     }
 }
 

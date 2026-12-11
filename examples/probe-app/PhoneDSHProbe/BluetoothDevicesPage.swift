@@ -99,13 +99,20 @@ struct BluetoothDevicesPage: View {
             }
         }
         .onDisappear { legacyInspection.cancelAndClear(); store.stopScan() }
+        .trackDebugPage("bluetooth_devices_page")
     }
 
     // MARK: - Top Bar Scan Action
 
     private var scanToolbarButton: some View {
         Button {
-            if store.scanning { store.stopScan() } else { store.scan() }
+            if store.scanning {
+                DebugTelemetry.action("ble", "scan_stop", fields: ["devices": store.devices.count])
+                store.stopScan()
+            } else {
+                DebugTelemetry.action("ble", "scan_start")
+                store.scan()
+            }
         } label: {
             HStack(spacing: 5) {
                 if store.scanning {
@@ -194,6 +201,10 @@ struct BluetoothDevicesPage: View {
             }
             Spacer(minLength: 8)
             Button {
+                DebugTelemetry.action("ble", "connect_tap", fields: [
+                    "name_provided": !device.name.isEmpty,
+                    "rssi": device.rssi,
+                ])
                 store.connect(device.id)
             } label: {
                 Text("连接")
@@ -234,7 +245,10 @@ struct BluetoothDevicesPage: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(HomeSpec.textSecondary)
                     .padding(.vertical, 4)
-                Button("开始扫描") { store.scan() }
+                Button("开始扫描") {
+                    DebugTelemetry.action("ble", "scan_start", fields: ["source": "empty_state"])
+                    store.scan()
+                }
             }
         }
     }
@@ -476,6 +490,7 @@ private struct BluetoothDeviceDetailPage: View {
         .homeGroupedList()
         .navigationTitle(device?.name ?? "设备详情")
         .navigationBarTitleDisplayMode(.inline)
+        .trackDebugPage("bluetooth_device_detail_page")
     }
 
     private func unavailableSection(_ device: BLEDeviceStore.Device) -> some View {

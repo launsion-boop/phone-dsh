@@ -14,6 +14,7 @@ import ProbeKit
 import SwiftUI
 import PhoneDSH
 import PhoneDSHBLE
+import PhoneDSHLAN
 #if DEBUG
 import BackgroundTasks
 #endif
@@ -47,7 +48,19 @@ struct PhoneDSHProbeApp: App {
         DebugTelemetryBridge.install { event, fields in
             ADBTelemetry.record(event, fields: fields)
         }
-        ADBTelemetry.record("app.launch", fields: [:])
+        // The LAN discovery lives in the PhoneDSHLAN module and cannot import the
+        // app's telemetry: it exposes one DEBUG sink instead, installed here, once.
+        // A Release build leaves the sink nil, so every discovery emission is a
+        // no-op and `Package.swift` gains no cross-target dependency.
+        LANDeviceDiscovery.debugEventSink = { event, fields in
+            ADBTelemetry.record(event, fields: fields)
+        }
+        ADBTelemetry.record("app.launch", fields: [
+            "bundle_id": Bundle.main.bundleIdentifier ?? "",
+            "tono_env": TonoEnvironmentSelection.shared.current.rawValue,
+            "has_collector": ADBTelemetry.configuredCollectorOrigin() != nil,
+            "debug_build": true,
+        ])
         NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification,
             object: nil,
@@ -134,6 +147,11 @@ struct PhoneDSHProbeApp: App {
                 // `deliver` serializes and supersedes its own deliveries; the
                 // Task here only leaves SwiftUI's synchronous callback.
                 .onChange(of: scenePhase) { _, newPhase in
+                    #if DEBUG
+                    DebugTelemetry.action("app", "scene_phase", fields: [
+                        "phase": Self.scenePhaseLabel(newPhase),
+                    ])
+                    #endif
                     MainThreadHangMonitor.shared.setSuspended(newPhase == .background)
                     Task { @MainActor in
                         // I5: a scene-based SwiftUI App receives the background
@@ -253,6 +271,16 @@ struct PhoneDSHProbeApp: App {
 
 #if DEBUG
 extension PhoneDSHProbeApp {
+    /// `ui.page.*` speaks snake_case; the scene phase uses the same vocabulary.
+    static func scenePhaseLabel(_ phase: ScenePhase) -> String {
+        switch phase {
+        case .active: return "active"
+        case .inactive: return "inactive"
+        case .background: return "background"
+        @unknown default: return "unknown"
+        }
+    }
+
     /// 调试用:从环境变量一次性写入模型服务与密钥,避免把密钥敲进界面。
     /// 只在值变化时写,正常启动什么都不做。
     static func seedProviderFromEnvironment() {

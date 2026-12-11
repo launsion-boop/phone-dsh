@@ -52,11 +52,18 @@ final class GmailMailbox {
         }
         account = .connecting
         notice = nil
+        let startedAt = Date()
+        DebugTelemetry.action("gmail_connector", "connect")
         do {
             try await GmailSignIn.connect()
             try await checkAccount()
+            DebugTelemetry.result("gmail_connector", "connect", ok: true,
+                                  durationMs: DebugTelemetry.ms(since: startedAt))
         } catch {
             failConnection(error)
+            DebugTelemetry.result("gmail_connector", "connect", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: error.localizedDescription)
         }
     }
 
@@ -244,6 +251,7 @@ struct GmailConnectorPage: View {
             }
             Button(NativeText("取消", "Cancel"), role: .cancel) {}
         }
+        .trackDebugPage("gmail_connector_page")
     }
 
     private var accountSection: some View {
@@ -392,5 +400,6 @@ private struct GmailMessagePage: View {
                 }
             }
         }
+        .trackDebugPage("gmail_message_page")
     }
 }

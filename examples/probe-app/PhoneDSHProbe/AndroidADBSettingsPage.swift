@@ -148,6 +148,7 @@ struct AndroidADBSettingsPage: View {
             if !scanning, connectingID == nil { scan(trigger: "appear") }
         }
         .onDisappear { cancelTasks() }
+        .trackDebugPage("android_adb_settings_page")
     }
 
     // MARK: - Discovery

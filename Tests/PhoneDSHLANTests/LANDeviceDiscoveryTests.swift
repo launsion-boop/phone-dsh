@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // lan-mcp.md discovery: a service's address and its TXT record arrive in
 // separate callbacks, and on iOS 27 the TXT record of `Metalio E-Ink 4 Plus`
-// arrived *after* `netServiceDidResolveAddress`. Discovery that reads both in
-// one callback drops that device; these tests drive the merge with that order,
-// plus the strict validation that must stay intact.
+// arrived *after* `netServiceDidResolveAddress`, while `NetService` never
+// resolved at all. These tests drive the merge with that order, the
+// `DNSServiceResolve` reply conversions (network byte order), the
+// non-destructive fallback failure, plus the strict validation that must stay
+// intact.
 
 import Foundation
 import XCTest
@@ -81,6 +83,11 @@ final class LANDeviceDiscoveryTableTests: XCTestCase {
         table.applyBrowserTXT(name: "numeric", data: txt(["profile=pdsh-mcp-1"]))
         XCTAssertTrue(table.candidates.isEmpty)
 
+        // An A-label is excluded by the same canon step.
+        table.resolve(name: "alabel", host: "xn--metalio-0.local.", port: metalioPort)
+        table.applyBrowserTXT(name: "alabel", data: txt(["profile=pdsh-mcp-1"]))
+        XCTAssertTrue(table.candidates.isEmpty)
+
         // An unusable port is refused as well.
         table.resolve(name: "port", host: metalioHost, port: 0)
         table.applyBrowserTXT(name: "port", data: txt(["profile=pdsh-mcp-1"]))
@@ -106,5 +113,111 @@ final class LANDeviceDiscoveryTableTests: XCTestCase {
         // A second TXT update replaces the record instead of adding a candidate.
         table.applyAddressTXT(name: "metalio-a", data: txt(["profile=pdsh-mcp-1", "fw=2"]))
         XCTAssertEqual(table.candidates.count, 2)
+    }
+}
+
+/// `DNSServiceResolve` reply handling: the port is in network byte order, and a
+/// failure from the deprecated pass may not delete what the modern pass knows.
+final class LANDeviceDiscoveryResolveTests: XCTestCase {
+    private func txt(_ entries: [String]) -> Data {
+        var data = Data()
+        for entry in entries {
+            let bytes = Array(entry.utf8)
+            data.append(UInt8(bytes.count))
+            data.append(contentsOf: bytes)
+        }
+        return data
+    }
+
+    private let metalioName = "Metalio E-Ink 4 Plus"
+    private let metalioHost = "metalio-d02cc6.local."
+    private let metalioPort = 8443
+
+    /// 8443 == 0x20FB; the wire bytes are `20 FB`, which a little-endian `UInt16`
+    /// load reports as 0xFB20. `DNSServiceResolve` hands over that raw value.
+    func testResolvePortIsNetworkByteOrder() {
+        XCTAssertEqual(LANServiceResolve.port(0xFB20), 8443)
+        // The reply value is the raw network-order load; feeding the host-order
+        // constant back in must therefore be the reverse conversion.
+        XCTAssertEqual(LANServiceResolve.port(UInt16(8443).bigEndian), 8443)
+    }
+
+    func testResolveHostIgnoresMissingCString() {
+        XCTAssertEqual(LANServiceResolve.host(nil), "")
+        "metalio-d02cc6.local.".withCString { XCTAssertEqual(LANServiceResolve.host($0), "metalio-d02cc6.local.") }
+    }
+
+    func testRejectionNamesTheFailingPart() {
+        let good = txt(["profile=pdsh-mcp-1"])
+        XCTAssertEqual(LANServiceResolve.rejection(
+            service: metalioName, host: metalioHost, port: metalioPort, txt: good), "")
+        XCTAssertEqual(LANServiceResolve.rejection(
+            service: metalioName, host: "metalio.1.2.3.4", port: metalioPort, txt: good), "hostname")
+        XCTAssertEqual(LANServiceResolve.rejection(
+            service: metalioName, host: metalioHost, port: 0, txt: good), "port")
+        XCTAssertEqual(LANServiceResolve.rejection(
+            service: metalioName, host: metalioHost, port: metalioPort,
+            txt: txt(["profile=pdsh-mcp-2"])), "profile")
+        XCTAssertEqual(LANServiceResolve.rejection(
+            service: "", host: metalioHost, port: metalioPort, txt: good), "service_length")
+    }
+
+    @MainActor
+    func testResolvedReplyMergesHostPortAndTXT() throws {
+        let discovery = LANDeviceDiscovery()
+        discovery.scanning = true
+        // The modern browser delivered the TXT record first, without an address.
+        discovery.table.applyBrowserTXT(name: metalioName, data: txt(["profile=pdsh-mcp-1"]))
+        XCTAssertTrue(discovery.candidates.isEmpty)
+
+        // The resolver reply supplies the address; the merge emits one candidate.
+        discovery.noteResolved(name: metalioName, host: metalioHost, port: 8443,
+                               txt: txt(["profile=pdsh-mcp-1"]))
+        let candidate = try XCTUnwrap(discovery.candidates.first)
+        XCTAssertEqual(candidate.url.absoluteString, "https://metalio-d02cc6.local:8443/mcp")
+    }
+
+    @MainActor
+    func testResolveFailureKeepsAnAddressDeliveredByAnotherPass() {
+        let discovery = LANDeviceDiscovery()
+        discovery.scanning = true
+        discovery.table.resolve(name: metalioName, host: metalioHost, port: metalioPort)
+        discovery.table.applyBrowserTXT(name: metalioName, data: txt(["profile=pdsh-mcp-1"]))
+        XCTAssertEqual(discovery.table.candidates.count, 1)
+
+        // `netService(_:didNotResolve:)` on the deprecated pass must not wipe it.
+        discovery.noteResolveFailure(name: metalioName, source: "netservice", detail: "error -72007")
+        XCTAssertEqual(discovery.candidates.count, 1)
+        XCTAssertEqual(discovery.candidates.first?.url.host, "metalio-d02cc6.local")
+    }
+
+    @MainActor
+    func testResolveFailureDropsAnEntryWithNothingUsableYet() {
+        let discovery = LANDeviceDiscovery()
+        discovery.scanning = true
+        discovery.table.resolve(name: metalioName, host: nil, port: nil)
+        XCTAssertEqual(discovery.table.count, 1)
+        // Nothing known: no address, no TXT record. Dropping it is safe.
+        discovery.noteResolveFailure(name: metalioName, source: "dnssd", detail: "error -65568")
+        XCTAssertEqual(discovery.table.count, 0)
+        XCTAssertTrue(discovery.candidates.isEmpty)
+    }
+
+    @MainActor
+    func testStopIsSafeWithNoScanRunning() {
+        // `stop()` must not leave a resolver or a browse behind, and a second
+        // call (the common case: a page disappearing after a rescan) is a no-op.
+        let discovery = LANDeviceDiscovery()
+        discovery.stop()
+        discovery.stop()
+        XCTAssertFalse(discovery.scanning)
+        XCTAssertTrue(discovery.diagnosticSummary.hasPrefix("stopped"))
+        XCTAssertFalse(discovery.permissionDenied)
+    }
+
+    @MainActor
+    func testDebugSinkIsNilUntilTheAppInstallsIt() {
+        // Release builds only ever see `nil`, which makes `emit` a no-op.
+        XCTAssertNil(LANDeviceDiscovery.debugEventSink)
     }
 }

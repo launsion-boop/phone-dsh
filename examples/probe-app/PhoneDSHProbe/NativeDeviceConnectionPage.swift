@@ -135,6 +135,7 @@ struct NativeDeviceConnectionPage: View {
                 }
             }
         }
+        .trackDebugPage("native_device_connection_page")
     }
 
     private func open(_ device: DeviceConnectionSnapshot) {

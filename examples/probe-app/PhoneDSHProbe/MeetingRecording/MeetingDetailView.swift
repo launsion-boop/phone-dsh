@@ -183,6 +183,7 @@ struct MeetingDetailView: View {
                 Text("将本场录音中所有「\(oldName)」的发言批量更名，后续重新生成纪要时会自动使用新名称。")
             }
         }
+        .trackDebugPage("meeting_detail_page")
     }
 
     // MARK: - Top Pill Tab Header (Tingjian v7 Figure 3)

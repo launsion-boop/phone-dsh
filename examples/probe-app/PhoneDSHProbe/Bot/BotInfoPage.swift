@@ -918,6 +918,7 @@ struct BotInfoPage: View {
                 Text("删除会中止运行、拒绝待审批、撤销授权、归档会话，并清除这个 Bot 的记忆、例行任务和待处理消息，无法撤销。")
             }
         }
+        .trackDebugPage("bot_info_page")
     }
 
     private static func timeText(_ milliseconds: Int64) -> String {
@@ -1120,6 +1121,7 @@ private struct BotMemoryPage: View {
             case .eraseSharedFinal: confirmSharedAgain = true
             }
         }
+        .trackDebugPage("bot_memory_page")
     }
 
     private var maintenanceBudgetExhausted: Bool {
@@ -1549,6 +1551,7 @@ private struct BotRoutinesPage: View {
             Text("正在执行的回合会被中止；已经产生的效果会保留。")
         }
         }
+        .trackDebugPage("bot_routines_page")
     }
 
     @ViewBuilder
@@ -1885,6 +1888,7 @@ private struct BotGrantsPage: View {
             // snapshot cached by the sheet must not hide a newer record.
             if model.grantsState != .loading { await model.refresh() }
         }
+        .trackDebugPage("bot_grants_page")
     }
 
     @ViewBuilder
@@ -2121,6 +2125,7 @@ private struct BotApprovalHistoryPage: View {
             // snapshot cached by the sheet must not hide a newer record.
             if model.approvalsState != .loading { await model.refresh() }
         }
+        .trackDebugPage("bot_approval_history_page")
     }
 }
 
@@ -2139,6 +2144,7 @@ private struct BotAppearanceEditor: View {
             showsPreview: false,
             onSelectColor: { color in Task { await model.select(color: color) } },
             onSelectHairstyle: { hairstyle in Task { await model.select(hairstyle: hairstyle) } })
+        .trackDebugPage("bot_appearance_editor")
     }
 }
 

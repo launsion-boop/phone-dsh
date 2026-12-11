@@ -55,6 +55,7 @@ struct TonoTopupPage: View {
             preselectFirstProduct()
         }
         .accessibilityIdentifier("tonoTopup.page")
+        .trackDebugPage("tono_topup_page")
     }
 
     // MARK: - Balance strip
@@ -199,6 +200,7 @@ struct TonoTopupPage: View {
                     .foregroundStyle(HomeSpec.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("重新读取") {
+                    DebugTelemetry.action("tono_topup", "reload_empty")
                     Task {
                         await iap.loadProducts()
                         preselectFirstProduct()
@@ -406,6 +408,10 @@ struct TonoTopupPage: View {
     // MARK: - Actions
 
     private func reload() async {
+        DebugTelemetry.action("tono_topup", "reload", fields: [
+            "env": TonoAccountSession.shared.environment.rawValue,
+            "products": iap.products.count,
+        ])
         await iap.loadProducts()
         await credits.refresh()
         preselectFirstProduct()
@@ -426,12 +432,17 @@ struct TonoTopupPage: View {
         recovering = true
         recoveryNotice = nil
         defer { recovering = false }
+        let startedAt = Date()
+        DebugTelemetry.action("tono_topup", "recover_unfinished")
         await iap.sweepUnfinished()
         if iap.banner == nil {
             recoveryNotice = "没有发现未完成的订单。"
         } else {
             recoveryNotice = "已重新上报未完成的订单，结果见上方。"
         }
+        DebugTelemetry.result("tono_topup", "recover_unfinished", ok: true,
+                              durationMs: DebugTelemetry.ms(since: startedAt),
+                              fields: ["had_banner": iap.banner != nil])
         await credits.refresh()
     }
 }

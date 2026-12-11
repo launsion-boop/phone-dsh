@@ -85,6 +85,7 @@ struct NativeConfigurationPage: View {
         }
         .task { await model.refresh() }
 
+        .trackDebugPage("native_configuration_page")
     }
 
     // MARK: - Built-in settings: one section per group

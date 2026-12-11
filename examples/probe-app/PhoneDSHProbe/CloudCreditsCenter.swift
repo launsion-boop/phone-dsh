@@ -108,6 +108,10 @@ final class CloudCreditsCenter {
     /// §11 rule 2: raise one notice and re-read the wallet. §13.9: a 429 answers
     /// nothing about the wallet, so it does not re-read it and never claims.
     func observe(_ billing: TonoBillingNotice) async {
+        DebugTelemetry.action("billing", "notice_observed", fields: [
+            "kind": Self.noticeKind(billing),
+            "env": TonoEnvironmentSelection.shared.current.rawValue,
+        ])
         if case .concurrencyLimited = billing {
             notice = Notice(billing, walletClaimable: nil)
             return
@@ -117,12 +121,20 @@ final class CloudCreditsCenter {
         notice = Notice(billing, walletClaimable: wallet?.claimable)
     }
 
-    func dismissNotice() { notice = nil }
+    func dismissNotice() {
+        DebugTelemetry.action("billing", "notice_dismissed",
+                              fields: ["kind": Self.noticeLabel(notice)])
+        notice = nil
+    }
 
     /// §13.9: the top-up sheet closed. Re-read the wallet and drop an
     /// `exhausted` notice once the balance is no longer zero, so a successful
     /// purchase does not leave 「积分已用完」 on screen.
     func topupSheetDismissed() async {
+        DebugTelemetry.action("billing", "topup_sheet_dismissed", fields: [
+            "was_exhausted": notice?.isExhausted == true,
+            "has_balance": hasPositiveBalance,
+        ])
         await refresh()
         if notice?.isExhausted == true, hasPositiveBalance { notice = nil }
     }
@@ -142,18 +154,34 @@ final class CloudCreditsCenter {
         guard !reading else { return }
         reading = true
         defer { reading = false }
+        let startedAt = Date()
         if cloudAccountID == nil { _ = await readAccountID() }
-        switch await walletClient.read() {
+        let outcome = await walletClient.read()
+        var errorKind = ""
+        switch outcome {
         case nil: clear()
         case .wallet(let value)?:
             wallet = value; unavailable = false; errorText = nil
         case .unavailable?:
-            wallet = nil; unavailable = true; errorText = nil
+            wallet = nil; unavailable = true; errorText = nil; errorKind = "unavailable"
         case .unauthorized?, .rejected?:
             errorText = "无法读取积分：账号凭据被拒绝，请重新登录。"
+            errorKind = "unauthorized"
         case .protocolError?, .transient?:
             errorText = "暂时无法读取积分，请稍后再试。"
+            errorKind = "transient"
         }
+        DebugTelemetry.action("wallet", "read", fields: [
+            "env": TonoEnvironmentSelection.shared.current.rawValue,
+            "ok": outcome != nil && errorKind.isEmpty,
+            "error_kind": errorKind,
+            "available": wallet?.availableMicroCredits ?? "",
+            "debt": wallet?.debtMicroCredits ?? "",
+            "claimable": wallet?.claimable ?? false,
+            "can_topup": wallet?.canTopUp.map { $0 ? "true" : "false" } ?? "unknown",
+            "unavailable": unavailable,
+            "duration_ms": DebugTelemetry.ms(since: startedAt),
+        ])
     }
 
     /// §10.2. One claim in flight; `granted_now: false` is a success.
@@ -161,20 +189,40 @@ final class CloudCreditsCenter {
         guard !claiming else { return }
         claiming = true
         defer { claiming = false }
-        switch await walletClient.claim() {
+        let startedAt = Date()
+        DebugTelemetry.action("wallet", "claim_tap", fields: [
+            "env": TonoEnvironmentSelection.shared.current.rawValue,
+            "notice": Self.noticeLabel(notice),
+        ])
+        let outcome = await walletClient.claim()
+        var ok = false
+        var errorKind = ""
+        switch outcome {
         case nil: clear()
         case .claimed(_, let value)?:
             wallet = value; unavailable = false; errorText = nil
             if notice == .claim { notice = nil }
+            ok = true
         case .unavailable?:
             unavailable = true; errorText = "云端暂未开放领取积分。"
+            errorKind = "unavailable"
         case .rejected?:
             errorText = "领取失败：请用 Tono 账号登录后再领取。"
+            errorKind = "rejected"
         case .unauthorized?:
             errorText = "领取失败：登录已失效，请重新登录。"
+            errorKind = "unauthorized"
         case .protocolError?, .transient?:
             errorText = "领取失败，请稍后再试。"
+            errorKind = "transient"
         }
+        DebugTelemetry.result("wallet", "claim", ok: ok,
+                              durationMs: DebugTelemetry.ms(since: startedAt),
+                              error: ok ? nil : errorKind,
+                              fields: [
+                                  "error_kind": errorKind,
+                                  "available": wallet?.availableMicroCredits ?? "",
+                              ])
     }
 
     /// A verified report already carries the freshest wallet (§13.6).
@@ -203,6 +251,32 @@ final class CloudCreditsCenter {
 
     private func clear() {
         wallet = nil; unavailable = false; notice = nil; errorText = nil; cloudAccountID = nil
+    }
+
+    /// The notice's own name, so telemetry never has to quote a user-facing text.
+    static func noticeKind(_ billing: TonoBillingNotice) -> String {
+        switch billing {
+        case .creditsNotClaimed: return "credits_not_claimed"
+        case .insufficientCredits: return "insufficient_credits"
+        case .unspecifiedCredits: return "unspecified_credits"
+        case .concurrencyLimited(let retryAfter): return retryAfter == nil
+            ? "concurrency_limit"
+            : "concurrency_limit(retry_after=\(retryAfter ?? 0))"
+        }
+    }
+
+    /// The banner's own state name, so telemetry never quotes a user-facing text.
+    static func noticeLabel(_ notice: Notice?) -> String {
+        switch notice {
+        case .none: return ""
+        case .claim: return "claim"
+        case .exhausted: return "exhausted"
+        case .unknown: return "unknown"
+        case .concurrencyLimited(let retryAfter):
+            return retryAfter == nil
+                ? "concurrency_limit"
+                : "concurrency_limit(retry_after=\(retryAfter ?? 0))"
+        }
     }
 
     /// §11 rule 3 and §13.9 texts. No web top-up wording anywhere (§13.10).

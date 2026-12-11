@@ -209,6 +209,7 @@ struct MeetingRecordingHubView: View {
                     }
             }
         }
+        .trackDebugPage("meeting_recording_hub_page")
     }
 
     // MARK: - Top Compact Audio Source Selector Strip
@@ -1003,6 +1004,7 @@ private struct LiveMeetingRecordingSheet: View {
                 dismiss()
             }
         }
+        .trackDebugPage("meeting_live_recording_sheet")
     }
 
     private var topControlBar: some View {

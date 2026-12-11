@@ -219,5 +219,6 @@ struct NativeAgentPresetsPage: View {
             }
             .homeSheetChrome()
         }
+        .trackDebugPage("native_agent_presets_page")
     }
 }
