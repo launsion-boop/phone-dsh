@@ -143,11 +143,36 @@ final class TonoAppleIAPManager {
                 return
             }
             let requested = list.products.map(\.storeProductID)
-            let fetched = (try? await Product.products(for: requested)) ?? []
+            let fetched: [Product]
+            do {
+                fetched = try await Product.products(for: requested)
+            } catch {
+                products = []
+                #if DEBUG
+                unavailableReason = "暂时无法连接苹果商店（\(error.localizedDescription)）"
+                #else
+                unavailableReason = "暂时无法连接苹果商店，请检查网络或 App Store 登录状态后重试"
+                #endif
+                return
+            }
             // §13.4: only what StoreKit returned is shown — a product missing from
             // this storefront is not an error and has no price to show.
             products = fetched
-            unavailableReason = fetched.isEmpty ? "当前地区暂不支持充值" : nil
+            if fetched.isEmpty {
+                let storefront = await Storefront.current
+                let code = storefront?.countryCode ?? "未知"
+                if code != "CHN" {
+                    unavailableReason = "当前 App Store 地区（\(code)）暂不支持充值，仅支持中国大陆"
+                } else {
+                    #if DEBUG
+                    unavailableReason = "当前商店（CHN）未返回商品（请求：\(requested.joined(separator: ", "))），新沙盒账号或需几分钟生效，可稍后下拉重试"
+                    #else
+                    unavailableReason = "当前地区暂不支持充值（请确认 App Store 地区为中国大陆）"
+                    #endif
+                }
+            } else {
+                unavailableReason = nil
+            }
         case .signedOut, .unauthorized:
             unavailableReason = "请先登录 Tono 账号"
         case .rejected:

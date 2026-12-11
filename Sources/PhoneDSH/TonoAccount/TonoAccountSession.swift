@@ -80,13 +80,27 @@ public struct TonoAccountChallenge: Equatable, Sendable {
 
 public actor TonoAccountSession: TonoAccessTokenSource {
     /// Process-wide session used by the app (Keychain + URLSession).
-    public static let shared = TonoAccountSession(
-        client: TonoAccountClient(transport: URLSessionTonoAccountTransport()),
-        store: KeychainTonoAccountSessionStore(),
-        environment: TonoEnvironmentSelection.shared.current,
-        storeFactory: { environment in
-            KeychainTonoAccountSessionStore(account: environment.sessionItemAccount)
-        })
+    public static let shared = makeDefault(environment: TonoEnvironmentSelection.shared.current)
+
+    /// Builds a session whose account origin and storage match `environment`
+    /// from the first call, including cold launch while `development` is selected (§12.1–§12.2).
+    public static func makeDefault(
+        environment: TonoEnvironment,
+        transport: any TonoAccountTransport = URLSessionTonoAccountTransport(),
+        storeFactory: @escaping @Sendable (TonoEnvironment) -> any TonoAccountSessionStore = {
+            KeychainTonoAccountSessionStore(account: $0.sessionItemAccount)
+        },
+        device: TonoAccountProtocol.DeviceInfo = .current(),
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) -> TonoAccountSession {
+        TonoAccountSession(
+            client: TonoAccountClient(origin: environment.accountOrigin, transport: transport),
+            store: storeFactory(environment),
+            environment: environment,
+            storeFactory: storeFactory,
+            device: device,
+            now: now)
+    }
 
     private struct Access {
         var token: String

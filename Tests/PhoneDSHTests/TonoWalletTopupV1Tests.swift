@@ -770,6 +770,50 @@ final class TonoWalletTopupV1Tests: XCTestCase {
         XCTAssertEqual(policy.creditsCondition(url: url, status: 402,
                                                body: body("insufficient_credits")), .insufficient)
     }
+
+    /// Cold launch while `dev` is selected must talk to `dev.accountOrigin`
+    /// and read only the `dev` Keychain item, never the `production` session.
+    func testColdLaunchInDevUsesDevOriginAndDevStore() async throws {
+        let prodStore = MemorySessionStore()
+        let devStore = MemorySessionStore()
+        try prodStore.save(TonoAccountProtocol.encodeRecord(.init(
+            refreshToken: "rt_prod_only", loginAtMs: 1_000, userID: "usr_prod", phoneHint: "9999")))
+        try devStore.save(TonoAccountProtocol.encodeRecord(.init(
+            refreshToken: "rt_dev_only", loginAtMs: 1_000, userID: "usr_dev", phoneHint: "1234")))
+
+        let transport = ScriptedCloudTransport(answers: [
+            TonoAccountProtocol.Answer(
+                status: 200, headers: [:],
+                body: Data("""
+                {"access_token":"at_dev_fresh","refresh_token":"rt_dev_next","expires_in":900,"user":{"id":"usr_dev","phone_hint":"1234"}}
+                """.utf8)),
+        ])
+        let session = TonoAccountSession.makeDefault(
+            environment: .dev,
+            transport: transport,
+            storeFactory: { env in env == .dev ? devStore : prodStore },
+            now: { Date(timeIntervalSince1970: 2) })
+
+        let state = await session.state
+        guard case .signedIn(let summary) = state else {
+            return XCTFail("expected dev session to be loaded on cold launch")
+        }
+        XCTAssertEqual(summary.phoneHint, "1234")
+        let token = try await session.accessToken()
+        XCTAssertEqual(token, "at_dev_fresh")
+        let urls = await transport.urls
+        XCTAssertEqual(urls.first?.host, TonoEnvironment.dev.accountOrigin.host)
+        XCTAssertEqual(try prodStore.load().flatMap(TonoAccountProtocol.decodeRecord)?.refreshToken, "rt_prod_only",
+                       "production session store must stay untouched on dev cold launch")
+    }
+}
+
+private final class MemorySessionStore: TonoAccountSessionStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var data: Data?
+    func load() throws -> Data? { lock.withLock { data } }
+    func save(_ data: Data) throws { lock.withLock { self.data = data } }
+    func delete() throws { lock.withLock { data = nil } }
 }
 
 // MARK: - Fakes
