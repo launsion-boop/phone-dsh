@@ -141,3 +141,132 @@ public enum TonoCreditFormat {
         return text
     }
 }
+
+/// Presentation-only rendering of the canonical strings above.
+///
+/// §13.2 owns the *value*: `TonoCreditFormat.amount`, `.debt` and `.delta` round
+/// once and are what the shared golden vectors compare. This namespace only
+/// inserts thousands separators into the integer part of those strings and turns
+/// the cloud's ISO timestamps into Chinese dates. It never re-rounds, never
+/// re-sums and never becomes a second authority for an amount: every function
+/// here starts from the canonical string.
+public enum TonoCreditPresentation {
+    public static let zhLocale = Locale(identifier: "zh_CN")
+
+    // MARK: - Amounts
+
+    /// `3069.37` → `3,069.37`; `4000` → `4,000`; `-1.23` → `-1.23`.
+    /// Digits, the sign and the decimals are those of the input string.
+    public static func grouped(_ canonical: String) -> String {
+        var sign = ""
+        var body = Substring(canonical)
+        if body.first == "-" || body.first == "+" {
+            sign = String(body.first!)
+            body = body.dropFirst()
+        }
+        let parts = body.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        let integer = String(parts.first ?? "")
+        guard !integer.isEmpty, integer.allSatisfy({ $0 >= "0" && $0 <= "9" }) else { return canonical }
+        var grouped = ""
+        for (offset, character) in integer.reversed().enumerated() {
+            if offset > 0 && offset % 3 == 0 { grouped.append(",") }
+            grouped.append(character)
+        }
+        let fraction = parts.count > 1 ? "." + String(parts[1]) : ""
+        return sign + String(grouped.reversed()) + fraction
+    }
+
+    /// Whole credits when there is no fractional part (`4,000`), otherwise the
+    /// canonical two-decimal value (`3,069.37`).
+    public static func credits(_ micro: String) -> String {
+        guard let value = TonoCreditFormat.amount(micro) else { return "—" }
+        return grouped(value)
+    }
+
+    /// The §13.2 debt rule, grouped: a non-zero debt never shows `0`.
+    public static func debt(_ micro: String) -> String {
+        guard let value = TonoCreditFormat.debt(micro) else { return "—" }
+        return grouped(value)
+    }
+
+    /// A signed ledger delta, grouped: `+6,000`, `-1.23`, `+0.01`.
+    public static func delta(_ micro: String) -> String {
+        guard let value = TonoCreditFormat.delta(micro) else { return micro }
+        return grouped(value)
+    }
+
+    /// A product's server-side credits: whole numbers dominate here, so `4,000 积分`.
+    public static func productCredits(_ micro: String) -> String { credits(micro) }
+
+    // MARK: - Dates
+
+    /// `2027-05-22` or an ISO-8601 timestamp → `2027年5月22日`.
+    public static func day(_ iso: String, timeZone: TimeZone? = nil) -> String {
+        guard let date = date(from: iso) else { return iso }
+        return formatter("yyyy年M月d日", timeZone: timeZone).string(from: date)
+    }
+
+    /// A ledger or order timestamp → `5月22日 10:11` in the phone's own zone.
+    public static func dayTime(_ iso: String, timeZone: TimeZone? = nil) -> String {
+        guard let date = date(from: iso) else { return iso }
+        return formatter("M月d日 HH:mm", timeZone: timeZone).string(from: date)
+    }
+
+    /// The same compact form for a value that is already a `Date`.
+    public static func dayTime(_ date: Date, timeZone: TimeZone? = nil) -> String {
+        formatter("M月d日 HH:mm", timeZone: timeZone).string(from: date)
+    }
+
+    /// `2027年5月22日` for a `Date`.
+    public static func day(_ date: Date, timeZone: TimeZone? = nil) -> String {
+        formatter("yyyy年M月d日", timeZone: timeZone).string(from: date)
+    }
+
+    /// A usage bucket's `YYYY-MM-DD`, formatted without a time zone shift: the
+    /// bucket already is the person's local day.
+    public static func usageDay(_ text: String) -> String {
+        let parts = text.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, let month = Int(parts[1]), let day = Int(parts[2]) else {
+            return day(text)
+        }
+        return "\(parts[0])年\(month)月\(day)日"
+    }
+
+    // MARK: - Parsing
+
+    static func date(from iso: String) -> Date? {
+        if let date = fractionalFormatter.date(from: iso) { return date }
+        if let date = plainFormatter.date(from: iso) { return date }
+        // A plain `YYYY-MM-DD` is a calendar day, not an instant: read it in the
+        // person's zone so it does not move to the previous day.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let parts = iso.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0].count == 4,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+              let date = calendar.date(from: DateComponents(year: year, month: month, day: day))
+        else { return nil }
+        return date
+    }
+
+    private static let fractionalFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let plainFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private static func formatter(_ pattern: String, timeZone: TimeZone?) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = zhLocale
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timeZone ?? .current
+        formatter.dateFormat = pattern
+        return formatter
+    }
+}

@@ -53,6 +53,9 @@ final class TonoAppleIAPManager {
     private(set) var loadingProducts = false
     private(set) var purchasing = false
     private(set) var banner: Banner?
+    /// The cloud's verdict for the last report, so the page can colour the six
+    /// §13.7 outcomes differently instead of parsing the banner's prose.
+    private(set) var lastResult: TonoAppleTopupResult?
     /// The cloud `X-Request-Id` of the last report, shown for support.
     private(set) var lastRequestID: String?
     private(set) var lastTransactionID: String?
@@ -109,6 +112,7 @@ final class TonoAppleIAPManager {
     func accountDidSignOut(environmentChanged: Bool = false) {
         pending.removeAll()
         banner = nil
+        lastResult = nil
         lastRequestID = nil
         lastTransactionID = nil
         products = []
@@ -126,6 +130,7 @@ final class TonoAppleIAPManager {
         loadingProducts = true
         defer { loadingProducts = false }
         banner = nil
+        lastResult = nil
         let outcome = TonoTopupProductsProtocol.classify(
             await TonoTopupTransport.client().get(TonoTopupProductsProtocol.path,
                                                  query: TonoTopupProductsProtocol.query()))
@@ -166,6 +171,7 @@ final class TonoAppleIAPManager {
         purchasing = true
         defer { purchasing = false }
         banner = nil
+        lastResult = nil
         let token: String
         do {
             token = try await accountToken()
@@ -257,6 +263,7 @@ final class TonoAppleIAPManager {
         case .finish(let answer?):
             if let wallet = answer.wallet { CloudCreditsCenter.shared.adopt(wallet: wallet) }
             var text = answer.result.text
+            lastResult = answer.result
             if answer.result.needsSupportDetails {
                 text += "（交易号 \(lastTransactionID ?? "—")，账号 \(CloudCreditsCenter.shared.cloudAccountID ?? "—")）"
             }
@@ -299,6 +306,7 @@ final class TonoAppleIAPManager {
     /// sweep can pick it up.
     func retryReporting() async {
         banner = nil
+        lastResult = nil
         await sweepUnfinished()
     }
 

@@ -40,11 +40,12 @@ public enum TonoEnvironment: String, CaseIterable, Sendable, Equatable {
         }
     }
 
-    /// Debug-only label; never used as a wire value.
+    /// Debug-only label; never used as a wire value. Pure Chinese, so the two
+    /// deployments read as one choice instead of「生产」vs「开发联调 dev」.
     public var title: String {
         switch self {
-        case .production: return "生产"
-        case .dev: return "开发联调 dev"
+        case .production: return "生产环境"
+        case .dev: return "测试联调"
         }
     }
 

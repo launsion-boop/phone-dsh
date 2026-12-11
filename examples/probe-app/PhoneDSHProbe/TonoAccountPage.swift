@@ -6,6 +6,9 @@
 // 继续用粘贴的密钥。页面只显示手机号尾号、需重新验证的日期和云端 `account_id`，
 // 从不显示任何令牌。充值入口只在云端 `can_topup` 为真时出现；iOS 不出现任何网页
 // 充值或第三方支付入口（审核指南 3.1.1）。
+//
+// 视觉：分组卡片（Hairline 0.5pt、16pt 圆角、16pt 横向留白）+ 顶部钱包主卡
+// （36pt 等宽字数余额）+ 一张统一的「明细」卡。整页可下拉刷新。
 
 import PhoneDSH
 import SwiftUI
@@ -18,57 +21,28 @@ struct TonoAccountPage: View {
     @State private var challenge: TonoAccountChallenge?
     @State private var busy = false
     @State private var errorText: String?
+    @State private var confirmSignOut = false
+    /// §12: a deployment switch drops the other side's session, so it asks first.
+    @State private var pendingEnvironment: TonoEnvironment?
 
     private let session = TonoAccountSession.shared
     @State private var cloudTasks = CloudTaskCenter.shared
     @State private var credits = CloudCreditsCenter.shared
 
     var body: some View {
-        Form {
+        TonoWalletPage(refresh: { await refreshAll() }) {
             if case .signedIn(let summary) = state {
-                Section("当前账号") {
-                    LabeledContent("手机号", value: summary.phoneHint.map { "尾号 \($0)" } ?? "已登录")
-                    LabeledContent("需重新验证", value: summary.reverifyAt.formatted(date: .abbreviated, time: .omitted))
-                    if let accountID = credits.cloudAccountID {
-                        LabeledContent("账号 ID", value: accountID)
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("tonoAccount.accountID")
-                    }
-                }
-                creditsSection
-                entriesSection
-                Section {
-                    Button("退出登录", role: .destructive) { signOut() }.disabled(busy)
-                } footer: {
-                    Text("退出后，云端模型和网页搜索改用你在「模型服务」和「网页搜索」里粘贴的密钥。")
-                }
+                walletHero
+                recordsCard
+                accountCard(summary)
+                cloudTaskCard
+                environmentCard
+                signOutButton
             } else {
-                Section {
-                    TextField("手机号", text: $phone)
-                        .keyboardType(.phonePad).textContentType(.telephoneNumber)
-                    Button("获取验证码") { requestCode() }.disabled(busy)
-                    if challenge != nil {
-                        TextField("验证码", text: $code)
-                            .keyboardType(.numberPad).textContentType(.oneTimeCode)
-                        Button("登录") { signIn() }.disabled(busy)
-                    }
-                } header: {
-                    Text("手机号登录")
-                } footer: {
-                    Text(statusText)
-                        .foregroundStyle(errorText == nil ? Color.secondary : Color.red)
-                }
+                signInCard
+                cloudTaskCard
+                environmentCard
             }
-            if environment.isDevelopment {
-                Section {
-                    Text(TonoEnvironment.developmentWarning)
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                        .accessibilityIdentifier("tonoAccount.devWarning")
-                }
-            }
-            environmentSection
-            cloudTaskSection
         }
         .navigationTitle("Tono 账号")
         .navigationBarTitleDisplayMode(.inline)
@@ -88,110 +62,391 @@ struct TonoAccountPage: View {
         }
     }
 
-    /// §13.1: 剩余积分, the debt banner, 领取 while `claimable`; the top-up entry only
-    /// while the cloud's `can_topup` is true.
-    @ViewBuilder
-    private var creditsSection: some View {
-        if !credits.unavailable {
-            Section {
-                LabeledContent("剩余积分", value: credits.wallet?.displayCredits ?? "—")
-                    .accessibilityIdentifier("tonoAccount.credits.available")
-                if let debt = credits.wallet?.displayDebt {
-                    Label("已欠费 \(debt) 积分，充值后先抵扣", systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                        .accessibilityIdentifier("tonoAccount.credits.debt")
+    // MARK: - Hero wallet card
+
+    /// The one place the balance is shown: a calm card, not a cramped Form row.
+    private var walletHero: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("剩余积分")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                Spacer(minLength: 8)
+                if environment.isDevelopment {
+                    TonoPill(text: "测试环境", tint: TonoWalletChrome.warning, symbol: "hammer.fill")
                 }
-                if credits.wallet?.allowsTopUp == true {
+            }
+
+            if credits.unavailable {
+                Text("当前环境暂未开放积分钱包")
+                    .font(.system(size: 15))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .accessibilityIdentifier("wallet.hero.balance")
+            } else if let wallet = credits.wallet {
+                balanceLine(wallet)
+            } else if let error = credits.errorText {
+                Text(error)
+                    .font(.system(size: 14))
+                    .foregroundStyle(TonoWalletChrome.danger)
+                    .accessibilityIdentifier("wallet.hero.balance")
+            } else {
+                TonoSkeletonRows(count: 1)
+                    .accessibilityIdentifier("wallet.hero.balance")
+            }
+
+            if let debt = credits.wallet?.displayDebt {
+                TonoInlineNotice(
+                    text: "已欠费 \(TonoCreditPresentation.grouped(debt)) 积分，充值后将优先抵扣",
+                    symbol: "exclamationmark.triangle.fill",
+                    tint: TonoWalletChrome.warning,
+                    fill: TonoWalletChrome.warningFill,
+                    identifier: "wallet.hero.debt"
+                )
+            }
+
+            actionRow
+            // The QA pass could not tell「已领取」from「入口没了」: say it.
+            if let wallet = credits.wallet, !wallet.claimable {
+                Text(wallet.allowsTopUp
+                     ? "本账号已领取过赠送积分，之后的积分可通过充值获取。"
+                     : "本账号已领取过赠送积分。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(HomeSpec.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("wallet.hero.claimState")
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TonoWalletChrome.cardFill, in: RoundedRectangle(cornerRadius: TonoWalletChrome.heroRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: TonoWalletChrome.heroRadius, style: .continuous)
+                .strokeBorder(TonoWalletChrome.hairlineColor, lineWidth: TonoWalletChrome.hairline)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("wallet.hero")
+    }
+
+    private func balanceLine(_ wallet: TonoCloudWallet) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(TonoCreditPresentation.credits(wallet.availableMicroCredits))
+                .font(.system(size: 36, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(HomeSpec.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityIdentifier("wallet.hero.balance")
+            Text("积分")
+                .font(.system(size: 15))
+                .foregroundStyle(HomeSpec.textSecondary)
+        }
+    }
+
+    @ViewBuilder
+    private var actionRow: some View {
+        let claimable = credits.wallet?.claimable == true
+        let canTopUp = credits.wallet?.allowsTopUp == true
+        if claimable || canTopUp {
+            HStack(spacing: 10) {
+                if claimable {
+                    Button {
+                        Task { await credits.claim() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if credits.claiming {
+                                ProgressView().controlSize(.small).tint(TonoWalletChrome.accentInk)
+                                Text("正在领取…")
+                            } else {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text("免费领取积分")
+                            }
+                        }
+                    }
+                    .buttonStyle(TonoActionButtonStyle(emphasis: .filled))
+                    .disabled(credits.claiming)
+                    .accessibilityIdentifier("wallet.btn.claim")
+                }
+                if canTopUp {
                     NavigationLink {
                         TonoTopupPage()
                     } label: {
-                        Label("充值", systemImage: "creditcard")
+                        VStack(spacing: 0) {
+                            Text("充值积分")
+                            Text("¥6 起")
+                                .font(.system(size: 11, weight: .regular))
+                                .opacity(0.7)
+                        }
                     }
-                    .accessibilityIdentifier("tonoAccount.credits.topup")
+                    .buttonStyle(TonoActionButtonStyle(emphasis: claimable ? .tinted : .filled))
+                    .accessibilityIdentifier("wallet.btn.topup")
                 }
-                if credits.wallet?.claimable == true {
-                    Button("领取积分") { Task { await credits.claim() } }
-                        .disabled(credits.claiming)
-                        .accessibilityIdentifier("tonoAccount.credits.claim")
-                }
-            } header: {
-                Text("积分")
-            } footer: {
-                Text(credits.errorText ?? "云端模型、语音和网页搜索按用量扣积分。每个账号可以领取一次。")
-                    .foregroundStyle(credits.errorText == nil ? Color.secondary : Color.red)
             }
         }
     }
 
-    /// The three read-only cloud pages (§13.3–§13.8).
-    private var entriesSection: some View {
-        Section {
-            NavigationLink {
-                TonoWalletLedgerPage()
-            } label: {
-                Label("积分流水", systemImage: "list.bullet.rectangle")
+    // MARK: - Records
+
+    private var recordsCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TonoSectionLabel(text: "明细与用量")
+            TonoRowCard {
+                TonoNavigationRow(symbol: "list.bullet.rectangle.portrait",
+                                  tint: HomeSpec.textPrimary,
+                                  title: "积分明细",
+                                  subtitle: "查看领取、充值与每次对话消耗",
+                                  identifier: "wallet.row.ledger") {
+                    TonoWalletLedgerPage()
+                }
+                TonoRowDivider()
+                TonoNavigationRow(symbol: "creditcard",
+                                  tint: HomeSpec.textPrimary,
+                                  title: "充值记录",
+                                  subtitle: "查看苹果内购订单与到账状态",
+                                  identifier: "wallet.row.orders") {
+                    TonoTopupOrdersPage()
+                }
+                TonoRowDivider()
+                TonoNavigationRow(symbol: "chart.bar.xaxis",
+                                  tint: HomeSpec.textPrimary,
+                                  title: "用量统计",
+                                  subtitle: "近 30 天按天消耗趋势",
+                                  identifier: "wallet.row.usage") {
+                    TonoUsageSummaryPage()
+                }
             }
-            .accessibilityIdentifier("tonoAccount.ledger")
-            NavigationLink {
-                TonoTopupOrdersPage()
-            } label: {
-                Label("充值记录", systemImage: "bag")
-            }
-            .accessibilityIdentifier("tonoAccount.orders")
-            NavigationLink {
-                TonoUsageSummaryPage()
-            } label: {
-                Label("用量统计", systemImage: "chart.bar")
-            }
-            .accessibilityIdentifier("tonoAccount.usage")
-        } header: {
-            Text("明细")
         }
     }
+
+    // MARK: - Account info
+
+    private func accountCard(_ summary: TonoAccountSummary) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TonoSectionLabel(text: "账号")
+            TonoRowCard {
+                TonoValueRow(title: "手机号",
+                             value: summary.phoneHint.map { "+86 •••• \($0)" } ?? "已登录",
+                             identifier: "wallet.account.phone")
+                TonoRowDivider(leadingInset: 16)
+                TonoValueRow(title: "需重新验证",
+                             value: TonoCreditPresentation.day(summary.reverifyAt),
+                             identifier: "wallet.account.reverify")
+                TonoRowDivider(leadingInset: 16)
+                HStack(spacing: 10) {
+                    Text("云端账号 ID")
+                        .font(.system(size: 15))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                    Spacer(minLength: 8)
+                    if let accountID = credits.cloudAccountID {
+                        Text(accountID)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .accessibilityIdentifier("wallet.account.cloudID")
+                        TonoCopyCapsule(value: accountID, identifier: "wallet.btn.copyAccountId")
+                    } else {
+                        Text("—")
+                            .font(.system(size: 15))
+                            .foregroundStyle(HomeSpec.textPlaceholder)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+            }
+        }
+    }
+
+    private var signOutButton: some View {
+        Button(role: .destructive) {
+            confirmSignOut = true
+        } label: {
+            Text("退出登录")
+                .font(.system(size: 15.5, weight: .medium))
+                .foregroundStyle(TonoWalletChrome.danger)
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+        }
+        .buttonStyle(.plain)
+        .background(TonoWalletChrome.cardFill, in: RoundedRectangle(cornerRadius: TonoWalletChrome.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: TonoWalletChrome.cardRadius, style: .continuous)
+                .strokeBorder(TonoWalletChrome.hairlineColor, lineWidth: TonoWalletChrome.hairline)
+        )
+        .disabled(busy)
+        .accessibilityIdentifier("wallet.btn.signOut")
+        .alert("退出登录？", isPresented: $confirmSignOut) {
+            Button("取消", role: .cancel) {}
+            Button("退出登录", role: .destructive) { signOut() }
+        } message: {
+            Text("退出后，云端模型和网页搜索改用你在「模型服务」和「网页搜索」里粘贴的密钥。")
+        }
+    }
+
+    // MARK: - Signed-out form
+
+    private var signInCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TonoSectionLabel(text: "手机号登录")
+            TonoRowCard {
+                HStack(spacing: 10) {
+                    Text("手机号")
+                        .font(.system(size: 15))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                    TextField("", text: $phone, prompt: Text("11 位手机号"))
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier("wallet.signIn.phone")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                TonoRowDivider(leadingInset: 16)
+                Button {
+                    requestCode()
+                } label: {
+                    HStack(spacing: 8) {
+                        SettingsRowLabel(title: "获取验证码", icon: "message")
+                        if busy { ProgressView().controlSize(.small) }
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                .accessibilityIdentifier("wallet.signIn.requestCode")
+                if challenge != nil {
+                    TonoRowDivider(leadingInset: 16)
+                    HStack(spacing: 10) {
+                        Text("验证码")
+                            .font(.system(size: 15))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                        TextField("", text: $code, prompt: Text("短信验证码"))
+                            .keyboardType(.numberPad)
+                            .textContentType(.oneTimeCode)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("wallet.signIn.code")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 13)
+                    TonoRowDivider(leadingInset: 16)
+                    Button("登录") { signIn() }
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .buttonStyle(.plain)
+                        .disabled(busy)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                        .accessibilityIdentifier("wallet.signIn.submit")
+                }
+            }
+            HStack(spacing: 8) {
+                Image(systemName: errorText == nil ? "info.circle" : "exclamationmark.circle")
+                    .font(.system(size: 12, weight: .semibold))
+                Text(statusText)
+                    .font(.system(size: 12.5))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(errorText == nil ? HomeSpec.textSecondary : TonoWalletChrome.danger)
+            .padding(.horizontal, 4)
+            .padding(.top, 8)
+            .accessibilityIdentifier("wallet.signIn.status")
+        }
+    }
+
+    // MARK: - Cloud tasks
+
+    private var cloudTaskCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TonoSectionLabel(text: "云端任务")
+            TonoRowCard {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("接收其他设备的任务")
+                            .font(.system(size: 15))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                        Text(cloudTasks.statusText)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: Binding(
+                        get: { cloudTasks.enabled },
+                        set: { value in Task { await cloudTasks.setEnabled(value) } }))
+                        .labelsHidden()
+                        .disabled(cloudTasks.busy)
+                        .accessibilityIdentifier("tonoAccount.cloudTasks.toggle")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                Text("开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。任务在这台手机上运行，需要权限时仍会照常询问你。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(HomeSpec.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 14)
+            }
+        }
+    }
+
+    // MARK: - Environment
 
     /// §12: the two deployments switch as one value. A Release build keeps the
     /// production deployment only.
-    private var environmentSection: some View {
-        Section {
-            #if DEBUG
-            Picker("环境", selection: Binding(
-                get: { environment },
-                set: { value in switchEnvironment(to: value) })) {
-                ForEach(TonoEnvironment.allCases, id: \.self) { value in
-                    Text(value.title).tag(value)
+    private var environmentCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TonoSectionLabel(text: "环境")
+            TonoRowCard {
+                #if DEBUG
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker("环境", selection: Binding(
+                        get: { environment },
+                        set: { value in
+                            guard value != environment else { return }
+                            pendingEnvironment = value
+                        })) {
+                        ForEach(TonoEnvironment.allCases, id: \.self) { value in
+                            Text(value.title).tag(value)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("wallet.env.picker")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                #else
+                TonoValueRow(title: "环境", value: environment.title, identifier: "wallet.env.value")
+                #endif
+                Text(environment.isDevelopment
+                     ? TonoEnvironment.developmentWarning
+                     : "账号、钱包和充值都在同一套地址上；切换环境会重新读取该环境的登录状态。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(environment.isDevelopment ? TonoWalletChrome.warning : HomeSpec.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 14)
+                    .accessibilityIdentifier("tonoAccount.devWarning")
+            }
+        }
+        .alert(
+            "切换到\(pendingEnvironment?.title ?? "")？",
+            isPresented: Binding(
+                get: { pendingEnvironment != nil },
+                set: { if !$0 { pendingEnvironment = nil } }
+            )
+        ) {
+            Button("取消", role: .cancel) { pendingEnvironment = nil }
+            Button("切换环境") {
+                if let target = pendingEnvironment {
+                    pendingEnvironment = nil
+                    switchEnvironment(to: target)
                 }
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("tonoAccount.environment")
-            #else
-            LabeledContent("环境", value: environment.title)
-            #endif
-        } header: {
-            Text("环境")
-        } footer: {
-            Text(environment.isDevelopment
-                 ? TonoEnvironment.developmentWarning
-                 : "账号、钱包和充值都在同一套地址上；切换环境会重新读取该环境的登录状态。")
+        } message: {
+            Text("切换后将使用对应环境的独立账号登录态，测试环境暂不支持模型对话与语音，是否切换？")
         }
     }
 
-    /// The phone task queue switch (spec/v1/cloud-tasks.md §7), off until the user turns it on.
-    private var cloudTaskSection: some View {
-        Section {
-            Toggle("接收其他设备的任务", isOn: Binding(
-                get: { cloudTasks.enabled },
-                set: { value in Task { await cloudTasks.setEnabled(value) } }))
-                .disabled(cloudTasks.busy)
-                .accessibilityIdentifier("tonoAccount.cloudTasks.toggle")
-            LabeledContent("状态", value: cloudTasks.statusText)
-                .accessibilityIdentifier("tonoAccount.cloudTasks.status")
-        } header: {
-            Text("云端任务")
-        } footer: {
-            Text("开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。任务在这台手机上运行，需要权限时仍会照常询问你。")
-        }
-    }
+    // MARK: - Texts
 
     private var statusText: String {
         if let errorText { return errorText }
@@ -200,6 +455,18 @@ struct TonoAccountPage: View {
         }
         if let hint = challenge?.phoneHint { return "验证码已发送到尾号 \(hint) 的手机。" }
         return "登录后，云端模型和网页搜索按账号使用；没登录时继续用粘贴的密钥。"
+    }
+
+    // MARK: - Actions
+
+    /// Pull-to-refresh: balance, claim state and the account snapshot.
+    private func refreshAll() async {
+        state = session.state
+        environment = session.environment
+        if case .signedIn = state {
+            await credits.refresh()
+            await TonoAppleIAPManager.shared.sweepUnfinished()
+        }
     }
 
     private func requestCode() {

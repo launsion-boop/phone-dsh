@@ -134,6 +134,9 @@ typealias MetalioConnectView = MetalioConnectPage
 @MainActor
 struct MetalioConnectPage: View {
     var autoLaunchQRScanner: Bool = false
+    /// The「手动输入地址」entry on Discover: the page opens the manual address
+    /// sheet itself instead of showing the scan result the person just rejected.
+    var autoShowManualEntry: Bool = false
     var onConnectedToBot: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -144,6 +147,7 @@ struct MetalioConnectPage: View {
     @State private var pairingPhase: MetalioPairingSheetPhase = .starting
     @State private var detailDevice: MetalioBoundDeviceItem?
     @State private var showManualSheet = false
+    @State private var didAutoOpenManual = false
     @State private var showHelpAlert = false
     @State private var manualAddressInput: String = ""
     @State private var manualAddressError: String = ""
@@ -271,6 +275,21 @@ struct MetalioConnectPage: View {
                 .presentationDragIndicator(.visible)
         }
         .onAppear {
+            // Once per push, and only before anything is entered: opening the sheet
+            // again after a dismissal would trap the person in it. One run-loop hop
+            // lets the push transition finish, which SwiftUI needs before a sheet
+            // presented from the appeared page is shown.
+            if autoShowManualEntry, !didAutoOpenManual {
+                didAutoOpenManual = true
+                manualAddressError = ""
+                if manualAddressInput.isEmpty {
+                    manualAddressInput = model.lastHost.isEmpty ? "metalio-" : model.lastHost
+                }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(320))
+                    showManualSheet = true
+                }
+            }
             if !lanDiscovery.scanning {
                 lanDiscovery.start()
             }

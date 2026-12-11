@@ -150,7 +150,7 @@ public enum TonoTopupOrderStatus: Equatable, Sendable {
     }
 }
 
-public struct TonoTopupOrder: Equatable, Sendable {
+public struct TonoTopupOrder: Equatable, Sendable, Identifiable {
     public var id: String
     public var channel: String
     /// `nil` when the product is not in the server catalog (a held order).

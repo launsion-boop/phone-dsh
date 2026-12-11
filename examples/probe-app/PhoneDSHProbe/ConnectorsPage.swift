@@ -890,6 +890,9 @@ private struct DiscoverDeviceGuidePage: View {
     @State private var tvScanTask: Task<Void, Never>?
     @State private var connectingBLEID: UUID?
     @State private var openPrimaryDestination = false
+    /// Set by「手动输入地址」so the pushed Metalio page opens its manual sheet
+    /// directly, instead of landing back in the auto-scan the person just left.
+    @State private var metalioManualEntry = false
     @State private var guideExpanded = false
     @State private var showDeleteConfirm = false
     @State private var pendingDeleteUnit: BoundHardwareUnit?
@@ -1507,6 +1510,7 @@ private struct DiscoverDeviceGuidePage: View {
         Section {
             if device == .metalioEInk {
                 Button {
+                    metalioManualEntry = true
                     openPrimaryDestination = true
                 } label: {
                     SettingsRowLabel(
@@ -2427,7 +2431,8 @@ private struct DiscoverDeviceGuidePage: View {
         case .xiaozhiLink, .bluetoothPeripherals:
             BluetoothDevicesPage()
         case .metalioEInk:
-            MetalioConnectPage(onConnectedToBot: onCloseSheet)
+            MetalioConnectPage(autoShowManualEntry: metalioManualEntry, onConnectedToBot: onCloseSheet)
+                .onDisappear { metalioManualEntry = false }
         case .computer:
             ConnectedComputerPage()
         case .androidTV:
