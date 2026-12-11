@@ -220,4 +220,34 @@ final class LANDeviceDiscoveryResolveTests: XCTestCase {
         // Release builds only ever see `nil`, which makes `emit` a no-op.
         XCTAssertNil(LANDeviceDiscovery.debugEventSink)
     }
+
+    @MainActor
+    func testFinishedScanKeepsTheStateThatExplainsAnEmptyResult() {
+        // `stopped · 原始服务 0` used to be the only line the DEBUG UI printed —
+        // for "this link has no _pdsh-mcp._tcp service" and for "the browse never
+        // reached ready" alike, which need opposite fixes. The state the browser
+        // actually reported now survives the stop.
+        let reachedReady = LANDeviceDiscovery()
+        reachedReady.noteBrowserState("ready")
+        reachedReady.stop()
+        XCTAssertEqual(reachedReady.diagnosticSummary, "stopped(ready) · 原始服务 0")
+
+        let neverStarted = LANDeviceDiscovery()
+        neverStarted.noteBrowserState("browsing")
+        neverStarted.stop()
+        XCTAssertEqual(neverStarted.diagnosticSummary, "stopped(browsing) · 原始服务 0")
+
+        let denied = LANDeviceDiscovery()
+        denied.noteBrowserState("waiting(-65570)")
+        denied.stop()
+        XCTAssertTrue(denied.diagnosticSummary.hasPrefix("stopped(waiting(-65570))"))
+    }
+
+    @MainActor
+    func testStopBeforeAnyBrowseStillReadsAsStopped() {
+        // A discovery that never started has no reported state to name.
+        let discovery = LANDeviceDiscovery()
+        discovery.stop()
+        XCTAssertEqual(discovery.diagnosticSummary, "stopped · 原始服务 0")
+    }
 }

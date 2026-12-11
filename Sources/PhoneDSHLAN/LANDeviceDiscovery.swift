@@ -297,6 +297,9 @@ final class LANServiceResolver: @unchecked Sendable {
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
     @ObservationIgnored private var browserState = "idle"
+    /// The last state seen before `stopped` overwrote the summary, kept so a
+    /// finished scan can still name how far it got.
+    @ObservationIgnored private var lastReportedBrowserState = "idle"
     @ObservationIgnored private var rawServiceCount = 0
 
     static let serviceType = "_pdsh-mcp._tcp"
@@ -374,9 +377,31 @@ final class LANServiceResolver: @unchecked Sendable {
 
     // MARK: - Diagnostics
 
-    private func noteBrowserState(_ state: String) {
+    /// Internal so the discovery tests can drive the browser states the modern
+    /// pass would report without starting a browse on the test machine's link.
+    func noteBrowserState(_ state: String) {
         browserState = state
-        diagnosticSummary = "\(state) · 原始服务 \(rawServiceCount)"
+        // Everything but our own `stopped` marker is remembered, so a scan that
+        // never got past `browsing` still says so instead of vanishing.
+        if state != "stopped" { lastReportedBrowserState = state }
+        refreshDiagnosticSummary()
+    }
+
+    /// `stopped` says the scan ended, not whether it ever ran: the UI's
+    /// `stopped · 原始服务 0` line was printed both for "this link has no
+    /// `_pdsh-mcp._tcp` service" and for "the browse never left setup", and the
+    /// two need opposite fixes. The state the browser actually reported is kept
+    /// next to it, so the same line reads `stopped(ready) · 原始服务 0` or
+    /// `stopped(waiting(-65570)) · 原始服务 0`.
+    private var summaryState: String {
+        guard browserState == "stopped", lastReportedBrowserState != "idle" else {
+            return browserState
+        }
+        return "stopped(\(lastReportedBrowserState))"
+    }
+
+    private func refreshDiagnosticSummary() {
+        diagnosticSummary = "\(summaryState) · 原始服务 \(rawServiceCount)"
     }
 
     /// DEBUG-only emission. The body — sink lookup included — is compiled out
@@ -392,7 +417,7 @@ final class LANServiceResolver: @unchecked Sendable {
     private func publish() {
         let next = table.candidates
         if next != candidates { candidates = next }
-        diagnosticSummary = "\(browserState) · 原始服务 \(rawServiceCount)"
+        refreshDiagnosticSummary()
     }
 
     // MARK: - Modern pass (TXT with the service, atomic resolve)
@@ -413,7 +438,13 @@ final class LANServiceResolver: @unchecked Sendable {
             case .failed(let error):
                 Task { @MainActor [weak self] in self?.noteBrowserFailed(error) }
             default:
-                break
+                // `.setup` / `.cancelled` carry no error but they say whether the
+                // browse ever left setup at all, which is the difference between
+                // "no services" and "never browsed".
+                let name = Self.stateName(state)
+                Task { @MainActor [weak self] in
+                    self?.emit("lan.browser.state", ["state": name])
+                }
             }
         }
         browser.browseResultsChangedHandler = { [weak self] results, _ in
@@ -443,6 +474,19 @@ final class LANServiceResolver: @unchecked Sendable {
         permissionDenied = false
         noteBrowserState("ready")
         emit("lan.browser.state", ["state": "ready", "summary": diagnosticSummary])
+    }
+
+    /// The `NWBrowser.State` case name; `nonisolated` because the browser's
+    /// state handler formats it off the main actor.
+    nonisolated static func stateName(_ state: NWBrowser.State) -> String {
+        switch state {
+        case .setup: return "setup"
+        case .ready: return "ready"
+        case .waiting: return "waiting"
+        case .failed: return "failed"
+        case .cancelled: return "cancelled"
+        @unknown default: return "unknown"
+        }
     }
 
     private func noteBrowserWaiting(_ error: NWError) {
@@ -495,6 +539,13 @@ final class LANServiceResolver: @unchecked Sendable {
             resolveModern(name: item.name, type: item.type, domain: item.domain,
                           interfaceIndex: item.interfaceIndex)
         }
+        // Emitted even when nothing was found: "the browser reported 0 results"
+        // and "the browser never reported" are different failures, and the UI's
+        // `stopped · 原始服务 0` line cannot tell them apart.
+        emit("lan.browser.results", [
+            "results": String(known.count),
+            "raw_service_count": String(rawServiceCount),
+        ])
         publish()
     }
 
@@ -602,6 +653,20 @@ final class LANServiceResolver: @unchecked Sendable {
 
     public func netServiceBrowser(_ browser: NetServiceBrowser, didNotSearch errorDict: [String: NSNumber]) {
         guard self.browser === browser else { return }
+        // `NetServiceBrowser` reports why it never started browsing here and
+        // nowhere else; the replacement status line says "permission" for every
+        // code, so the codes themselves have to be recorded to tell a missing
+        // entitlement (`-65570`) from a busy/misconfigured browse (`-72000`…).
+        let detail = errorDict
+            .map { "\($0.key)=\($0.value.stringValue)" }
+            .sorted()
+            .joined(separator: ",")
+        emit("lan.browser.did_not_search", [
+            "browser": "netservice",
+            "error": detail,
+            "codes": errorDict[NetService.errorCode]?.stringValue ?? "",
+            "domain": errorDict[NetService.errorDomain]?.stringValue ?? "",
+        ])
         stop(); status = "局域网扫描失败，请检查本地网络权限"
     }
 

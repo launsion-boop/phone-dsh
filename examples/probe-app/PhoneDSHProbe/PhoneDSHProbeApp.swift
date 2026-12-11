@@ -53,12 +53,23 @@ struct PhoneDSHProbeApp: App {
         // A Release build leaves the sink nil, so every discovery emission is a
         // no-op and `Package.swift` gains no cross-target dependency.
         LANDeviceDiscovery.debugEventSink = { event, fields in
-            ADBTelemetry.record(event, fields: fields)
+            var payload: [String: Any] = fields
+            // A discovery failure is a statement about the links this device has
+            // (`en0`, `pdp_ip0`, a VPN's `utun*`), and the device has no
+            // `ifconfig`. Recorded at every scan start, not only at launch, so a
+            // scan after a Wi-Fi change carries its own interface table.
+            if event == "lan.scan.start" {
+                payload["interfaces"] = ADBTelemetry.networkInterfaces()
+            }
+            ADBTelemetry.record(event, fields: payload)
         }
         ADBTelemetry.record("app.launch", fields: [
             "bundle_id": Bundle.main.bundleIdentifier ?? "",
             "tono_env": TonoEnvironmentSelection.shared.current.rawValue,
             "has_collector": ADBTelemetry.configuredCollectorOrigin() != nil,
+            "collector_origin": ADBTelemetry.collectorOrigin(),
+            "telemetry_file": ADBTelemetry.debugLogURL()?.path ?? "",
+            "interfaces": ADBTelemetry.networkInterfaces(),
             "debug_build": true,
         ])
         NotificationCenter.default.addObserver(
