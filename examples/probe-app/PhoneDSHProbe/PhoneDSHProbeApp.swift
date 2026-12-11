@@ -100,6 +100,9 @@ struct PhoneDSHProbeApp: App {
         // The phone task queue follows the account from launch, a background launch by a
         // task push included. It starts no engine and no timer.
         Task { @MainActor in CloudTaskCenter.shared.start() }
+        // Apple consumables (spec/v1/tono-account.md §13.5): one `Transaction.updates`
+        // listener for the whole process. It reports nothing while signed out.
+        Task { @MainActor in TonoAppleIAPManager.shared.startObserving() }
         // PLAN §2.8: every channel (board, push, BGTask) delivers to the one
         // launch orchestrator entry. Installing here covers a background
         // relaunch by Bluetooth state restoration too.
@@ -150,6 +153,9 @@ struct PhoneDSHProbeApp: App {
                                 // foreground must also wake PCLinkClient and
                                 // refill the follow stream.
                                 if phase == .active {
+                                    // §13.5: every return to the foreground sweeps the
+                                    // transactions StoreKit still holds unfinished.
+                                    await TonoAppleIAPManager.shared.sweepUnfinished()
                                     await workspaceModels.scenePhaseChanged(true)
                                     // One pull → admit → ack pass (cloud-tasks.md §7); off = no-op.
                                     CloudTaskCenter.shared.appBecameActive()

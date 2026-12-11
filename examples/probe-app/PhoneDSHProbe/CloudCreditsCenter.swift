@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
-// phone-dsh phone DSH — 云端积分：余额、领取和 402 提示（spec/v1/tono-account.md §10–§11）。
+// phone-dsh phone DSH — 云端积分：余额、领取和 402 提示（spec/v1/tono-account.md §10–§11、§12–§13）。
 //
 // One owner for the app. The wallet is read only for a signed-in Tono account,
 // when the account page or a credits notice appears and after a claim; it is
 // never polled. A cloud-origin 402 reaches this store through
 // `TonoCloudCreditsSignal` (gateway, ASR handshake, TTS) and becomes one
 // notice; the answer itself already went to DSH unchanged and is never re-sent.
+//
+// §12: every client is built from the session's current deployment, and switching
+// deployment or account drops the wallet, the `account_id` and the notices.
 
 import Foundation
 import Observation
@@ -19,6 +22,8 @@ final class CloudCreditsCenter {
     /// The last valid wallet; `nil` when signed out, not read yet, or the
     /// cloud does not offer a wallet yet (404 before its release).
     private(set) var wallet: TonoCloudWallet?
+    /// The cloud's own `account_id` (§13: shown for support, never the phone).
+    private(set) var cloudAccountID: String?
     /// The cloud answered 404: the credits section stays hidden.
     private(set) var unavailable = false
     /// The current §11 notice, if any.
@@ -28,13 +33,16 @@ final class CloudCreditsCenter {
     /// One line for the page footer after a failed read or claim.
     private(set) var errorText: String?
 
-    @ObservationIgnored private let client: TonoCloudWalletClient
+    @ObservationIgnored private let transport = URLSessionTonoAccountTransport()
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var accountWatch: Task<Void, Never>?
 
-    private init() {
-        client = TonoCloudWalletClient(transport: URLSessionTonoAccountTransport(),
-                                       tokens: TonoAccountSession.shared)
+    private init() {}
+
+    private var walletClient: TonoCloudWalletClient {
+        TonoCloudWalletClient(origin: TonoAccountSession.shared.environment.cloudOrigin,
+                              transport: transport,
+                              tokens: TonoAccountSession.shared)
     }
 
     /// Starts listening for credits answers and account changes. Idempotent.
@@ -72,7 +80,8 @@ final class CloudCreditsCenter {
         guard !reading else { return }
         reading = true
         defer { reading = false }
-        switch await client.read() {
+        if cloudAccountID == nil { _ = await readAccountID() }
+        switch await walletClient.read() {
         case nil: clear()
         case .wallet(let value)?:
             wallet = value; unavailable = false; errorText = nil
@@ -90,7 +99,7 @@ final class CloudCreditsCenter {
         guard !claiming else { return }
         claiming = true
         defer { claiming = false }
-        switch await client.claim() {
+        switch await walletClient.claim() {
         case nil: clear()
         case .claimed(_, let value)?:
             wallet = value; unavailable = false; errorText = nil
@@ -106,8 +115,32 @@ final class CloudCreditsCenter {
         }
     }
 
+    /// A verified report already carries the freshest wallet (§13.6).
+    func adopt(wallet value: TonoCloudWallet) {
+        wallet = value
+        unavailable = false
+    }
+
+    /// `GET /v1/me` on the cloud origin; `nil` while signed out or unreadable.
+    @discardableResult
+    func readAccountID() async -> String? {
+        let client = TonoCloudClient(origin: TonoAccountSession.shared.environment.cloudOrigin,
+                                    transport: transport,
+                                    tokens: TonoAccountSession.shared)
+        switch await client.accountID() {
+        case .account(let id): cloudAccountID = id; return id
+        case .signedOut: cloudAccountID = nil; return nil
+        default: return nil
+        }
+    }
+
+    /// §12: a deployment switch and a sign-out both drop everything derived.
+    func environmentDidChange() {
+        clear()
+    }
+
     private func clear() {
-        wallet = nil; unavailable = false; notice = nil; errorText = nil
+        wallet = nil; unavailable = false; notice = nil; errorText = nil; cloudAccountID = nil
     }
 
     /// §11 rule 3 texts.

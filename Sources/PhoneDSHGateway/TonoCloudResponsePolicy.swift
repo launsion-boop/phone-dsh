@@ -55,8 +55,19 @@ public struct TonoCloudResponsePolicy: Equatable, Sendable {
         case unspecified
     }
 
+    /// §13.9: the billing answers a metered route can return. All of them are
+    /// surfaced to the person and **none** is retried.
+    public enum BillingAnswer: Equatable, Sendable {
+        case creditsNotClaimed
+        case insufficientCredits
+        /// 429 `concurrency_limit`: every credit is reserved by requests in
+        /// flight; wait for `Retry-After` and try again later.
+        case concurrencyLimited(retryAfterSeconds: TimeInterval)
+    }
+
     public static let creditsNotClaimedCode = "credits_not_claimed"
     public static let insufficientCreditsCode = "insufficient_credits"
+    public static let concurrencyLimitCode = "concurrency_limit"
 
     /// The production cloud origin (`https://pdsh.tonoai.cn`).
     public static let cloudOrigin = "https://pdsh.tonoai.cn"
@@ -117,6 +128,22 @@ public struct TonoCloudResponsePolicy: Equatable, Sendable {
         case insufficientCreditsCode: return .insufficient
         default: return .unspecified
         }
+    }
+
+    /// §13.9: a 402 or a 429 `concurrency_limit` from an inspected origin, or `nil`
+    /// for anything else. Only `error.code` and `Retry-After` are read.
+    public func billingAnswer(url: URL, status: Int, headers: [String: String], body: Data) -> BillingAnswer? {
+        guard applies(to: url) else { return nil }
+        if status == 402 {
+            switch Self.creditsCondition(status402Body: body) {
+            case .notClaimed: return .creditsNotClaimed
+            case .insufficient: return .insufficientCredits
+            case .unspecified: return nil
+            }
+        }
+        guard status == 429, Self.errorCodes(body).contains(Self.concurrencyLimitCode) else { return nil }
+        let raw = headers.first { $0.key.lowercased() == "retry-after" }?.value
+        return .concurrencyLimited(retryAfterSeconds: Self.retryAfterSeconds(raw))
     }
 
     /// The decision for one complete (at most ``inspectBodyLimit`` bytes) answer.

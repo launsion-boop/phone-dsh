@@ -82,7 +82,11 @@ public actor TonoAccountSession: TonoAccessTokenSource {
     /// Process-wide session used by the app (Keychain + URLSession).
     public static let shared = TonoAccountSession(
         client: TonoAccountClient(transport: URLSessionTonoAccountTransport()),
-        store: KeychainTonoAccountSessionStore())
+        store: KeychainTonoAccountSessionStore(),
+        environment: TonoEnvironmentSelection.shared.current,
+        storeFactory: { environment in
+            KeychainTonoAccountSessionStore(account: environment.sessionItemAccount)
+        })
 
     private struct Access {
         var token: String
@@ -97,11 +101,19 @@ public actor TonoAccountSession: TonoAccessTokenSource {
         case stale
     }
 
-    private let client: TonoAccountClient
-    private let store: any TonoAccountSessionStore
+    private var client: TonoAccountClient
+    /// Boxed so `hasSession` (nonisolated, §3 launch hint) can read the current
+    /// deployment's item without entering the actor.
+    private nonisolated let storeBox: OSAllocatedUnfairLock<any TonoAccountSessionStore>
+    private nonisolated var store: any TonoAccountSessionStore {
+        get { storeBox.withLock { $0 } }
+        set { storeBox.withLock { $0 = newValue } }
+    }
+    private let storeFactory: (@Sendable (TonoEnvironment) -> any TonoAccountSessionStore)?
     private let now: @Sendable () -> Date
     private let device: TonoAccountProtocol.DeviceInfo
     private nonisolated let sessionHint: OSAllocatedUnfairLock<Bool?>
+    private nonisolated let environmentBox: OSAllocatedUnfairLock<TonoEnvironment>
 
     private var loaded = false
     private var record: TonoAccountProtocol.SessionRecord?
@@ -114,16 +126,54 @@ public actor TonoAccountSession: TonoAccessTokenSource {
 
     public init(client: TonoAccountClient,
                 store: any TonoAccountSessionStore,
+                environment: TonoEnvironment = .production,
+                storeFactory: (@Sendable (TonoEnvironment) -> any TonoAccountSessionStore)? = nil,
                 device: TonoAccountProtocol.DeviceInfo = .current(),
                 now: @escaping @Sendable () -> Date = { Date() }) {
         self.client = client
-        self.store = store
+        self.storeBox = OSAllocatedUnfairLock(initialState: store)
+        self.storeFactory = storeFactory
         self.device = device
         self.now = now
         self.sessionHint = OSAllocatedUnfairLock(initialState: nil)
+        self.environmentBox = OSAllocatedUnfairLock(initialState: environment)
+    }
+
+    // MARK: - Environment (§12)
+
+    /// The deployment this session and its cloud clients talk to.
+    public nonisolated var environment: TonoEnvironment { environmentBox.withLock { $0 } }
+
+    /// The cloud origin of the current deployment; every v1 client is built from it.
+    public nonisolated var cloudOrigin: URL { environment.cloudOrigin }
+
+    /// §12.1–§12.2: drop the in-memory access token, load the target deployment's own
+    /// session record and publish. The account and cloud origins come from the one
+    /// value, so they can never be mixed.
+    public func switchEnvironment(to environment: TonoEnvironment) {
+        guard environment != self.environment else { return }
+        generation &+= 1
+        refreshTask = nil
+        access = nil
+        persistPending = false
+        loaded = false
+        record = nil
+        sessionHint.withLock { $0 = nil }
+        environmentBox.withLock { $0 = environment }
+        client = client.withOrigin(environment.accountOrigin)
+        if let storeFactory { store = storeFactory(environment) }
+        loadIfNeeded()
+        publish()
     }
 
     // MARK: - Observation
+
+    /// True exactly while `state` is `signedIn`; the Apple reporter reads this
+    /// before it sends or finishes anything (§13.5).
+    public var signedIn: Bool {
+        if case .signedIn = state { return true }
+        return false
+    }
 
     public var state: TonoAccountState {
         loadIfNeeded()
