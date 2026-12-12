@@ -29,18 +29,19 @@ struct TonoAccountPage: View {
     @State private var confirmSignOut = false
     /// §12: a deployment switch drops the other side's session, so it asks first.
     @State private var pendingEnvironment: TonoEnvironment?
+    @State private var showTopup = false
+    @State private var showAccountID = false
 
     private let session = TonoAccountSession.shared
     @State private var cloudTasks = CloudTaskCenter.shared
     @State private var credits = CloudCreditsCenter.shared
 
     var body: some View {
-        TonoWalletPage(refresh: { await refreshAll() }, scrollTarget: focus) {
+        TonoWalletPage(refresh: { await refreshAll() },
+                       scrollTarget: focus == Self.usageSection ? focus : nil) {
             if case .signedIn(let summary) = state {
                 walletHero
-                topupSection
-                usageSection
-                ordersRow
+                activitySection
                 accountCard(summary)
                 cloudTaskCard
                 environmentCard
@@ -67,6 +68,17 @@ struct TonoAccountPage: View {
             credits.start()
             environment = session.environment
         }
+        .sheet(isPresented: $showTopup) {
+            TonoTopupSheet()
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+        }
+        .task {
+            // 充值 from 我的 opens this page with the sheet up.
+            guard focus == Self.topupSection, !showTopup else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            if case .signedIn = state { showTopup = true }
+        }
         .trackDebugPage("tono_account_page")
     }
 
@@ -76,7 +88,7 @@ struct TonoAccountPage: View {
     private var walletHero: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text("剩余积分")
+                Text("可用积分")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(HomeSpec.textSecondary)
                 Spacer(minLength: 8)
@@ -113,16 +125,6 @@ struct TonoAccountPage: View {
             }
 
             actionRow
-            // The QA pass could not tell「已领取」from「入口没了」: say it.
-            if let wallet = credits.wallet, !wallet.claimable {
-                Text(wallet.allowsTopUp
-                     ? "本账号已领取过赠送积分，之后的积分可通过充值获取。"
-                     : "本账号已领取过赠送积分。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(HomeSpec.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("wallet.hero.claimState")
-            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,61 +152,44 @@ struct TonoAccountPage: View {
         }
     }
 
-    @ViewBuilder
     private var actionRow: some View {
-        let claimable = credits.wallet?.claimable == true
-        if claimable {
-            HStack(spacing: 10) {
-                if claimable {
-                    Button {
-                        Task { await credits.claim() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if credits.claiming {
-                                ProgressView().controlSize(.small).tint(TonoWalletChrome.accentInk)
-                                Text("正在领取…")
-                            } else {
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text("免费领取积分")
-                            }
-                        }
-                    }
-                    .buttonStyle(TonoActionButtonStyle(emphasis: .filled))
-                    .disabled(credits.claiming)
-                    .accessibilityIdentifier("wallet.btn.claim")
+        HStack(spacing: 10) {
+            Button { showTopup = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
+                    Text("充值")
                 }
             }
-        }
-    }
-
-    // MARK: - Recharge, usage and details on this page
-
-    private var topupSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            TonoTopupPage(embedded: true)
-        }
-        .id(Self.topupSection)
-    }
-
-    private var usageSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TonoSectionLabel(text: "用量与积分明细")
-            TonoWalletLedgerPage(embedded: true)
-        }
-        .id(Self.usageSection)
-    }
-
-    private var ordersRow: some View {
-        TonoRowCard {
-            TonoNavigationRow(symbol: "creditcard",
-                              tint: HomeSpec.textPrimary,
-                              title: "充值记录",
-                              subtitle: "订单与到账状态",
-                              identifier: "wallet.row.orders") {
-                TonoTopupOrdersPage()
+            .buttonStyle(TonoActionButtonStyle(emphasis: .filled))
+            .accessibilityIdentifier("wallet.btn.topup")
+            if credits.wallet?.claimable == true {
+                Button {
+                    Task { await credits.claim() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if credits.claiming {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold))
+                        }
+                        Text("领取积分")
+                    }
+                }
+                .buttonStyle(TonoActionButtonStyle(emphasis: .outlined))
+                .disabled(credits.claiming)
+                .accessibilityIdentifier("wallet.btn.claim")
             }
         }
+    }
+
+    // MARK: - One timeline
+
+    private var activitySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TonoSectionLabel(text: "明细")
+            TonoActivityTimeline()
+        }
+        .id(Self.usageSection)
     }
 
     // MARK: - Account info
@@ -227,13 +212,24 @@ struct TonoAccountPage: View {
                         .foregroundStyle(HomeSpec.textPrimary)
                     Spacer(minLength: 8)
                     if let accountID = credits.cloudAccountID {
-                        Text(accountID)
-                            .font(.system(size: 12.5, design: .monospaced))
-                            .foregroundStyle(HomeSpec.textSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .accessibilityIdentifier("wallet.account.cloudID")
-                        TonoCopyCapsule(value: accountID, identifier: "wallet.btn.copyAccountId")
+                        if showAccountID {
+                            Text(accountID)
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .foregroundStyle(HomeSpec.textSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .accessibilityIdentifier("wallet.account.cloudID")
+                            TonoCopyCapsule(value: accountID, identifier: "wallet.btn.copyAccountId")
+                        } else {
+                            Button { showAccountID = true } label: {
+                                Image(systemName: "eye.slash")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(HomeSpec.iconMuted)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("显示云端账号 ID")
+                            .accessibilityIdentifier("wallet.btn.showAccountId")
+                        }
                     } else {
                         Text("—")
                             .font(.system(size: 15))
@@ -348,31 +344,17 @@ struct TonoAccountPage: View {
         VStack(alignment: .leading, spacing: 0) {
             TonoSectionLabel(text: "云端任务")
             TonoRowCard {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("接收其他设备的任务")
-                            .font(.system(size: 15))
-                            .foregroundStyle(HomeSpec.textPrimary)
-                        Text(cloudTasks.statusText)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(HomeSpec.textSecondary)
-                    }
-                    Spacer(minLength: 8)
-                    Toggle("", isOn: Binding(
-                        get: { cloudTasks.enabled },
-                        set: { value in Task { await cloudTasks.setEnabled(value) } }))
-                        .labelsHidden()
-                        .disabled(cloudTasks.busy)
-                        .accessibilityIdentifier("tonoAccount.cloudTasks.toggle")
+                Toggle(isOn: Binding(
+                    get: { cloudTasks.enabled },
+                    set: { value in Task { await cloudTasks.setEnabled(value) } })) {
+                    Text("接收其他设备的任务")
+                        .font(.system(size: 15))
+                        .foregroundStyle(HomeSpec.textPrimary)
                 }
+                .disabled(cloudTasks.busy)
+                .accessibilityIdentifier("tonoAccount.cloudTasks.toggle")
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                Text("开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。任务在这台手机上运行，需要权限时仍会照常询问你。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(HomeSpec.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 14)
             }
         }
     }
@@ -405,15 +387,6 @@ struct TonoAccountPage: View {
                 #else
                 TonoValueRow(title: "环境", value: environment.title, identifier: "wallet.env.value")
                 #endif
-                Text(environment.isDevelopment
-                     ? TonoEnvironment.developmentWarning
-                     : "账号、钱包和充值都在同一套地址上；切换环境会重新读取该环境的登录状态。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(environment.isDevelopment ? TonoWalletChrome.warning : HomeSpec.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 14)
-                    .accessibilityIdentifier("tonoAccount.devWarning")
             }
         }
         .alert(

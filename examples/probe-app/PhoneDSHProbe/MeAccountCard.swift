@@ -27,8 +27,7 @@ enum MeAccountCardSpec {
 }
 
 /// The account at the top of 我的, on the page background with no card: the
-/// account with its balance on the right, then one row of actions (充值 / 用量 /
-/// 明细). Tapping the first row opens 账户与用量.
+/// account with its balance on the right, then one row of actions (充值 / 用量明细). Tapping the first row opens 账户与用量.
 /// Signed out it is one 登录 row. Colors come from HomeSpec, so it follows the
 /// theme.
 struct MeAccountCard: View {
@@ -81,25 +80,23 @@ struct MeAccountCard: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("me.account.header")
             HStack(spacing: 8) {
-                action(NativeText("充值", "Top up"), icon: "plus", primary: true, id: "me.account.topup") { open(.topup) }
-                action(NativeText("用量", "Usage"), icon: "chart.bar", primary: false, id: "me.account.usage") { open(.usage) }
-                action(NativeText("明细", "Activity"), icon: "list.bullet", primary: false, id: "me.account.activity") { open(.usage) }
+                action(NativeText("充值", "Top up"), icon: "plus", id: "me.account.topup") { open(.topup) }
+                action(NativeText("用量明细", "Usage & activity"), icon: "list.bullet", id: "me.account.usage") { open(.usage) }
             }
         }
     }
 
-    private func action(_ title: String, icon: String, primary: Bool, id: String,
+    private func action(_ title: String, icon: String, id: String,
                         run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 12, weight: .semibold))
                 Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
             }
-            .foregroundStyle(primary ? HomeSpec.primaryButtonInk : HomeSpec.textPrimary)
+            .foregroundStyle(HomeSpec.textPrimary)
             .frame(maxWidth: .infinity)
             .frame(height: MeAccountCardSpec.actionHeight)
-            .background(primary ? AnyShapeStyle(HomeSpec.primaryButton) : AnyShapeStyle(HomeSpec.textPrimary.opacity(0.06)),
-                        in: Capsule())
+            .background(HomeSpec.textPrimary.opacity(0.06), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

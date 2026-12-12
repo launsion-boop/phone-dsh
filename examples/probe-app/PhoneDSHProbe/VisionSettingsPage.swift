@@ -1,67 +1,70 @@
 // SPDX-License-Identifier: MIT
-import SwiftUI
-import PhoneDSHVenus
+// phone-dsh phone DSH — 模型服务 › UI 操作: the screenshot-reading model that
+// plans phone UI actions (UI-Venus, Qwen, MiniCPM for OCR). The key is kept in
+// the Keychain by `VenusSettings`.
 
-struct VisionSettingsPage: View {
+import PhoneDSHVenus
+import SwiftUI
+
+struct UIOperationSettingsSections: View {
+    /// Bumped by the page's ✓: save what is on screen.
+    var saveTick = 0
     @State private var baseURL = ""
     @State private var key = ""
     @State private var model = "ui-venus-2-9b"
     @State private var models: [String] = []
-    @State private var status = ""
+    @State private var status: String?
     @State private var busy = false
     @State private var task: Task<Void, Never>?
+
     var body: some View {
-        Form {
-            Section {
-                TextField("HTTPS OpenAI Base URL", text: $baseURL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("此服务的 API Key（留空保留）", text: $key).textInputAutocapitalization(.never)
-                Picker("视觉模型", selection: $model) {
-                    ForEach(models.isEmpty ? VisionModels.supported : models, id: \.self) { id in
-                        Text(id + (VisionModels.isOCR(id) ? " · OCR" : "")).tag(id)
-                    }
-                }.accessibilityIdentifier("vision.model")
-                Button("保存") { save() }.disabled(busy).accessibilityIdentifier("vision.save")
-                Button(busy ? "正在检查…" : "检查服务与模型列表") { check() }.disabled(busy).accessibilityIdentifier("vision.check")
-            } header: { Text("视觉服务") } footer: {
-                Text("这是 Android 截图分析与操作规划服务。聊天模型保持独立；MiniCPM 用于 OCR。密钥仅保存在 iPhone 钥匙串中。")
+        Section {
+            HomeFieldRow(title: NativeText("接口地址", "API URL")) {
+                TextField("", text: $baseURL, prompt: Text("https://api.example.com/v1"))
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .accessibilityIdentifier("vision.baseURL")
             }
-            if !status.isEmpty { Section("状态") { Text(status).textSelection(.enabled).accessibilityIdentifier("vision.status") } }
-            Section("使用") {
-                Text("可以说：用 UI-Venus 查看 Android 屏幕，帮我完成某项操作；或用 Qwen 识别屏幕。")
-                Text("每次观察只发送当前一张截图。动作执行前重新核对屏幕和目标，变化后重新观察。冷启动可能需要等待，最长 600 秒，不自动重复请求或操作。")
+            HomeFieldRow(title: NativeText("密钥", "API key")) {
+                SecureField("", text: $key, prompt: Text(NativeText("粘贴 API 密钥", "Paste API key")))
+                    .textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("vision.key")
             }
-        }
-        .homeGroupedList()
-        .navigationTitle("视觉模型")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("保存") { save() }
-                    .disabled(busy)
-                    .accessibilityIdentifier("vision.toolbar.save")
+            Picker(NativeText("模型", "Model"), selection: $model) {
+                ForEach(models.isEmpty ? VisionModels.supported : models, id: \.self) { id in
+                    Text(id + (VisionModels.isOCR(id) ? " · OCR" : "")).tag(id)
+                }
             }
+            .accessibilityIdentifier("vision.model")
         }
         .onAppear {
             let saved = VenusSettings.shared.load(); baseURL = saved.baseURL; model = saved.model
         }
         .onDisappear { task?.cancel() }
-        .trackDebugPage("vision_settings_page")
+        .onChange(of: saveTick) { _, _ in _ = save() }
+        testSection(test: check, testing: busy, notice: status, prefix: "vision")
     }
-    private func save() {
+
+    @discardableResult
+    private func save() -> Bool {
         do {
-            try VenusSettings.shared.save(VenusConfiguration(baseURL: baseURL.trimmingCharacters(in: .whitespacesAndNewlines), model: model), key: key.isEmpty ? nil : key)
-            key = ""; status = "已保存。新视觉请求立即使用所选模型。"
+            try VenusSettings.shared.save(
+                VenusConfiguration(baseURL: baseURL.trimmingCharacters(in: .whitespacesAndNewlines), model: model),
+                key: key.isEmpty ? nil : key)
+            key = ""
+            status = NativeText("已保存", "Saved")
             DebugTelemetry.result("vision_settings", "save", ok: true,
                                   fields: ["model": model,
                                            "host": DebugTelemetry.text(URL(string: baseURL)?.host ?? "", maxChars: 80)])
+            return true
         } catch {
             status = error.localizedDescription
             DebugTelemetry.result("vision_settings", "save", ok: false, error: error.localizedDescription)
+            return false
         }
     }
+
     private func check() {
-        save()
-        guard status.hasPrefix("已保存") else { return }
+        guard save() else { return }
         busy = true
         let startedAt = Date()
         DebugTelemetry.action("vision_settings", "check", fields: ["model": model])
@@ -69,15 +72,16 @@ struct VisionSettingsPage: View {
             defer { busy = false }
             do {
                 let found = try await VenusClient().models()
-                guard found.contains(model) else { status = "模型目录中没有所选模型，请重新选择。"; models = found; return }
-                models = found; status = "服务已连接，\(found.count) 个可选模型。\n" + found.joined(separator: "\n")
+                models = found
+                status = found.contains(model)
+                    ? NativeText("连接正常，\(found.count) 个模型", "Connected, \(found.count) models")
+                    : NativeText("服务里没有所选模型", "The service does not list the selected model")
                 DebugTelemetry.result("vision_settings", "check", ok: true,
                                       durationMs: DebugTelemetry.ms(since: startedAt),
                                       fields: ["models": found.count])
             } catch is CancellationError {
                 DebugTelemetry.result("vision_settings", "check", ok: false, error: "cancelled")
-            }
-            catch {
+            } catch {
                 status = error.localizedDescription
                 DebugTelemetry.result("vision_settings", "check", ok: false,
                                       durationMs: DebugTelemetry.ms(since: startedAt),

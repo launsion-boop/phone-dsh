@@ -177,7 +177,7 @@ struct TonoTopupOrdersPage: View {
 
 /// One order, re-read in place. It owns its copy of the order so a refresh
 /// redraws the sheet immediately, and hands the fresh value back to the list.
-private struct TonoOrderDetailSheet: View {
+struct TonoOrderDetailSheet: View {
     @State private var order: TonoTopupOrder
     @State private var refreshing = false
     @State private var errorText: String?
@@ -362,7 +362,7 @@ private struct TonoOrderDetailSheet: View {
 
 /// §13.4: `status` is an open set. The four pages' own wording is 已到账 / 处理中 /
 /// 待人工确认 / 已退款 / 测试未入账, and any unrecognised value is 处理中.
-private enum TonoOrderStyle {
+enum TonoOrderStyle {
     static func label(_ status: TonoTopupOrderStatus) -> String {
         switch status {
         case .paid: return "已到账"
