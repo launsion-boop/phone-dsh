@@ -303,6 +303,11 @@ struct SettingsPage: View {
             routeLink(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
                       value: meetingRecordingValue, route: .meetingRecording)
                 .accessibilityIdentifier("settings.row.meetingRecording")
+            NavigationLink { WorkspaceFoldersPage() } label: {
+                SettingsRowLabel(title: NativeText("文件夹", "Folders"), icon: "folder",
+                                 value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)")
+            }
+            .accessibilityIdentifier("settings.row.folders")
             routeLink(NativeText("更多设置", "More settings"), icon: "ellipsis.circle", route: .moreSettings)
                 .accessibilityIdentifier("settings.row.moreSettings")
         }
@@ -529,11 +534,6 @@ private struct MoreSettingsHubPage: View {
             }
 
             Section(NativeText("数据与权限", "Data and permissions")) {
-                NavigationLink { WorkspaceFoldersPage() } label: {
-                    SettingsRowLabel(title: NativeText("文件夹", "Folders"), icon: "folder",
-                                     value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)")
-                }
-                .accessibilityIdentifier("settings.row.folders")
                 NavigationLink { PermissionDefaultsPage() } label: {
                     SettingsRowLabel(title: NativeText("新会话默认权限", "Default permission"), icon: "lock.shield",
                                      value: permissionTitle)
