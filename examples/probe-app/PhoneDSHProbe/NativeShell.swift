@@ -369,6 +369,12 @@ struct NativeShell: View {
                     meSubpageActive = active
                 }
             }
+            // 我的 is built once under the chat, so its rows don't appear again
+            // when a swipe reveals it: read the balance on every reveal,
+            // the same as the 我的 button does.
+            .onChange(of: panelState) { _, state in
+                if state == .settings { Task { await CloudCreditsCenter.shared.refresh() } }
+            }
             .onChange(of: usesSidebar) { _, wide in
                 if wide && panelState == .sidebar {
                     panelState = .chat

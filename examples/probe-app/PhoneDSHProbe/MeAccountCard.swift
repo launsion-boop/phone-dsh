@@ -22,13 +22,12 @@ enum MeAccountCardSpec {
     static let verticalPadding: CGFloat = 14
     static let titleSize: CGFloat = 20
     static let noteSize: CGFloat = 13
-    static let balanceSize: CGFloat = 22
+    static let balanceSize: CGFloat = 32
     static let actionHeight: CGFloat = 34
 }
 
 /// The account at the top of 我的, on the page background with no card: the
-/// account with its balance on the right, then one row of actions (充值 / 用量 /
-/// 明细). Tapping the first row opens 账户与用量.
+/// account with its balance on the right, then one row of actions (充值 / 用量明细). Tapping the first row opens 账户与用量.
 /// Signed out it is one 登录 row. Colors come from HomeSpec, so it follows the
 /// theme.
 struct MeAccountCard: View {
@@ -45,32 +44,27 @@ struct MeAccountCard: View {
         .padding(.horizontal, MeAccountCardSpec.inset)
         .padding(.vertical, MeAccountCardSpec.verticalPadding)
         .onAppear { credits.start() }
+        // Each time 我的 opens, and when the account signs in: read the balance.
+        .task(id: account.isSignedIn) {
+            if account.isSignedIn { await credits.refresh() }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("me.account.card")
     }
 
     private var signedIn: Bool { account.isSignedIn || previewBalance != nil }
 
-    /// Row 1: the account, its balance on the right. Row 2: the actions.
+    /// Row 1: 用量明细 with its arrow. Row 2: the balance, 充值 on the right.
     private var signedInRow: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button { open(.account) } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { open(.usage) } label: {
+                HStack(spacing: 6) {
                     Text(NativeText("Tono 账户", "Tono account"))
-                        .font(.system(size: MeAccountCardSpec.titleSize, weight: .bold))
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(HomeSpec.textPrimary)
-                        .lineLimit(1)
                     Spacer(minLength: 8)
-                    Text(balanceText)
-                        .font(.system(size: MeAccountCardSpec.balanceSize, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(HomeSpec.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .contentTransition(.numericText())
-                        .accessibilityIdentifier("me.account.balance")
-                    Text(NativeText("积分", "credits"))
-                        .font(.system(size: MeAccountCardSpec.noteSize))
+                    Text(NativeText("用量明细", "Usage & activity"))
+                        .font(.system(size: 14))
                         .foregroundStyle(HomeSpec.textSecondary)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .semibold))
@@ -79,45 +73,37 @@ struct MeAccountCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("me.account.header")
-            HStack(spacing: 8) {
-                action(NativeText("充值", "Top up"), icon: "plus", primary: true, id: "me.account.topup") { open(.topup) }
-                action(NativeText("用量", "Usage"), icon: "chart.bar", primary: false, id: "me.account.usage") { open(.usage) }
-                action(NativeText("明细", "Activity"), icon: "list.bullet", primary: false, id: "me.account.activity") { open(.usage) }
+            .accessibilityIdentifier("me.account.usage")
+            HStack(alignment: .center, spacing: 12) {
+                Text(balanceText)
+                    .font(.system(size: MeAccountCardSpec.balanceSize, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                    .accessibilityIdentifier("me.account.balance")
+                Spacer(minLength: 8)
+                Button { open(.topup) } label: {
+                    Text(NativeText("充值", "Top up"))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .padding(.horizontal, 14)
+                        .frame(height: MeAccountCardSpec.actionHeight)
+                        .background(HomeSpec.textPrimary.opacity(0.06), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("me.account.topup")
             }
         }
-    }
-
-    private func action(_ title: String, icon: String, primary: Bool, id: String,
-                        run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
-                Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-            }
-            .foregroundStyle(primary ? HomeSpec.primaryButtonInk : HomeSpec.textPrimary)
-            .frame(maxWidth: .infinity)
-            .frame(height: MeAccountCardSpec.actionHeight)
-            .background(primary ? AnyShapeStyle(HomeSpec.primaryButton) : AnyShapeStyle(HomeSpec.textPrimary.opacity(0.06)),
-                        in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
     }
 
     private var signInRow: some View {
         Button { open(.account) } label: {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(NativeText("登录 Tono 账号", "Sign in to Tono"))
-                        .font(.system(size: MeAccountCardSpec.titleSize, weight: .bold))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                    Text(NativeText("登录后使用云端模型、语音与积分", "Cloud models, voice and credits after sign-in"))
-                        .font(.system(size: MeAccountCardSpec.noteSize))
-                        .foregroundStyle(HomeSpec.textSecondary)
-                        .lineLimit(1)
-                }
+                Text(NativeText("登录 Tono 账号", "Sign in to Tono"))
+                    .font(.system(size: MeAccountCardSpec.titleSize, weight: .bold))
+                    .foregroundStyle(HomeSpec.textPrimary)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))

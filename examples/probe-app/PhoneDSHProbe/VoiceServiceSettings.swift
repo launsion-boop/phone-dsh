@@ -18,13 +18,14 @@ import SwiftUI
 
 /// The three tabs of 模型服务.
 enum ModelServiceKind: String, CaseIterable, Identifiable {
-    case chat, asr, tts
+    case chat, asr, tts, ui
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .chat: NativeText("对话模型", "Chat model")
-        case .asr: NativeText("语音识别", "Speech recognition")
-        case .tts: NativeText("语音合成", "Speech synthesis")
+        case .chat: NativeText("对话", "Chat")
+        case .ui: NativeText("UI 操作", "UI actions")
+        case .asr: NativeText("语音识别", "Speech in")
+        case .tts: NativeText("语音合成", "Speech out")
         }
     }
 }
@@ -243,6 +244,10 @@ struct PCMResampler24kTo16k {
 
 /// 语音识别: the transcription service meeting recording uses.
 struct VoiceASRSettingsSections: View {
+    /// Bumped by the page's ✓: save what is on screen.
+    var saveTick = 0
+    /// Bumped by the page's … › 测试连接.
+    var testTick = 0
     @State private var baseURL = ""
     @State private var model = "whisper-1"
     @State private var language = "zh"
@@ -251,8 +256,22 @@ struct VoiceASRSettingsSections: View {
     @State private var clearKey = false
     @State private var notice: String?
     @State private var testing = false
+    /// Tono cloud recognition is reserved: it is listed and comes later.
+    @State private var provider = "custom"
 
     var body: some View {
+        Section {
+            Picker(NativeText("服务", "Service"), selection: $provider) {
+                Text(NativeText("Tono 云端（即将推出）", "Tono cloud (coming soon)")).tag("tono")
+                    .selectionDisabled()
+                Text(NativeText("自定义（OpenAI 兼容）", "Custom (OpenAI-compatible)")).tag("custom")
+            }
+            .accessibilityIdentifier("voice.asr.provider")
+        }
+        .onAppear(perform: load)
+        .onChange(of: saveTick) { _, _ in save() }
+        .onChange(of: testTick) { _, _ in test() }
+        .toastResults(testing: testing, notice: notice)
         Section {
             HomeFieldRow(title: NativeText("接口地址", "API URL")) {
                 TextField("", text: $baseURL, prompt: Text("https://api.openai.com/v1"))
@@ -269,22 +288,14 @@ struct VoiceASRSettingsSections: View {
             }
             HomeFieldRow(title: NativeText("密钥", "API key")) {
                 SecureField("", text: $apiKey, prompt: Text(hasKey
-                    ? NativeText("已保存（留空保持不变）", "Saved (leave empty to keep)")
+                    ? NativeText("已保存", "Saved")
                     : NativeText("粘贴 API 密钥", "Paste API key")))
                     .accessibilityIdentifier("voice.asr.key")
             }
             if hasKey {
                 Toggle(NativeText("删除已保存的密钥", "Delete saved key"), isOn: $clearKey)
             }
-        } header: {
-            Text(NativeText("自己的识别服务（OpenAI 兼容 / Whisper / SeedASR）", "Your own recognition (OpenAI-compatible)"))
-        } footer: {
-            Text(NativeText(
-                "会议录音转写使用这里的服务。实时语音对话目前仍由 Tono 云端识别（按积分）。密钥只保存在这台手机的钥匙串里。",
-                "Meeting transcription uses this service. Live voice turns still recognise through Tono cloud (credits). The key stays in this phone's Keychain."))
         }
-        actionSection(save: save, test: test, testing: testing, notice: notice, prefix: "voice.asr")
-            .onAppear(perform: load)
     }
 
     private func load() {
@@ -307,6 +318,10 @@ struct VoiceASRSettingsSections: View {
 
 /// 语音合成: Tono cloud or the user's OpenAI-compatible endpoint.
 struct VoiceTTSSettingsSections: View {
+    /// Bumped by the page's ✓: save what is on screen.
+    var saveTick = 0
+    /// Bumped by the page's … › 测试连接.
+    var testTick = 0
     @State private var settings = VoiceTTSSettings.load()
     @State private var apiKey = ""
     @State private var clearKey = false
@@ -319,11 +334,10 @@ struct VoiceTTSSettingsSections: View {
                 ForEach(VoiceTTSSettings.Provider.allCases) { Text($0.title).tag($0) }
             }
             .accessibilityIdentifier("voice.tts.provider")
-        } footer: {
-            Text(settings.provider == .tono
-                 ? NativeText("语音回复使用 Tono 云端合成，按账号积分计费。", "Voice replies use Tono cloud synthesis, billed to your credits.")
-                 : NativeText("语音回复改用你自己的服务；没有填好地址和密钥时仍回到 Tono 云端。", "Voice replies use your own service; without a URL and key they fall back to Tono cloud."))
         }
+        .onChange(of: saveTick) { _, _ in save() }
+        .onChange(of: testTick) { _, _ in if settings.provider == .openAICompatible { test() } }
+        .toastResults(testing: testing, notice: notice)
         if settings.provider == .openAICompatible {
             Section {
                 HomeFieldRow(title: NativeText("接口地址", "API URL")) {
@@ -341,22 +355,15 @@ struct VoiceTTSSettingsSections: View {
                 }
                 HomeFieldRow(title: NativeText("密钥", "API key")) {
                     SecureField("", text: $apiKey, prompt: Text(settings.hasStoredAPIKey
-                        ? NativeText("已保存（留空保持不变）", "Saved (leave empty to keep)")
+                        ? NativeText("已保存", "Saved")
                         : NativeText("粘贴 API 密钥", "Paste API key")))
                         .accessibilityIdentifier("voice.tts.key")
                 }
                 if settings.hasStoredAPIKey {
                     Toggle(NativeText("删除已保存的密钥", "Delete saved key"), isOn: $clearKey)
                 }
-            } header: {
-                Text(NativeText("自己的合成服务（OpenAI 兼容）", "Your own synthesis (OpenAI-compatible)"))
-            } footer: {
-                Text(NativeText("需要支持 response_format: pcm 的 /audio/speech 接口。密钥只保存在这台手机的钥匙串里。",
-                                "Needs an /audio/speech endpoint that supports response_format: pcm. The key stays in this phone's Keychain."))
             }
         }
-        actionSection(save: save, test: test, testing: testing, notice: notice, prefix: "voice.tts",
-                      canTest: settings.provider == .openAICompatible)
     }
 
     private func save() {
@@ -390,33 +397,18 @@ struct VoiceTTSSettingsSections: View {
     }
 }
 
-@ViewBuilder
-private func actionSection(save: @escaping () -> Void, test: @escaping () -> Void, testing: Bool,
-                           notice: String?, prefix: String, canTest: Bool = true) -> some View {
-    Section {
-        Button(action: save) {
-            Text(NativeText("保存", "Save")).frame(maxWidth: .infinity)
+extension View {
+    /// The result of 保存 or 测试连接 goes to the standard toast, never into the list.
+    func toastResults(testing: Bool, notice: String?) -> some View {
+        onChange(of: testing) { _, busy in
+            if busy { HomeToastCenter.shared.show(NativeText("正在测试…", "Testing…"), busy: true) }
         }
-        .buttonStyle(HomePrimaryButtonStyle())
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
-        .accessibilityIdentifier("\(prefix).save")
-        if canTest {
-            Button(action: test) {
-                SettingsRowLabel(title: testing ? NativeText("正在测试…", "Testing…") : NativeText("测试连接", "Test connection"),
-                                 icon: "bolt.horizontal")
-            }
-            .disabled(testing)
-            .accessibilityIdentifier("\(prefix).test")
-        }
-        if let notice {
-            Text(notice)
-                .font(.system(size: 13))
-                .foregroundStyle(HomeSpec.textSecondary)
-                .accessibilityIdentifier("\(prefix).notice")
+        .onChange(of: notice) { _, text in
+            guard let text else { return }
+            let ok = text == NativeText("已保存", "Saved") || text.hasPrefix(NativeText("连接正常", "Connected"))
+            HomeToastCenter.shared.show(text, failed: !ok)
         }
     }
-    .listRowSeparator(.hidden)
 }
 
 enum VoiceServiceProbe {

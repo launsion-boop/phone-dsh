@@ -474,20 +474,6 @@ struct MetalioConnectPage: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
-                        if manualAddressInput.isEmpty {
-                            manualAddressInput = model.lastHost.isEmpty ? "metalio-" : model.lastHost
-                        }
-                        showManualSheet = true
-                        DebugTelemetry.action("metalio_connect", "menu_manual_address")
-                    } label: {
-                        Label(
-                            NativeText("手动输入局域网地址", "Enter LAN address"),
-                            systemImage: "keyboard"
-                        )
-                    }
-                    .accessibilityIdentifier("metalio.connect.menu.manual")
-
-                    Button {
                         showHelpAlert = true
                     } label: {
                         Label(
@@ -1063,7 +1049,8 @@ struct MetalioConnectPage: View {
                 )
             }
         } catch {
-            pageErrorText = error.localizedDescription
+            pageErrorText = NativeText("无法打开设备对话，请稍后再试", "Couldn't open the device chat. Please try again.")
+            DebugTelemetry.result("metalio_connect", "open_chat", ok: false, error: error.localizedDescription)
         }
     }
 

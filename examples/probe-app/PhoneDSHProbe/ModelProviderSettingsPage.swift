@@ -102,7 +102,6 @@ struct ModelProviderSettingsPage: View {
     @State private var userEditedImageInput: Set<Int> = []
     @State private var fetchingModels = false
     @State private var catalogStatus: String?
-    @State private var showConnectionAdvanced = false
     @State private var showModelSearch = false
     @State private var modelQuery = ""
     @State private var editingModelIndex: Int?
@@ -114,6 +113,9 @@ struct ModelProviderSettingsPage: View {
     /// its page shows an account card instead of a mandatory API-key field.
     @State private var tonoAccountState: TonoAccountState = .signedOut(notice: nil)
     @State private var tonoCredits = CloudCreditsCenter.shared
+    /// The toolbar ✓ saves whichever tab is open; the voice and UI tabs save on a tick.
+    @State private var voiceSaveTick = 0
+    @State private var voiceTestTick = 0
 
     private let settings = PhoneModelProviderSettings.shared
 
@@ -239,8 +241,9 @@ struct ModelProviderSettingsPage: View {
             .listRowBackground(Color.clear)
 
             switch serviceKind {
-            case .asr: VoiceASRSettingsSections()
-            case .tts: VoiceTTSSettingsSections()
+            case .asr: VoiceASRSettingsSections(saveTick: voiceSaveTick, testTick: voiceTestTick)
+            case .tts: VoiceTTSSettingsSections(saveTick: voiceSaveTick, testTick: voiceTestTick)
+            case .ui: UIOperationSettingsSections(saveTick: voiceSaveTick, testTick: voiceTestTick)
             case .chat: chatSections
             }
         }
@@ -254,37 +257,10 @@ struct ModelProviderSettingsPage: View {
     }
 
     @ViewBuilder private var chatSections: some View {
-            providerCapsuleSection
-            connectionSection
-            modelsSection
-
-            if !model.isStarted {
-                Section {
-                    Button(NativeText("启动本地引擎", "Start Local Engine")) {
-                        Task { await model.start() }
-                    }
-                    .buttonStyle(HomePrimaryButtonStyle())
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                }
-                .listRowSeparator(.hidden)
-                .listSectionSeparator(.hidden)
-            }
-
-            if !isNew {
-                Section {
-                    Button(role: .destructive) {
-                        pendingDeleteProfileID = nil
-                        confirmDelete = true
-                    } label: {
-                        Text(NativeText("删除服务", "Delete Provider"))
-                            .font(.system(size: 15, weight: .medium))
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    }
-                }
-                .listRowSeparator(.hidden)
-                .listSectionSeparator(.hidden)
-            }
+        serviceSection
+        connectionSection
+        modelsSection
+        chatActionSection
     }
 
     /// Everything the page chains after its `Form`.
@@ -293,17 +269,63 @@ struct ModelProviderSettingsPage: View {
         .navigationTitle(NativeText("模型服务", "Model Providers"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        if serviceKind == .chat { Task { await runConnectionTest() } } else { voiceTestTick += 1 }
+                    } label: {
+                        Label(NativeText("测试连接", "Test connection"), systemImage: "bolt.horizontal")
+                    }
+                    .disabled(serviceKind == .chat && (!canSave || testing))
+                    .accessibilityIdentifier("provider.menu.test")
+                    if serviceKind == .chat, !model.isStarted {
+                        Button { Task { await model.start() } } label: {
+                            Label(NativeText("启动本地引擎", "Start local engine"), systemImage: "play.circle")
+                        }
+                    }
+                    if serviceKind == .chat, !isNew, !isTonoCloudProfile {
+                        Button(role: .destructive) {
+                            pendingDeleteProfileID = nil
+                            confirmDelete = true
+                        } label: {
+                            Label(NativeText("删除此服务", "Delete service"), systemImage: "trash")
+                        }
+                        .accessibilityIdentifier("provider.delete")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityIdentifier("provider.menu")
+            }
             ToolbarItem(placement: .confirmationAction) {
-                if serviceKind == .chat { Button { save() } label: {
+                Button {
+                    if serviceKind == .chat { save() } else { voiceSaveTick += 1 }
+                } label: {
                     Image(systemName: "checkmark")
                 }
-                .disabled(!canSave)
+                .disabled(serviceKind == .chat && !canSave)
                 .accessibilityLabel(NativeText("保存", "Save"))
                 .accessibilityIdentifier("provider.save")
-                }
             }
         }
         .phoneOwnedSettingsNotice()
+        .homeToastHost()
+        .onChange(of: catalogStatus) { _, text in
+            if let text { HomeToastCenter.shared.show(text, failed: !text.hasPrefix("已获取")) }
+        }
+        .onChange(of: testing) { _, busy in
+            if busy { HomeToastCenter.shared.show(NativeText("正在测试…", "Testing…"), busy: true) }
+        }
+        .onChange(of: testResult) { _, text in
+            if let text { HomeToastCenter.shared.show(text, failed: !text.hasPrefix(NativeText("连接正常", "Connected"))) }
+        }
+        .onChange(of: savedNotice) { _, text in
+            if let text { HomeToastCenter.shared.show(text) }
+        }
+        .onChange(of: errorText) { _, text in
+            if let text { HomeToastCenter.shared.show(text, failed: true) }
+        }
+        .onDisappear { HomeToastCenter.shared.clear() }
         .task {
             for await value in await TonoAccountSession.shared.states() {
                 tonoAccountState = value
@@ -394,161 +416,109 @@ struct ModelProviderSettingsPage: View {
 
     // MARK: - Sections
 
-    private var providerCapsuleSection: some View {
+    /// The 服务 picker, like 语音合成: built-in presets, saved services, a new one.
+    private var serviceSection: some View {
         Section {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(ProviderPreset.builtIn) { preset in
-                        let matched = matchedProfile(for: preset)
-                        let active = selection == .preset(preset.id)
-                        let isGlobalDefault = matched != nil && snapshot.selected?.id == matched?.id
-                        providerCapsule(title: preset.title, active: active, isGlobalDefault: isGlobalDefault) {
-                            selectBuiltInPreset(preset)
-                        }
-                    }
-
-                    ForEach(extraCustomProfiles) { profile in
-                        let active = selection == .savedCustom(profile.id)
-                        let isGlobalDefault = snapshot.selected?.id == profile.id
-                        let title = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            ? NativeText("自定义", "Custom")
-                            : profile.displayName
-                        providerCapsule(title: title, active: active, isGlobalDefault: isGlobalDefault) {
-                            selectSavedCustom(profile)
-                        }
-                    }
-
-                    Button {
-                        selectNewCustom()
-                    } label: {
-                        let active = selection == .newCustom
-                        Text(NativeText("+ 自定义", "+ Custom"))
-                            .font(.system(size: 14, weight: active ? .semibold : .medium))
-                            .foregroundStyle(active ? HomeSpec.primaryButtonInk : HomeSpec.textPrimary)
-                            .lineLimit(1)
-                            .padding(.horizontal, 14)
-                            .frame(height: 32)
-                            .background(active ? HomeSpec.primaryButton : HomeSpec.userBubble, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
+            Picker(NativeText("服务", "Service"), selection: Binding(
+                get: { selectionTag },
+                set: { tag in selectService(tag) })) {
+                ForEach(ProviderPreset.builtIn) { preset in
+                    Text(preset.title).tag("preset:" + preset.id)
                 }
-                .padding(.vertical, 2)
+                ForEach(extraCustomProfiles) { profile in
+                    Text(serviceTitle(profile)).tag("saved:" + profile.id)
+                }
+                Text(NativeText("新建自定义…", "New custom…")).tag("new")
             }
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-            .listRowBackground(Color.clear)
+            .accessibilityIdentifier("provider.service")
         }
-        .listRowSeparator(.hidden)
-        .listSectionSeparator(.hidden)
     }
 
-    private func providerCapsule(title: String, active: Bool, isGlobalDefault: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if isGlobalDefault {
-                    Circle()
-                        .fill(HomeSpec.success)
-                        .frame(width: 6, height: 6)
-                }
-                Text(title)
-                    .font(.system(size: 14, weight: active ? .semibold : .medium))
-                    .foregroundStyle(active ? HomeSpec.primaryButtonInk : HomeSpec.textPrimary)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 32)
-            .background(active ? HomeSpec.primaryButton : HomeSpec.userBubble, in: Capsule())
+    private var selectionTag: String {
+        switch selection {
+        case .preset(let id): "preset:" + id
+        case .savedCustom(let id): "saved:" + id
+        case .newCustom: "new"
         }
-        .buttonStyle(.plain)
+    }
+
+    private func selectService(_ tag: String) {
+        if tag == "new" { selectNewCustom(); return }
+        if tag.hasPrefix("preset:"), let preset = ProviderPreset.builtIn.first(where: { "preset:" + $0.id == tag }) {
+            selectBuiltInPreset(preset); return
+        }
+        if tag.hasPrefix("saved:"), let profile = snapshot.profiles.first(where: { "saved:" + $0.id == tag }) {
+            selectSavedCustom(profile)
+        }
+    }
+
+    private func serviceTitle(_ profile: ProviderProfile) -> String {
+        if profile.id == "tono-cloud" { return NativeText("Tono 云端", "Tono cloud") }
+        let name = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? NativeText("自定义", "Custom") : name
     }
 
     private var connectionSection: some View {
         Section {
-            HomeFieldRow(title: NativeText("名称", "Name")) {
-                TextField("", text: $draft.displayName, prompt: Text("例如 DeepSeek"))
-                    .textInputAutocapitalization(.words)
-                    .accessibilityIdentifier("provider.name")
-            }
-            HomeFieldRow(title: NativeText("接口地址", "API URL")) {
-                TextField("", text: $draft.baseURL, prompt: Text("https://api.deepseek.com/anthropic"))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .textContentType(.URL)
-                    .accessibilityIdentifier("provider.api")
+            if !isTonoCloudProfile, selection != .preset("deepseek") {
+                HomeFieldRow(title: NativeText("名称", "Name")) {
+                    TextField("", text: $draft.displayName, prompt: Text(NativeText("例如 OpenRouter", "e.g. OpenRouter")))
+                        .textInputAutocapitalization(.words)
+                        .accessibilityIdentifier("provider.name")
+                }
             }
             if isTonoCloudProfile {
-                tonoAccountCard
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                NavigationLink { TonoAccountPage() } label: {
+                    SettingsRowLabel(title: NativeText("Tono 账号", "Tono account"), icon: "person.crop.circle",
+                                     value: tonoAccountSignedIn ? NativeText("已登录", "Signed in")
+                                                                : NativeText("未登录", "Signed out"))
+                }
+                .accessibilityIdentifier("provider.tonoAccount.open")
             } else {
+                HomeFieldRow(title: NativeText("接口地址", "API URL")) {
+                    TextField("", text: $draft.baseURL, prompt: Text("https://api.example.com/v1"))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .accessibilityIdentifier("provider.api")
+                }
                 HomeFieldRow(title: NativeText("密钥", "API key")) {
                     apiKeyField
                 }
-            }
-            DisclosureGroup(
-                isTonoCloudProfile
-                    ? NativeText("高级：使用自定义 API 密钥（可选）", "Advanced: custom API key (optional)")
-                    : NativeText("连接与密钥", "Connection & key"),
-                isExpanded: $showConnectionAdvanced
-            ) {
-                if isTonoCloudProfile {
-                    apiKeyField
-                    Text(NativeText(
-                        "只有在使用企业内部网关时才需要填这里：留空时，请求会使用当前登录的 Tono 账号鉴权。",
-                        "Only needed for an internal gateway: when empty, requests use the signed-in Tono account."
-                    ))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(HomeSpec.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                // A missing key is only alarming for a provider that needs one.
-                if !isTonoCloudProfile || hasStoredKey || keyIsUnreadable || !apiKey.isEmpty {
+                if keyIsUnreadable {
                     Label(keyStatusText, systemImage: keyStatusSymbol)
                         .font(.system(size: 14))
-                        .foregroundStyle(isTonoCloudProfile ? HomeSpec.textSecondary : keyStatusColor)
+                        .foregroundStyle(keyStatusColor)
                 }
                 if hasStoredKey {
                     Toggle(NativeText("删除已保存的密钥", "Delete saved key"), isOn: $removeStoredKey)
                         .onChange(of: removeStoredKey) { _, remove in if remove { apiKey = "" } }
                 }
-                Button {
-                    Task { await runConnectionTest() }
-                } label: {
-                    if testing {
-                        HStack {
-                            SettingsRowLabel(title: NativeText("正在测试…", "Testing…"), icon: "bolt.horizontal")
-                            ProgressView().controlSize(.small)
-                        }
-                    } else {
-                        SettingsRowLabel(title: NativeText("测试连接", "Test connection"), icon: "bolt.horizontal")
-                    }
-                }
-                .disabled(!canSave || testing)
-                if let testResult {
-                    Text(testResult)
-                        .font(.system(size: 13))
-                        .foregroundStyle(testResult.hasPrefix(NativeText("连接正常", "Connected"))
-                                         ? HomeSpec.textPlaceholder : ChatPage.danger)
-                }
-                if !isNew {
-                    Button(role: .destructive) {
-                        pendingDeleteProfileID = nil
-                        confirmDelete = true
-                    } label: {
-                        Label(NativeText("删除此服务", "Delete Provider"), systemImage: "trash")
-                            .font(.system(size: 15, weight: .medium))
-                    }
-                }
             }
-        } header: {
-            Text(NativeText("连接信息", "Connection"))
         }
-        .listRowSeparator(.hidden)
-        .listSectionSeparator(.hidden)
         .onChange(of: apiKey) { _, entered in
             if !entered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { removeStoredKey = false }
         }
+    }
+
+    /// Results show as the standard toast; nothing is drawn in the list.
+    private var chatActionSection: some View { EmptyView() }
+
+    private func modelTag(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(HomeSpec.textSecondary)
+            .padding(.horizontal, 6)
+            .frame(height: 18)
+            .background(HomeSpec.textPrimary.opacity(0.06), in: Capsule())
+            .fixedSize()
+    }
+
+    private func statusLine(_ text: String, ok: Bool) -> some View {
+        Text(text)
+            .font(.system(size: 13))
+            .foregroundStyle(ok ? HomeSpec.textSecondary : ChatPage.danger)
     }
 
     /// The API-key field, shared by a key-only provider and the optional
@@ -580,77 +550,6 @@ struct ModelProviderSettingsPage: View {
     /// tono-account.md §4/§13.1: the built-in「Tono 云端」profile is authorized by
     /// the Tono account, so the page shows the account, not a key requirement. The
     /// red "no key saved" status belongs to providers that do need a key.
-    private var tonoAccountCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(tonoAccountSignedIn ? HomeSpec.success : HomeSpec.textPlaceholder)
-                    .frame(width: 8, height: 8)
-                Text(tonoAccountSignedIn
-                     ? "已自动使用 Tono 账号登录鉴权，无需填写密钥"
-                     : "登录 Tono 账号后即可直接使用，无需填写密钥")
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-
-            if tonoAccountSignedIn {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("可用积分")
-                        .font(.system(size: 12))
-                        .foregroundStyle(HomeSpec.textSecondary)
-                    Text(tonoCredits.wallet.map { TonoCreditPresentation.credits($0.availableMicroCredits) } ?? "—")
-                        .font(.system(size: 15, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(HomeSpec.textPrimary)
-                    Text("积分")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(HomeSpec.textSecondary)
-                    Spacer(minLength: 0)
-                }
-                if case .signedIn(let summary) = tonoAccountState, let hint = summary.phoneHint {
-                    Text("当前账号：+86 •••• \(hint)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(HomeSpec.textSecondary)
-                }
-                NavigationLink {
-                    TonoAccountPage()
-                } label: {
-                    Text("查看 Tono 账号与积分明细")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                }
-                .accessibilityIdentifier("provider.tonoAccount.open")
-            } else {
-                Text("云端模型、语音和网页搜索按 Tono 账号的积分计费；登录后不需要在这里粘贴任何密钥。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(HomeSpec.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                NavigationLink {
-                    TonoAccountPage()
-                } label: {
-                    Text("去登录账号")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(HomeSpec.primaryButtonInk)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                        .background(HomeSpec.primaryButton, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("provider.tonoAccount.signIn")
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(HomeSpec.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(HomeSpec.borderList, lineWidth: 0.5)
-        )
-        .accessibilityIdentifier("provider.tonoAccount.card")
-    }
-
     private var modelsSection: some View {
         Section {
             if modelDrafts.count > 5 || showModelSearch {
@@ -705,61 +604,33 @@ struct ModelProviderSettingsPage: View {
             ForEach(filteredModelDrafts, id: \.id) { item in
                 let isDefault = isGloballyActiveModel(item.id)
                 HStack(spacing: 10) {
-                    Button {
-                        if let idx = modelDrafts.firstIndex(where: { $0.id == item.id }) {
-                            editingModelIndex = idx
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.id)
-                                .font(.system(size: 15, weight: isDefault ? .semibold : .regular))
-                                .foregroundStyle(HomeSpec.textPrimary)
-                                .lineLimit(1)
-                            let summary = modelCapabilitySummary(item)
-                            if !summary.isEmpty {
-                                Text(summary)
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(HomeSpec.textPlaceholder)
+                    Button { setAsDefault(modelID: item.id) } label: {
+                        HStack(spacing: 10) {
+                            HStack(spacing: 6) {
+                                Text(item.id)
+                                    .font(.system(size: 15, weight: isDefault ? .semibold : .regular))
+                                    .foregroundStyle(HomeSpec.textPrimary)
                                     .lineLimit(1)
+                                    .truncationMode(.middle)
+                                modelTag(NativeText("文本", "Text"))
+                                if item.imageInput { modelTag(NativeText("视觉", "Vision")) }
+                            }
+                            Spacer(minLength: 8)
+                            if isDefault {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(HomeSpec.textPrimary)
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-
-                    if isDefault {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text(NativeText("默认", "Default"))
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundStyle(HomeSpec.textPrimary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(HomeSpec.userBubble, in: Capsule())
-                    } else {
-                        Button {
-                            setAsDefault(modelID: item.id)
-                        } label: {
-                            Text(NativeText("设为默认", "Set default"))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(HomeSpec.textSecondary)
-                                .padding(.horizontal, 10)
-                                .frame(height: 26)
-                                .background(HomeSpec.userBubble, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
+                    .accessibilityIdentifier("provider.model.\(item.id)")
                     Button {
-                        if let idx = modelDrafts.firstIndex(where: { $0.id == item.id }) {
-                            editingModelIndex = idx
-                        }
+                        if let idx = modelDrafts.firstIndex(where: { $0.id == item.id }) { editingModelIndex = idx }
                     } label: {
                         Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 14, weight: .regular))
+                            .font(.system(size: 14))
                             .foregroundStyle(HomeSpec.iconMuted)
                             .frame(width: 28, height: 28)
                             .contentShape(Circle())
@@ -767,12 +638,9 @@ struct ModelProviderSettingsPage: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(NativeText("模型能力设置", "Model capabilities"))
                 }
-                .padding(.vertical, 4)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if canDeleteModel(id: item.id) {
-                        Button(role: .destructive) {
-                            removeModel(id: item.id)
-                        } label: {
+                        Button(role: .destructive) { removeModel(id: item.id) } label: {
                             Label(NativeText("删除", "Delete"), systemImage: "trash")
                         }
                     }
@@ -817,21 +685,6 @@ struct ModelProviderSettingsPage: View {
             }
             .textCase(nil)
         } footer: {
-            // Save/error status sits in the models footer (Android: the footnote
-            // under the models card), not in untitled sections of its own.
-            VStack(alignment: .leading, spacing: 6) {
-                if let catalogStatus { Text(catalogStatus) }
-                if let savedNotice {
-                    Label(savedNotice, systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(HomeSpec.success)
-                }
-                if let errorText {
-                    Label(errorText, systemImage: "exclamationmark.triangle")
-                        .font(.system(size: 14))
-                        .foregroundStyle(ChatPage.danger)
-                }
-            }
         }
         .listRowSeparator(.hidden)
         .listSectionSeparator(.hidden)

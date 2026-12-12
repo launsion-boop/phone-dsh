@@ -181,6 +181,7 @@ struct SettingsPage: View {
                 }
                 .listStyle(.grouped)
                 .listSectionSpacing(16)
+                .environment(\.defaultMinListHeaderHeight, 0)
                 .scrollContentBackground(.hidden)
                 .background(HomeSpec.recessedPage)
                 .font(.system(size: HomeSpec.bodySize))
@@ -280,12 +281,10 @@ struct SettingsPage: View {
             .listRowBackground(Color.clear)
         }
 
-        // 我的 keeps six entries; everything else lives in 更多设置 (MoreSettingsHubPage).
+        // 我的: what is used every day. Everything else lives in 更多设置 (MoreSettingsHubPage).
         Section {
             routeLink(NativeText("模型服务", "Model providers"), icon: "cpu", route: .modelProviders)
                 .accessibilityIdentifier("settings.row.modelProvider")
-            routeLink(NativeText("插件与工具", "Plugins and tools"), icon: "puzzlepiece.extension", route: .pluginsTools)
-                .accessibilityIdentifier("settings.row.pluginsTools")
             Button { showSchedules = true } label: {
                 SettingsRowLabel(title: NativeText("定时任务", "Scheduled tasks"), icon: "clock",
                                  value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
@@ -294,22 +293,20 @@ struct SettingsPage: View {
             routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
                       value: phonePermissionSummary, route: .phonePermissions)
                 .accessibilityIdentifier("settings.row.phonePermissions")
-            routeLink(NativeText("通用与显示", "General and display"), icon: "gearshape",
-                      route: .generalDisplay)
-                .accessibilityIdentifier("settings.row.generalDisplay")
+            routeLink(NativeText("设备", "Devices"), icon: "dot.radiowaves.left.and.right", route: .devices)
+                .accessibilityIdentifier("settings.devices")
+            Button { AppBrowserController.shared.openBrowserUI() } label: {
+                SettingsRowLabel(title: NativeText("Agent 浏览器", "Agent Browser"), icon: "safari",
+                                 value: builtInBrowserSummary)
+            }
+            .accessibilityIdentifier("settings.row.builtInBrowser")
+            routeLink(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
+                      value: meetingRecordingValue, route: .meetingRecording)
+                .accessibilityIdentifier("settings.row.meetingRecording")
             routeLink(NativeText("更多设置", "More settings"), icon: "ellipsis.circle", route: .moreSettings)
                 .accessibilityIdentifier("settings.row.moreSettings")
         }
         .listRowBackground(cardColor)
-
-        #if DEBUG
-        Section(NativeText("开发者（仅 DEBUG）", "Developer (DEBUG)")) {
-            routeLink(NativeText("板子与固件工具", "Board and firmware tools"), icon: "hammer",
-                      route: .developerFirmware)
-                .accessibilityIdentifier("settings.row.developerFirmware")
-        }
-        .listRowBackground(cardColor)
-        #endif
     }
 
     private var phonePermissionsLink: some View {
@@ -402,7 +399,7 @@ struct SettingsPage: View {
         case .walletTopup: TonoAccountPage(focus: TonoAccountPage.topupSection)
         case .walletUsage: TonoAccountPage(focus: TonoAccountPage.usageSection)
         case .modelProviders: ModelProviderSettingsPage()
-        case .visionModels: VisionSettingsPage()
+        case .visionModels: ModelProviderSettingsPage(initialKind: .ui)
         case .agentPresets: NativeAgentPresetsPage(onOpenSession: openedPresetSession)
         case .pluginsTools: NativeConfigurationPage()
         case .devices: DevicesHubPage()
@@ -508,35 +505,22 @@ private struct MoreSettingsHubPage: View {
 
     var body: some View {
         List {
-            Section(NativeText("模型与智能体", "Models and agents")) {
-                NavigationLink(value: SettingsSubpageRoute.visionModels) {
-                    SettingsRowLabel(title: NativeText("视觉模型", "Vision models"), icon: "eye")
+            Section {
+                NavigationLink(value: SettingsSubpageRoute.generalDisplay) {
+                    SettingsRowLabel(title: NativeText("通用与显示", "General and display"), icon: "gearshape")
                 }
-                .accessibilityIdentifier("settings.row.visionModels")
+                .accessibilityIdentifier("settings.row.generalDisplay")
+            }
+
+            Section(NativeText("智能体与工具", "Agents and tools")) {
                 NavigationLink(value: SettingsSubpageRoute.agentPresets) {
                     SettingsRowLabel(title: NativeText("Agent 预设", "Agent presets"), icon: "person.2")
                 }
                 .accessibilityIdentifier("settings.row.agentPresets")
-                Button { AppBrowserController.shared.openBrowserUI() } label: {
-                    SettingsRowLabel(title: NativeText("Agent 浏览器", "Agent Browser"), icon: "safari",
-                                     value: builtInBrowserSummary)
+                NavigationLink(value: SettingsSubpageRoute.pluginsTools) {
+                    SettingsRowLabel(title: NativeText("插件与工具", "Plugins and tools"), icon: "puzzlepiece.extension")
                 }
-                .accessibilityIdentifier("settings.row.builtInBrowser")
-            }
-
-            Section(NativeText("设备", "Devices")) {
-                NavigationLink(value: SettingsSubpageRoute.devices) {
-                    SettingsRowLabel(title: NativeText("设备", "Devices"), icon: "dot.radiowaves.left.and.right")
-                }
-                .accessibilityIdentifier("settings.devices")
-            }
-
-            Section(NativeText("会话与录音", "Sessions and recording")) {
-                NavigationLink(value: SettingsSubpageRoute.meetingRecording) {
-                    SettingsRowLabel(title: NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
-                                     value: meetingRecordingValue)
-                }
-                .accessibilityIdentifier("settings.row.meetingRecording")
+                .accessibilityIdentifier("settings.row.pluginsTools")
                 NavigationLink(value: SettingsSubpageRoute.archivedSessions) {
                     SettingsRowLabel(title: NativeText("已归档会话", "Archived sessions"), icon: "archivebox",
                                      value: management.archivedSessions.isEmpty ? nil : "\(management.archivedSessions.count)")
