@@ -1,8 +1,18 @@
-# Firmware builder pack (untracked)
+# Firmware builder pack
+
+The committed pack is the LLVM one (`llvm.wasm.gz`, `sdk.bin.gz`,
+`project.bin`, `manifest.json`): the phone compiles Metalio e-ink apps with its
+`llvm.wasm.gz`, and the DEBUG firmware builder page builds the FoloToy AI
+Passport (ESP32-C3) C demo with all of it. Licences: LLVM (Apache-2.0 with LLVM
+exceptions), Espressif ESP-IDF (Apache-2.0), FreeRTOS (MIT), as marked in
+each source file inside the pack. To swap in a
+different pack, see `scripts/stage-firmware-builder.sh` below.
+
 
 The DEBUG "Firmware builder" page builds one ESP32 firmware on the iPhone. Its
 page code is tracked in `../../FirmwareBuilder/`; the large inputs live here and
-are **not** committed. One pack is staged at a time:
+are committed here so a clone or a GitHub ZIP download builds with them; no
+extra step is needed. One pack is staged at a time:
 
 | Pack | Target | Project | Compilers |
 | --- | --- | --- | --- |
