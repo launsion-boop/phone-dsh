@@ -17,6 +17,10 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.testing.Test
 import org.gradle.process.ExecOperations
+import java.time.LocalDateTime
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 plugins {
     alias(libs.plugins.android.application)
@@ -59,6 +63,60 @@ abstract class CopyBotCatalogAssets : DefaultTask() {
         files.sync {
             from(catalogs) { into("bot") }
             into(destination)
+        }
+    }
+}
+
+// The firmware builder pack for the Metalio e-ink compiler (DEBUG only, as the
+// builder itself). The code (examples/probe-app/FirmwareBuilder) and the
+// committed pack (examples/probe-app/Bundle/firmware-builder) are zipped into the
+// one uncompressed assets/firmware-builder.zip AndroidFirmwareBuilder reads:
+// code/<file> and artifacts/<file>. Entries are STORED with fixed timestamps so
+// the zip is byte-identical across builds.
+abstract class PackFirmwareBuilderAsset : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val codeDir: DirectoryProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val packDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val destination: DirectoryProperty
+
+    @TaskAction
+    fun pack() {
+        val code = codeDir.get().asFile
+        val packRoot = packDir.get().asFile
+        val manifest = packRoot.resolve("manifest.json")
+        require(manifest.isFile) { "firmware builder pack has no manifest.json: $packRoot" }
+        val packFiles = (packRoot.listFiles() ?: emptyArray())
+            .filter { it.isFile && it.name != "README.md" && !it.name.startsWith(".") }
+        val entries = sortedMapOf<String, File>()
+        code.walkTopDown().filter { it.isFile && !it.name.startsWith(".") }.forEach {
+            entries["code/" + it.relativeTo(code).invariantSeparatorsPath] = it
+        }
+        packFiles.forEach { entries["artifacts/" + it.name] = it }
+        val out = destination.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        ZipOutputStream(out.resolve("firmware-builder.zip").outputStream().buffered()).use { zip ->
+            for ((name, file) in entries) {
+                val bytes = file.readBytes()
+                val crc = CRC32().apply { update(bytes) }
+                val entry = ZipEntry(name).apply {
+                    method = ZipEntry.STORED
+                    size = bytes.size.toLong()
+                    compressedSize = bytes.size.toLong()
+                    this.crc = crc.value
+                    // DOS time is local; a fixed local time keeps the bytes the same in every time zone.
+                    timeLocal = LocalDateTime.of(1980, 1, 1, 0, 0)
+                }
+                zip.putNextEntry(entry)
+                zip.write(bytes)
+                zip.closeEntry()
+            }
         }
     }
 }
@@ -652,6 +710,19 @@ androidComponents {
             copyBotCatalogAssets,
             CopyBotCatalogAssets::destination,
         )
+
+        if (variant.buildType == "debug") {
+            val packFirmwareBuilder = tasks.register<PackFirmwareBuilderAsset>("pack${suffix}FirmwareBuilder") {
+                group = "build"
+                description = "Zips the Metalio e-ink compiler pack into the ${variant.name} APK"
+                codeDir.set(repoRoot.resolve("examples/probe-app/FirmwareBuilder"))
+                packDir.set(repoRoot.resolve("examples/probe-app/Bundle/firmware-builder"))
+            }
+            variant.sources.assets?.addGeneratedSourceDirectory(
+                packFirmwareBuilder,
+                PackFirmwareBuilderAsset::destination,
+            )
+        }
 
         val packageTask = tasks.register<PackagePdshJni>("package${suffix}PdshJni") {
             group = "build"
