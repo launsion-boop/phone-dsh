@@ -310,6 +310,9 @@ struct ModelProviderSettingsPage: View {
         }
         .phoneOwnedSettingsNotice()
         .homeToastHost()
+        .onChange(of: catalogStatus) { _, text in
+            if let text { HomeToastCenter.shared.show(text, failed: !text.hasPrefix("已获取")) }
+        }
         .onChange(of: testing) { _, busy in
             if busy { HomeToastCenter.shared.show(NativeText("正在测试…", "Testing…"), busy: true) }
         }
@@ -682,7 +685,6 @@ struct ModelProviderSettingsPage: View {
             }
             .textCase(nil)
         } footer: {
-            if let catalogStatus { Text(catalogStatus) }
         }
         .listRowSeparator(.hidden)
         .listSectionSeparator(.hidden)

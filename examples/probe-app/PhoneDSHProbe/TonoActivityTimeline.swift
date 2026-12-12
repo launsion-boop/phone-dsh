@@ -62,6 +62,8 @@ struct TonoActivityTimeline: View {
     /// The oldest day the usage windows read so far; older windows load on 加载更多.
     @State private var usageSince: String?
     @State private var usageWindows = 0
+    /// A usage window with no spending: nothing older to page through.
+    @State private var usageDone = false
     @State private var loading = false
     @State private var loadedOnce = false
     @State private var failed = false
@@ -160,7 +162,7 @@ struct TonoActivityTimeline: View {
     }
 
     private var canLoadMore: Bool {
-        ordersCursor != nil || ledgerCursor != nil || usageWindows < Self.maxWindows
+        ordersCursor != nil || ledgerCursor != nil || (!usageDone && usageWindows < Self.maxWindows)
     }
 
     // MARK: - Rows
@@ -292,7 +294,7 @@ struct TonoActivityTimeline: View {
         defer { loading = false; loadedOnce = true }
         let startedAt = Date()
         if !more {
-            ordersCursor = nil; ledgerCursor = nil; usageSince = nil; usageWindows = 0
+            ordersCursor = nil; ledgerCursor = nil; usageSince = nil; usageWindows = 0; usageDone = false
         }
         let client = TonoTopupTransport.client()
         var okCount = 0
@@ -318,7 +320,7 @@ struct TonoActivityTimeline: View {
                 okCount += 1
             } else if more { ledgerCursor = nil }
         }
-        if usageWindows < Self.maxWindows, let today = TonoUsageProtocol.today() {
+        if !usageDone, usageWindows < Self.maxWindows, let today = TonoUsageProtocol.today() {
             let until = usageSince.flatMap { TonoUsageProtocol.sinceDate(lastDays: 2, until: $0) } ?? today
             if let since = TonoUsageProtocol.sinceDate(lastDays: Self.windowDays, until: until),
                case .window(let window) = TonoUsageProtocol.window(since: since, until: until, today: today) {
@@ -327,6 +329,7 @@ struct TonoActivityTimeline: View {
                     await client.get(TonoUsageProtocol.path, query: window.query)) {
                     usageDays = more ? usageDays + summary.days : summary.days
                     okCount += 1
+                    usageDone = !summary.days.contains { (Int64($0.chargedMicroCredits) ?? 0) > 0 }
                 }
                 usageSince = since
                 usageWindows += 1
