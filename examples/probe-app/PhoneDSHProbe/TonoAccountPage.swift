@@ -31,6 +31,7 @@ struct TonoAccountPage: View {
     @State private var pendingEnvironment: TonoEnvironment?
     @State private var showTopup = false
     @State private var showAccountID = false
+    @State private var activityFilter: TonoActivityFilter = .all
 
     private let session = TonoAccountSession.shared
     @State private var cloudTasks = CloudTaskCenter.shared
@@ -190,8 +191,28 @@ struct TonoAccountPage: View {
 
     private var activitySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TonoSectionLabel(text: "明细")
-            TonoActivityTimeline()
+            HStack(spacing: 10) {
+                TonoSectionLabel(text: "明细")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(TonoActivityFilter.allCases) { item in
+                            let on = item == activityFilter
+                            Button { activityFilter = item } label: {
+                                Text(item.title)
+                                    .font(.system(size: 13, weight: on ? .semibold : .regular))
+                                    .foregroundStyle(on ? HomeSpec.primaryButtonInk : HomeSpec.textSecondary)
+                                    .padding(.horizontal, 10)
+                                    .frame(height: 28)
+                                    .background(on ? AnyShapeStyle(HomeSpec.primaryButton)
+                                                   : AnyShapeStyle(HomeSpec.textPrimary.opacity(0.06)), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("activity.filter.\(item.rawValue)")
+                        }
+                    }
+                }
+            }
+            TonoActivityTimeline(filter: activityFilter)
         }
         .id(Self.usageSection)
     }

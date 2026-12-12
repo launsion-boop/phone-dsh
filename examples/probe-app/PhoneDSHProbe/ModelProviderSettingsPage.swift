@@ -309,6 +309,20 @@ struct ModelProviderSettingsPage: View {
             }
         }
         .phoneOwnedSettingsNotice()
+        .homeToastHost()
+        .onChange(of: testing) { _, busy in
+            if busy { HomeToastCenter.shared.show(NativeText("正在测试…", "Testing…"), busy: true) }
+        }
+        .onChange(of: testResult) { _, text in
+            if let text { HomeToastCenter.shared.show(text, failed: !text.hasPrefix(NativeText("连接正常", "Connected"))) }
+        }
+        .onChange(of: savedNotice) { _, text in
+            if let text { HomeToastCenter.shared.show(text) }
+        }
+        .onChange(of: errorText) { _, text in
+            if let text { HomeToastCenter.shared.show(text, failed: true) }
+        }
+        .onDisappear { HomeToastCenter.shared.clear() }
         .task {
             for await value in await TonoAccountSession.shared.states() {
                 tonoAccountState = value
@@ -485,22 +499,8 @@ struct ModelProviderSettingsPage: View {
         }
     }
 
-    @ViewBuilder
-    private var chatActionSection: some View {
-        if testing || testResult != nil || savedNotice != nil || errorText != nil {
-            Section {
-                if testing {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        statusLine(NativeText("正在测试…", "Testing…"), ok: true)
-                    }
-                }
-                if let testResult { statusLine(testResult, ok: testResult.hasPrefix(NativeText("连接正常", "Connected"))) }
-                if let savedNotice { statusLine(savedNotice, ok: true) }
-                if let errorText { statusLine(errorText, ok: false) }
-            }
-        }
-    }
+    /// Results show as the standard toast; nothing is drawn in the list.
+    private var chatActionSection: some View { EmptyView() }
 
     private func modelTag(_ text: String) -> some View {
         Text(text)

@@ -44,7 +44,7 @@ struct UIOperationSettingsSections: View {
         .onDisappear { task?.cancel() }
         .onChange(of: saveTick) { _, _ in _ = save() }
         .onChange(of: testTick) { _, _ in check() }
-        noticeSection(testing: busy, notice: status, prefix: "vision")
+        .toastResults(testing: busy, notice: status)
     }
 
     @discardableResult

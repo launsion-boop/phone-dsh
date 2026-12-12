@@ -271,6 +271,7 @@ struct VoiceASRSettingsSections: View {
         .onAppear(perform: load)
         .onChange(of: saveTick) { _, _ in save() }
         .onChange(of: testTick) { _, _ in test() }
+        .toastResults(testing: testing, notice: notice)
         Section {
             HomeFieldRow(title: NativeText("接口地址", "API URL")) {
                 TextField("", text: $baseURL, prompt: Text("https://api.openai.com/v1"))
@@ -295,7 +296,6 @@ struct VoiceASRSettingsSections: View {
                 Toggle(NativeText("删除已保存的密钥", "Delete saved key"), isOn: $clearKey)
             }
         }
-        noticeSection(testing: testing, notice: notice, prefix: "voice.asr")
     }
 
     private func load() {
@@ -337,6 +337,7 @@ struct VoiceTTSSettingsSections: View {
         }
         .onChange(of: saveTick) { _, _ in save() }
         .onChange(of: testTick) { _, _ in if settings.provider == .openAICompatible { test() } }
+        .toastResults(testing: testing, notice: notice)
         if settings.provider == .openAICompatible {
             Section {
                 HomeFieldRow(title: NativeText("接口地址", "API URL")) {
@@ -363,7 +364,6 @@ struct VoiceTTSSettingsSections: View {
                 }
             }
         }
-        noticeSection(testing: testing, notice: notice, prefix: "voice.tts")
     }
 
     private func save() {
@@ -397,18 +397,16 @@ struct VoiceTTSSettingsSections: View {
     }
 }
 
-/// The result of 保存 or 测试连接, shown only while there is one.
-@ViewBuilder
-func noticeSection(testing: Bool, notice: String?, prefix: String) -> some View {
-    if testing || notice != nil {
-        Section {
-            HStack(spacing: 8) {
-                if testing { ProgressView().controlSize(.small) }
-                Text(testing ? NativeText("正在测试…", "Testing…") : (notice ?? ""))
-                    .font(.system(size: 13))
-                    .foregroundStyle(HomeSpec.textSecondary)
-                    .accessibilityIdentifier("\(prefix).notice")
-            }
+extension View {
+    /// The result of 保存 or 测试连接 goes to the standard toast, never into the list.
+    func toastResults(testing: Bool, notice: String?) -> some View {
+        onChange(of: testing) { _, busy in
+            if busy { HomeToastCenter.shared.show(NativeText("正在测试…", "Testing…"), busy: true) }
+        }
+        .onChange(of: notice) { _, text in
+            guard let text else { return }
+            let ok = text == NativeText("已保存", "Saved") || text.hasPrefix(NativeText("连接正常", "Connected"))
+            HomeToastCenter.shared.show(text, failed: !ok)
         }
     }
 }

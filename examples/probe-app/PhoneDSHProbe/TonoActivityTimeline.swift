@@ -16,7 +16,45 @@
 import PhoneDSH
 import SwiftUI
 
+/// Which part of 明细 to show: everything, or one service's spending.
+enum TonoActivityFilter: String, CaseIterable, Identifiable {
+    case all, llm, tts, asr, call
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: "全部"
+        case .llm: "对话"
+        case .tts: "语音合成"
+        case .asr: "语音识别"
+        case .call: "通话"
+        }
+    }
+
+    /// The usage routes (`llm.anthropic`, `tts`, …) that belong to this service.
+    func matches(_ route: String) -> Bool {
+        let r = route.lowercased()
+        switch self {
+        case .all: return true
+        case .llm: return r == "chat" || r.hasPrefix("llm")
+        case .tts: return r.hasPrefix("tts")
+        case .asr: return r.hasPrefix("asr") || r.hasPrefix("stt")
+        case .call: return r.hasPrefix("call") || r.hasPrefix("phone") || r.hasPrefix("telephony")
+        }
+    }
+
+    /// The 模型服务 tab where this service can use the person's own key.
+    var ownKeyKind: ModelServiceKind? {
+        switch self {
+        case .llm: .chat
+        case .tts: .tts
+        case .asr: .asr
+        case .all, .call: nil
+        }
+    }
+}
+
 struct TonoActivityTimeline: View {
+    var filter: TonoActivityFilter = .all
     @State private var orders: [TonoTopupOrder] = []
     @State private var ordersCursor: String?
     @State private var entries: [TonoLedgerEntry] = []
@@ -36,6 +74,26 @@ struct TonoActivityTimeline: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if let kind = filter.ownKeyKind {
+                TonoRowCard {
+                    NavigationLink { ModelProviderSettingsPage(initialKind: kind) } label: {
+                        HStack {
+                            Text("使用自己的密钥")
+                                .font(.system(size: 15))
+                                .foregroundStyle(HomeSpec.textPrimary)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(HomeSpec.iconMuted)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(height: 48)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("activity.ownKey.\(filter.rawValue)")
+                }
+            }
             if days.isEmpty {
                 emptyState
             } else {
@@ -85,6 +143,19 @@ struct TonoActivityTimeline: View {
     /// spending last.
     private var days: [Day] {
         var buckets: [String: [Item]] = [:]
+        if filter != .all {
+            return usageDays.compactMap { day -> (String, TonoUsageDay)? in
+                let routes = day.routes.filter { filter.matches($0.route) }
+                let total = routes.reduce(Int64(0)) { $0 + (Int64($1.chargedMicroCredits) ?? 0) }
+                guard total > 0 else { return nil }
+                var only = day
+                only.routes = routes
+                only.chargedMicroCredits = String(total)
+                return (day.date, only)
+            }
+            .sorted { $0.0 > $1.0 }
+            .map { Day(key: $0.0, items: [.usage($0.1)]) }
+        }
         for order in orders {
             guard let date = Self.date(order.paidAt ?? order.createdAt) else { continue }
             buckets[Self.dayKey(date), default: []].append(.order(order, date))
@@ -156,7 +227,7 @@ struct TonoActivityTimeline: View {
                 .accessibilityIdentifier("activity.change.\(entry.id)")
         case .usage(let day):
             line(symbol: "bolt.fill", tint: HomeSpec.textSecondary,
-                 title: "用量",
+                 title: filter == .all ? "用量" : filter.title,
                  detail: Self.routes(day),
                  status: nil,
                  amount: "-\(TonoCreditPresentation.credits(day.chargedMicroCredits))",
@@ -297,13 +368,11 @@ struct TonoActivityTimeline: View {
     }
 
     private static func routeLabel(_ route: String) -> String {
-        switch route {
-        case "llm", "chat": return "对话"
-        case "asr", "stt": return "语音识别"
-        case "tts": return "语音合成"
-        case "search", "web_search": return "搜索"
-        default: return route
+        for kind in [TonoActivityFilter.llm, .tts, .asr, .call] where kind.matches(route) {
+            return kind.title
         }
+        let r = route.lowercased()
+        return r.hasPrefix("search") || r.hasPrefix("web_search") ? "搜索" : route
     }
 
     private static func symbol(_ kind: TonoLedgerKind) -> String {

@@ -55,10 +55,13 @@ struct MeAccountCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { open(.usage) } label: {
                 HStack(spacing: 6) {
-                    Text(NativeText("用量明细", "Usage & activity"))
-                        .font(.system(size: 15))
-                        .foregroundStyle(HomeSpec.textSecondary)
+                    Text(NativeText("Tono 账户", "Tono account"))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
                     Spacer(minLength: 8)
+                    Text(NativeText("用量明细", "Usage & activity"))
+                        .font(.system(size: 14))
+                        .foregroundStyle(HomeSpec.textSecondary)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(HomeSpec.iconMuted)
