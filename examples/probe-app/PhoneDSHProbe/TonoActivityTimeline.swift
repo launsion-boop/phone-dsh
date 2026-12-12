@@ -43,12 +43,11 @@ enum TonoActivityFilter: String, CaseIterable, Identifiable {
     }
 
     /// The 模型服务 tab where this service can use the person's own key.
-    var ownKeyKind: ModelServiceKind? {
+    var modelKind: ModelServiceKind {
         switch self {
-        case .llm: .chat
         case .tts: .tts
         case .asr: .asr
-        case .all, .call: nil
+        case .all, .llm, .call: .chat
         }
     }
 }
@@ -74,31 +73,11 @@ struct TonoActivityTimeline: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let kind = filter.ownKeyKind {
-                TonoRowCard {
-                    NavigationLink { ModelProviderSettingsPage(initialKind: kind) } label: {
-                        HStack {
-                            Text("使用自己的密钥")
-                                .font(.system(size: 15))
-                                .foregroundStyle(HomeSpec.textPrimary)
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(HomeSpec.iconMuted)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 48)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("activity.ownKey.\(filter.rawValue)")
-                }
-            }
             if days.isEmpty {
                 emptyState
             } else {
-                ForEach(days, id: \.key) { day in
-                    dayGroup(day)
+                ForEach(Array(days.enumerated()), id: \.element.key) { index, day in
+                    dayGroup(day, first: index == 0)
                 }
                 if canLoadMore {
                     Button { Task { await load(more: true) } } label: {
@@ -186,12 +165,16 @@ struct TonoActivityTimeline: View {
 
     // MARK: - Rows
 
-    private func dayGroup(_ day: Day) -> some View {
+    private func dayGroup(_ day: Day, first: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(TonoCreditPresentation.usageDay(day.key))
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(HomeSpec.textSecondary)
-                .padding(.horizontal, 4)
+            HStack {
+                Text(TonoCreditPresentation.usageDay(day.key))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                Spacer(minLength: 8)
+                if first { configureModelLink }
+            }
+            .padding(.horizontal, 4)
             TonoRowCard {
                 ForEach(Array(day.items.enumerated()), id: \.offset) { index, item in
                     row(item)
@@ -263,6 +246,21 @@ struct TonoActivityTimeline: View {
         .contentShape(Rectangle())
     }
 
+    /// 配置模型, on the first date's line: the 模型服务 tab for this filter.
+    private var configureModelLink: some View {
+        NavigationLink { ModelProviderSettingsPage(initialKind: filter.modelKind) } label: {
+            HStack(spacing: 3) {
+                Text("配置模型")
+                    .font(.system(size: 13, weight: .medium))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(HomeSpec.textPrimary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("activity.configureModel.\(filter.rawValue)")
+    }
+
     @ViewBuilder
     private var emptyState: some View {
         if !loadedOnce {
@@ -277,6 +275,8 @@ struct TonoActivityTimeline: View {
                     Button("重试") { Task { await load() } }
                         .font(.system(size: 14, weight: .medium))
                         .accessibilityIdentifier("activity.retry")
+                } else {
+                    configureModelLink
                 }
             }
             .padding(.horizontal, 4)
