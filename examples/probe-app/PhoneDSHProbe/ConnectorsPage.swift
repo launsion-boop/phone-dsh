@@ -574,13 +574,6 @@ struct DevicesHubPage: View {
                     ForEach(toAdd) { device in deviceRow(device) }
                 } header: {
                     sectionHeader(NativeText("添加设备", "Add a device"))
-                } footer: {
-                    if !mine.isEmpty {
-                        Text(NativeText("已接入的设备在上方「我的设备」里，点进去可以再添加同类设备。",
-                                        "Kinds you already use are under My devices; open one to add another."))
-                            .font(.system(size: 12))
-                            .foregroundStyle(HomeSpec.textPlaceholder)
-                    }
                 }
                 .listRowSeparator(.hidden)
                 .listSectionSeparator(.hidden)
@@ -715,36 +708,10 @@ struct DevicesHubPage: View {
                     }
                     .padding(.vertical, 6)
                 } else {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(NativeText("暂未发现附近设备", "No nearby devices found"))
-                            .font(.system(size: 14))
-                            .foregroundStyle(HomeSpec.textSecondary)
-                        HStack(spacing: 8) {
-                            Button {
-                                pushedDevice = .bluetoothPeripherals
-                            } label: {
-                                Text(NativeText("蓝牙", "Bluetooth"))
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(HomeSpec.textPrimary)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 32)
-                                    .background(HomeSpec.userBubble, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            Button {
-                                pushedDevice = .androidTV
-                            } label: {
-                                Text(NativeText("手动 IP", "Manual IP"))
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(HomeSpec.textPrimary)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 32)
-                                    .background(HomeSpec.userBubble, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 4)
+                    Text(NativeText("暂未发现附近设备", "No nearby devices found"))
+                        .font(.system(size: 14))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                        .padding(.vertical, 4)
                 }
             } else {
                 ForEach(discovery.nearbyCandidates, id: \.id) { candidate in
@@ -752,26 +719,27 @@ struct DevicesHubPage: View {
                 }
             }
         } header: {
-            HStack {
+            HStack(spacing: 14) {
                 sectionHeader(NativeText("附近设备", "Nearby devices"))
                 Spacer(minLength: 8)
+                Button { pushedDevice = .androidTV } label: {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(NativeText("手动输入 IP", "Enter IP"))
+                .accessibilityIdentifier("discover.nearby.manualIP")
                 if discovery.scanning {
-                    HStack(spacing: 5) {
-                        ProgressView()
-                            .controlSize(.mini)
-                        Text(NativeText("扫描中", "Scanning"))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(HomeSpec.textSecondary)
-                    }
+                    ProgressView().controlSize(.mini)
                 } else {
-                    Button {
-                        discovery.startDiscoverPageScan()
-                    } label: {
-                        Text(NativeText("重新扫描", "Rescan"))
-                            .font(.system(size: 12, weight: .semibold))
+                    Button { discovery.startDiscoverPageScan() } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(HomeSpec.textPrimary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(NativeText("重新扫描", "Rescan"))
                     .accessibilityIdentifier("discover.nearby.rescan")
                 }
             }
@@ -1013,19 +981,8 @@ private struct DiscoverDeviceGuidePage: View {
                             )
                         }
 
-                        DisclosureGroup(isExpanded: $guideExpanded) {
-                            VStack(alignment: .leading, spacing: 12) {
-                                ForEach(device.guideSteps) { step in
-                                    stepRow(step)
-                                }
-                            }
-                            .padding(.top, 6)
-                        } label: {
-                            Text(NativeText("查看接入指引", "View setup guide"))
-                                .font(.system(size: 15))
-                                .foregroundStyle(HomeSpec.textSecondary)
-                        }
                     }
+                    guideSection
                 }
 
                 if canDeleteLegacySingleDevice {
@@ -1046,6 +1003,7 @@ private struct DiscoverDeviceGuidePage: View {
         .listSectionSpacing(16)
         .navigationTitle(device.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { scanToolbar }
         .navigationDestination(isPresented: $openPrimaryDestination) {
             primaryDestination
         }
@@ -1137,30 +1095,11 @@ private struct DiscoverDeviceGuidePage: View {
                 stepRow(step)
             }
         } header: {
-            sectionHeader(NativeText("如何接入与连接", "How to onboard & connect"))
+            sectionHeader(NativeText("接入指引", "Setup guide"))
         }
         .listRowSeparator(.hidden)
         .listSectionSeparator(.hidden)
 
-        Section {
-            ForEach(Array(device.tips.enumerated()), id: \.offset) { _, tip in
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "lightbulb.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.orange)
-                        .padding(.top, 2)
-                    Text(tip)
-                        .font(.system(size: 14))
-                        .foregroundStyle(HomeSpec.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, 2)
-            }
-        } header: {
-            sectionHeader(NativeText("连接提示", "Connection tips"))
-        }
-        .listRowSeparator(.hidden)
-        .listSectionSeparator(.hidden)
     }
 
     // MARK: - Multi-Hardware Sections (System Wi-Fi / Bluetooth Style)
@@ -1235,29 +1174,7 @@ private struct DiscoverDeviceGuidePage: View {
                 EmptyView()
             }
         } header: {
-            HStack {
-                sectionHeader(NativeText("附近的设备", "Nearby devices"))
-                Spacer(minLength: 8)
-                if isInlineCategoryScanning {
-                    HStack(spacing: 5) {
-                        ProgressView()
-                            .controlSize(.mini)
-                        Text(NativeText("扫描中", "Scanning"))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(HomeSpec.textSecondary)
-                    }
-                } else {
-                    Button {
-                        startInlineCategoryScan()
-                    } label: {
-                        Text(NativeText("重新扫描", "Rescan"))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(HomeSpec.textPrimary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("discover.category.nearby.rescan")
-                }
-            }
+            sectionHeader(NativeText("附近的设备", "Nearby devices"))
         }
         .listRowSeparator(.hidden)
         .listSectionSeparator(.hidden)
@@ -1640,55 +1557,60 @@ private struct DiscoverDeviceGuidePage: View {
     }
 
     private func compactMultiHardwareFooterSection(hasBoundUnits: Bool) -> some View {
-        Section {
-            if device == .metalioEInk {
-                Button {
-                    // Same page, same sheet: no second Metalio page is pushed.
-                    showMetalioManualSheet = true
-                    DebugTelemetry.action("metalio_lan", "manual_entry_tap", fields: [
-                        "source": "discover_guide",
-                        "candidates": metalioLanDiscovery.candidates.count,
-                        "permission_denied": metalioLanDiscovery.permissionDenied,
-                    ])
-                } label: {
-                    SettingsRowLabel(
-                        title: NativeText("手动输入地址", "Enter address manually"),
-                        icon: "keyboard"
-                    )
-                }
-                .accessibilityIdentifier("discover.metalio.manualFallback")
-            } else if device == .androidTV {
-                Button {
-                    openPrimaryDestination = true
-                } label: {
-                    SettingsRowLabel(
-                        title: NativeText("手动输入 IP / 端口", "Enter IP / port manually"),
-                        icon: "keyboard"
-                    )
-                }
-                .accessibilityIdentifier("discover.tv.manualFallback")
-            } else if device == .xiaozhiLink && hasBoundUnits {
-                Button {
-                    openPrimaryDestination = true
-                } label: {
-                    SettingsRowLabel(
-                        title: NativeText("蓝牙与控制设置", "Bluetooth & device controls"),
-                        icon: device.icon
-                    )
-                }
-            }
+        guideSection
+    }
 
-            DisclosureGroup(isExpanded: $guideExpanded) {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(device.guideSteps) { step in
-                        stepRow(step)
+    /// The setup guide, always open.
+    private var guideSection: some View {
+        Section {
+            ForEach(device.guideSteps) { step in
+                stepRow(step)
+            }
+        } header: {
+            sectionHeader(NativeText("接入指引", "Setup guide"))
+        }
+        .listRowSeparator(.hidden)
+    }
+
+    /// Top right: rescan, and the manual way in next to it.
+    @ToolbarContentBuilder
+    private var scanToolbar: some ToolbarContent {
+        if isMultiHardwareCategory {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if device == .metalioEInk || device == .androidTV {
+                    Button {
+                        if device == .metalioEInk {
+                            showMetalioManualSheet = true
+                            DebugTelemetry.action("metalio_lan", "manual_entry_tap", fields: [
+                                "source": "discover_toolbar",
+                                "candidates": metalioLanDiscovery.candidates.count,
+                                "permission_denied": metalioLanDiscovery.permissionDenied,
+                            ])
+                        } else {
+                            openPrimaryDestination = true
+                        }
+                    } label: {
+                        Image(systemName: "keyboard")
                     }
+                    .accessibilityLabel(device == .metalioEInk ? NativeText("手动输入地址", "Enter address")
+                                                               : NativeText("手动输入 IP", "Enter IP"))
+                    .accessibilityIdentifier(device == .metalioEInk ? "discover.metalio.manualFallback"
+                                                                    : "discover.tv.manualFallback")
+                } else if device == .xiaozhiLink {
+                    Button { openPrimaryDestination = true } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityLabel(NativeText("蓝牙与控制设置", "Bluetooth & device controls"))
                 }
-                .padding(.top, 6)
-            } label: {
-                Text(NativeText("查看接入指引", "View setup guide"))
-                    .font(.system(size: 15))
-                    .foregroundStyle(HomeSpec.textSecondary)
+                if isInlineCategoryScanning {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button { startInlineCategoryScan() } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel(NativeText("重新扫描", "Rescan"))
+                    .accessibilityIdentifier("discover.category.nearby.rescan")
+                }
             }
         }
     }
@@ -1970,12 +1892,15 @@ private struct DiscoverDeviceGuidePage: View {
         }
     }
 
+    /// One line per bound unit: icon, name and state; 打开对话 (or 重新连接 when
+    /// offline) on the right. Disconnect, remote and delete live in the
+    /// long-press menu.
     private func boundUnitRow(_ unit: BoundHardwareUnit) -> some View {
         let isReconnecting = reconnectingUnitID == unit.id
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 12) {
-                DiscoverDeviceIcon(device: device, size: 42)
-                VStack(alignment: .leading, spacing: 3) {
+                DiscoverDeviceIcon(device: device, size: 38)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: unit.displayTitle)
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(HomeSpec.textPrimary)
@@ -1984,103 +1909,42 @@ private struct DiscoverDeviceGuidePage: View {
                         Circle()
                             .fill(unit.isOnline ? HomeSpec.success : .orange)
                             .frame(width: 7, height: 7)
-                        Text(verbatim: "\(unit.hardwareDetail) · \(unit.isOnline ? NativeText("已连接", "Connected") : NativeText("已离线", "Offline"))")
+                        Text(unit.isOnline ? NativeText("已连接", "Connected") : NativeText("已离线", "Offline"))
                             .font(.system(size: 13))
                             .foregroundStyle(HomeSpec.textSecondary)
-                            .lineLimit(1)
                     }
                 }
-                Spacer(minLength: 4)
-            }
-
-            HStack(spacing: 8) {
-                if let botID = unit.botID {
-                    Button {
-                        Task {
-                            try? await ChatModel.shared.botRuntime?.rosterModel.select(botID)
-                            onCloseSheet?()
-                        }
-                    } label: {
-                        Text(NativeText("打开对话", "Open chat"))
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10))
-                            .foregroundStyle(HomeSpec.textPrimary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("discover.bound.openChat.\(unit.id)")
-                }
-
-                if device == .metalioEInk && unit.isOnline {
-                    Button {
-                        metalioModel.disconnect(clearingSavedHost: false)
-                        unitErrors.removeValue(forKey: unit.id)
-                        refreshNonce &+= 1
-                    } label: {
-                        Text(NativeText("断开", "Disconnect"))
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                            .foregroundStyle(.orange)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("discover.bound.disconnect.\(unit.id)")
-                }
-
+                Spacer(minLength: 8)
                 if !unit.isOnline {
-                    Button {
-                        reconnectBoundUnit(unit)
-                    } label: {
+                    Button { reconnectBoundUnit(unit) } label: {
                         HStack(spacing: 5) {
                             if isReconnecting {
                                 ProgressView().controlSize(.mini).tint(HomeSpec.primaryButtonInk)
                             }
-                            Text(isReconnecting
-                                 ? NativeText("正在重新连接…", "Reconnecting…")
-                                 : NativeText("重新连接", "Reconnect"))
+                            Text(NativeText("重连", "Reconnect"))
                                 .font(.system(size: 13.5, weight: .semibold))
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(HomeSpec.primaryButton, in: RoundedRectangle(cornerRadius: 10))
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background(HomeSpec.primaryButton, in: Capsule())
                         .foregroundStyle(HomeSpec.primaryButtonInk)
                     }
                     .buttonStyle(.plain)
                     .disabled(isReconnecting || xiaozhiConnecting)
                     .accessibilityIdentifier("discover.bound.reconnect.\(unit.id)")
-                }
-
-                if device == .androidTV, let host = unit.tvHost {
-                    Button {
-                        tvRemoteTarget = (host, unit.tvPort ?? 5555)
-                        showTVMotionController = true
-                    } label: {
-                        Image(systemName: "appletvremote.gen4.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 36, height: 34)
-                            .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10))
-                            .foregroundStyle(.orange)
+                } else if unit.botID != nil {
+                    Button { openChat(unit) } label: {
+                        Image(systemName: "bubble.left.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                            .frame(width: 36, height: 36)
+                            .background(HomeSpec.userBubble, in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(NativeText("电视遥控", "TV Remote"))
+                    .accessibilityLabel(NativeText("打开对话", "Open chat"))
+                    .accessibilityIdentifier("discover.bound.openChat.\(unit.id)")
                 }
-
-                Button(role: .destructive) {
-                    pendingDeleteUnit = unit
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .frame(width: 36, height: 34)
-                        .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(.red)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(NativeText("删除设备", "Delete device"))
-                .accessibilityIdentifier("discover.bound.delete.\(unit.id)")
             }
-
             if let err = unitErrors[unit.id], !err.isEmpty {
                 Text(err)
                     .font(.system(size: 12.5))
@@ -2088,7 +1952,49 @@ private struct DiscoverDeviceGuidePage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .contextMenu {
+            if unit.botID != nil {
+                Button { openChat(unit) } label: {
+                    Label(NativeText("打开对话", "Open chat"), systemImage: "bubble.left")
+                }
+            }
+            if !unit.isOnline {
+                Button { reconnectBoundUnit(unit) } label: {
+                    Label(NativeText("重新连接", "Reconnect"), systemImage: "arrow.clockwise")
+                }
+            }
+            if device == .androidTV, let host = unit.tvHost {
+                Button {
+                    tvRemoteTarget = (host, unit.tvPort ?? 5555)
+                    showTVMotionController = true
+                } label: {
+                    Label(NativeText("遥控器", "Remote"), systemImage: "appletvremote.gen4")
+                }
+            }
+            if device == .metalioEInk && unit.isOnline {
+                Button {
+                    metalioModel.disconnect(clearingSavedHost: false)
+                    unitErrors.removeValue(forKey: unit.id)
+                    refreshNonce &+= 1
+                } label: {
+                    Label(NativeText("断开", "Disconnect"), systemImage: "bolt.slash")
+                }
+            }
+            Button(role: .destructive) { pendingDeleteUnit = unit } label: {
+                Label(NativeText("删除设备", "Delete device"), systemImage: "trash")
+            }
+            .accessibilityIdentifier("discover.bound.delete.\(unit.id)")
+        }
+    }
+
+    private func openChat(_ unit: BoundHardwareUnit) {
+        guard let botID = unit.botID else { return }
+        Task {
+            try? await ChatModel.shared.botRuntime?.rosterModel.select(botID)
+            onCloseSheet?()
+        }
     }
 
     // MARK: - Fresh Connect & Targeted Reconnect Actions
