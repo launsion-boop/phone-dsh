@@ -203,6 +203,9 @@ public object DiscoverMetrics {
     /** Spacing between setup steps. Source: Android `ConnectorsPage.kt` as merged in #293; iOS `ConnectorsPage.swift` states the same value at `:2235` (element match not verified line by line). Confidence: inferred. */
     public val stepsSpacing: Dp get() = 14.dp
 
+    /** 接入指引 step gap, titles only. Source: `ConnectorsPage.swift` guide VStack(spacing: 12). Confidence: exact. */
+    public val guideStepGap: Dp get() = 12.dp
+
     /** Setup step number badge side. Source: Android `ConnectorsPage.kt` as merged in #293; iOS `ConnectorsPage.swift` states the same value at `:2366` (element match not verified line by line). Confidence: inferred. */
     public val stepBadgeSize: Dp get() = 24.dp
 
