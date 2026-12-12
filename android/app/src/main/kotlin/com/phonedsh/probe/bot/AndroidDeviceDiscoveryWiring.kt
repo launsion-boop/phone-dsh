@@ -17,6 +17,7 @@ import com.phonedsh.ui.bot.state.BotUICandidateDevice
 import com.phonedsh.ui.nav.PdshHostAction
 import com.phonedsh.ui.page.AndroidAdbCandidate
 import com.phonedsh.ui.page.AndroidAdbCandidateKind
+import com.phonedsh.ui.page.AndroidAdbDraft
 import com.phonedsh.ui.page.AndroidAdbConnectPhase
 import com.phonedsh.ui.page.BluetoothDeviceFact
 import com.phonedsh.ui.page.BluetoothDevicePhase
@@ -54,6 +55,9 @@ internal class AndroidDeviceDiscoveryWiring(
     private val bleDevicesProvider: () -> AndroidBleDevices?,
     private val lanDiscoveryProvider: () -> AndroidLanDiscovery?,
     private val tvScannerOverride: (suspend () -> List<BotCandidateDeviceItem>)? = null,
+    /** The live Metalio session's host, if any (iOS `MetalioTransferModel.activeHost`). */
+    private val metalioActiveHostProvider: () -> String? = { null },
+    private val pollIntervalMs: Long = 250L,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -65,6 +69,15 @@ internal class AndroidDeviceDiscoveryWiring(
 
     private val _nearbyScanning = MutableStateFlow(false)
     val nearbyScanning: StateFlow<Boolean> = _nearbyScanning.asStateFlow()
+
+    /** Bound-unit reconnects in flight and their last failure, keyed by Bot id (iOS `reconnectingUnitID` / `unitErrors`). */
+    data class BoundUnitState(
+        val reconnecting: Set<String> = emptySet(),
+        val errors: Map<String, String> = emptyMap(),
+    )
+
+    private val _boundUnitState = MutableStateFlow(BoundUnitState())
+    val boundUnitState: StateFlow<BoundUnitState> = _boundUnitState.asStateFlow()
 
     private var nearbyScanJob: Job? = null
     private val connectJobs = ConcurrentHashMap<String, Job>()
@@ -98,6 +111,7 @@ internal class AndroidDeviceDiscoveryWiring(
                             },
                             error = (_connectPhases.value[item.id] as? BotDeviceConnectPhase.Failed)?.message,
                             verifiedProtocol = true,
+                            connectedBotId = (_connectPhases.value[item.id] as? BotDeviceConnectPhase.Connected)?.botId,
                         )
                     }
             } catch (cancelled: CancellationException) {
@@ -130,6 +144,19 @@ internal class AndroidDeviceDiscoveryWiring(
         candidate: DiscoverNearbyCandidate,
         onConnectedBot: (String) -> Unit = {},
         onHandoff: (DeviceConnectHandoff) -> Unit = {},
+    ) {
+        // iOS: a connected row's 去对话 opens its Bot; it never reconnects.
+        candidate.connectedBotId?.takeIf { it.isNotBlank() }?.let {
+            onConnectedBot(it)
+            return
+        }
+        connectNearbyCandidate(candidate, onConnectedBot, onHandoff)
+    }
+
+    private fun connectNearbyCandidate(
+        candidate: DiscoverNearbyCandidate,
+        onConnectedBot: (String) -> Unit,
+        onHandoff: (DeviceConnectHandoff) -> Unit,
     ) = connectCandidate(
         candidate = BotUICandidateDevice(
             id = candidate.id,
@@ -232,7 +259,6 @@ internal class AndroidDeviceDiscoveryWiring(
                     val botId = deviceBotRegistryProvider()?.ensureAndroidTvBot(deviceId, label)
                     if (!botId.isNullOrBlank()) {
                         setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
-                        removeFromNearby(candidate.id)
                         onConnectedBot(botId)
                     } else {
                         setPhase(
@@ -285,7 +311,6 @@ internal class AndroidDeviceDiscoveryWiring(
         if (!botId.isNullOrBlank()) {
             registry.markBoardConnected(candidate.name)
             setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
-            removeFromNearby(candidate.id)
             onConnectedBot(botId)
         } else {
             setPhase(candidate.id, BotDeviceConnectPhase.Failed("连接小智Link 失败"))
@@ -334,7 +359,6 @@ internal class AndroidDeviceDiscoveryWiring(
         }
         if (!botId.isNullOrBlank()) {
             setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
-            removeFromNearby(candidate.id)
             onConnectedBot(botId)
         } else {
             clearPhase(candidate.id)
@@ -354,7 +378,8 @@ internal class AndroidDeviceDiscoveryWiring(
                     is BotDeviceConnectPhase.WaitingAuth,
                     -> item.copy(connecting = true, error = null)
                     is BotDeviceConnectPhase.Failed -> item.copy(connecting = false, error = phase.message)
-                    is BotDeviceConnectPhase.Connected -> item.copy(connecting = false, error = null)
+                    is BotDeviceConnectPhase.Connected ->
+                        item.copy(connecting = false, error = null, connectedBotId = phase.botId)
                 }
             }
         }
@@ -369,8 +394,127 @@ internal class AndroidDeviceDiscoveryWiring(
         }
     }
 
-    private fun removeFromNearby(candidateId: String) {
-        _nearbyCandidates.update { list -> list.filterNot { it.id == candidateId } }
+    // ------------------------------------------------------------------
+    // Bound unit actions (iOS `reconnectBoundUnit` / `deleteSingleBoundUnit`)
+    // ------------------------------------------------------------------
+
+    /**
+     * Reconnects only [unit]'s own hardware: a TV checks and re-activates its saved
+     * endpoint, a XiaoZhi board reconnects its own BLE peripheral, a Metalio unit
+     * runs [metalioReconnect] (which returns an error message, or null on success).
+     */
+    fun reconnectBoundUnit(
+        unit: BoundHardwareInstance,
+        metalioReconnect: suspend (BoundHardwareInstance) -> String? = { "Metalio 不可用" },
+    ): Job? {
+        if (unit.botId in _boundUnitState.value.reconnecting) return null
+        _boundUnitState.update {
+            it.copy(reconnecting = it.reconnecting + unit.botId, errors = it.errors - unit.botId)
+        }
+        return scope.launch {
+            val error = try {
+                when (unit.device) {
+                    DiscoverDevice.ANDROID_TV -> reconnectTv(unit)
+                    DiscoverDevice.XIAOZHI_LINK -> reconnectBoard(unit)
+                    DiscoverDevice.METALIO_EINK -> metalioReconnect(unit)
+                    else -> null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Throwable) {
+                err.message?.take(80) ?: "重新连接失败"
+            }
+            _boundUnitState.update {
+                it.copy(
+                    reconnecting = it.reconnecting - unit.botId,
+                    errors = if (error.isNullOrBlank()) it.errors - unit.botId else it.errors + (unit.botId to error),
+                )
+            }
+        }
+    }
+
+    private suspend fun reconnectTv(unit: BoundHardwareInstance): String? {
+        val adbHost = androidAdbHostProvider() ?: return "Android ADB 不可用"
+        val deviceId = deviceBotRegistryProvider()?.androidTvDeviceId(unit.botId)
+        val endpoint = deviceId?.let { adbHost.endpointForDevice(it) }
+            ?: return "找不到这台电视保存的地址，请手动输入 IP / 端口"
+        withContext(Dispatchers.Main.immediate) {
+            adbHost.handle(
+                PdshHostAction.AndroidAdbCheck(
+                    AndroidAdbDraft(enabled = true, host = endpoint.host, port = endpoint.port.toString()),
+                ),
+            )
+        }
+        val deadline = System.currentTimeMillis() + 35_000L
+        while (System.currentTimeMillis() < deadline) {
+            val facts = adbHost.facts.value
+            if (!facts.busy) {
+                if (facts.failed) return facts.status.ifBlank { "连接电视失败" }
+                if (facts.enabled && facts.host == endpoint.host && facts.port == endpoint.port) return null
+            }
+            delay(pollIntervalMs)
+        }
+        return "连接电视超时，请确认电视已允许调试授权"
+    }
+
+    private suspend fun reconnectBoard(unit: BoundHardwareInstance): String? {
+        val boardName = deviceBotRegistryProvider()?.tonoLinkBoardName(unit.botId)
+            ?: unit.hardwareLabel.takeIf { it.isNotBlank() }
+        val failure = "未能连接到小智 Link，请确认设备已通电并靠近手机后重试。"
+        val bleDevices = bleDevicesProvider() ?: return failure
+        val target = bleDevices.facts.value.devices.firstOrNull {
+            boardName != null && it.name.equals(boardName, ignoreCase = true)
+        } ?: return failure
+        withContext(Dispatchers.Main.immediate) {
+            bleDevices.handle(PdshHostAction.BluetoothConnect(target.id))
+        }
+        val deadline = System.currentTimeMillis() + 8_000L
+        while (System.currentTimeMillis() < deadline) {
+            val dev = bleDevices.facts.value.devices.firstOrNull { it.id == target.id }
+            if (dev?.phase == BluetoothDevicePhase.CONNECTED) {
+                deviceBotRegistryProvider()?.markBoardConnected(dev.name)
+                return null
+            }
+            if (dev?.phase == BluetoothDevicePhase.UNAVAILABLE) return dev.state.ifBlank { failure }
+            delay(pollIntervalMs)
+        }
+        return failure
+    }
+
+    /**
+     * Deletes only [unit]'s hardware binding and its dedicated Bot, never a sibling's.
+     * [deleteBot] removes the Bot from the roster; [onLastMetalioRemoved] clears the
+     * saved Metalio host once no Metalio Bot is left (iOS `disconnect(clearingSavedHost: true)`).
+     */
+    fun deleteBoundUnit(
+        unit: BoundHardwareInstance,
+        deleteBot: (String) -> Unit,
+        onLastMetalioRemoved: () -> Unit = {},
+    ) {
+        val registry = deviceBotRegistryProvider()
+        when (unit.device) {
+            DiscoverDevice.ANDROID_TV -> {
+                val deviceId = registry?.androidTvDeviceId(unit.botId)
+                androidAdbHostProvider()?.forgetDeviceEndpoint(deviceId)
+            }
+            DiscoverDevice.XIAOZHI_LINK -> {
+                val boardName = registry?.tonoLinkBoardName(unit.botId)
+                if (boardName != null) {
+                    registry.markBoardDisconnected(boardName)
+                    val ble = bleDevicesProvider()
+                    ble?.facts?.value?.devices
+                        ?.filter { it.name.equals(boardName, ignoreCase = true) }
+                        ?.forEach { ble.handle(PdshHostAction.BluetoothDisconnect(it.id)) }
+                }
+            }
+            else -> Unit
+        }
+        registry?.unbindBot(unit.botId)
+        deleteBot(unit.botId)
+        _boundUnitState.update { it.copy(errors = it.errors - unit.botId) }
+        if (unit.device == DiscoverDevice.METALIO_EINK && registry?.allMetalioBotIds().isNullOrEmpty()) {
+            onLastMetalioRemoved()
+        }
     }
 
     // ------------------------------------------------------------------
@@ -387,6 +531,8 @@ internal class AndroidDeviceDiscoveryWiring(
             .map { it.name.trim().lowercase(Locale.ROOT) }
             .toSet()
 
+        val metalioActive = metalioActiveHostProvider()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val metalioBotCount = registry.allMetalioBotIds().size
         val out = ArrayList<BoundHardwareInstance>()
         for (entry in rosterProvider()) {
             val keys = registry.keys(entry.id)
@@ -427,19 +573,32 @@ internal class AndroidDeviceDiscoveryWiring(
                 }
                 registry.isMetalioBot(entry.id) -> {
                     val key = keys.firstOrNull { DeviceBotKey.isMetalioKey(it) } ?: DeviceBotKey.METALIO
+                    val deviceId = registry.metalioDeviceId(entry.id).orEmpty()
+                    // iOS `isDeviceOnline`: the live session is this unit when it is the
+                    // only Metalio Bot, or when the live host names this unit's device.
+                    val online = metalioActive.isNotEmpty() && (
+                        metalioBotCount == 1 ||
+                            (deviceId.isNotBlank() && metalioActive.contains(deviceId.lowercase(Locale.ROOT)))
+                        )
                     out += BoundHardwareInstance(
                         device = DiscoverDevice.METALIO_EINK,
                         deviceKey = key,
                         botId = entry.id,
                         displayName = entry.name,
-                        hardwareLabel = registry.metalioDeviceId(entry.id).orEmpty(),
-                        online = false,
+                        hardwareLabel = deviceId,
+                        online = online,
                         detailSummary = registry.metalioDeviceId(entry.id).orEmpty(),
                     )
                 }
             }
         }
-        return out
+        val unitState = _boundUnitState.value
+        return out.map { unit ->
+            unit.copy(
+                reconnecting = unit.botId in unitState.reconnecting,
+                reconnectError = unitState.errors[unit.botId],
+            )
+        }
     }
 
     private fun adbHostProvider(): AndroidAdbHost? = androidAdbHostProvider()

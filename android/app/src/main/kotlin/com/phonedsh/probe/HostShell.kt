@@ -876,6 +876,7 @@ internal fun HostShell(
             androidAdbHostProvider = { androidAdb },
             bleDevicesProvider = { bleDevices },
             lanDiscoveryProvider = { lanDiscovery },
+            metalioActiveHostProvider = { engine.metalioController?.state?.value?.activeHost },
         )
     }
     val lanFacts by lanDiscovery.facts.collectAsState()
@@ -953,7 +954,32 @@ internal fun HostShell(
     val nav: PdshNavState = hostBack.nav
     val discoverNearbyCandidates by deviceDiscoveryWiring.nearbyCandidates.collectAsState()
     val discoverNearbyScanning by deviceDiscoveryWiring.nearbyScanning.collectAsState()
-    val discoverBoundUnits = deviceDiscoveryWiring.boundUnits()
+    // Read so a reconnect/delete or a Metalio session change re-projects the bound rows.
+    val discoverBoundUnitState by deviceDiscoveryWiring.boundUnitState.collectAsState()
+    val idleMetalioState = remember {
+        kotlinx.coroutines.flow.MutableStateFlow(com.phonedsh.probe.metalio.MetalioTransferUiState())
+    }
+    val discoverMetalioState by (engine.metalioController?.state ?: idleMetalioState).collectAsState()
+    val discoverBoundUnits = remember(discoverBoundUnitState, discoverMetalioState.activeHost, botPlatform?.roster) {
+        deviceDiscoveryWiring.boundUnits()
+    }
+    // Metalio pairing started from 发现 › Metalio (iOS pairs on the category page itself).
+    var discoverMetalioPairingHost by remember { mutableStateOf<String?>(null) }
+    val discoverMetalioPairingStatus = discoverMetalioPairingStatus(
+        pairingHost = discoverMetalioPairingHost,
+        awaitingDevice = discoverMetalioState.activePairing != null,
+        languageId = preferences.language.id,
+    )
+    LaunchedEffect(discoverMetalioPairingHost, discoverMetalioState.connecting, discoverMetalioState.activePairing, discoverMetalioState.errorText) {
+        val host = discoverMetalioPairingHost ?: return@LaunchedEffect
+        if (!discoverMetalioState.connecting && discoverMetalioState.activePairing == null &&
+            discoverMetalioState.errorText.isNotBlank()
+        ) {
+            notice = discoverMetalioState.errorText
+            discoverMetalioPairingHost = null
+        }
+        host
+    }
     LaunchedEffect(nav.current == PdshRoute.Discover) {
         if (nav.current == PdshRoute.Discover) {
             deviceDiscoveryWiring.startDiscoverNearbyScan()
@@ -2263,7 +2289,7 @@ internal fun HostShell(
                                         is com.phonedsh.probe.bot.AndroidDeviceDiscoveryWiring.DeviceConnectHandoff.OpenMetalioLanConnect ->
                                             metalioConnectOpen = true
                                         is com.phonedsh.probe.bot.AndroidDeviceDiscoveryWiring.DeviceConnectHandoff.OpenConnectionPage ->
-                                            navigateFromDrawer(PdshRoute.AndroidAdb)
+                                            navigateFromDrawer(discoverHandoffRoute(handoff.candidate.category))
                                     }
                                 },
                             )
@@ -2271,6 +2297,55 @@ internal fun HostShell(
                         discoverBoundUnits = discoverBoundUnits,
                         onOpenBoundDiscoverBot = { unit ->
                             engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(unit.botId))
+                        },
+                        onReconnectBoundDiscoverDevice = { unit ->
+                            deviceDiscoveryWiring.reconnectBoundUnit(unit) { target ->
+                                val controller = engine.metalioController ?: return@reconnectBoundUnit "Metalio 不可用"
+                                val state = controller.state.value
+                                val device = state.boundDevices.firstOrNull { dev ->
+                                    target.hardwareLabel.isNotBlank() &&
+                                        (dev.host.contains(target.hardwareLabel, ignoreCase = true) ||
+                                            dev.url?.contains(target.hardwareLabel, ignoreCase = true) == true)
+                                } ?: state.boundDevices.firstOrNull()
+                                val raw = device?.url ?: device?.host ?: state.lastHost.ifBlank { null }
+                                    ?: return@reconnectBoundUnit "找不到这台墨水屏的地址，请手动输入地址"
+                                controller.connect(raw).exceptionOrNull()?.let { it.message ?: "连接墨水屏失败" }
+                            }
+                        },
+                        onDeleteBoundDiscoverDevice = { unit ->
+                            deviceDiscoveryWiring.deleteBoundUnit(
+                                unit = unit,
+                                deleteBot = { id -> engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Delete(id)) },
+                                onLastMetalioRemoved = { engine.metalioController?.disconnect(clearSavedHost = true) },
+                            )
+                        },
+                        onDisconnectBoundDiscoverDevice = { engine.metalioController?.disconnect(clearSavedHost = false) },
+                        onPairDiscoverMetalio = { candidate ->
+                            val controller = engine.metalioController
+                            val host = candidate.address?.trim().orEmpty()
+                            if (controller == null || host.isEmpty()) {
+                                metalioConnectOpen = true
+                            } else {
+                                discoverMetalioPairingHost = host
+                                controller.startLanPairing(
+                                    host = host,
+                                    port = candidate.port ?: 443,
+                                    onApproved = { snap ->
+                                        providerProbeScope.launch {
+                                            discoverMetalioPairingHost = null
+                                            val title = controller.state.value.deviceTitle.ifBlank { candidate.name }
+                                            if (engine.ensureAndSelectMetalioBot(host = snap.host, label = title)) {
+                                                selectHomeTab(HomeTab.BOT)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        },
+                        discoverMetalioPairingStatus = discoverMetalioPairingStatus,
+                        onCancelDiscoverMetalioPairing = {
+                            discoverMetalioPairingHost = null
+                            engine.metalioController?.cancelLanPairing()
                         },
                         onOpenMetalioConnect = { metalioConnectOpen = true },
                         lostSendsBanner = {
@@ -3794,4 +3869,33 @@ private fun MailSendConfirmDialog(
         confirmButton = { androidx.compose.material3.TextButton(onClick = { onAnswer(true) }) { androidx.compose.material3.Text("发送") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { onAnswer(false) }) { androidx.compose.material3.Text("取消") } },
     )
+}
+
+/**
+ * Where a 发现 candidate that needs its own page goes (iOS `DeviceConnectRoute`):
+ * a LAN MCP server opens MCP settings, a BLE peripheral the Bluetooth list, the
+ * rest (TV without an address) the Android ADB page.
+ */
+internal fun discoverHandoffRoute(category: String): PdshRoute = when (category.trim().lowercase()) {
+    "lan" -> PdshRoute.Mcp
+    "ble", "board" -> PdshRoute.Bluetooth
+    else -> PdshRoute.AndroidAdb
+}
+
+/** The 发现 › Metalio pairing card's line (iOS `pairingStatusText`); `null` hides the card. */
+internal fun discoverMetalioPairingStatus(
+    pairingHost: String?,
+    awaitingDevice: Boolean,
+    languageId: String?,
+): String? {
+    if (pairingHost.isNullOrBlank()) return null
+    return if (awaitingDevice) {
+        com.phonedsh.ui.UiStrings.settingsNativeText(
+            languageId,
+            "请在墨水屏上点「允许」完成配对",
+            "Tap Allow on the Metalio screen to finish pairing",
+        )
+    } else {
+        com.phonedsh.ui.UiStrings.settingsNativeText(languageId, "正在发起配对…", "Starting pairing…")
+    }
 }

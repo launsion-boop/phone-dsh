@@ -204,6 +204,10 @@ private fun BotChoiceCardView(
                                 color = if (choice.danger) tokens.colors.pageDanger
                                 else tokens.colors.textPrimary,
                             ),
+                            // A suggested next step is one line cut with "…"; the
+                            // row's contentDescription keeps the full text.
+                            maxLines = if (isSteps) 1 else Int.MAX_VALUE,
+                            overflow = if (isSteps) TextOverflow.Ellipsis else TextOverflow.Clip,
                         )
                         if (!isSteps && choice.description != null && choice.description.isNotEmpty()) {
                             BasicText(

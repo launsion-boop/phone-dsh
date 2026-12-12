@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.phonedsh.bot.rows.BotActionResult
@@ -210,6 +211,18 @@ class BotChatPageTest {
         compose.onNodeWithTag(BotChatTags.choiceOption("pr")).performClick()
         compose.waitForIdle()
         assertEquals("pr", harness.driver.performed.single().optionID)
+    }
+
+    @Test
+    fun `a suggested next step is laid out on one line with an ellipsis`() {
+        show(harness("steps"))
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText("查看验收结果").performSemanticsAction(
+            androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult,
+        ) { it(layouts) }
+        val input = layouts.single().layoutInput
+        assertEquals(1, input.maxLines)
+        assertEquals(androidx.compose.ui.text.style.TextOverflow.Ellipsis, input.overflow)
     }
 
     @Test

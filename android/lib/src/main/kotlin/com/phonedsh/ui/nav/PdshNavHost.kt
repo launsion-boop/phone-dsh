@@ -75,6 +75,7 @@ import com.phonedsh.ui.page.AutomationLocalState
 import com.phonedsh.ui.page.AutomationScreenState
 import com.phonedsh.ui.page.AutomationUiEvent
 import com.phonedsh.ui.page.ChatPage
+import com.phonedsh.ui.page.withBoundUnits
 import com.phonedsh.ui.page.ChatSubagentEntry
 import com.phonedsh.ui.surface.MarkdownImageSource
 import com.phonedsh.ui.page.ConfigurationLocalState
@@ -624,6 +625,12 @@ public fun PdshNavHost(
     onReconnectBoundDiscoverDevice: ((com.phonedsh.ui.page.BoundHardwareInstance) -> Unit)? = null,
     onDeleteBoundDiscoverDevice: ((com.phonedsh.ui.page.BoundHardwareInstance) -> Unit)? = null,
     onOpenMetalioConnect: (() -> Unit)? = null,
+    /** Metalio 断开 on a bound row: drop the live session, keep the saved host. */
+    onDisconnectBoundDiscoverDevice: ((com.phonedsh.ui.page.BoundHardwareInstance) -> Unit)? = null,
+    /** Metalio category page 配对连接: on-device 允许 pairing without leaving 发现. */
+    onPairDiscoverMetalio: ((com.phonedsh.ui.page.DiscoverNearbyCandidate) -> Unit)? = null,
+    discoverMetalioPairingStatus: String? = null,
+    onCancelDiscoverMetalioPairing: (() -> Unit)? = null,
     botDeviceBoundBotIds: Map<String, String> = emptyMap(),
     botDeviceRescanningCardIds: Set<String> = emptySet(),
     onBotConnectCandidate: ((rowId: String, candidate: com.phonedsh.ui.bot.state.BotUICandidateDevice) -> Unit)? = null,
@@ -991,7 +998,7 @@ public fun PdshNavHost(
                     connectedComputerValue = connectedComputerValue,
                     androidAdb = facts.androidAdb,
                     sshConnections = facts.ssh.connections,
-                ),
+                ).withBoundUnits(discoverBoundUnits),
                 onOpenDevice = { device ->
                     when (device) {
                         com.phonedsh.ui.page.DiscoverDevice.XIAOZHI_LINK,
@@ -1009,7 +1016,16 @@ public fun PdshNavHost(
                 // actions the standalone AndroidADBSettingsPage uses.
                 androidAdbActions = com.phonedsh.ui.page.AndroidAdbInlineActions(
                     onScan = { onHostAction(PdshHostAction.AndroidAdbScan) },
-                    onConnect = { candidate -> onHostAction(PdshHostAction.AndroidAdbConnect(candidate)) },
+                    // Through the discovery connect when the host has one, so a TV
+                    // connected here gets its own Bot like iOS `discovery.connect`.
+                    onConnect = { candidate ->
+                        val connect = onConnectDiscoverNearby
+                        if (connect != null) {
+                            connect(com.phonedsh.ui.page.discoverCandidateForAdb(candidate))
+                        } else {
+                            onHostAction(PdshHostAction.AndroidAdbConnect(candidate))
+                        }
+                    },
                     onCancelConnection = { onHostAction(PdshHostAction.AndroidAdbCancelConnect) },
                     onSave = { onHostAction(PdshHostAction.AndroidAdbSave(it)) },
                     onCheck = { onHostAction(PdshHostAction.AndroidAdbCheck(it)) },
@@ -1020,6 +1036,26 @@ public fun PdshNavHost(
                 nearbyScanning = discoverNearbyScanning,
                 onNearbyRescan = onStartDiscoverNearbyScan,
                 onConnectNearby = onConnectDiscoverNearby,
+                boundUnits = discoverBoundUnits,
+                onOpenBoundBot = onOpenBoundDiscoverBot,
+                onReconnectBoundUnit = onReconnectBoundDiscoverDevice,
+                onDeleteBoundUnit = onDeleteBoundDiscoverDevice,
+                onDisconnectBoundUnit = onDisconnectBoundDiscoverDevice,
+                // Footer rows of the multi-hardware pages (TV's manual entry is inline).
+                onDiscoverSecondary = { device ->
+                    when (device) {
+                        com.phonedsh.ui.page.DiscoverDevice.XIAOZHI_LINK -> onNavigate(PdshRoute.Bluetooth)
+                        com.phonedsh.ui.page.DiscoverDevice.METALIO_EINK -> onOpenMetalioConnect?.invoke()
+                        com.phonedsh.ui.page.DiscoverDevice.ANDROID_TV -> onNavigate(PdshRoute.AndroidAdb)
+                        else -> Unit
+                    }
+                },
+                onPairMetalioNearby = onPairDiscoverMetalio,
+                metalioPairingStatus = discoverMetalioPairingStatus,
+                onCancelMetalioPairing = onCancelDiscoverMetalioPairing,
+                onDeleteDevice = { device ->
+                    if (device == com.phonedsh.ui.page.DiscoverDevice.COMPUTER) onPcUnpair()
+                },
             )
             is PdshRoute.MailConnector -> com.phonedsh.ui.page.MailConnectorPage(
                 providerId = route.providerId,

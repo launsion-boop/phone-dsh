@@ -513,6 +513,8 @@ struct BotCardRow<Leading: View, Trailing: View>: View {
     var detail: String?
     var labelInk: Color = HomeSpec.textPrimary
     var strikethrough = false
+    /// `true` keeps the label on one line, cut with "…" (suggested next steps).
+    var singleLineLabel = false
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
 
@@ -524,7 +526,9 @@ struct BotCardRow<Leading: View, Trailing: View>: View {
                     .botCardRow()
                     .foregroundStyle(labelInk)
                     .strikethrough(strikethrough)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(singleLineLabel ? 1 : nil)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: !singleLineLabel)
                 if let detail, !detail.isEmpty {
                     Text(detail)
                         .botCardMeta()

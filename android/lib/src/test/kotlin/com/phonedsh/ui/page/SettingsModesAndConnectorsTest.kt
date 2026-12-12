@@ -401,7 +401,7 @@ class SettingsModesAndConnectorsTest {
                 )
             }
         }
-        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "xiaozhi_link").performClick()
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "bluetooth_peripherals").performClick()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_ROOT).assertIsDisplayed()
         compose.onNodeWithTag(ConnectorsPageTags.SHEET).assertDoesNotExist()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY).performClick()
@@ -435,12 +435,12 @@ class SettingsModesAndConnectorsTest {
             }
         }
         // Enter XiaoZhi Link guide -> the 1-hardware-1-Bot category page scans inline
-        // (`附近的设备`) and offers the fresh-connect primary action; system back returns
-        // to the Devices tab without exiting the host.
+        // (`附近的设备`) with no primary action (iOS `multiHardwareSections`); system back
+        // returns to the Devices tab without exiting the host.
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "xiaozhi_link").performClick()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_ROOT).assertIsDisplayed()
         compose.onNodeWithTag(ConnectorsPageTags.NEARBY_SECTION).assertIsDisplayed()
-        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY).assertIsDisplayed()
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY).assertDoesNotExist()
         compose.runOnUiThread { requireNotNull(backDispatcher).onBackPressed() }
         compose.waitForIdle()
         assertEquals("system back must return from guide to Discover Devices without exiting host", 0, hostBacks)
