@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,6 +91,27 @@ internal class AndroidDeviceDiscoveryWiring(
         nearbyScanJob?.cancel()
         _nearbyScanning.value = true
         nearbyScanJob = scope.launch {
+            // Each scan ends after its timeout; scan again while 发现 is open so a
+            // device switched on later still shows up (iOS auto re-scan, 18 s).
+            var first = true
+            while (isActive) {
+                if (!first) {
+                    delay(NEARBY_RESCAN_MS)
+                    val busy = _connectPhases.value.values.any {
+                        it is BotDeviceConnectPhase.Connecting || it is BotDeviceConnectPhase.WaitingAuth
+                    }
+                    if (busy) continue
+                }
+                val keep = !first
+                first = false
+                scanNearbyOnce(keepOnFailure = keep)
+            }
+        }
+    }
+
+    private suspend fun scanNearbyOnce(keepOnFailure: Boolean) {
+        _nearbyScanning.value = true
+        run {
             try {
                 val request = BotDeviceDiscoveryRequest(
                     categories = BotDeviceDiscoveryRequest.DEFAULT_CATEGORIES,
@@ -117,7 +139,7 @@ internal class AndroidDeviceDiscoveryWiring(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (err: Throwable) {
-                _nearbyCandidates.value = emptyList()
+                if (!keepOnFailure) _nearbyCandidates.value = emptyList()
             } finally {
                 _nearbyScanning.value = false
             }
@@ -424,13 +446,34 @@ internal class AndroidDeviceDiscoveryWiring(
             } catch (err: Throwable) {
                 err.message?.take(80) ?: "重新连接失败"
             }
+            // The row shows what to check in plain words; the raw reason goes to the log.
+            val shown = error?.takeIf { it.isNotBlank() }?.let { raw ->
+                android.util.Log.w("pdsh.discover", "reconnect ${unit.device} failed: $raw")
+                plainReconnectError(unit.device, raw)
+            }
             _boundUnitState.update {
                 it.copy(
                     reconnecting = it.reconnecting - unit.botId,
-                    errors = if (error.isNullOrBlank()) it.errors - unit.botId else it.errors + (unit.botId to error),
+                    errors = if (shown == null) it.errors - unit.botId else it.errors + (unit.botId to shown),
                 )
             }
         }
+    }
+
+    private fun plainReconnectError(device: DiscoverDevice, raw: String): String = when (device) {
+        DiscoverDevice.ANDROID_TV -> "没连上电视，请确认电视已开机、和手机在同一 Wi‑Fi，并开着无线调试。"
+        DiscoverDevice.XIAOZHI_LINK -> "没连上小智，请确认它已开机并靠近手机。"
+        DiscoverDevice.METALIO_EINK -> {
+            val r = raw.lowercase()
+            if ("配对" in raw || "授权" in raw || "unauthor" in r || "401" in r || "pin" in r) {
+                "需要重新配对，请在墨水屏上点允许。"
+            } else if ("忙" in raw || "busy" in r) {
+                "墨水屏正忙，稍后再试。"
+            } else {
+                "没连上墨水屏，请确认它已开机，并和手机在同一 Wi‑Fi。"
+            }
+        }
+        else -> "没连上设备，请确认它已开机并靠近手机。"
     }
 
     private suspend fun reconnectTv(unit: BoundHardwareInstance): String? {
@@ -604,6 +647,8 @@ internal class AndroidDeviceDiscoveryWiring(
     private fun adbHostProvider(): AndroidAdbHost? = androidAdbHostProvider()
 
     companion object {
+        /** iOS `ConnectorsPage.startAutoRescan`: 18 s between scans while 发现 is open. */
+        private const val NEARBY_RESCAN_MS: Long = 18_000
         internal fun isMetalioLanCandidate(name: String, host: String?, urlOrId: String): Boolean {
             val lowerName = name.trim().lowercase(Locale.ROOT)
             val lowerHost = host?.trim()?.lowercase(Locale.ROOT).orEmpty()

@@ -76,6 +76,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -987,6 +988,12 @@ internal fun HostShell(
             deviceDiscoveryWiring.stopDiscoverNearbyScan()
         }
     }
+    // 我的 stays composed under the chat, so a swipe reveal shows the old
+    // balance unless it is read again here (iOS `NativeShell` panelState).
+    val meShowing = hostBack.revealedSide == com.phonedsh.ui.nav.PdshRevealSide.RIGHT
+    LaunchedEffect(meShowing) {
+        if (meShowing) tonoAccount.refreshBalance()
+    }
     LaunchedEffect(botStatus) {
         if (botStatus == BotPlatformStatus.UNAVAILABLE) {
             hostBack = hostBack.fallbackFromUnavailableBot()
@@ -1765,6 +1772,12 @@ internal fun HostShell(
         val creditsNotice = tonoAccountFacts.creditsNotice
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Box(Modifier.fillMaxSize().background(tokens.colors.selector)) {
+            // The one toast (results of save / test / set default), above every page.
+            com.phonedsh.ui.surface.PdshToastHost(
+                Modifier
+                    .zIndex(TOAST_Z_INDEX)
+                    .windowInsetsPadding(WindowInsets.statusBars),
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2476,6 +2489,12 @@ internal fun HostShell(
                             } else if (action is PdshHostAction.GitHubConnector) {
                                 githubConnector.setLanguage(preferences.language.id)
                                 githubConnector.handle(action.action)
+                            } else if (action is PdshHostAction.OpenModelService) {
+                                voiceFacts = voiceFacts.copy(
+                                    requestedKind = action.kind,
+                                    requestNonce = voiceFacts.requestNonce + 1,
+                                )
+                                pushRoute(PdshRoute.ModelProvider)
                             } else if (action.wire.startsWith("tonoAccount.")) {
                                 // The page owns its status line; no host note.
                                 tonoAccount.handle(action)
@@ -3554,6 +3573,8 @@ private fun actionLabel(action: PdshHostAction): String = when (action) {
     is PdshHostAction.TonoAccountSetCloudTasks -> "云端任务开关"
     PdshHostAction.TonoAccountClaimCredits -> "领取积分"
     PdshHostAction.TonoAccountDismissCreditsNotice -> "关闭积分提示"
+    is PdshHostAction.TonoAccountLoadActivity -> "读取明细"
+    is PdshHostAction.OpenModelService -> "打开模型服务"
     is PdshHostAction.SaveMcpServer -> "保存 MCP 服务器"
     is PdshHostAction.DeleteMcpServer -> "删除 MCP 服务器"
     PdshHostAction.WriteDiagnosticsExport -> "写入诊断报告"
@@ -3899,3 +3920,6 @@ internal fun discoverMetalioPairingStatus(
         com.phonedsh.ui.UiStrings.settingsNativeText(languageId, "正在发起配对…", "Starting pairing…")
     }
 }
+
+/** The toast draws over the shell's page column. */
+private const val TOAST_Z_INDEX: Float = 10f

@@ -148,7 +148,8 @@ class DiscoverDeviceFlowWiringTest {
         wiring.reconnectBoundUnit(unit) { "墨水屏不在线" }!!.join()
         val after = wiring.boundUnits().single { it.botId == bot }
         assertFalse(after.reconnecting)
-        assertEquals("墨水屏不在线", after.reconnectError)
+        // The row says what to check in plain words, not the raw reason.
+        assertEquals("没连上墨水屏，请确认它已开机，并和手机在同一 Wi‑Fi。", after.reconnectError)
 
         wiring.reconnectBoundUnit(after) { null }!!.join()
         assertNull(wiring.boundUnits().single { it.botId == bot }.reconnectError)

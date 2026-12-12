@@ -637,6 +637,16 @@ public sealed interface PdshHostAction {
         override val wire: String = "tonoAccount.claimCredits"
     }
 
+    /** 账户与用量 › 明细: read wallet changes and usage again (`more` = older records). */
+    public data class TonoAccountLoadActivity(public val more: Boolean) : PdshHostAction {
+        override val wire: String = "tonoAccount.activity"
+    }
+
+    /** Open 模型服务 on [kind] (明细 › 配置模型). */
+    public data class OpenModelService(public val kind: com.phonedsh.ui.page.ModelServiceKind) : PdshHostAction {
+        override val wire: String = "modelService.open"
+    }
+
     /** The credits notice (§11) was dismissed. */
     public data object TonoAccountDismissCreditsNotice : PdshHostAction {
         override val wire: String = "tonoAccount.dismissCreditsNotice"

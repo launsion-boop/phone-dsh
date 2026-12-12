@@ -68,25 +68,28 @@ class SettingsModesAndConnectorsTest {
         scrollTo(row("me.schedules"))
         compose.onNodeWithTag(row("me.schedules")).performClick()
         compose.onNodeWithText("3").assertIsDisplayed()
-        scrollTo(row("me.generalDisplay"))
-        compose.onNodeWithTag(row("me.generalDisplay")).performClick()
+        // 通用与显示 and 插件与工具 live in 更多设置; 设备 sits on 我的.
+        compose.onNodeWithTag(row("me.generalDisplay")).assertDoesNotExist()
+        compose.onNodeWithTag(row("me.pluginsTools")).assertDoesNotExist()
+        scrollTo(row("me.devices"))
+        compose.onNodeWithTag(row("me.devices")).performClick()
         scrollTo(row("me.moreSettings"))
         compose.onNodeWithTag(row("me.moreSettings")).performClick()
         assertEquals(
             listOf(
                 SettingsDestination.MODEL_PROVIDER,
                 SettingsDestination.SCHEDULES,
-                SettingsDestination.GENERAL_DISPLAY,
+                SettingsDestination.DEVICES,
                 SettingsDestination.MORE_SETTINGS,
             ),
             opened,
         )
-        // 我的 keeps six core entries; the rest live in 更多设置.
-        listOf("me.pluginsTools", "me.phonePermissions").forEach { id ->
+        // 我的 keeps the daily entries (iOS order); the rest live in 更多设置.
+        listOf("me.phonePermissions", "me.devices", "me.builtInBrowser", "me.meetingRecording", "me.folders").forEach { id ->
             scrollTo(row(id))
             compose.onNodeWithTag(row(id)).assertIsDisplayed()
         }
-        listOf("me.about", "me.agentPresets", "me.builtInBrowser", "me.meetingRecording", "me.archivedSessions", "me.tonoAccount")
+        listOf("me.about", "me.agentPresets", "me.pluginsTools", "me.generalDisplay", "me.archivedSessions", "me.tonoAccount")
             .forEach { id -> compose.onNodeWithTag(row(id)).assertDoesNotExist() }
         // The sheet-only untagged group id still belongs to SHEET / MORE, not TAB.
         compose.onNodeWithTag(UiPageTags.SETTINGS_INDEX_GROUP_PREFIX + "modelsAgents").assertDoesNotExist()

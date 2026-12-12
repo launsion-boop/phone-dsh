@@ -20,6 +20,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -536,6 +537,7 @@ public object ConnectorsPageTags {
     public const val BOUND_RECONNECT_PREFIX: String = "pdsh.connectors.bound.reconnect."
     public const val BOUND_OPEN_BOT_PREFIX: String = "pdsh.connectors.bound.openBot."
     public const val BOUND_DELETE_PREFIX: String = "pdsh.connectors.bound.delete."
+    public const val BOUND_MENU_PREFIX: String = "pdsh.connectors.bound.menu."
     public const val BOUND_DELETE_CONFIRM: String = "pdsh.connectors.bound.deleteConfirm"
     public const val DEVICE_GUIDE_SECONDARY: String = "pdsh.connectors.deviceGuide.secondary"
     public const val DEVICE_GUIDE_TOGGLE: String = "pdsh.connectors.deviceGuide.toggle"
@@ -1128,8 +1130,6 @@ internal fun multiHardwareFooterLabel(
     hasBoundUnits: Boolean,
     languageId: String?,
 ): String? = when (device) {
-    DiscoverDevice.METALIO_EINK -> UiStrings.settingsNativeText(languageId, "手动输入地址", "Enter address manually")
-    DiscoverDevice.ANDROID_TV -> UiStrings.settingsNativeText(languageId, "手动输入 IP / 端口", "Enter IP / port manually")
     DiscoverDevice.XIAOZHI_LINK -> if (hasBoundUnits) {
         UiStrings.settingsNativeText(languageId, "蓝牙与控制设置", "Bluetooth & device controls")
     } else {
@@ -1463,20 +1463,10 @@ private fun DiscoverDeviceGuideView(
                     item(key = "steps") {
                         Column {
                             SettingsSectionLabel(
-                                title = UiStrings.settingsNativeText(languageId, "如何接入与连接", "How to onboard & connect"),
+                                title = UiStrings.settingsNativeText(languageId, "接入指引", "Setup guide"),
                             )
                             SettingsGroupCard {
                                 DiscoverGuideStepsList(device = device, languageId = languageId)
-                            }
-                        }
-                    }
-                    item(key = "tips") {
-                        Column {
-                            SettingsSectionLabel(
-                                title = UiStrings.settingsNativeText(languageId, "连接提示", "Connection tips"),
-                            )
-                            SettingsGroupCard {
-                                DiscoverGuideTipsList(device = device, languageId = languageId)
                             }
                         }
                     }
@@ -1622,7 +1612,7 @@ private fun DiscoverDeleteConfirm(
     )
 }
 
-/** iOS `DisclosureGroup("查看接入指引")`: the numbered steps, collapsed until tapped. */
+/** iOS `guideSection`: 接入指引 with the numbered step titles, always shown. */
 @Composable
 private fun DiscoverGuideDisclosure(
     device: DiscoverDevice,
@@ -1630,27 +1620,20 @@ private fun DiscoverGuideDisclosure(
     languageId: String?,
     onToggle: () -> Unit,
 ) {
+    // 接入指引 is always open (iOS `guideSection`); expanded/onToggle are kept
+    // for the callers but no longer fold it.
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        BasicText(
+            text = UiStrings.settingsNativeText(languageId, "接入指引", "Setup guide"),
+            style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, fontWeight = FontWeight.Medium, color = tokens.colors.textPlaceholder),
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onToggle)
                 .testTag(ConnectorsPageTags.DEVICE_GUIDE_TOGGLE)
                 .padding(horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicText(
-                text = UiStrings.settingsNativeText(languageId, "查看接入指引", "View setup guide"),
-                style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textSecondary),
-                modifier = Modifier.weight(1f),
-            )
-            SettingsChevron(tint = tokens.colors.iconMuted)
-        }
-        if (expanded) {
-            DiscoverGuideStepsList(device = device, languageId = languageId)
-        }
+        )
+        DiscoverGuideStepsList(device = device, languageId = languageId)
     }
 }
 
@@ -2290,6 +2273,7 @@ private fun DiscoverNearbyDevicesSection(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DiscoverBoundHardwareSection(
     instances: List<BoundHardwareInstance>,
@@ -2324,9 +2308,16 @@ private fun DiscoverBoundHardwareSection(
         SettingsGroupCard {
             Column(modifier = Modifier.fillMaxWidth()) {
                 instances.forEachIndexed { index, instance ->
+                    // iOS `boundUnitRow`: one line — icon, name, status — with 对话
+                    // (重连 when offline) on the right; the rest is a long-press menu.
+                    var menuOpen by remember(instance.botId) { mutableStateOf(false) }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = { if (instance.online) onOpenBot?.invoke(instance) },
+                                onLongClick = { menuOpen = true },
+                            )
                             .testTag(ConnectorsPageTags.BOUND_ROW_PREFIX + instance.botId)
                             .padding(horizontal = inset, vertical = DiscoverMetrics.compactRowPaddingV),
                         verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.boundRowSpacing),
@@ -2337,115 +2328,96 @@ private fun DiscoverBoundHardwareSection(
                             horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
                         ) {
                             DiscoverDeviceIcon(device = instance.device, size = DiscoverMetrics.boundIconSize)
-                            Column(
+                            BasicText(
+                                text = instance.displayName,
+                                style = type.body.copy(
+                                    fontSize = DiscoverMetrics.bodyTextSize,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = tokens.colors.textPrimary,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.statusDotGap),
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.titleSubtitleGap),
                             ) {
-                                BasicText(
-                                    text = instance.displayName,
-                                    style = type.body.copy(
-                                        fontSize = DiscoverMetrics.bodyTextSize,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = tokens.colors.textPrimary,
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                Box(
+                                    modifier = Modifier
+                                        .size(DiscoverMetrics.boundStatusDotSize)
+                                        .clip(CircleShape)
+                                        .background(if (instance.online) tokens.colors.success else tokens.colors.warning),
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.statusDotGap),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(DiscoverMetrics.boundStatusDotSize)
-                                            .clip(CircleShape)
-                                            .background(if (instance.online) tokens.colors.success else tokens.colors.warning),
-                                    )
-                                    val statusLabel = when {
+                                BasicText(
+                                    text = when {
                                         instance.online -> UiStrings.settingsNativeText(languageId, "已连接", "Connected")
                                         instance.reconnecting -> UiStrings.settingsNativeText(languageId, "正在重新连接…", "Reconnecting…")
                                         else -> UiStrings.settingsNativeText(languageId, "已离线", "Offline")
-                                    }
-                                    val cleanDetail = sanitizeBoundHardwareDetail(instance.detailSummary)
-                                        .ifBlank { sanitizeBoundHardwareDetail(instance.hardwareLabel) }
-                                        .takeUnless { it.equals(instance.displayName, ignoreCase = true) }
-                                        .orEmpty()
-                                    val subtitle = listOf(statusLabel, cleanDetail)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" · ")
-                                    BasicText(
-                                        text = subtitle,
-                                        style = type.caption.copy(
-                                            fontSize = DiscoverMetrics.smallTextSize,
-                                            color = tokens.colors.textSecondary,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-
-                        // iOS `boundUnitRow` actions: 打开对话 · 断开 (Metalio online) ·
-                        // 重新连接 (offline) · TV remote · delete.
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.buttonGap),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (onOpenBot != null) {
-                                BoundActionButton(
-                                    label = UiStrings.settingsNativeText(languageId, "打开对话", "Open chat"),
-                                    background = tokens.colors.userBubble,
-                                    ink = tokens.colors.textPrimary,
-                                    onClick = { onOpenBot(instance) },
-                                    tag = ConnectorsPageTags.BOUND_OPEN_BOT_PREFIX + instance.botId,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (instance.device == DiscoverDevice.METALIO_EINK && instance.online && onDisconnect != null) {
-                                BoundActionButton(
-                                    label = UiStrings.settingsNativeText(languageId, "断开", "Disconnect"),
-                                    background = tokens.colors.warning.copy(alpha = 0.12f),
-                                    ink = tokens.colors.warning,
-                                    onClick = { onDisconnect(instance) },
-                                    tag = ConnectorsPageTags.BOUND_DISCONNECT_PREFIX + instance.botId,
+                                    },
+                                    style = type.caption.copy(fontSize = DiscoverMetrics.smallTextSize, color = tokens.colors.textSecondary),
+                                    maxLines = 1,
                                 )
                             }
                             if (!instance.online && onReconnect != null) {
                                 BoundActionButton(
                                     label = if (instance.reconnecting) {
-                                        UiStrings.settingsNativeText(languageId, "正在重新连接…", "Reconnecting…")
+                                        UiStrings.settingsNativeText(languageId, "连接中…", "Connecting…")
                                     } else {
-                                        UiStrings.settingsNativeText(languageId, "重新连接", "Reconnect")
+                                        UiStrings.settingsNativeText(languageId, "重连", "Reconnect")
                                     },
                                     background = tokens.colors.primaryButton,
                                     ink = tokens.colors.primaryButtonInk,
                                     enabled = !instance.reconnecting,
                                     onClick = { onReconnect(instance) },
                                     tag = ConnectorsPageTags.BOUND_RECONNECT_PREFIX + instance.botId,
-                                    modifier = Modifier.weight(1f),
                                 )
+                            } else if (onOpenBot != null) {
+                                BoundActionButton(
+                                    label = UiStrings.settingsNativeText(languageId, "对话", "Chat"),
+                                    background = tokens.colors.userBubble,
+                                    ink = tokens.colors.textPrimary,
+                                    onClick = { onOpenBot(instance) },
+                                    tag = ConnectorsPageTags.BOUND_OPEN_BOT_PREFIX + instance.botId,
+                                )
+                            }
+                        }
+                        com.phonedsh.ui.theme.PdshDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            val itemColors = com.phonedsh.ui.theme.pdshMenuItemColors(tokens)
+                            @Composable
+                            fun item(label: String, tag: String, danger: Boolean = false, action: () -> Unit) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = {
+                                        androidx.compose.material3.Text(
+                                            label,
+                                            color = if (danger) tokens.colors.danger else tokens.colors.textPrimary,
+                                        )
+                                    },
+                                    colors = itemColors,
+                                    onClick = { menuOpen = false; action() },
+                                    modifier = Modifier.testTag(tag),
+                                )
+                            }
+                            if (onOpenBot != null) {
+                                item(UiStrings.settingsNativeText(languageId, "打开对话", "Open chat"),
+                                    ConnectorsPageTags.BOUND_MENU_PREFIX + "chat." + instance.botId) { onOpenBot(instance) }
+                            }
+                            if (!instance.online && onReconnect != null && !instance.reconnecting) {
+                                item(UiStrings.settingsNativeText(languageId, "重新连接", "Reconnect"),
+                                    ConnectorsPageTags.BOUND_MENU_PREFIX + "reconnect." + instance.botId) { onReconnect(instance) }
                             }
                             if (instance.device == DiscoverDevice.ANDROID_TV && onOpenTvRemote != null) {
-                                BoundIconButton(
-                                    icon = PdshIcon.DEVICE,
-                                    contentDescription = UiStrings.settingsNativeText(languageId, "电视遥控", "TV Remote"),
-                                    background = tokens.colors.userBubble,
-                                    tint = tokens.colors.textPrimary,
-                                    onClick = onOpenTvRemote,
-                                    tag = ConnectorsPageTags.BOUND_TV_REMOTE_PREFIX + instance.botId,
-                                )
+                                item(UiStrings.settingsNativeText(languageId, "遥控器", "Remote"),
+                                    ConnectorsPageTags.BOUND_TV_REMOTE_PREFIX + instance.botId) { onOpenTvRemote() }
+                            }
+                            if (instance.device == DiscoverDevice.METALIO_EINK && instance.online && onDisconnect != null) {
+                                item(UiStrings.settingsNativeText(languageId, "断开", "Disconnect"),
+                                    ConnectorsPageTags.BOUND_DISCONNECT_PREFIX + instance.botId) { onDisconnect(instance) }
                             }
                             if (onRequestDelete != null) {
-                                BoundIconButton(
-                                    icon = PdshIcon.TRASH,
-                                    contentDescription = UiStrings.settingsNativeText(languageId, "删除设备", "Delete device"),
-                                    background = tokens.colors.danger.copy(alpha = 0.10f),
-                                    tint = tokens.colors.danger,
-                                    onClick = { onRequestDelete(instance) },
-                                    tag = ConnectorsPageTags.BOUND_DELETE_PREFIX + instance.botId,
-                                )
+                                item(UiStrings.settingsNativeText(languageId, "删除设备", "Delete device"),
+                                    ConnectorsPageTags.BOUND_DELETE_PREFIX + instance.botId, danger = true) { onRequestDelete(instance) }
                             }
                         }
 
@@ -2907,11 +2879,11 @@ private fun DiscoverGuideStepsList(device: DiscoverDevice, languageId: String?) 
                 horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
                 vertical = DiscoverMetrics.rowPaddingV,
             ),
-        verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.stepsSpacing),
+        verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.guideStepGap),
     ) {
         device.guideSteps(languageId).forEach { step ->
             Row(
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
             ) {
                 Box(
@@ -2930,27 +2902,16 @@ private fun DiscoverGuideStepsList(device: DiscoverDevice, languageId: String?) 
                         ),
                     )
                 }
-                Column(
+                // The title says it; the old explanation under it is gone (iOS).
+                BasicText(
+                    text = step.title,
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.textLineGap),
-                ) {
-                    BasicText(
-                        text = step.title,
-                        style = type.body.copy(
-                            fontSize = DiscoverMetrics.bodyTextSize,
-                            fontWeight = FontWeight.SemiBold,
-                            color = tokens.colors.textPrimary,
-                        ),
-                    )
-                    BasicText(
-                        text = step.detail,
-                        style = type.caption.copy(
-                            fontSize = DiscoverMetrics.detailTextSize,
-                            lineHeight = DiscoverMetrics.detailLineHeight,
-                            color = tokens.colors.textSecondary,
-                        ),
-                    )
-                }
+                    style = type.body.copy(
+                        fontSize = DiscoverMetrics.bodyTextSize,
+                        fontWeight = FontWeight.Medium,
+                        color = tokens.colors.textPrimary,
+                    ),
+                )
             }
         }
     }

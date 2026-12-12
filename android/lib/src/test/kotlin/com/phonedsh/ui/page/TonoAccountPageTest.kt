@@ -60,16 +60,17 @@ class TonoAccountPageTest {
     }
 
     @Test
-    fun `signed out the section shows the switch the status and the footer and a tap asks the host to turn it on`() {
+    fun `signed out the section shows only the switch and a tap asks the host to turn it on`() {
         val asked = ArrayList<Boolean>()
         show(TonoAccountFacts(available = true), onSetCloudTasks = { asked += it })
 
-        scrollTo(footer)
+        scrollTo("云端任务")
         compose.onNodeWithText("手机号登录").assertExists()
         compose.onNodeWithText("云端任务").assertExists()
-        compose.onNodeWithText("状态").assertExists()
-        compose.onNodeWithText("未开启").assertExists()
-        compose.onNodeWithText(footer).assertExists()
+        // The switch says on or off; no status line and no footnote.
+        compose.onNodeWithText("状态").assertDoesNotExist()
+        compose.onNodeWithText("未开启").assertDoesNotExist()
+        compose.onNodeWithText(footer).assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_TOGGLE).assertIsOff().performClick()
 
         assertEquals("the page reports the tap; the host owns the value", listOf(true), asked)
@@ -87,11 +88,10 @@ class TonoAccountPageTest {
             onSetCloudTasks = { asked += it },
         )
 
-        // 当前账号 heads the list; the top-up packages sit between it and the footer.
-        compose.onNodeWithText("当前账号").assertExists()
-        scrollTo(footer)
-        compose.onNodeWithText("云端任务").assertExists()
-        compose.onNodeWithText("已开启").assertExists()
+        // The balance and 明细 head the list; 云端任务 is a plain switch.
+        compose.onNodeWithText("明细").assertExists()
+        scrollTo("云端任务")
+        compose.onNodeWithText("已开启").assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_TOGGLE).assertIsOn().performClick()
 
         assertEquals(listOf(false), asked)
@@ -102,7 +102,7 @@ class TonoAccountPageTest {
         val asked = ArrayList<Boolean>()
         show(TonoAccountFacts(available = true, cloudTasksBusy = true), onSetCloudTasks = { asked += it })
 
-        scrollTo(footer)
+        scrollTo("云端任务")
         compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_TOGGLE).performClick()
 
         assertEquals(emptyList<Boolean>(), asked)
@@ -115,10 +115,9 @@ class TonoAccountPageTest {
         compose.onNodeWithText("Phone Sign-In").assertExists()
         compose.onNodeWithText("Get Code").assertExists()
         compose.onNodeWithText("Sign In").assertExists()
-        scrollTo("Off")
+        scrollTo("Cloud Tasks")
         compose.onNodeWithText("Cloud Tasks").assertExists()
-        compose.onNodeWithText("Status").assertExists()
-        compose.onNodeWithText("Off").assertExists()
+        compose.onNodeWithText("Status").assertDoesNotExist()
         compose.onNodeWithText("未开启").assertDoesNotExist()
     }
 
@@ -135,7 +134,7 @@ class TonoAccountPageTest {
             ),
             languageId = "en",
         )
-        compose.onNodeWithText("Current Account").assertExists()
+        compose.onNodeWithText("Activity").assertExists()
         compose.onNodeWithText("Claim Credits").assertExists()
         scrollTo("Sign Out")
         compose.onNodeWithText("Sign Out").assertExists()
@@ -154,8 +153,8 @@ class TonoAccountPageTest {
             ),
             languageId = "en",
         )
-        scrollTo("On")
-        compose.onNodeWithText("On").assertExists()
+        scrollTo("Cloud Tasks")
+        compose.onNodeWithText("Status").assertDoesNotExist()
         compose.onNodeWithText("已开启").assertDoesNotExist()
     }
 

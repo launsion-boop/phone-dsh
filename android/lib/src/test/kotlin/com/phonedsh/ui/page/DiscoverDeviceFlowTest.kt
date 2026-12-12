@@ -9,6 +9,10 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.phonedsh.ui.theme.PdshTheme
 import org.junit.Assert.assertEquals
@@ -159,14 +163,18 @@ class DiscoverDeviceFlowTest {
 
         compose.onNodeWithTag(ConnectorsPageTags.BOUND_RECONNECT_PREFIX + "tv1").performClick()
         assertEquals(listOf("tv1"), reconnected)
+        // 遥控器 and 删除设备 are in the row's long-press menu (iOS context menu).
+        compose.onAllNodesWithTag(ConnectorsPageTags.BOUND_TV_REMOTE_PREFIX + "tv1").assertCountEquals(0)
+        compose.onNodeWithTag(ConnectorsPageTags.BOUND_ROW_PREFIX + "tv1").performTouchInput { longClick() }
         compose.onNodeWithTag(ConnectorsPageTags.BOUND_TV_REMOTE_PREFIX + "tv1").performClick()
         assertEquals(1, remotes)
+        compose.onNodeWithTag(ConnectorsPageTags.BOUND_ROW_PREFIX + "tv1").performTouchInput { longClick() }
         compose.onNodeWithTag(ConnectorsPageTags.BOUND_DELETE_PREFIX + "tv1").performClick()
         compose.onNodeWithTag(ConnectorsPageTags.BOUND_DELETE_CONFIRM).performClick()
         assertEquals(listOf("tv1"), deleted)
 
-        compose.onNodeWithText("手动输入 IP / 端口").performClick()
-        compose.onNodeWithText("手动添加 Android ADB").assertIsDisplayed()
+        // Manual IP entry is gone; the scan finds the TV.
+        compose.onNodeWithText("手动输入 IP / 端口").assertDoesNotExist()
     }
 
     @Test
@@ -200,6 +208,7 @@ class DiscoverDeviceFlowTest {
             }
         }
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "metalio_eink").performClick()
+        compose.onNodeWithTag(ConnectorsPageTags.BOUND_ROW_PREFIX + "m1").performTouchInput { longClick() }
         compose.onNodeWithTag(ConnectorsPageTags.BOUND_DISCONNECT_PREFIX + "m1").performClick()
         assertEquals(listOf("m1"), disconnected)
         assertEquals(emptyList<String>(), reconnected)
@@ -213,12 +222,12 @@ class DiscoverDeviceFlowTest {
         assertEquals(listOf("m2"), paired)
         assertEquals(emptyList<String>(), connected)
 
-        compose.onNodeWithText("手动输入地址").performClick()
-        assertEquals(listOf(DiscoverDevice.METALIO_EINK), secondary)
+        compose.onNodeWithText("手动输入地址").assertDoesNotExist()
+        assertEquals(emptyList<DiscoverDevice>(), secondary)
     }
 
     @Test
-    fun `guide is a collapsed disclosure on multi-hardware pages, details included`() {
+    fun `guide is always shown on multi-hardware pages, titles only`() {
         compose.setContent {
             PdshTheme {
                 ConnectorsPage(onOpen = {}, onOpenPluginsTools = {}, languageId = "zh")
@@ -226,10 +235,9 @@ class DiscoverDeviceFlowTest {
         }
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "metalio_eink").performClick()
         val step = DiscoverDevice.METALIO_EINK.guideSteps("zh").first()
-        compose.onNodeWithText(step.title).assertDoesNotExist()
-        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_TOGGLE).performClick()
+        compose.onNodeWithText("接入指引").assertExists()
         compose.onNodeWithText(step.title).assertIsDisplayed()
-        compose.onNodeWithText(step.detail).assertIsDisplayed()
+        compose.onNodeWithText(step.detail).assertDoesNotExist()
     }
 
     @Test

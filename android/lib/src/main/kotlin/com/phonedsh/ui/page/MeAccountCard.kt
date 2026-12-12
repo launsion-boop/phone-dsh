@@ -53,9 +53,8 @@ public object MeAccountCardTags {
 
 /**
  * The account at the top of 我的, on the page background with no card (iOS
- * `MeAccountCard.swift`): "Tono 账户" with the balance on the right, which opens
- * 账户与用量, then one row of actions 充值 / 用量 / 明细. Signed out it is one
- * 登录 row. Colors come from the theme tokens, so it follows light and dark.
+ * `MeAccountCard.swift`): "Tono 账户" with 用量明细 › on the right, then the
+ * balance with a small 充值. Signed out it is one 登录 row. Colors come from the theme tokens, so it follows light and dark.
  */
 @Composable
 public fun MeAccountCard(
@@ -81,79 +80,70 @@ public fun MeAccountCard(
                 .testTag(MeAccountCardTags.SIGN_IN),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                BasicText(
-                    text = native("登录 Tono 账号", "Sign in to Tono"),
-                    style = type.body.copy(fontSize = AccountCardMetrics.cardTitleTextSize, fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary),
-                )
-                BasicText(
-                    text = native("登录后使用云端模型、语音与积分", "Cloud models, voice and credits after sign-in"),
-                    style = type.body.copy(fontSize = AccountCardMetrics.captionTextSize, color = tokens.colors.textSecondary),
-                    maxLines = 1,
-                )
-            }
+            BasicText(
+                text = native("登录 Tono 账号", "Sign in to Tono"),
+                style = type.body.copy(fontSize = AccountCardMetrics.cardTitleTextSize, fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary),
+                modifier = Modifier.weight(1f),
+            )
             PdshIconView(PdshIcon.CHEVRON_RIGHT, AccountCardMetrics.spinner, tokens.colors.textTertiary, null)
         } }
         return
     }
-    Column(modifier = outer, verticalArrangement = Arrangement.spacedBy(AccountCardMetrics.rowGap)) {
+    Column(modifier = outer, verticalArrangement = Arrangement.spacedBy(AccountCardMetrics.buttonGap)) {
+        // Row 1: "Tono 账户" on the left, 用量明细 › on the right.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(role = Role.Button) { onOpen(MeAccountDestination.ACCOUNT) }
                 .testTag(MeAccountCardTags.HEADER),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AccountCardMetrics.buttonGap),
         ) {
             BasicText(
                 text = native("Tono 账户", "Tono account"),
-                style = type.body.copy(fontSize = AccountCardMetrics.cardTitleTextSize, fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary),
+                style = type.body.copy(fontSize = AccountCardMetrics.meHeaderTextSize, fontWeight = FontWeight.Medium, color = tokens.colors.textPrimary),
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
+            Row(
+                modifier = Modifier
+                    .clickable(role = Role.Button) { onOpen(MeAccountDestination.ACCOUNT) }
+                    .testTag(MeAccountCardTags.DETAILS),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    text = native("用量明细", "Usage & activity"),
+                    style = type.body.copy(fontSize = AccountCardMetrics.meDetailsTextSize, color = tokens.colors.textSecondary),
+                    maxLines = 1,
+                )
+                PdshIconView(PdshIcon.CHEVRON_RIGHT, AccountCardMetrics.spinner, tokens.colors.textTertiary, null)
+            }
+        }
+        // Row 2: the balance, with a small 充值 on the right.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
                 text = if (facts.creditsShown) facts.creditsAvailable else "—",
-                style = type.body.copy(fontSize = AccountCardMetrics.rowBalanceTextSize, fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary),
+                style = type.body.copy(fontSize = AccountCardMetrics.meBalanceTextSize, fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary),
                 maxLines = 1,
-                modifier = Modifier.testTag(MeAccountCardTags.BALANCE),
+                modifier = Modifier.weight(1f).testTag(MeAccountCardTags.BALANCE),
             )
-            BasicText(
-                text = native("积分", "credits"),
-                style = type.body.copy(fontSize = AccountCardMetrics.captionTextSize, color = tokens.colors.textSecondary),
-            )
-            PdshIconView(PdshIcon.CHEVRON_RIGHT, AccountCardMetrics.spinner, tokens.colors.textTertiary, null)
+            val pill = RoundedCornerShape(percent = 50)
+            Box(
+                modifier = Modifier
+                    .heightIn(min = AccountCardMetrics.actionHeight)
+                    .clip(pill)
+                    .background(tokens.colors.textPrimary.copy(alpha = 0.06f), pill)
+                    .clickable(role = Role.Button) { onOpen(MeAccountDestination.TOPUP) }
+                    .padding(horizontal = AccountCardMetrics.smallActionPadding)
+                    .testTag(MeAccountCardTags.TOPUP),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = native("充值", "Top up"),
+                    style = type.body.copy(fontSize = AccountCardMetrics.actionTextSize, fontWeight = FontWeight.SemiBold, color = tokens.colors.textPrimary),
+                    maxLines = 1,
+                )
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(AccountCardMetrics.buttonGap)) {
-            RowAction(native("充值", "Top up"), PdshIcon.PLUS, true, MeAccountCardTags.TOPUP, Modifier.weight(1f)) { onOpen(MeAccountDestination.TOPUP) }
-            RowAction(native("用量", "Usage"), PdshIcon.WAVEFORM, false, MeAccountCardTags.DETAILS, Modifier.weight(1f)) { onOpen(MeAccountDestination.ACCOUNT) }
-            RowAction(native("明细", "Activity"), PdshIcon.SESSIONS, false, MeAccountCardTags.ACTIVITY, Modifier.weight(1f)) { onOpen(MeAccountDestination.ACCOUNT) }
-        }
-    }
-}
-
-@Composable
-private fun RowAction(text: String, icon: PdshIcon, primary: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    val pill = RoundedCornerShape(percent = 50)
-    val ink = if (primary) tokens.colors.primaryButtonInk else tokens.colors.textPrimary
-    Row(
-        modifier = modifier
-            .heightIn(min = AccountCardMetrics.actionHeight)
-            .clip(pill)
-            .background(if (primary) tokens.colors.primaryButton else tokens.colors.textPrimary.copy(alpha = 0.06f), pill)
-            .clickable(role = Role.Button, onClick = onClick)
-            .testTag(tag),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PdshIconView(icon, AccountCardMetrics.actionIcon, ink, null)
-        Box(Modifier.size(AccountCardMetrics.actionIconGap))
-        BasicText(
-            text = text,
-            style = type.body.copy(fontSize = AccountCardMetrics.actionTextSize, fontWeight = FontWeight.SemiBold, color = ink),
-            maxLines = 1,
-        )
     }
 }
 

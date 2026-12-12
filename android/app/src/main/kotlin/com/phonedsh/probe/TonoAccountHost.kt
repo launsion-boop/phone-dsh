@@ -29,6 +29,13 @@ import com.phonedsh.account.TonoCloudWalletProtocol
 import com.phonedsh.account.TonoWalletClaimOutcome
 import com.phonedsh.account.TonoWalletReadOutcome
 import com.phonedsh.account.TonoDeviceInfo
+import com.phonedsh.account.TonoLedgerOutcome
+import com.phonedsh.account.TonoUsageOutcome
+import com.phonedsh.account.TonoUsageProtocol
+import com.phonedsh.account.TonoUsageWindowOutcome
+import com.phonedsh.ui.page.TonoActivityFacts
+import com.phonedsh.ui.page.TonoActivityItem
+import com.phonedsh.ui.page.TonoActivityRoute
 import com.phonedsh.platform.SecureLookup
 import com.phonedsh.platform.SecureStore
 import com.phonedsh.platform.android.AndroidSecureStore
@@ -100,6 +107,7 @@ internal class TonoAccountHost private constructor(context: Context) {
             flow.collect { value ->
                 state.update { project(value, it) }
                 if (value is TonoAccountState.SignedIn) refreshCredits()
+                else state.update { it.copy(activity = TonoActivityFacts()) }
             }
         }
         // §11: a cloud 402 (gateway or search) becomes one notice and a wallet re-read.
@@ -110,6 +118,98 @@ internal class TonoAccountHost private constructor(context: Context) {
                 state.update { it.copy(creditsNotice = TonoCloudWalletProtocol.guidance(condition, claimable).wire) }
             }
         }
+    }
+
+    // 明细 paging (iOS `TonoActivityTimeline`): ledger cursor, then 30-day usage
+    // windows going back, until one has no spending or six have been read.
+    private var ledgerCursor: String? = null
+    private var ledgerDone = false
+    private var usageUntil: String? = null
+    private var usageWindows = 0
+    private var usageDone = false
+    private var activityJob: kotlinx.coroutines.Job? = null
+
+    private fun loadActivity(more: Boolean) {
+        if (session.state !is TonoAccountState.SignedIn) return
+        if (activityJob?.isActive == true) return
+        if (!more) {
+            ledgerCursor = null; ledgerDone = false; usageUntil = null; usageWindows = 0; usageDone = false
+        }
+        state.update { it.copy(activity = it.activity.copy(loading = true, failed = false)) }
+        activityJob = scope.launch {
+            val previous = if (more) state.value.activity.items else emptyList()
+            val added = mutableListOf<TonoActivityItem>()
+            var tried = 0
+            var ok = 0
+            withContext(Dispatchers.IO) {
+                if (!ledgerDone) {
+                    tried++
+                    when (val page = wallet.ledger(ledgerCursor)) {
+                        is TonoLedgerOutcome.Page -> {
+                            ok++
+                            page.page.entries.forEach { entry ->
+                                val day = entry.day() ?: return@forEach
+                                added += TonoActivityItem(
+                                    id = "ledger:" + entry.id,
+                                    day = day,
+                                    usage = false,
+                                    title = entry.kind.label,
+                                    microCredits = entry.deltaMicroCredits,
+                                )
+                            }
+                            ledgerCursor = page.page.nextCursor
+                            ledgerDone = ledgerCursor == null
+                        }
+                        else -> if (more) ledgerDone = true
+                    }
+                }
+                val today = TonoUsageProtocol.today()
+                if (!usageDone && usageWindows < MAX_USAGE_WINDOWS && today != null) {
+                    val until = usageUntil ?: today
+                    val window = TonoUsageProtocol.window(
+                        since = TonoUsageProtocol.sinceDate(USAGE_WINDOW_DAYS, until),
+                        until = until,
+                        today = today,
+                    )
+                    if (window is TonoUsageWindowOutcome.Window) {
+                        tried++
+                        val outcome = wallet.usage(window)
+                        if (outcome is TonoUsageOutcome.Summary) {
+                            ok++
+                            val spent = outcome.summary.days.filter { it.chargedMicroCredits.trimStart('0').isNotEmpty() }
+                            spent.forEach { day ->
+                                added += TonoActivityItem(
+                                    id = "usage:" + day.date,
+                                    day = day.date,
+                                    usage = true,
+                                    microCredits = day.chargedMicroCredits,
+                                    routes = day.routes.map { TonoActivityRoute(it.route, it.chargedMicroCredits) },
+                                )
+                            }
+                            usageDone = spent.isEmpty()
+                        }
+                        usageUntil = TonoUsageProtocol.sinceDate(2, window.since)
+                        usageWindows++
+                    }
+                }
+            }
+            val items = (previous + added).distinctBy { it.id }
+            state.update {
+                it.copy(activity = TonoActivityFacts(
+                    items = items,
+                    loading = false,
+                    failed = tried > 0 && ok == 0,
+                    loaded = true,
+                    canLoadMore = !ledgerDone || (!usageDone && usageWindows < MAX_USAGE_WINDOWS),
+                ))
+            }
+        }
+    }
+
+    /** Re-reads the balance while signed in; 我的 calls it each time it shows. */
+    fun refreshBalance() {
+        if (session.state !is TonoAccountState.SignedIn) return
+        scope.launch { refreshCredits() }
     }
 
     /** §10.1; returns the wallet's `claimable` when a wallet was read. */
@@ -203,6 +303,7 @@ internal class TonoAccountHost private constructor(context: Context) {
             is PdshHostAction.TonoAccountSetCloudTasks -> CloudTaskCenter.get(appContext).setEnabled(action.enabled)
             PdshHostAction.TonoAccountClaimCredits -> claimCredits()
             PdshHostAction.TonoAccountDismissCreditsNotice -> state.update { it.copy(creditsNotice = null) }
+            is PdshHostAction.TonoAccountLoadActivity -> loadActivity(action.more)
             else -> return
         }
     }
@@ -267,6 +368,8 @@ internal class TonoAccountHost private constructor(context: Context) {
     }
 
     companion object {
+        private const val USAGE_WINDOW_DAYS = 30
+        private const val MAX_USAGE_WINDOWS = 6
         @Volatile
         private var instance: TonoAccountHost? = null
 
