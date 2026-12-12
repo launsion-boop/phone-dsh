@@ -100,6 +100,9 @@ final class CloudCreditsCenter {
                         self?.clear()
                         continue
                     }
+                    // Signed in (at launch or later): read the balance now, so
+                    // 我的 shows it without a visit to 账户与用量 first.
+                    await self?.refresh()
                 }
             }
         }

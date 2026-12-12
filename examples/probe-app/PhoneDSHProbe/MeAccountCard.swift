@@ -44,6 +44,10 @@ struct MeAccountCard: View {
         .padding(.horizontal, MeAccountCardSpec.inset)
         .padding(.vertical, MeAccountCardSpec.verticalPadding)
         .onAppear { credits.start() }
+        // Each time 我的 opens, and when the account signs in: read the balance.
+        .task(id: account.isSignedIn) {
+            if account.isSignedIn { await credits.refresh() }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("me.account.card")
     }
