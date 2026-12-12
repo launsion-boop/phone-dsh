@@ -941,6 +941,25 @@ public fun ModelProviderSettingsPage(
         }
     }
 
+    // Results go to the one toast (iOS `HomeToastCenter`), never into the list.
+    val testingText = pdshText("正在测试…", "Testing…")
+    LaunchedEffect(testing) {
+        if (testing) com.phonedsh.ui.surface.PdshToastCenter.show(testingText, busy = true)
+    }
+    val testMessage = currentConnectionTest?.message?.takeIf { !testing }?.let { pdshLocalize(it) }
+    val testOk = currentConnectionTest?.succeeded == true
+    LaunchedEffect(testMessage) {
+        testMessage?.let { com.phonedsh.ui.surface.PdshToastCenter.show(it, failed = !testOk) }
+    }
+    val saveMessage = saveFact?.message?.let { pdshLocalize(it) }
+    val saveOk = saveFact?.succeeded == true
+    LaunchedEffect(saveMessage) {
+        saveMessage?.let { com.phonedsh.ui.surface.PdshToastCenter.show(it, failed = !saveOk) }
+    }
+    val catalogMessage = editingCatalog?.message
+    LaunchedEffect(catalogMessage) {
+        catalogMessage?.let { com.phonedsh.ui.surface.PdshToastCenter.show(it, failed = !it.startsWith("已获取")) }
+    }
     val triggerSave: () -> Unit = {
         val candidate = resolveDraftForSave(draft, modelQuery)
         val reqId = UUID.randomUUID().toString()
@@ -958,6 +977,7 @@ public fun ModelProviderSettingsPage(
     val setModelAsDefault: (String) -> Unit = { modelId ->
         val nextDraft = draft.copy(model = modelId)
         draft = nextDraft
+        com.phonedsh.ui.surface.PdshToastCenter.show(if (english) "Set as default" else "已设为默认")
         if (draft.isNew) {
             autoSelectNewOnSave = true
         } else {
@@ -996,7 +1016,56 @@ public fun ModelProviderSettingsPage(
         onBack = onBack,
         rootTag = UiPageTags.PROVIDER_ROOT,
         trailing = {
-            if (!state.isUnknown) {
+            if (!state.isUnknown) Row(
+                horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 测试连接 / 启动本地引擎 / 删除此服务 live behind … (iOS toolbar menu).
+                Box {
+                    var menuOpen by remember { mutableStateOf(false) }
+                    ProviderCircleIconAction(
+                        icon = PdshIcon.MORE,
+                        description = pdshText("更多", "More"),
+                        enabled = true,
+                        onClick = { menuOpen = true },
+                        tag = PROVIDER_MORE_MENU_TAG,
+                    )
+                    com.phonedsh.ui.theme.PdshDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        val itemColors = com.phonedsh.ui.theme.pdshMenuItemColors(tokens)
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { androidx.compose.material3.Text(pdshLocalize(UiStrings.PROVIDER_TEST_CONNECTION)) },
+                            colors = itemColors,
+                            enabled = canSave && !testing,
+                            onClick = {
+                                menuOpen = false
+                                onTest(resolveDraftForSave(draft, modelQuery))
+                            },
+                            modifier = Modifier.testTag(UiPageTags.PROVIDER_EDITOR_TEST),
+                        )
+                        if (state.canStartEngine) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { androidx.compose.material3.Text(pdshText("启动本地引擎", "Start local engine")) },
+                                colors = itemColors,
+                                onClick = {
+                                    menuOpen = false
+                                    onStartEngine()
+                                },
+                            )
+                        }
+                        if (!draft.isNew && state.canWrite) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { androidx.compose.material3.Text(pdshText("删除此服务", "Delete Provider"), color = tokens.colors.danger) },
+                                colors = itemColors,
+                                onClick = {
+                                    menuOpen = false
+                                    pendingDeleteProfileId = draft.id
+                                    confirmDelete = true
+                                },
+                                modifier = Modifier.testTag(PROVIDER_CONNECTION_DELETE_TAG),
+                            )
+                        }
+                    }
+                }
                 ProviderCircleIconAction(
                     icon = PdshIcon.CHECK,
                     description = pdshLocalize(UiStrings.SAVE),
@@ -1282,100 +1351,6 @@ public fun ModelProviderSettingsPage(
                                         }
                                     }
 
-                                    if (testing) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
-                                                .testTag(UiPageTags.PROVIDER_EDITOR_TEST),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.jsonStack),
-                                        ) {
-                                            PdshIconView(
-                                                icon = PdshIcon.BOLT,
-                                                size = HomeMetrics.processIcon,
-                                                tint = tokens.colors.tertiary,
-                                                contentDescription = null,
-                                            )
-                                            BasicText(
-                                                text = pdshLocalize(UiStrings.PROVIDER_TESTING),
-                                                style = settingsLabelStyle().copy(color = tokens.colors.tertiary),
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(HomeMetrics.processIcon),
-                                                color = tokens.colors.textSecondary,
-                                                strokeWidth = tokens.stroke.hairline,
-                                            )
-                                        }
-                                    } else {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
-                                                .clickable(
-                                                    enabled = canSave,
-                                                    role = Role.Button,
-                                                ) {
-                                                    onTest(resolveDraftForSave(draft, modelQuery))
-                                                }
-                                                .testTag(UiPageTags.PROVIDER_EDITOR_TEST),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.jsonStack),
-                                        ) {
-                                            PdshIconView(
-                                                icon = PdshIcon.BOLT,
-                                                size = HomeMetrics.processIcon,
-                                                tint = if (canSave) tokens.colors.textPrimary else tokens.colors.tertiary,
-                                                contentDescription = null,
-                                            )
-                                            BasicText(
-                                                text = pdshLocalize(UiStrings.PROVIDER_TEST_CONNECTION),
-                                                style = settingsLabelStyle().copy(
-                                                    color = if (canSave) tokens.colors.textPrimary else tokens.colors.tertiary,
-                                                ),
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                    }
-
-                                    currentConnectionTest?.message?.let { message ->
-                                        BasicText(
-                                            text = pdshLocalize(message),
-                                            style = settingsFootnoteStyle().copy(
-                                                color = if (currentConnectionTest.succeeded == true) {
-                                                    tokens.colors.textPlaceholder
-                                                } else {
-                                                    tokens.colors.danger
-                                                },
-                                            ),
-                                            modifier = Modifier.testTag(PROVIDER_TEST_RESULT_TAG),
-                                        )
-                                    }
-
-                                    if (!draft.isNew && state.canWrite) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
-                                                .clickable(role = Role.Button) {
-                                        pendingDeleteProfileId = draft.id
-                                        confirmDelete = true
-                                    }
-                                                .testTag(PROVIDER_CONNECTION_DELETE_TAG),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.jsonStack),
-                                        ) {
-                                            BasicText(
-                                                text = pdshText("删除此服务", "Delete Provider"),
-                                                style = settingsLabelStyle().copy(
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = tokens.colors.danger,
-                                                ),
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1558,7 +1533,6 @@ public fun ModelProviderSettingsPage(
                             } else {
                                 filteredModels.forEach { item ->
                                     val indexInDraft = draft.models.indexOfFirst { it.id == item.id }
-                                    val summary = modelCapabilitySummary(item, english)
                                     val isActiveDefault = if (!draft.isNew) {
                                         currentSavedRow?.selected == true && draft.model == item.id
                                     } else {
@@ -1584,24 +1558,22 @@ public fun ModelProviderSettingsPage(
                                                 .testTag("pdsh.provider.model.row.${item.id}"),
                                             verticalArrangement = Arrangement.spacedBy(tokens.spacing.copyGap),
                                         ) {
-                                            BasicText(
-                                                text = item.id,
-                                                style = settingsLabelStyle().copy(
-                                                    fontWeight = if (isActiveDefault) FontWeight.SemiBold else FontWeight.Normal,
-                                                    color = tokens.colors.textPrimary,
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            if (summary.isNotEmpty()) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.copyGap),
+                                            ) {
                                                 BasicText(
-                                                    text = summary,
-                                                    style = settingsFootnoteStyle().copy(
-                                                        color = tokens.colors.textPlaceholder,
+                                                    text = item.id,
+                                                    style = settingsLabelStyle().copy(
+                                                        fontWeight = if (isActiveDefault) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = tokens.colors.textPrimary,
                                                     ),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false),
                                                 )
+                                                ModelTag(pdshText("文本", "Text"))
+                                                if (item.imageInput) ModelTag(pdshText("视觉", "Vision"))
                                             }
                                         }
 
@@ -1675,64 +1647,8 @@ public fun ModelProviderSettingsPage(
                         }
                     }
 
-                    editingCatalog?.message?.let { message ->
-                        ProviderFooterLine(text = message)
-                    }
 
-                    saveFact?.message?.let { message ->
-                        BasicText(
-                            text = pdshLocalize(message),
-                            style = settingsFootnoteStyle().copy(
-                                color = if (saveFact.succeeded == true) tokens.colors.secondary else tokens.colors.danger,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(PROVIDER_SAVE_RESULT_TAG)
-                                .padding(
-                                    horizontal = tokens.geometry.pageOuterMarginH,
-                                    vertical = HomeMetrics.disclosureGap,
-                                ),
-                        )
-                    }
 
-                    // Start Local Engine CTA (only while engine is not started)
-                    if (state.canStartEngine) {
-                        Spacer(modifier = Modifier.height(HomeMetrics.blockGap))
-                        HomePrimaryAction(
-                            label = pdshLocalize(UiStrings.PROVIDER_START_ENGINE),
-                            onClick = onStartEngine,
-                            modifier = Modifier.padding(horizontal = tokens.geometry.pageOuterMarginH),
-                        )
-                    }
-
-                    // Bottom delete provider button (all saved providers, even when key is unreadable)
-                    if (!draft.isNew && state.canWrite) {
-                        SettingsGroupCard(modifier = Modifier.padding(top = HomeMetrics.blockGap)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = HomeMetrics.defaultMinListRowHeight)
-                                    .clickable(role = Role.Button) {
-                                        pendingDeleteProfileId = draft.id
-                                        confirmDelete = true
-                                    }
-                                    .testTag(PROVIDER_EDITOR_DELETE_TAG)
-                                    .padding(
-                                        horizontal = HomeMetrics.chromeInset,
-                                        vertical = tokens.spacing.cardInset,
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                BasicText(
-                                    text = pdshText("删除服务", "Delete Provider"),
-                                    style = settingsLabelStyle().copy(
-                                        fontWeight = FontWeight.Medium,
-                                        color = tokens.colors.danger,
-                                    ),
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -2108,7 +2024,7 @@ internal fun ProviderSwitchPill(
 }
 
 @Composable
-private fun ProviderCircleIconAction(
+internal fun ProviderCircleIconAction(
     // The accessible name leads, like the other page-layer button wrappers, so the
     // P09 page-structure gate reads 保存 / 完成 as the iOS toolbar actions.
     description: String,
@@ -2443,3 +2359,19 @@ internal object ModelProviderSettingsPageTokens {
         UiTokenNames.STROKE_HAIRLINE,
     )
 }
+
+/** 文本 / 视觉 after a model's name (iOS `modelTag`). */
+@Composable
+private fun ModelTag(text: String) {
+    val tokens = LocalUiTokens.current
+    BasicText(
+        text = text,
+        style = settingsFootnoteStyle().copy(fontWeight = FontWeight.Medium, color = tokens.colors.textSecondary),
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(tokens.colors.textPrimary.copy(alpha = 0.06f))
+            .padding(horizontal = tokens.spacing.jsonStack, vertical = tokens.spacing.badgeInsetV),
+    )
+}
+
+internal const val PROVIDER_MORE_MENU_TAG: String = "pdsh.provider.more"

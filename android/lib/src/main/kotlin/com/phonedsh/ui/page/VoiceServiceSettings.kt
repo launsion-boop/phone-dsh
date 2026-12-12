@@ -46,7 +46,7 @@ import com.phonedsh.ui.surface.settingsLabelStyle
 
 /** The three tabs of 模型服务. */
 public enum class ModelServiceKind(public val zh: String, public val en: String) {
-    CHAT("对话模型", "Chat model"),
+    CHAT("对话", "Chat"),
     ASR("语音识别", "Speech recognition"),
     TTS("语音合成", "Speech synthesis"),
 }
@@ -97,6 +97,9 @@ public object VoiceServiceTags {
     public const val TTS_KEY: String = "pdsh.voice.tts.key"
     public const val TTS_SAVE: String = "pdsh.voice.tts.save"
     public const val TEST: String = "pdsh.voice.test"
+    public const val MORE: String = "pdsh.voice.more"
+    public const val ASR_CLOUD: String = "pdsh.voice.asr.provider.tono"
+    public const val ASR_CUSTOM: String = "pdsh.voice.asr.provider.custom"
     public const val CLEAR_KEY: String = "pdsh.voice.clearKey"
     public const val NOTICE: String = "pdsh.voice.notice"
 }
@@ -136,6 +139,20 @@ public fun VoiceServicePage(
     embedded: Boolean = false,
 ) {
     val english = pdshIsEnglish()
+    var saveTick by remember { mutableStateOf(0) }
+    var testTick by remember { mutableStateOf(0) }
+    var clearTick by remember { mutableStateOf(0) }
+    // Results go to the one toast, not under the fields.
+    val testingText = if (english) "Testing…" else "正在测试…"
+    LaunchedEffect(facts.testing) {
+        if (facts.testing) com.phonedsh.ui.surface.PdshToastCenter.show(testingText, busy = true)
+    }
+    LaunchedEffect(facts.notice) {
+        val notice = facts.notice ?: return@LaunchedEffect
+        val ok = notice.startsWith("已保存") || notice.startsWith("Saved") || notice.startsWith("连接正常") ||
+            notice.startsWith("Connected") || notice.startsWith("已删除")
+        com.phonedsh.ui.surface.PdshToastCenter.show(notice, failed = !ok)
+    }
     SettingsSubPageFrame(
         title = if (embedded) null else (if (english) "Model providers" else "模型服务"),
         embedded = embedded,
@@ -143,6 +160,49 @@ public fun VoiceServicePage(
         onBack = onBack,
         rootTag = VoiceServiceTags.ROOT,
         modifier = modifier,
+        // Saved only with ✓; 测试连接 and 删除已保存的密钥 sit behind … (iOS toolbar).
+        trailing = { Row(
+            horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            androidx.compose.foundation.layout.Box {
+                var menuOpen by remember { mutableStateOf(false) }
+                ProviderCircleIconAction(
+                    icon = com.phonedsh.ui.icon.PdshIcon.MORE,
+                    description = if (english) "More" else "更多",
+                    enabled = true,
+                    onClick = { menuOpen = true },
+                    tag = VoiceServiceTags.MORE,
+                )
+                com.phonedsh.ui.theme.PdshDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    val itemColors = com.phonedsh.ui.theme.pdshMenuItemColors(LocalUiTokens.current)
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { androidx.compose.material3.Text(if (english) "Test connection" else "测试连接") },
+                        colors = itemColors,
+                        enabled = !facts.testing,
+                        onClick = { menuOpen = false; testTick++ },
+                        modifier = Modifier.testTag(VoiceServiceTags.TEST),
+                    )
+                    val hasKey = if (kind == ModelServiceKind.TTS) facts.tts.hasKey else facts.asr.hasKey
+                    if (hasKey) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { androidx.compose.material3.Text(if (english) "Delete saved key" else "删除已保存的密钥", color = LocalUiTokens.current.colors.danger) },
+                            colors = itemColors,
+                            onClick = { menuOpen = false; clearTick++ },
+                            modifier = Modifier.testTag(VoiceServiceTags.CLEAR_KEY),
+                        )
+                    }
+                }
+            }
+            ProviderCircleIconAction(
+                icon = com.phonedsh.ui.icon.PdshIcon.CHECK,
+                description = if (english) "Save" else "保存",
+                enabled = true,
+                emphasized = true,
+                onClick = { saveTick++ },
+                tag = if (kind == ModelServiceKind.TTS) VoiceServiceTags.TTS_SAVE else VoiceServiceTags.ASR_SAVE,
+            )
+        } },
     ) {
         Column(
             modifier = Modifier
@@ -154,22 +214,47 @@ public fun VoiceServicePage(
         ) {
             tabs()
             when (kind) {
-                ModelServiceKind.TTS -> TtsSections(facts, onAction, english)
-                else -> AsrSections(facts, onAction, english)
+                ModelServiceKind.TTS -> TtsSections(facts, onAction, english, saveTick, testTick, clearTick)
+                else -> AsrSections(facts, onAction, english, saveTick, testTick, clearTick)
             }
         }
     }
 }
 
 @Composable
-private fun AsrSections(facts: VoiceServiceFacts, onAction: (PdshHostAction) -> Unit, english: Boolean) {
+private fun AsrSections(
+    facts: VoiceServiceFacts,
+    onAction: (PdshHostAction) -> Unit,
+    english: Boolean,
+    saveTick: Int,
+    testTick: Int,
+    clearTick: Int,
+) {
     fun t(zh: String, en: String) = if (english) en else zh
     var url by remember(facts.asr) { mutableStateOf(facts.asr.baseUrl) }
     var model by remember(facts.asr) { mutableStateOf(facts.asr.model) }
     var language by remember(facts.asr) { mutableStateOf(facts.asr.language) }
     var key by remember(facts.asr) { mutableStateOf("") }
+    LaunchedEffect(saveTick) {
+        if (saveTick > 0) onAction(PdshHostAction.SaveVoiceAsr(url, model, language, key.ifBlank { null }, clearKey = false))
+    }
+    LaunchedEffect(testTick) {
+        if (testTick > 0) onAction(PdshHostAction.TestVoiceService(ModelServiceKind.ASR, url, model, "", key.ifBlank { null }))
+    }
+    LaunchedEffect(clearTick) {
+        if (clearTick > 0) onAction(PdshHostAction.SaveVoiceAsr(url, model, language, null, clearKey = true))
+    }
 
-    SettingsSectionLabel(t("自己的识别服务（OpenAI 兼容 / Whisper / SeedASR）", "Your own recognition (OpenAI-compatible)"))
+    // Tono cloud recognition is reserved here; it ships later.
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = HomeMetrics.chromeInset),
+        horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
+    ) {
+        ProviderSwitchPill(t("Tono 云端（即将推出）", "Tono cloud (coming soon)"), active = false, isSelectedDefault = false,
+            tag = VoiceServiceTags.ASR_CLOUD, onClick = {})
+        ProviderSwitchPill(t("自定义（OpenAI 兼容）", "Custom (OpenAI-compatible)"), active = true, isSelectedDefault = false,
+            tag = VoiceServiceTags.ASR_CUSTOM, onClick = {})
+    }
     SettingsGroupCard {
         ProviderField(t("接口地址", "API URL"), url, "https://api.openai.com/v1", { url = it },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), tag = VoiceServiceTags.ASR_URL)
@@ -179,43 +264,43 @@ private fun AsrSections(facts: VoiceServiceFacts, onAction: (PdshHostAction) -> 
             if (facts.asr.hasKey) t("已保存（留空保持不变）", "Saved (leave empty to keep)") else t("粘贴 API 密钥", "Paste API key"),
             { key = it }, secure = true, tag = VoiceServiceTags.ASR_KEY)
     }
-    ProviderFooterLine(t(
-        "会议录音转写使用这里的服务。实时语音对话目前仍由 Tono 云端识别（按积分）。密钥只保存在这台手机的安全存储里。",
-        "Meeting transcription uses this service. Live voice turns still recognise through Tono cloud (credits). The key stays in this phone's secure storage.",
-    ))
-    VoiceActions(
-        facts = facts, english = english, saveTag = VoiceServiceTags.ASR_SAVE, canClear = facts.asr.hasKey,
-        onSave = { onAction(PdshHostAction.SaveVoiceAsr(url, model, language, key.ifBlank { null }, clearKey = false)) },
-        onClear = { onAction(PdshHostAction.SaveVoiceAsr(url, model, language, null, clearKey = true)) },
-        onTest = { onAction(PdshHostAction.TestVoiceService(ModelServiceKind.ASR, url, model, "", key.ifBlank { null })) },
-    )
 }
 
 @Composable
-private fun TtsSections(facts: VoiceServiceFacts, onAction: (PdshHostAction) -> Unit, english: Boolean) {
+private fun TtsSections(
+    facts: VoiceServiceFacts,
+    onAction: (PdshHostAction) -> Unit,
+    english: Boolean,
+    saveTick: Int,
+    testTick: Int,
+    clearTick: Int,
+) {
     fun t(zh: String, en: String) = if (english) en else zh
     var custom by remember(facts.tts) { mutableStateOf(facts.tts.custom) }
     var url by remember(facts.tts) { mutableStateOf(facts.tts.baseUrl) }
     var model by remember(facts.tts) { mutableStateOf(facts.tts.model) }
     var voice by remember(facts.tts) { mutableStateOf(facts.tts.voice) }
     var key by remember(facts.tts) { mutableStateOf("") }
+    LaunchedEffect(saveTick) {
+        if (saveTick > 0) onAction(PdshHostAction.SaveVoiceTts(custom, url, model, voice, key.ifBlank { null }, clearKey = false))
+    }
+    LaunchedEffect(testTick) {
+        if (testTick > 0 && custom) onAction(PdshHostAction.TestVoiceService(ModelServiceKind.TTS, url, model, voice, key.ifBlank { null }))
+    }
+    LaunchedEffect(clearTick) {
+        if (clearTick > 0) onAction(PdshHostAction.SaveVoiceTts(custom, url, model, voice, null, clearKey = true))
+    }
 
-    SettingsSectionLabel(t("服务", "Service"))
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = HomeMetrics.chromeInset),
         horizontalArrangement = Arrangement.spacedBy(HomeMetrics.disclosureGap),
     ) {
-        ProviderSwitchPill(t("Tono 云端（按积分）", "Tono cloud (credits)"), active = !custom, isSelectedDefault = false,
+        ProviderSwitchPill(t("Tono 云端", "Tono cloud"), active = !custom, isSelectedDefault = false,
             tag = VoiceServiceTags.TTS_CLOUD, onClick = { custom = false })
-        ProviderSwitchPill(t("自己的服务", "Your own"), active = custom, isSelectedDefault = false,
+        ProviderSwitchPill(t("自定义（OpenAI 兼容）", "Custom (OpenAI-compatible)"), active = custom, isSelectedDefault = false,
             tag = VoiceServiceTags.TTS_CUSTOM, onClick = { custom = true })
     }
-    ProviderFooterLine(
-        if (custom) t("语音回复改用你自己的服务；没有填好地址和密钥时仍回到 Tono 云端。", "Voice replies use your own service; without a URL and key they fall back to Tono cloud.")
-        else t("语音回复使用 Tono 云端合成，按账号积分计费。", "Voice replies use Tono cloud synthesis, billed to your credits."),
-    )
     if (custom) {
-        SettingsSectionLabel(t("自己的合成服务（OpenAI 兼容）", "Your own synthesis (OpenAI-compatible)"))
         SettingsGroupCard {
             ProviderField(t("接口地址", "API URL"), url, VoiceTtsFacts.DEFAULT_BASE_URL, { url = it },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), tag = VoiceServiceTags.TTS_URL)
@@ -225,70 +310,7 @@ private fun TtsSections(facts: VoiceServiceFacts, onAction: (PdshHostAction) -> 
                 if (facts.tts.hasKey) t("已保存（留空保持不变）", "Saved (leave empty to keep)") else t("粘贴 API 密钥", "Paste API key"),
                 { key = it }, secure = true, tag = VoiceServiceTags.TTS_KEY)
         }
-        ProviderFooterLine(t("需要支持 response_format: pcm 的 /audio/speech 接口。密钥只保存在这台手机的安全存储里。",
-            "Needs an /audio/speech endpoint that supports response_format: pcm. The key stays in this phone's secure storage."))
     }
-    VoiceActions(
-        facts = facts, english = english, saveTag = VoiceServiceTags.TTS_SAVE,
-        canClear = custom && facts.tts.hasKey, canTest = custom,
-        onSave = { onAction(PdshHostAction.SaveVoiceTts(custom, url, model, voice, key.ifBlank { null }, clearKey = false)) },
-        onClear = { onAction(PdshHostAction.SaveVoiceTts(custom, url, model, voice, null, clearKey = true)) },
-        onTest = { onAction(PdshHostAction.TestVoiceService(ModelServiceKind.TTS, url, model, voice, key.ifBlank { null })) },
-    )
-}
-
-@Composable
-private fun VoiceActions(
-    facts: VoiceServiceFacts,
-    english: Boolean,
-    saveTag: String,
-    canClear: Boolean,
-    onSave: () -> Unit,
-    onClear: () -> Unit,
-    onTest: () -> Unit,
-    canTest: Boolean = true,
-) {
-    fun t(zh: String, en: String) = if (english) en else zh
-    val tokens = LocalUiTokens.current
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.jsonStack),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.jsonStack),
-    ) {
-        HomePrimaryAction(label = t("保存", "Save"), onClick = onSave, modifier = Modifier.fillMaxWidth(), tag = saveTag)
-        if (canTest) {
-            ActionLine(if (facts.testing) t("正在测试…", "Testing…") else t("测试连接", "Test connection"),
-                enabled = !facts.testing, tag = VoiceServiceTags.TEST, onClick = onTest)
-        }
-        if (canClear) {
-            ActionLine(t("删除已保存的密钥", "Delete saved key"), tag = VoiceServiceTags.CLEAR_KEY, onClick = onClear,
-                destructive = true)
-        }
-        facts.notice?.let {
-            BasicText(it, style = settingsFootnoteStyle().copy(color = tokens.colors.secondary),
-                modifier = Modifier.testTag(VoiceServiceTags.NOTICE))
-        }
-        Spacer(Modifier.height(tokens.spacing.jsonStack))
-    }
-}
-
-@Composable
-private fun ActionLine(label: String, tag: String, onClick: () -> Unit, enabled: Boolean = true, destructive: Boolean = false) {
-    val tokens = LocalUiTokens.current
-    BasicText(
-        text = label,
-        style = settingsLabelStyle().copy(
-            color = when {
-                !enabled -> tokens.colors.tertiary
-                destructive -> tokens.colors.pageWarning
-                else -> tokens.colors.textPrimary
-            },
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(vertical = tokens.spacing.badgeInsetV)
-            .testTag(tag),
-    )
 }
 
 /** Opens the requested tab once per host request. */

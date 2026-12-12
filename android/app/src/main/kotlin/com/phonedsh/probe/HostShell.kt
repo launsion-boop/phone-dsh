@@ -76,6 +76,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -1771,6 +1772,12 @@ internal fun HostShell(
         val creditsNotice = tonoAccountFacts.creditsNotice
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Box(Modifier.fillMaxSize().background(tokens.colors.selector)) {
+            // The one toast (results of save / test / set default), above every page.
+            com.phonedsh.ui.surface.PdshToastHost(
+                Modifier
+                    .zIndex(TOAST_Z_INDEX)
+                    .windowInsetsPadding(WindowInsets.statusBars),
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -3913,3 +3920,6 @@ internal fun discoverMetalioPairingStatus(
         com.phonedsh.ui.UiStrings.settingsNativeText(languageId, "正在发起配对…", "Starting pairing…")
     }
 }
+
+/** The toast draws over the shell's page column. */
+private const val TOAST_Z_INDEX: Float = 10f

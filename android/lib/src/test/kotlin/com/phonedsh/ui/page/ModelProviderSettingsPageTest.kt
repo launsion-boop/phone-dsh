@@ -190,7 +190,9 @@ class ModelProviderSettingsPageTest {
         compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_ROOT).assertIsDisplayed()
         compose.onNodeWithText("deepseek-flash").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("deepseek-v4-pro").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.PROVIDER_START_ENGINE).performScrollTo().performClick()
+        // 启动本地引擎 sits in the header's … menu (iOS toolbar menu).
+        compose.onNodeWithTag(PROVIDER_MORE_MENU_TAG).performClick()
+        compose.onNodeWithText("启动本地引擎").performClick()
         assertEquals(1, started)
     }
 
@@ -274,12 +276,14 @@ class ModelProviderSettingsPageTest {
         compose.onNodeWithTag(PROVIDER_MODEL_SEARCH_TAG).performScrollTo().performTextInput("my-model-1")
         compose.onNodeWithTag(PROVIDER_MODEL_ADD_CUSTOM_TAG).performScrollTo().assertIsDisplayed()
 
-        // Connection & key disclosure collapsed by default; expanding exposes Test connection.
+        // 测试连接 lives in the … menu; its result is a toast, not a line in the list.
         compose.onAllNodesWithTag(UiPageTags.PROVIDER_EDITOR_TEST).assertCountEquals(0)
-        compose.onNodeWithTag(PROVIDER_CONNECTION_ADVANCED_TAG).performScrollTo().performClick()
-        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_TEST).performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithTag(PROVIDER_MORE_MENU_TAG).performClick()
+        compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_TEST).assertIsEnabled().performClick()
         assertEquals("My Relay", tested?.name)
-        compose.onNodeWithTag("pdsh.provider.test-result").performScrollTo().assertIsDisplayed()
+        compose.waitForIdle()
+        assertTrue(com.phonedsh.ui.surface.PdshToastCenter.current != null)
+        compose.onAllNodesWithTag("pdsh.provider.test-result").assertCountEquals(0)
 
         compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_SAVE).performClick()
         compose.waitForIdle()
@@ -288,7 +292,7 @@ class ModelProviderSettingsPageTest {
     }
 
     @Test
-    fun `saved provider with unreadable key can still be deleted from bottom or connection disclosure`() {
+    fun `saved provider with unreadable key can still be deleted from the header menu`() {
         var deletedId: String? = null
         val unreadableDeepSeek = deepSeek.copy(
             key = ProviderKeyFact(ProviderKeyStatus.UNKNOWN, null),
@@ -298,12 +302,10 @@ class ModelProviderSettingsPageTest {
             onDelete = { deletedId = it },
         )
 
-        // Shortcut delete inside Connection & key disclosure works even with UNKNOWN key status.
-        compose.onNodeWithTag(PROVIDER_CONNECTION_ADVANCED_TAG).performScrollTo().performClick()
-        compose.onNodeWithTag(PROVIDER_CONNECTION_DELETE_TAG).performScrollTo().assertIsDisplayed()
-
-        // Bottom Delete Provider card is also visible and confirms deletion.
-        compose.onNodeWithTag(PROVIDER_EDITOR_DELETE_TAG).performScrollTo().performClick()
+        // 删除此服务 is only in the … menu, and works even with UNKNOWN key status.
+        compose.onAllNodesWithTag(PROVIDER_EDITOR_DELETE_TAG).assertCountEquals(0)
+        compose.onNodeWithTag(PROVIDER_MORE_MENU_TAG).performClick()
+        compose.onNodeWithTag(PROVIDER_CONNECTION_DELETE_TAG).performClick()
         compose.onNodeWithText(UiStrings.PROVIDER_DELETE_CONFIRM_TITLE).assertIsDisplayed()
         compose.onNodeWithText("删除").performClick()
         assertEquals("deepseek", deletedId)
@@ -436,7 +438,8 @@ class ModelProviderSettingsPageTest {
         compose.onNodeWithTag(UiPageTags.PROVIDER_EDITOR_SAVE).performClick()
         compose.waitForIdle()
         assertTrue(reqIdCaptured?.isNotBlank() == true)
-        compose.onNodeWithTag("pdsh.provider.save-result").performScrollTo().assertIsDisplayed()
+        // The host's message is the toast.
+        assertEquals("本机存储不可写，本次未保存", com.phonedsh.ui.surface.PdshToastCenter.current?.text)
         compose.onNodeWithText("用户服务").performScrollTo().assertIsDisplayed()
     }
 
