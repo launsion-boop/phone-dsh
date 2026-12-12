@@ -2,6 +2,7 @@
 
 import Combine
 #if !PDSH_PROBE_HOSTLESS_TESTS
+import PhoneDSHADB
 import PhoneDSHBLE
 #endif
 import PhoneDSHBot
@@ -596,6 +597,9 @@ struct BotInfoPage: View {
     @State private var confirmDelete = false
     @State private var deleting = false
     @State private var deleteError: String?
+    @State private var editingName = false
+    @FocusState private var nameFocused: Bool
+    @State private var showAllApprovals = false
 
     init(model: BotInfoModel, isMainBot: Bool = false,
          initialSection: BotInfoSection? = nil,
@@ -621,6 +625,164 @@ struct BotInfoPage: View {
         return !draft.isEmpty && draft != model.botName
     }
 
+    // MARK: Name
+
+    @ViewBuilder
+    private var nameHeader: some View {
+        if editingName {
+            HStack(spacing: 8) {
+                TextField("", text: $model.draftName, prompt: Text("给 Bot 起个名字"))
+                    .font(.system(size: 20, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .textInputAutocapitalization(.never)
+                    .submitLabel(.done)
+                    .focused($nameFocused)
+                    .onSubmit { saveName() }
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(HomeSpec.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityIdentifier("bot.info.name")
+                Button { saveName() } label: {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                        .frame(width: 34, height: 34)
+                        .background(HomeSpec.primaryButton, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("保存名称")
+                .accessibilityIdentifier("bot.info.rename")
+            }
+            .padding(.horizontal, 24)
+        } else {
+            HStack(spacing: 6) {
+                Text(model.botName)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .multilineTextAlignment(.center)
+                if isMainBot {
+                    HomeTag(text: "主 Bot")
+                }
+                Button {
+                    model.draftName = model.botName
+                    editingName = true
+                    nameFocused = true
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("修改名称")
+                .accessibilityIdentifier("bot.info.name.edit")
+            }
+        }
+    }
+
+    private func saveName() {
+        nameFocused = false
+        editingName = false
+        guard nameChanged else { return }
+        Task { await model.rename() }
+    }
+
+    // MARK: Records
+
+    private func shows(_ state: BotInfoLoadState, count: Int) -> Bool {
+        switch state {
+        case .loaded: return count > 0
+        case .failed: return true
+        case .loading: return false
+        }
+    }
+
+    private var hasRecords: Bool {
+        shows(model.memoryState, count: model.memories.count)
+            || shows(model.routinesState, count: model.routines.count)
+            || shows(model.approvalsState, count: model.approvals.count)
+            || shows(model.grantsState, count: model.grants.count)
+    }
+
+    @ViewBuilder
+    private var recordRows: some View {
+        // Memory is a document browser with versions: it keeps its own page.
+        if shows(model.memoryState, count: model.memories.count) {
+            NavigationLink(value: BotInfoSection.memory) {
+                BotInfoEntryLabel(title: "记忆", systemImage: "brain", state: model.memoryState,
+                                  count: model.memories.count)
+            }
+            .accessibilityIdentifier("bot.info.memory")
+        }
+        if shows(model.routinesState, count: model.routines.count) {
+            DisclosureGroup {
+                ForEach(model.routines) { routine in
+                    BotInlineRoutineRow(model: model, routine: routine)
+                }
+            } label: {
+                BotInfoEntryLabel(title: "例行任务", systemImage: "repeat", state: model.routinesState,
+                                  count: model.routines.count)
+            }
+            .accessibilityIdentifier("bot.info.routines")
+        }
+        if shows(model.approvalsState, count: model.approvals.count) {
+            DisclosureGroup {
+                let shown = showAllApprovals ? model.approvals : Array(model.approvals.prefix(5))
+                ForEach(shown) { record in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(record.parameterSummary)
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(HomeSpec.textPrimary)
+                            .lineLimit(2)
+                        Text("\(record.decision) · \(BotUIFormat.dateTime(record.decidedAt))")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(HomeSpec.textTertiary)
+                    }
+                    .padding(.vertical, 2)
+                }
+                if model.approvals.count > 5 && !showAllApprovals {
+                    Button("显示全部 \(model.approvals.count) 条") { showAllApprovals = true }
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                }
+            } label: {
+                BotInfoEntryLabel(title: "审批记录", systemImage: "checkmark.shield", state: model.approvalsState,
+                                  count: model.approvals.count)
+            }
+            .accessibilityIdentifier("bot.info.approvals")
+        }
+        if shows(model.grantsState, count: model.grants.count) {
+            DisclosureGroup {
+                ForEach(model.grants) { grant in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(BotUIFormat.grantOperationTitle(grant.operation))
+                                .font(.system(size: 14.5, weight: .medium))
+                                .foregroundStyle(HomeSpec.textPrimary)
+                            Text(BotUIFormat.grantResourceSummary(grant.resource, operation: grant.operation))
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(HomeSpec.textTertiary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        BotStatusPill(text: BotUIFormat.grantScope(grant.scope), tone: .neutral)
+                    }
+                    .padding(.vertical, 2)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button("撤销", role: .destructive) {
+                            Task { await model.revocation(of: grant) }
+                        }
+                    }
+                }
+            } label: {
+                BotInfoEntryLabel(title: "常设授权", systemImage: "key", state: model.grantsState,
+                                  count: model.grants.count)
+            }
+            .accessibilityIdentifier("bot.info.grants")
+        }
+    }
+
     private var displayDescription: String {
         let override = descriptionOverride?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -641,20 +803,12 @@ struct BotInfoPage: View {
                             BotFishView(state: .idle, size: 82, appearance: model.appearance,
                                         crowned: isMainBot, still: true)
                         }
-                        HStack(spacing: 6) {
-                            Text(model.botName)
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(HomeSpec.textPrimary)
-                                .multilineTextAlignment(.center)
-                            if isMainBot {
-                                HomeTag(text: "主 Bot")
-                            }
+                        nameHeader
+                        #if !PDSH_PROBE_HOSTLESS_TESTS
+                        if let botID = model.boundBotID {
+                            BotDeviceStatusLine(botID: botID)
                         }
-                        Text(displayDescription)
-                            .font(.system(size: 14))
-                            .foregroundStyle(HomeSpec.textPlaceholder)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
+                        #endif
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
@@ -691,59 +845,26 @@ struct BotInfoPage: View {
                     TonoLinkPhoneControlSection(boardName: resolvedBoardName)
                         .listRowSeparator(.hidden)
                         .listSectionSeparator(.hidden)
+                    #if DEBUG
                     XiaoZhiLinkConsoleSection()
                         .listRowSeparator(.hidden)
                         .listSectionSeparator(.hidden)
+                    #endif
                 } else if let onOpenTVMotionController {
                     let boundEndpoint = model.boundBotID.flatMap { DeviceBotRegistry.shared.androidTVEndpoint(forBot: $0) }
                     Section {
-                        if let boundEndpoint {
-                            HStack {
-                                Text(NativeText("绑定设备", "Bound device"))
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(HomeSpec.textSecondary)
-                                Spacer(minLength: 8)
-                                Text(verbatim: "\(boundEndpoint.host):\(boundEndpoint.port)")
-                                    .font(.system(size: 13.5, design: .monospaced))
-                                    .foregroundStyle(HomeSpec.textPrimary)
-                            }
+                        BotDeviceRow(symbol: "tv",
+                                     title: boundEndpoint.map { "\($0.host):\($0.port)" } ?? NativeText("电视", "TV")) {
+                            BotDeviceRowButton(title: NativeText("遥控器", "Remote"), action: onOpenTVMotionController)
+                                .accessibilityIdentifier("bot.info.tvMotionController")
                         }
-                        Button {
-                            onOpenTVMotionController()
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "appletvremote.gen4.fill")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(.orange)
-                                Text(NativeText("电视遥控", "TV Remote"))
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(HomeSpec.textPrimary)
-                                Spacer(minLength: 8)
-                                Text(NativeText("打开遥控", "Open remote"))
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.orange)
-                            }
-                            .padding(.vertical, 2)
-                        }
-                        .accessibilityIdentifier("bot.info.tvMotionController")
-                    } header: {
-                        Text(NativeText("电视控制", "TV controls"))
                     }
                     .listRowSeparator(.hidden)
                     .listSectionSeparator(.hidden)
                 } else if let botID = model.boundBotID, DeviceBotRegistry.shared.isMetalioBot(botID) {
-                    Section {
-                        NavigationLink {
-                            MetalioConnectPage()
-                        } label: {
-                            SettingsRowLabel(title: NativeText("Metalio 墨水屏无线连接", "Metalio E-Ink wireless connection"), icon: "book.closed")
-                        }
-                        .accessibilityIdentifier("bot.info.metalio")
-                    } header: {
-                        Text(NativeText("硬件连接", "Hardware connection"))
-                    }
-                    .listRowSeparator(.hidden)
-                    .listSectionSeparator(.hidden)
+                    BotMetalioSection(botID: botID)
+                        .listRowSeparator(.hidden)
+                        .listSectionSeparator(.hidden)
                 } else if let botID = model.boundBotID, let device = DeviceBotRegistry.shared.device(forBot: botID) {
                     Section {
                         NavigationLink {
@@ -760,58 +881,24 @@ struct BotInfoPage: View {
                 }
                 #endif
 
-                Section {
-                    TextField("", text: $model.draftName, prompt: Text("给 Bot 起个名字"),
-                              axis: .vertical)
-                        .lineLimit(1...4)
-                        .textInputAutocapitalization(.never)
-                        .accessibilityIdentifier("bot.info.name")
-                    if nameChanged {
-                        Button {
-                            Task { await model.rename() }
-                        } label: {
-                            Text("保存名称").fontWeight(.semibold)
-                        }
-                        .accessibilityIdentifier("bot.info.rename")
-                    }
-                    let isHardwareBot = model.boundBotID.flatMap { HardwareAvatarSpec.forBot(botID: $0, botName: model.botName) } != nil
-                    if !isHardwareBot {
+                if model.boundBotID.flatMap({ HardwareAvatarSpec.forBot(botID: $0, botName: model.botName) }) == nil {
+                    Section {
                         BotAppearanceEditor(model: model)
                             .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
                     }
-                } header: {
-                    let isHardwareBot = model.boundBotID.flatMap { HardwareAvatarSpec.forBot(botID: $0, botName: model.botName) } != nil
-                    Text(isHardwareBot ? "身份" : "身份与外观")
+                    .listRowSeparator(.hidden)
+                    .listSectionSeparator(.hidden)
                 }
-                .listRowSeparator(.hidden)
-                .listSectionSeparator(.hidden)
 
-                Section("能力与记录") {
-                    NavigationLink(value: BotInfoSection.memory) {
-                        BotInfoEntryLabel(title: "记忆", systemImage: "brain", state: model.memoryState,
-                                          count: model.memories.count)
+                if hasRecords {
+                    Section {
+                        recordRows
                     }
-                    .accessibilityIdentifier("bot.info.memory")
-                    NavigationLink(value: BotInfoSection.routines) {
-                        BotInfoEntryLabel(title: "例行任务", systemImage: "repeat", state: model.routinesState,
-                                          count: model.routines.count)
-                    }
-                    .accessibilityIdentifier("bot.info.routines")
-                    NavigationLink(value: BotInfoSection.approvals) {
-                        BotInfoEntryLabel(title: "审批记录", systemImage: "checkmark.shield", state: model.approvalsState,
-                                          count: model.approvals.count)
-                    }
-                    .accessibilityIdentifier("bot.info.approvals")
-                    NavigationLink(value: BotInfoSection.grants) {
-                        BotInfoEntryLabel(title: "常设授权", systemImage: "key", state: model.grantsState,
-                                          count: model.grants.count)
-                    }
-                    .accessibilityIdentifier("bot.info.grants")
+                    .listRowSeparator(.hidden)
+                    .listSectionSeparator(.hidden)
                 }
-                .listRowSeparator(.hidden)
-                .listSectionSeparator(.hidden)
 
-                Section("在场与提醒") {
+                Section {
                     BotPresenceSection(model: model)
                     BotDisruptionSection(model: model)
                 }
@@ -1985,15 +2072,17 @@ struct BotPresenceSection: View {
                 .accessibilityIdentifier("bot.info.presence.bridge")
         }
 
-        LabeledContent {
-            Text(notificationSummary)
-                .foregroundStyle(model.presence.scheduledNotificationCount > 0 ? HomeSpec.textSecondary : HomeSpec.textPlaceholder)
-        } label: {
-            Text("待发提醒")
-                .foregroundStyle(HomeSpec.textPrimary)
+        if model.presence.scheduledNotificationCount > 0 {
+            LabeledContent {
+                Text(notificationSummary)
+                    .foregroundStyle(HomeSpec.textSecondary)
+            } label: {
+                Text("待发提醒")
+                    .foregroundStyle(HomeSpec.textPrimary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("bot.info.presence.notifications")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("bot.info.presence.notifications")
 
         if !model.presence.deferred.isEmpty {
             ForEach(model.presence.deferred) { item in
@@ -2226,8 +2315,6 @@ private struct BoundXiaoZhiBoardSection: View {
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        } header: {
-            Text(NativeText("绑定硬件", "Bound hardware"))
         }
         .onDisappear {
             reconnectTask?.cancel()
@@ -2299,6 +2386,208 @@ private struct BoundXiaoZhiBoardSection: View {
                     "未能连接到小智 Link，请确认设备已通电并靠近手机后重试。",
                     "Unable to connect to XiaoZhi Link. Make sure it is powered on and nearby, then try again."
                 )
+            }
+        }
+    }
+}
+#endif
+
+// MARK: - Compact device and record rows
+
+/// One device row: icon, a line of text, and the action on the right.
+private struct BotDeviceRow<Trailing: View>: View {
+    let symbol: String
+    let title: String
+    var detail: String? = nil
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(HomeSpec.textPrimary)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title)
+                    .font(.system(size: 15))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .lineLimit(1)
+                if let detail, !detail.isEmpty {
+                    Text(verbatim: detail)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(HomeSpec.textTertiary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+private struct BotDeviceRowButton: View {
+    let title: String
+    var busy = false
+    var prominent = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if busy { ProgressView().controlSize(.mini) }
+                Text(title).font(.system(size: 13.5, weight: .semibold))
+            }
+            .foregroundStyle(prominent ? HomeSpec.primaryButtonInk : HomeSpec.textPrimary)
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .background(prominent ? AnyShapeStyle(HomeSpec.primaryButton)
+                                  : AnyShapeStyle(HomeSpec.textPrimary.opacity(0.07)), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+    }
+}
+
+/// A routine on the info page itself: what and when, on/off. One that needs a
+/// decision after an interrupted run opens the full routine list.
+private struct BotInlineRoutineRow: View {
+    @ObservedObject var model: BotInfoModel
+    let routine: BotRoutineInfo
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(routine.title)
+                    .font(.system(size: 14.5, weight: .medium))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .lineLimit(1)
+                Text(routine.nextDue.map { "\(routine.schedule) · 下次 \(BotUIFormat.dateTime($0))" } ?? routine.schedule)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(HomeSpec.textTertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if routine.runStatus == "needs-reconciliation" {
+                NavigationLink(value: BotInfoSection.routines) {
+                    Text("需要处理")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(NativeParityTokens.warning)
+                }
+            } else {
+                Toggle("", isOn: Binding(
+                    get: { routine.enabled },
+                    set: { value in Task { await model.setRoutine(routine, enabled: value) } }))
+                    .labelsHidden()
+            }
+        }
+        .padding(.vertical, 2)
+        .listRowBackground(model.highlightedRoutineID == routine.id ? HomeSpec.userBubble : nil)
+        .accessibilityIdentifier("bot.routine.row.\(routine.id)")
+    }
+}
+
+#if !PDSH_PROBE_HOSTLESS_TESTS
+/// Under the name: what the device is and whether it is on.
+private struct BotDeviceStatusLine: View {
+    let botID: String
+    @State private var metalio = MetalioTransferModel.shared
+    @State private var bleStore = BLEDeviceStore.shared
+
+    var body: some View {
+        if let status {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(status.online ? HomeSpec.success : Color.orange)
+                    .frame(width: 7, height: 7)
+                Text("\(status.kind) · \(status.online ? "已连接" : "已离线")")
+                    .font(.system(size: 14))
+                    .foregroundStyle(HomeSpec.textSecondary)
+            }
+            .accessibilityIdentifier("bot.info.deviceStatus")
+        }
+    }
+
+    private var status: (kind: String, online: Bool)? {
+        let registry = DeviceBotRegistry.shared
+        if registry.isMetalioBot(botID) {
+            return ("墨水屏", metalio.isDeviceOnline(deviceID: registry.metalioDeviceID(forBot: botID),
+                                                totalMetalioBots: registry.allMetalioBotIDs().count))
+        }
+        if registry.isAndroidTVBot(botID) {
+            let config = ADBSettings.shared.load()
+            guard let endpoint = registry.androidTVEndpoint(forBot: botID) else { return ("电视", false) }
+            return ("电视", config.enabled && config.host == endpoint.host && config.port == endpoint.port)
+        }
+        if let board = registry.boardName(forBot: botID) {
+            _ = bleStore.devices
+            let connected = registry.device(forBot: botID)?.state == "已连接"
+                || TonoLinkVoiceHost.shared.activeBoardName?.caseInsensitiveCompare(board) == .orderedSame
+            return ("小智", connected)
+        }
+        return nil
+    }
+}
+
+/// The e-ink screen on the info page: which one, and Reconnect / Disconnect on
+/// the same row. Errors say what to check.
+private struct BotMetalioSection: View {
+    let botID: String
+    @State private var metalio = MetalioTransferModel.shared
+    @State private var connecting = false
+    @State private var errorText = ""
+
+    private var deviceID: String? { DeviceBotRegistry.shared.metalioDeviceID(forBot: botID) }
+    private var online: Bool {
+        metalio.isDeviceOnline(deviceID: deviceID,
+                               totalMetalioBots: DeviceBotRegistry.shared.allMetalioBotIDs().count)
+    }
+
+    var body: some View {
+        Section {
+            BotDeviceRow(symbol: "book.closed",
+                         title: metalio.displayHost(forDeviceID: deviceID)) {
+                if online {
+                    BotDeviceRowButton(title: "断开") {
+                        errorText = ""
+                        metalio.disconnect(clearingSavedHost: false)
+                    }
+                    .accessibilityIdentifier("bot.info.metalio.disconnect")
+                } else {
+                    BotDeviceRowButton(title: connecting ? "连接中…" : "重新连接", busy: connecting, prominent: true) {
+                        reconnect()
+                    }
+                    .accessibilityIdentifier("bot.info.metalio.reconnect")
+                }
+            }
+            if !errorText.isEmpty {
+                Text(errorText)
+                    .font(.system(size: 13))
+                    .foregroundStyle(BotUIPalette.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func reconnect() {
+        guard !connecting else { return }
+        connecting = true
+        errorText = ""
+        Task { @MainActor in
+            defer { connecting = false }
+            let fallback = metalio.endpointURL(forDeviceID: deviceID)
+                ?? (metalio.lastHost.isEmpty ? nil : metalio.lastHost)
+            let outcome = await metalio.connect(deviceID: deviceID, fallbackHost: fallback)
+            switch outcome {
+            case .success:
+                DeviceDiscoveryCoordinator.shared.refreshConnectedDevices()
+            case .failure(let err):
+                errorText = switch err.kind {
+                case .unauthorized, .tlsPinMismatch: "需要重新配对，请在墨水屏上点允许。"
+                case .busy: "墨水屏正忙，稍后再试。"
+                case .cancelled: ""
+                default: "没连上墨水屏，请确认它已开机，并和手机在同一 Wi‑Fi。"
+                }
             }
         }
     }
