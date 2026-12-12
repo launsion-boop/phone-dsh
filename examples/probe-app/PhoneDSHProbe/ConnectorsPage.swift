@@ -717,23 +717,34 @@ struct DevicesHubPage: View {
                 ForEach(discovery.nearbyCandidates, id: \.id) { candidate in
                     nearbyCandidateRow(candidate)
                 }
+                if discovery.scanning {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.mini)
+                        Text(NativeText("正在扫描…", "Scanning…"))
+                            .font(.system(size: 13))
+                            .foregroundStyle(HomeSpec.textTertiary)
+                    }
+                    .padding(.vertical, 2)
+                    .accessibilityIdentifier("discover.nearby.scanningTail")
+                }
             }
         } header: {
+            // The refresh button never turns into a spinner: one place moves
+            // while scanning, the row at the bottom of the list.
             HStack(spacing: 14) {
                 sectionHeader(NativeText("附近设备", "Nearby devices"))
                 Spacer(minLength: 8)
-                if discovery.scanning {
-                    ProgressView().controlSize(.mini)
-                } else {
-                    Button { discovery.startDiscoverPageScan() } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(HomeSpec.textPrimary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(NativeText("重新扫描", "Rescan"))
-                    .accessibilityIdentifier("discover.nearby.rescan")
+                Button {
+                    guard !discovery.scanning else { return }
+                    discovery.startDiscoverPageScan()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(NativeText("重新扫描", "Rescan"))
+                .accessibilityIdentifier("discover.nearby.rescan")
             }
         }
         .listRowSeparator(.hidden)
@@ -1174,6 +1185,11 @@ private struct DiscoverDeviceGuidePage: View {
             default:
                 EmptyView()
             }
+            // An empty list already says it is scanning; a list with devices
+            // says so in one row at its end.
+            if isInlineCategoryScanning && !inlineNearbyIsEmpty(units: units) {
+                scanningTailRow
+            }
         } header: {
             sectionHeader(NativeText("附近的设备", "Nearby devices"))
         }
@@ -1476,16 +1492,40 @@ private struct DiscoverDeviceGuidePage: View {
         }
     }
 
-    @ViewBuilder
-    private func xiaozhiInlineNearbyRows(boundUnits: [BoundHardwareUnit]) -> some View {
+    private func xiaozhiNearbyCandidates(boundUnits: [BoundHardwareUnit]) -> [BLEDeviceStore.Device] {
         let onlineNames = Set(boundUnits.filter(\.isOnline).compactMap { $0.boardName?.lowercased() })
-        let candidates = bleStore.devices
+        return bleStore.devices
             .filter { dev in
                 TonoLinkPhoneControlSection.applies(to: dev.name)
                     && dev.state == "未连接"
                     && !onlineNames.contains(dev.name.lowercased())
             }
             .sorted { $0.rssi > $1.rssi }
+    }
+
+    private func inlineNearbyIsEmpty(units: [BoundHardwareUnit]) -> Bool {
+        switch device {
+        case .metalioEInk: return filteredMetalioLANCandidates.isEmpty
+        case .androidTV: return nearbyTVCandidates.isEmpty
+        case .xiaozhiLink: return xiaozhiNearbyCandidates(boundUnits: units).isEmpty
+        default: return true
+        }
+    }
+
+    private var scanningTailRow: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.mini)
+            Text(NativeText("正在扫描…", "Scanning…"))
+                .font(.system(size: 13))
+                .foregroundStyle(HomeSpec.textTertiary)
+        }
+        .padding(.vertical, 2)
+        .accessibilityIdentifier("discover.nearby.scanningTail")
+    }
+
+    @ViewBuilder
+    private func xiaozhiInlineNearbyRows(boundUnits: [BoundHardwareUnit]) -> some View {
+        let candidates = xiaozhiNearbyCandidates(boundUnits: boundUnits)
 
         if candidates.isEmpty {
             inlineNearbyStatusRow(
@@ -1587,15 +1627,14 @@ private struct DiscoverDeviceGuidePage: View {
                     }
                     .accessibilityLabel(NativeText("蓝牙与控制设置", "Bluetooth & device controls"))
                 }
-                if isInlineCategoryScanning {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button { startInlineCategoryScan() } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .accessibilityLabel(NativeText("重新扫描", "Rescan"))
-                    .accessibilityIdentifier("discover.category.nearby.rescan")
+                Button {
+                    guard !isInlineCategoryScanning else { return }
+                    startInlineCategoryScan()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
                 }
+                .accessibilityLabel(NativeText("重新扫描", "Rescan"))
+                .accessibilityIdentifier("discover.category.nearby.rescan")
             }
         }
     }
