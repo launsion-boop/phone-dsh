@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.surface.SettingsFootnoteRow
 import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.surface.SettingsHairline
 import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.SettingsSubPageFrame
@@ -202,6 +204,48 @@ public fun TonoAccountPage(
             verticalArrangement = Arrangement.Top,
         ) {
             if (facts.signedIn) {
+                // One card on top (iOS walletHero): who is signed in, then the balance.
+                item(key = "account.identity") {
+                    val type = LocalUiType.current
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = tokens.geometry.pageOuterMarginH)
+                            .padding(top = TonoAccountMetrics.nativePaddingV),
+                        verticalArrangement = Arrangement.spacedBy(TonoAccountMetrics.nativeSpacing),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(TonoAccountMetrics.identityGap),
+                        ) {
+                            PdshIconView(
+                                icon = PdshIcon.PERSON_CIRCLE,
+                                size = TonoAccountMetrics.identityAvatarSize,
+                                tint = tokens.colors.iconMuted,
+                                contentDescription = null,
+                            )
+                            Column {
+                                BasicText(
+                                    text = facts.phoneHint?.let { "+86 •••• $it" } ?: native("已登录", "Signed in"),
+                                    modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_IDENTITY_PHONE),
+                                    style = type.body.copy(fontSize = TonoAccountMetrics.identityNameTextSize, fontWeight = FontWeight.SemiBold, color = tokens.colors.textPrimary),
+                                    maxLines = 1,
+                                )
+                                BasicText(
+                                    text = native("Tono 账户", "Tono account"),
+                                    style = type.caption.copy(fontSize = TonoAccountMetrics.identityCaptionTextSize, color = tokens.colors.textSecondary),
+                                )
+                            }
+                        }
+                        if (facts.creditsShown) {
+                            SettingsHairline()
+                            BasicText(
+                                text = native("可用积分", "Available credits"),
+                                style = type.caption.copy(fontSize = TonoAccountMetrics.balanceLabelTextSize, fontWeight = FontWeight.Medium, color = tokens.colors.textSecondary),
+                            )
+                        }
+                    }
+                }
                 if (facts.creditsShown) {
                     // The balance, with a small 充值 on the same line (iOS hero).
                     item(key = "credits.hero") {
@@ -260,27 +304,6 @@ public fun TonoAccountPage(
                     }
                     item(key = "activity.list") {
                         TonoActivityList(facts.activity, activityFilter, onConfigureModel, onLoadActivity, ::native)
-                    }
-                }
-                item(key = "account.card") {
-                    Box(modifier = Modifier.padding(top = TonoAccountMetrics.nativePaddingTop)) {
-                        SettingsGroupCard {
-                            InfoRow(
-                                title = native("手机号", "Phone"),
-                                value = facts.phoneHint?.let { native("尾号 $it", "Ending in $it") } ?: native("已登录", "Signed in"),
-                            )
-                            SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
-                            InfoRow(title = native("需重新验证", "Re-verify by"), value = facts.reverifyAt)
-                            SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
-                            InfoRow(
-                                title = native("退出登录", "Sign Out"),
-                                value = null,
-                                tone = PageTone.DEGRADED,
-                                enabled = !busy,
-                                modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_SIGN_OUT),
-                                onClick = onSignOut,
-                            )
-                        }
                     }
                 }
             } else {
@@ -418,6 +441,22 @@ public fun TonoAccountPage(
                             value = cloudTasksStatusText,
                             modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_STATUS),
                         )
+                    }
+                }
+            }
+            if (facts.signedIn) {
+                item(key = "account.signOut") {
+                    Box(modifier = Modifier.padding(top = TonoAccountMetrics.nativePaddingTop)) {
+                        SettingsGroupCard {
+                            InfoRow(
+                                title = native("退出登录", "Sign Out"),
+                                value = null,
+                                tone = PageTone.DEGRADED,
+                                enabled = !busy,
+                                modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_SIGN_OUT),
+                                onClick = onSignOut,
+                            )
+                        }
                     }
                 }
             }

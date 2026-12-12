@@ -81,6 +81,21 @@ public object TonoAccountMetrics {
     /** Hero balance. Source: `TonoAccountPage.swift` balanceLine 34 pt. Confidence: close. */
     public val heroBalanceTextSize: TextUnit get() = 34.sp
 
+    /** Identity header avatar. Source: `TonoAccountPage.swift` walletHero `person.crop.circle.fill` size 34. Confidence: exact. */
+    public val identityAvatarSize: Dp get() = 36.dp
+
+    /** Identity header phone line. Source: `TonoAccountPage.swift` walletHero 17 semibold. Confidence: exact. */
+    public val identityNameTextSize: TextUnit get() = 17.sp
+
+    /** Identity header "Tono 账户" caption. Source: `TonoAccountPage.swift` walletHero 12.5. Confidence: exact. */
+    public val identityCaptionTextSize: TextUnit get() = 12.5.sp
+
+    /** Gap between avatar and text in the identity header. Source: `TonoAccountPage.swift` HStack(spacing: 12). Confidence: exact. */
+    public val identityGap: Dp get() = 12.dp
+
+    /** "可用积分" label. Source: `TonoAccountPage.swift` walletHero 13 medium. Confidence: exact. */
+    public val balanceLabelTextSize: TextUnit get() = 13.sp
+
     /** Hero 充值 capsule height. Source: `TonoAccountPage.swift` frame(height: 32). Confidence: exact. */
     public val heroTopupHeight: Dp get() = 32.dp
 

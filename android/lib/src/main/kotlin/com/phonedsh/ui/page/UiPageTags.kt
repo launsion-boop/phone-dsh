@@ -143,6 +143,7 @@ public object UiPageTags {
     public const val TONO_ACCOUNT_REQUEST_CODE: String = "pdsh.tonoaccount.requestcode"
     public const val TONO_ACCOUNT_SIGN_IN: String = "pdsh.tonoaccount.signin"
     public const val TONO_ACCOUNT_SIGN_OUT: String = "pdsh.tonoaccount.signout"
+    public const val TONO_ACCOUNT_IDENTITY_PHONE: String = "pdsh.tonoaccount.identity.phone"
     public const val TONO_ACCOUNT_STATUS: String = "pdsh.tonoaccount.status"
     public const val TONO_ACCOUNT_CLOUD_TASKS_TOGGLE: String = "pdsh.tonoaccount.cloudtasks.toggle"
     public const val TONO_ACCOUNT_CLOUD_TASKS_STATUS: String = "pdsh.tonoaccount.cloudtasks.status"
