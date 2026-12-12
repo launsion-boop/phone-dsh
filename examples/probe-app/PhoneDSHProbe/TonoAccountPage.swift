@@ -3,7 +3,7 @@
 // §12 环境切换、§13 钱包与充值入口）。
 //
 // 手机号 + 短信验证码登录；登录后云端模型和网页搜索用这个账号的凭据，没登录时
-// 继续用粘贴的密钥。页面只显示手机号尾号、需重新验证的日期和云端 `account_id`，
+// 继续用粘贴的密钥。页面只显示手机号尾号，
 // 从不显示任何令牌。充值入口只在云端 `can_topup` 为真时出现；iOS 不出现任何网页
 // 充值或第三方支付入口（审核指南 3.1.1）。
 //
@@ -30,7 +30,6 @@ struct TonoAccountPage: View {
     /// §12: a deployment switch drops the other side's session, so it asks first.
     @State private var pendingEnvironment: TonoEnvironment?
     @State private var showTopup = false
-    @State private var showAccountID = false
     @State private var activityFilter: TonoActivityFilter = .all
 
     private let session = TonoAccountSession.shared
@@ -41,9 +40,8 @@ struct TonoAccountPage: View {
         TonoWalletPage(refresh: { await refreshAll() },
                        scrollTarget: focus == Self.usageSection ? focus : nil) {
             if case .signedIn(let summary) = state {
-                walletHero
+                walletHero(summary)
                 activitySection
-                accountCard(summary)
                 cloudTaskCard
                 environmentCard
                 signOutButton
@@ -86,17 +84,36 @@ struct TonoAccountPage: View {
     // MARK: - Hero wallet card
 
     /// The one place the balance is shown: a calm card, not a cramped Form row.
-    private var walletHero: some View {
+    /// One card on top: who is signed in, then the balance and 充值. The phone
+    /// number is the account; re-verify dates and the cloud ID are not shown.
+    private func walletHero(_ summary: TonoAccountSummary) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("可用积分")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(HomeSpec.textSecondary)
+            HStack(spacing: 12) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 34))
+                    .foregroundStyle(HomeSpec.iconMuted)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(summary.phoneHint.map { "+86 •••• \($0)" } ?? "已登录")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .accessibilityIdentifier("wallet.account.phone")
+                    Text("Tono 账户")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                }
                 Spacer(minLength: 8)
                 if environment.isDevelopment {
                     TonoPill(text: "测试环境", tint: TonoWalletChrome.warning, symbol: "hammer.fill")
                 }
             }
+
+            Rectangle()
+                .fill(TonoWalletChrome.hairlineColor)
+                .frame(height: TonoWalletChrome.hairline)
+
+            Text("可用积分")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(HomeSpec.textSecondary)
 
             if credits.unavailable {
                 Text("当前环境暂未开放积分钱包")
@@ -215,56 +232,6 @@ struct TonoAccountPage: View {
             TonoActivityTimeline(filter: activityFilter)
         }
         .id(Self.usageSection)
-    }
-
-    // MARK: - Account info
-
-    private func accountCard(_ summary: TonoAccountSummary) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            TonoSectionLabel(text: "账号")
-            TonoRowCard {
-                TonoValueRow(title: "手机号",
-                             value: summary.phoneHint.map { "+86 •••• \($0)" } ?? "已登录",
-                             identifier: "wallet.account.phone")
-                TonoRowDivider(leadingInset: 16)
-                TonoValueRow(title: "需重新验证",
-                             value: TonoCreditPresentation.day(summary.reverifyAt),
-                             identifier: "wallet.account.reverify")
-                TonoRowDivider(leadingInset: 16)
-                HStack(spacing: 10) {
-                    Text("云端账号 ID")
-                        .font(.system(size: 15))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                    Spacer(minLength: 8)
-                    if let accountID = credits.cloudAccountID {
-                        if showAccountID {
-                            Text(accountID)
-                                .font(.system(size: 12.5, design: .monospaced))
-                                .foregroundStyle(HomeSpec.textSecondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .accessibilityIdentifier("wallet.account.cloudID")
-                            TonoCopyCapsule(value: accountID, identifier: "wallet.btn.copyAccountId")
-                        } else {
-                            Button { showAccountID = true } label: {
-                                Image(systemName: "eye.slash")
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(HomeSpec.iconMuted)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("显示云端账号 ID")
-                            .accessibilityIdentifier("wallet.btn.showAccountId")
-                        }
-                    } else {
-                        Text("—")
-                            .font(.system(size: 15))
-                            .foregroundStyle(HomeSpec.textPlaceholder)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 13)
-            }
-        }
     }
 
     private var signOutButton: some View {
@@ -388,11 +355,12 @@ struct TonoAccountPage: View {
 
     /// §12: the two deployments switch as one value. A Release build keeps the
     /// production deployment only.
+    @ViewBuilder
     private var environmentCard: some View {
+        #if DEBUG
         VStack(alignment: .leading, spacing: 0) {
             TonoSectionLabel(text: "环境")
             TonoRowCard {
-                #if DEBUG
                 VStack(alignment: .leading, spacing: 10) {
                     Picker("环境", selection: Binding(
                         get: { environment },
@@ -409,9 +377,6 @@ struct TonoAccountPage: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 13)
-                #else
-                TonoValueRow(title: "环境", value: environment.title, identifier: "wallet.env.value")
-                #endif
             }
         }
         .alert(
@@ -431,6 +396,7 @@ struct TonoAccountPage: View {
         } message: {
             Text("切换后将使用对应环境的独立账号登录态，测试环境暂不支持模型对话与语音，是否切换？")
         }
+        #endif
     }
 
     // MARK: - Texts
