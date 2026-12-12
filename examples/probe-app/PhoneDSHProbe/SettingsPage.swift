@@ -64,6 +64,7 @@ enum SettingsSubpageRoute: Hashable {
     case bluetoothDevices
     case connectedComputer
     case remoteConnections
+    case moreSettings
     case folders
     case archivedSessions
     case phonePermissions
@@ -278,32 +279,21 @@ struct SettingsPage: View {
         }
         .listRowBackground(cardColor)
 
-        Section(NativeText("设备与连接", "Devices and connections")) {
-            routeLink(NativeText("设备连接", "Devices"), icon: "dot.radiowaves.left.and.right",
-                      value: bluetoothDeviceSummary, route: .bluetoothDevices)
-                .accessibilityIdentifier("settings.row.devices")
-            routeLink(NativeText("已连接的电脑", "Connected computer"), icon: "desktopcomputer",
-                      value: connectedComputerValue, route: .connectedComputer)
-                .accessibilityIdentifier("settings.row.connectedComputer")
-            routeLink(NativeText("远程与扩展连接", "Remote and extensions"), icon: "link",
-                      route: .remoteConnections)
-                .accessibilityIdentifier("settings.row.remoteConnections")
-        }
-        .listRowBackground(cardColor)
-
-        Section(NativeText("自动化与数据", "Automation and data")) {
+        Section(NativeText("常用", "Common")) {
+            routeLink(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
+                      value: meetingRecordingValue, route: .meetingRecording)
+                .accessibilityIdentifier("settings.row.meetingRecording")
             Button { showSchedules = true } label: {
                 SettingsRowLabel(title: NativeText("定时任务", "Scheduled tasks"), icon: "clock",
                                  value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
             }
             .accessibilityIdentifier("settings.row.schedules")
-            routeLink(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
-                      value: meetingRecordingValue, route: .meetingRecording)
-                .accessibilityIdentifier("settings.row.meetingRecording")
-            routeLink(NativeText("文件夹", "Folders"), icon: "folder",
-                      value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)",
-                      route: .folders)
-                .accessibilityIdentifier("settings.row.folders")
+            routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
+                      value: phonePermissionSummary, route: .phonePermissions)
+                .accessibilityIdentifier("settings.row.phonePermissions")
+            routeLink(NativeText("通用与显示", "General and display"), icon: "gearshape",
+                      route: .generalDisplay)
+                .accessibilityIdentifier("settings.row.generalDisplay")
             routeLink(NativeText("已归档会话", "Archived sessions"), icon: "archivebox",
                       value: management.archivedSessions.isEmpty ? nil : "\(management.archivedSessions.count)",
                       route: .archivedSessions)
@@ -311,33 +301,12 @@ struct SettingsPage: View {
         }
         .listRowBackground(cardColor)
 
-        Section(NativeText("权限与安全", "Permissions and security")) {
-            routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
-                      value: phonePermissionSummary, route: .phonePermissions)
-                .accessibilityIdentifier("settings.row.phonePermissions")
-            routeLink(NativeText("新会话默认权限", "Default permission"), icon: "lock.shield",
-                      value: permissionTitle, route: .permissionDefaults)
-                .accessibilityIdentifier("settings.row.permissionDefaults")
-            routeLink(NativeText("网络访问", "Network access"), icon: "network", route: .network)
-                .accessibilityIdentifier("settings.row.network")
-        }
-        .listRowBackground(cardColor)
-
-        Section(NativeText("通用与关于", "General and about")) {
-            routeLink(NativeText("通用与显示", "General and display"), icon: "gearshape",
-                      route: .generalDisplay)
-                .accessibilityIdentifier("settings.row.generalDisplay")
-            routeLink(NativeText("引擎与运行状态", "Engine and runtime"), icon: "bolt.horizontal",
-                      value: engineLabel, route: .engineRuntime)
-                .accessibilityIdentifier("settings.row.engineRuntime")
+        Section(NativeText("更多与关于", "More and about")) {
+            routeLink(NativeText("更多设置", "More settings"), icon: "ellipsis.circle", route: .moreSettings)
+                .accessibilityIdentifier("settings.row.moreSettings")
             routeLink(NativeText("关于 DSH Bot", "About DSH Bot"), icon: "info.circle",
                       value: appVersionText, route: .about)
                 .accessibilityIdentifier("settings.row.about")
-            Button { showReplayOnboarding = true } label: {
-                SettingsRowLabel(title: NativeText("重新体验新手引导", "Replay onboarding"),
-                                 icon: "sparkles")
-            }
-            .accessibilityIdentifier("settings.row.replayOnboarding")
         }
         .listRowBackground(cardColor)
 
@@ -450,6 +419,14 @@ struct SettingsPage: View {
         case .bluetoothDevices: BluetoothDevicesPage()
         case .connectedComputer: ConnectedComputerPage()
         case .remoteConnections: RemoteConnectionsSettingsPage()
+        case .moreSettings:
+            MoreSettingsHubPage(
+                chat: chat,
+                management: management,
+                permissionTitle: permissionTitle,
+                engineLabel: engineLabel,
+                onReplayOnboarding: { showReplayOnboarding = true }
+            )
         case .folders: WorkspaceFoldersPage()
         case .archivedSessions: ArchivedSessionsPage()
         case .phonePermissions: PhonePermissionsPage(embedded: true)
@@ -525,6 +502,66 @@ struct SettingsRowLabel: View {
 }
 
 // MARK: - Plan A Secondary Aggregation Pages
+
+/// 更多设置: Folders, default permission, network access, devices/remote bridges,
+/// engine and runtime, onboarding replay, plus DEBUG developer tools.
+private struct MoreSettingsHubPage: View {
+    var chat: ChatModel
+    var management: DSHManagementModel
+    var permissionTitle: String
+    var engineLabel: String
+    var onReplayOnboarding: () -> Void
+
+    var body: some View {
+        List {
+            Section(NativeText("数据与权限", "Data and permissions")) {
+                NavigationLink { WorkspaceFoldersPage() } label: {
+                    SettingsRowLabel(title: NativeText("文件夹", "Folders"), icon: "folder",
+                                     value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)")
+                }
+                .accessibilityIdentifier("settings.row.folders")
+                NavigationLink { PermissionDefaultsPage() } label: {
+                    SettingsRowLabel(title: NativeText("新会话默认权限", "Default permission"), icon: "lock.shield",
+                                     value: permissionTitle)
+                }
+                .accessibilityIdentifier("settings.row.permissionDefaults")
+                NavigationLink { EgressAllowListPage() } label: {
+                    SettingsRowLabel(title: NativeText("网络访问", "Network access"), icon: "network")
+                }
+                .accessibilityIdentifier("settings.row.network")
+            }
+
+            Section(NativeText("开发与引擎", "Development and engine")) {
+                NavigationLink { RemoteConnectionsSettingsPage() } label: {
+                    SettingsRowLabel(title: NativeText("远程与扩展连接", "Remote and extensions"), icon: "link")
+                }
+                .accessibilityIdentifier("settings.row.remoteConnections")
+                NavigationLink { EngineRuntimeSettingsPage(chat: chat) } label: {
+                    SettingsRowLabel(title: NativeText("引擎与运行状态", "Engine and runtime"),
+                                     icon: "bolt.horizontal", value: engineLabel)
+                }
+                .accessibilityIdentifier("settings.row.engineRuntime")
+                Button { onReplayOnboarding() } label: {
+                    SettingsRowLabel(title: NativeText("重新体验新手引导", "Replay onboarding"), icon: "sparkles")
+                }
+                .accessibilityIdentifier("settings.row.replayOnboarding")
+            }
+
+            #if DEBUG
+            Section(NativeText("开发者（仅 DEBUG）", "Developer (DEBUG)")) {
+                NavigationLink { DeveloperFirmwareSettingsPage() } label: {
+                    SettingsRowLabel(title: NativeText("板子与固件工具", "Board and firmware tools"), icon: "hammer")
+                }
+                .accessibilityIdentifier("settings.row.developerFirmware")
+            }
+            #endif
+        }
+        .homeGroupedList()
+        .navigationTitle(NativeText("更多设置", "More settings"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}
 
 /// 远程与扩展连接: MCP & LAN, SSH hosts, GitHub Agent, and Android ADB.
 private struct RemoteConnectionsSettingsPage: View {
