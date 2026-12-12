@@ -1679,8 +1679,8 @@ private struct DiscoverDeviceGuidePage: View {
             }
             if !Task.isCancelled {
                 xiaozhiInlineError = NativeText(
-                    "连接小智 Link 超时，请确认设备已通电并靠近手机后重试。",
-                    "Connection to XiaoZhi Link timed out. Make sure it is powered on and nearby."
+                    "没连上小智，请确认它已开机并靠近手机。",
+                    "Couldn't connect to XiaoZhi. Make sure it's on and near your phone."
                 )
             }
         }
@@ -1907,11 +1907,12 @@ private struct DiscoverDeviceGuidePage: View {
                     .accessibilityIdentifier("discover.bound.reconnect.\(unit.id)")
                 } else if unit.botID != nil {
                     Button { openChat(unit) } label: {
-                        Image(systemName: "bubble.left.fill")
-                            .font(.system(size: 15, weight: .semibold))
+                        Text(NativeText("对话", "Chat"))
+                            .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(HomeSpec.textPrimary)
-                            .frame(width: 36, height: 36)
-                            .background(HomeSpec.userBubble, in: Circle())
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(HomeSpec.userBubble, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(NativeText("打开对话", "Open chat"))
@@ -2052,12 +2053,12 @@ private struct DiscoverDeviceGuidePage: View {
             if !Task.isCancelled {
                 xiaozhiInlineError = connectingBoardID == nil
                     ? (alreadyBoundNames.isEmpty
-                        ? NativeText("连接超时（8 秒），未找到可连接的小智 Link，请确认设备已通电并靠近手机后重试。",
-                                     "Timed out (8s). Make sure XiaoZhi Link is powered on and nearby, then try again.")
-                        : NativeText("连接超时（8 秒），未找到新的小智 Link，请确认新设备已通电并靠近手机后重试。",
-                                     "Timed out (8s). Make sure the new XiaoZhi Link is powered on and nearby, then try again."))
-                    : NativeText("连接小智 Link 超时（8 秒），请确认设备处于可连接状态后重试。",
-                                 "Connection to XiaoZhi Link timed out (8s). Check the device and try again.")
+                        ? NativeText("没找到小智，请确认它已开机并靠近手机。",
+                                     "Couldn't find XiaoZhi. Make sure it's on and near your phone.")
+                        : NativeText("没找到新的小智，请确认它已开机并靠近手机。",
+                                     "Couldn't find the new XiaoZhi. Make sure it's on and near your phone."))
+                    : NativeText("没连上小智，请靠近一点再试。",
+                                 "Couldn't connect to XiaoZhi. Move closer and try again.")
             }
         }
     }
@@ -2120,8 +2121,8 @@ private struct DiscoverDeviceGuidePage: View {
                 }
                 if !Task.isCancelled {
                     unitErrors[unit.id] = NativeText(
-                        "未能连接到小智 Link，请确认设备已通电并靠近手机后重试。",
-                        "Unable to connect to XiaoZhi Link. Make sure it is powered on and nearby, then try again."
+                        "没连上小智，请确认它已开机并靠近手机。",
+                        "Couldn't connect to XiaoZhi. Make sure it's on and near your phone."
                     )
                 }
             }
@@ -2145,7 +2146,10 @@ private struct DiscoverDeviceGuidePage: View {
                     adbConfig = config
                     refreshNonce &+= 1
                 } catch {
-                    unitErrors[unit.id] = error.localizedDescription
+                    unitErrors[unit.id] = NativeText(
+                        "没连上电视，请确认电视已开机、和手机在同一 Wi‑Fi，并开着无线调试。",
+                        "Couldn't reach the TV. Make sure it's on, on the same Wi‑Fi, with wireless debugging on.")
+                    DebugTelemetry.result("android_tv", "reconnect_unit", ok: false, error: error.localizedDescription)
                 }
             }
 
@@ -2166,7 +2170,17 @@ private struct DiscoverDeviceGuidePage: View {
                     DebugTelemetry.result("metalio_lan", "reconnect_unit", ok: true)
                     DeviceDiscoveryCoordinator.shared.refreshConnectedDevices()
                 case .failure(let err):
-                    unitErrors[unit.id] = err.message
+                    unitErrors[unit.id] = switch err.kind {
+                    case .unauthorized, .tlsPinMismatch:
+                        NativeText("需要重新配对，请在墨水屏上点允许。", "Pair again: tap Allow on the e-ink screen.")
+                    case .busy:
+                        NativeText("墨水屏正忙，稍后再试。", "The e-ink screen is busy. Try again shortly.")
+                    case .cancelled:
+                        ""
+                    default:
+                        NativeText("没连上墨水屏，请确认它已开机，并和手机在同一 Wi‑Fi。",
+                                   "Couldn't reach the e-ink screen. Make sure it's on and on the same Wi‑Fi.")
+                    }
                     DebugTelemetry.result("metalio_lan", "reconnect_unit", ok: false,
                                           error: err.message, fields: ["kind": "\(err.kind)"])
                     if err.kind == .unauthorized || err.kind == .tlsPinMismatch {
@@ -2395,17 +2409,17 @@ private struct DiscoverDeviceGuidePage: View {
     }
 
     private func stepRow(_ step: DiscoverDevice.GuideStep) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Text("\(step.number)")
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 24, height: 24)
                 .background(device.accentColor, in: Circle())
-                .padding(.top, 1)
 
             Text(step.title)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(HomeSpec.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 4)

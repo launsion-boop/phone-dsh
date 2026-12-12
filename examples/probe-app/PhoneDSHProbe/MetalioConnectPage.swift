@@ -1049,7 +1049,8 @@ struct MetalioConnectPage: View {
                 )
             }
         } catch {
-            pageErrorText = error.localizedDescription
+            pageErrorText = NativeText("无法打开设备对话，请稍后再试", "Couldn't open the device chat. Please try again.")
+            DebugTelemetry.result("metalio_connect", "open_chat", ok: false, error: error.localizedDescription)
         }
     }
 
