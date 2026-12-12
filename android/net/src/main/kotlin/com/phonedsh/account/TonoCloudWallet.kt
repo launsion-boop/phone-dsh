@@ -158,6 +158,14 @@ class TonoCloudWalletClient(
     fun claim(): TonoWalletClaimOutcome? =
         exchange { TonoCloudWalletProtocol.claimRequest(origin, it) }?.let { TonoCloudWalletProtocol.classifyClaim(it.answer) }
 
+    /** `GET /v1/usage/summary` for [window]. */
+    fun usage(window: TonoUsageWindowOutcome.Window): TonoUsageOutcome? =
+        exchange { TonoUsageProtocol.request(origin, window, it) }?.let { TonoUsageProtocol.classify(it.answer) }
+
+    /** `GET /v1/wallet/ledger`, newest first; pass the last page's cursor for older changes. */
+    fun ledger(cursor: String? = null): TonoLedgerOutcome? =
+        exchange { TonoLedgerProtocol.request(origin, it, cursor) }?.let { TonoLedgerProtocol.classify(it.answer) }
+
     private class Exchanged(val answer: TonoAccountAnswer?)
 
     private fun exchange(make: (String) -> TonoAccountRequest): Exchanged? {
