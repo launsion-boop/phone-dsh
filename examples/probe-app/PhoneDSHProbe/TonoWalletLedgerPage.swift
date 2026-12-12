@@ -17,6 +17,8 @@ import PhoneDSH
 import SwiftUI
 
 struct TonoWalletLedgerPage: View {
+    /// Rendered inside the account page: no page chrome.
+    var embedded = false
     private enum Segment: String, CaseIterable, Identifiable {
         case usage
         case ledger
@@ -55,7 +57,26 @@ struct TonoWalletLedgerPage: View {
     private var isDevelopment: Bool { TonoAccountSession.shared.environment.isDevelopment }
 
     var body: some View {
-        TonoWalletPage(refresh: { await refresh() }) {
+        if embedded {
+            VStack(alignment: .leading, spacing: 14) { content }
+                .task { if !usageLoadedOnce { await loadUsage() } }
+        } else {
+            pageBody
+        }
+    }
+
+    private var pageBody: some View {
+        TonoWalletPage(refresh: { await refresh() }) { content }
+        .navigationTitle("积分明细")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if !usageLoadedOnce { await loadUsage() }
+        }
+        .accessibilityIdentifier("tonoLedger.page")
+        .trackDebugPage("tono_wallet_ledger_page")
+    }
+
+    @ViewBuilder private var content: some View {
             Picker("", selection: $segment) {
                 ForEach(Segment.allCases) { value in
                     Text(value.title)
@@ -78,14 +99,6 @@ struct TonoWalletLedgerPage: View {
             case .usage: usageSection
             case .ledger: ledgerSection
             }
-        }
-        .navigationTitle("积分明细")
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            if !usageLoadedOnce { await loadUsage() }
-        }
-        .accessibilityIdentifier("tonoLedger.page")
-        .trackDebugPage("tono_wallet_ledger_page")
     }
 
     // MARK: - 消耗明细

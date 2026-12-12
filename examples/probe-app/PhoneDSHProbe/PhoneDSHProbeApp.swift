@@ -142,9 +142,21 @@ struct PhoneDSHProbeApp: App {
         #endif
     }
 
+    @ViewBuilder private var debugRoot: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PDSH_DEBUG_ACCOUNT_CARD"] == "1" {
+            MeAccountCardGallery()
+        } else {
+            RootView()
+        }
+        #else
+        RootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            debugRoot
                 // The native shell is a light design (hard-coded ink and
                 // surface colors); without this the system's dark appearance
                 // turns the page background black under a light layout.

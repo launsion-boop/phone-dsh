@@ -284,15 +284,25 @@ struct TonoCopyCapsule: View {
 /// a 12–16pt vertical rhythm and pull-to-refresh.
 struct TonoWalletPage<Content: View>: View {
     var refresh: (() async -> Void)? = nil
+    /// An `.id(...)` inside the content to scroll to once the page appears.
+    var scrollTarget: String? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) { content }
-                .padding(.horizontal, TonoWalletChrome.horizontalPadding)
-                .padding(.top, 12)
-                .padding(.bottom, 32)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) { content }
+                    .padding(.horizontal, TonoWalletChrome.horizontalPadding)
+                    .padding(.top, 12)
+                    .padding(.bottom, 32)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .task(id: scrollTarget) {
+                guard let scrollTarget else { return }
+                // After the push transition, so the jump is visible and lands.
+                try? await Task.sleep(for: .milliseconds(380))
+                withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(scrollTarget, anchor: .top) }
+            }
         }
         .background(TonoWalletChrome.page)
         .scrollDismissesKeyboard(.interactively)

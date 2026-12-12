@@ -14,6 +14,11 @@ import PhoneDSH
 import SwiftUI
 
 struct TonoAccountPage: View {
+    /// A section to scroll to on open: `TonoAccountPage.topupSection` or `.usageSection`.
+    var focus: String? = nil
+    static let topupSection = "account.section.topup"
+    static let usageSection = "account.section.usage"
+
     @State private var state: TonoAccountState = .signedOut(notice: nil)
     @State private var environment = TonoAccountSession.shared.environment
     @State private var phone = ""
@@ -30,10 +35,12 @@ struct TonoAccountPage: View {
     @State private var credits = CloudCreditsCenter.shared
 
     var body: some View {
-        TonoWalletPage(refresh: { await refreshAll() }) {
+        TonoWalletPage(refresh: { await refreshAll() }, scrollTarget: focus) {
             if case .signedIn(let summary) = state {
                 walletHero
-                recordsCard
+                topupSection
+                usageSection
+                ordersRow
                 accountCard(summary)
                 cloudTaskCard
                 environmentCard
@@ -44,7 +51,7 @@ struct TonoAccountPage: View {
                 environmentCard
             }
         }
-        .navigationTitle("Tono 账号")
+        .navigationTitle("账户与用量")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             for await value in await session.states() {
@@ -146,8 +153,7 @@ struct TonoAccountPage: View {
     @ViewBuilder
     private var actionRow: some View {
         let claimable = credits.wallet?.claimable == true
-        let canTopUp = credits.wallet?.allowsTopUp == true
-        if claimable || canTopUp {
+        if claimable {
             HStack(spacing: 10) {
                 if claimable {
                     Button {
@@ -168,53 +174,35 @@ struct TonoAccountPage: View {
                     .disabled(credits.claiming)
                     .accessibilityIdentifier("wallet.btn.claim")
                 }
-                if canTopUp {
-                    NavigationLink {
-                        TonoTopupPage()
-                    } label: {
-                        VStack(spacing: 0) {
-                            Text("充值积分")
-                            Text("¥6 起")
-                                .font(.system(size: 11, weight: .regular))
-                                .opacity(0.7)
-                        }
-                    }
-                    .buttonStyle(TonoActionButtonStyle(emphasis: claimable ? .tinted : .filled))
-                    .accessibilityIdentifier("wallet.btn.topup")
-                }
             }
         }
     }
 
-    // MARK: - Records
+    // MARK: - Recharge, usage and details on this page
 
-    private var recordsCard: some View {
+    private var topupSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TonoSectionLabel(text: "明细与用量")
-            TonoRowCard {
-                TonoNavigationRow(symbol: "list.bullet.rectangle.portrait",
-                                  tint: HomeSpec.textPrimary,
-                                  title: "积分明细",
-                                  subtitle: "查看领取、充值与每次对话消耗",
-                                  identifier: "wallet.row.ledger") {
-                    TonoWalletLedgerPage()
-                }
-                TonoRowDivider()
-                TonoNavigationRow(symbol: "creditcard",
-                                  tint: HomeSpec.textPrimary,
-                                  title: "充值记录",
-                                  subtitle: "查看苹果内购订单与到账状态",
-                                  identifier: "wallet.row.orders") {
-                    TonoTopupOrdersPage()
-                }
-                TonoRowDivider()
-                TonoNavigationRow(symbol: "chart.bar.xaxis",
-                                  tint: HomeSpec.textPrimary,
-                                  title: "用量统计",
-                                  subtitle: "近 30 天按天消耗趋势",
-                                  identifier: "wallet.row.usage") {
-                    TonoUsageSummaryPage()
-                }
+            TonoTopupPage(embedded: true)
+        }
+        .id(Self.topupSection)
+    }
+
+    private var usageSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TonoSectionLabel(text: "用量与积分明细")
+            TonoWalletLedgerPage(embedded: true)
+        }
+        .id(Self.usageSection)
+    }
+
+    private var ordersRow: some View {
+        TonoRowCard {
+            TonoNavigationRow(symbol: "creditcard",
+                              tint: HomeSpec.textPrimary,
+                              title: "充值记录",
+                              subtitle: "订单与到账状态",
+                              identifier: "wallet.row.orders") {
+                TonoTopupOrdersPage()
             }
         }
     }

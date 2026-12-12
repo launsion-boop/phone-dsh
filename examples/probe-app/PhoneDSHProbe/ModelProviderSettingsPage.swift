@@ -77,6 +77,10 @@ private enum CapsuleSelection: Equatable {
 }
 
 struct ModelProviderSettingsPage: View {
+    /// The tab to open on: 对话模型, 语音识别 or 语音合成.
+    var initialKind: ModelServiceKind = .chat
+    @State private var serviceKind: ModelServiceKind = .chat
+    @State private var appliedInitialKind = false
     @State private var model = ChatModel.shared
     @State private var snapshot = ModelProviderSettingsSnapshot()
     @State private var selection: CapsuleSelection = .preset("deepseek")
@@ -223,7 +227,33 @@ struct ModelProviderSettingsPage: View {
     }
 
     var body: some View {
-        Form {
+        chrome(Form {
+            Section {
+                Picker("", selection: $serviceKind) {
+                    ForEach(ModelServiceKind.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("modelService.tabs")
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+
+            switch serviceKind {
+            case .asr: VoiceASRSettingsSections()
+            case .tts: VoiceTTSSettingsSections()
+            case .chat: chatSections
+            }
+        }
+        .homeGroupedList()
+        .listSectionSpacing(16)
+        .onAppear {
+            guard !appliedInitialKind else { return }
+            appliedInitialKind = true
+            serviceKind = initialKind
+        })
+    }
+
+    @ViewBuilder private var chatSections: some View {
             providerCapsuleSection
             connectionSection
             modelsSection
@@ -255,19 +285,22 @@ struct ModelProviderSettingsPage: View {
                 .listRowSeparator(.hidden)
                 .listSectionSeparator(.hidden)
             }
-        }
-        .homeGroupedList()
-        .listSectionSpacing(16)
+    }
+
+    /// Everything the page chains after its `Form`.
+    fileprivate func chrome<Content: View>(_ content: Content) -> some View {
+        content
         .navigationTitle(NativeText("模型服务", "Model Providers"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button { save() } label: {
+                if serviceKind == .chat { Button { save() } label: {
                     Image(systemName: "checkmark")
                 }
                 .disabled(!canSave)
                 .accessibilityLabel(NativeText("保存", "Save"))
                 .accessibilityIdentifier("provider.save")
+                }
             }
         }
         .phoneOwnedSettingsNotice()

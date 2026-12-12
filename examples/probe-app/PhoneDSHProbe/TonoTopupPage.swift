@@ -16,7 +16,12 @@ import StoreKit
 import SwiftUI
 
 struct TonoTopupPage: View {
+    /// Rendered inside the account page: no page chrome, the purchase button inline.
+    var embedded = false
     @State private var iap = TonoAppleIAPManager.shared
+    @State private var previewSelection = TonoTopupPreview.tiers[1].id
+    @State private var previewState: TonoTopupPreview.PayState = .idle
+    @State private var previewAttempt = 0
     @State private var credits = CloudCreditsCenter.shared
     @State private var selectedProductID: String?
     @State private var recovering = false
@@ -31,24 +36,52 @@ struct TonoTopupPage: View {
 
     private var isLoading: Bool { iap.loadingProducts && iap.products.isEmpty }
 
+    /// StoreKit returned no product (development install, region, or the
+    /// channel is closed): show the preview packages instead of an empty card.
+    private var showsPreview: Bool {
+        !isLoading && (iap.unavailableReason != nil || iap.products.isEmpty)
+    }
+
+    @ViewBuilder private var sections: some View {
+        if let banner = iap.banner {
+            resultBanner(banner)
+        }
+        if isLoading {
+            loadingCard
+        } else if showsPreview {
+            previewSection
+        } else {
+            packageSection
+        }
+    }
+
     var body: some View {
+        if embedded {
+            VStack(alignment: .leading, spacing: 12) {
+                sections
+                if !showsPreview { purchaseBar }
+            }
+            .task {
+                credits.start()
+                if iap.products.isEmpty { await iap.loadProducts() }
+                preselectFirstProduct()
+            }
+            .task(id: previewAttempt) { await runPreviewAttempt() }
+        } else {
+            pageBody
+        }
+    }
+
+    private var pageBody: some View {
         TonoWalletPage(refresh: { await reload() }) {
             balanceStrip
-            if let banner = iap.banner {
-                resultBanner(banner)
-            }
-            if let reason = iap.unavailableReason {
-                unavailableCard(reason)
-            } else if isLoading {
-                loadingCard
-            } else {
-                packageSection
-            }
+            sections
             supportCard
         }
+        .task(id: previewAttempt) { await runPreviewAttempt() }
         .navigationTitle("充值")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) { purchaseBar }
+        .safeAreaInset(edge: .bottom) { if !showsPreview { purchaseBar } }
         .task {
             credits.start()
             await iap.loadProducts()
@@ -358,6 +391,85 @@ struct TonoTopupPage: View {
         }
     }
 
+    // MARK: - Preview packages (no StoreKit product yet)
+
+    private var previewSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TonoSectionLabel(text: "选择充值档位")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                ForEach(TonoTopupPreview.tiers) { tier in
+                    let selected = tier.id == previewSelection
+                    Button {
+                        previewSelection = tier.id
+                        previewState = .idle
+                    } label: {
+                        Text("¥\(tier.price)")
+                            .font(.system(size: 20, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(HomeSpec.textPrimary)
+                            .frame(maxWidth: .infinity, minHeight: 64)
+                            .background(
+                                RoundedRectangle(cornerRadius: TonoWalletChrome.buttonRadius, style: .continuous)
+                                    .fill(selected ? TonoWalletChrome.accentFill : TonoWalletChrome.cardFill)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: TonoWalletChrome.buttonRadius, style: .continuous)
+                                    .strokeBorder(selected ? TonoWalletChrome.accent : TonoWalletChrome.hairlineColor,
+                                                  lineWidth: selected ? 1.5 : TonoWalletChrome.hairline)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("topup.preview.\(tier.id)")
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                }
+            }
+            Button {
+                previewAttempt += 1
+            } label: {
+                HStack(spacing: 8) {
+                    if previewState == .connecting || iap.purchasing {
+                        ProgressView().controlSize(.small).tint(TonoWalletChrome.accentInk)
+                        Text("正在连接 App Store…")
+                    } else {
+                        Text("立即充值 · ¥\(TonoTopupPreview.price(of: previewSelection))")
+                    }
+                }
+            }
+            .buttonStyle(TonoActionButtonStyle(emphasis: .filled, height: 50))
+            .disabled(previewState == .connecting)
+            .accessibilityIdentifier("topup.preview.pay")
+            if previewState == .unreachable {
+                TonoInlineNotice(
+                    text: iap.unavailableReason ?? "App Store 暂未提供这个充值档位，请稍后再试。",
+                    symbol: previewState == .connecting ? "arrow.triangle.2.circlepath" : "info.circle.fill",
+                    tint: HomeSpec.textSecondary,
+                    fill: TonoWalletChrome.accentFill,
+                    identifier: "topup.preview.notice"
+                )
+            }
+        }
+    }
+
+    /// iOS pays only through the App Store (StoreKit, App Review 3.1.1). The
+    /// packages above are shown while the store has not answered; 立即充值 asks it
+    /// again and buys the product at that price, or shows the store's own reason.
+    private func runPreviewAttempt() async {
+        guard previewAttempt > 0 else { return }
+        DebugTelemetry.action("tono_topup", "preview_pay", fields: ["tier": previewSelection])
+        previewState = .connecting
+        await iap.loadProducts()
+        guard !Task.isCancelled else { return }
+        let price = Decimal(TonoTopupPreview.price(of: previewSelection))
+        if iap.unavailableReason == nil,
+           let product = iap.products.first(where: { $0.price == price }) ?? iap.products.first {
+            previewState = .idle
+            selectedProductID = product.id
+            await iap.purchase(product)
+        } else {
+            previewState = .unreachable
+        }
+    }
+
     // MARK: - Sticky purchase bar
 
     @ViewBuilder
@@ -445,4 +557,12 @@ struct TonoTopupPage: View {
                               fields: ["had_banner": iap.banner != nil])
         await credits.refresh()
     }
+}
+
+/// Packages shown while StoreKit has none to offer, and what 立即充值 does then.
+enum TonoTopupPreview {
+    struct Tier: Identifiable, Hashable { let id: String; let price: Int }
+    enum PayState { case idle, connecting, unreachable }
+    static let tiers: [Tier] = [6, 30, 68, 128, 328, 648].map { Tier(id: "c\($0)", price: $0) }
+    static func price(of id: String) -> Int { tiers.first { $0.id == id }?.price ?? 0 }
 }

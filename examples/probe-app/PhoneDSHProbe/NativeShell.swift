@@ -755,6 +755,7 @@ struct NativeShell: View {
                     isUnderLayer: true,
                     topInset: 0
                 )
+                .environment(\.settingsRouteOpener, SettingsRouteOpener { meNavPath.append($0) })
             }
             .offset(x: parallaxOffset)
 

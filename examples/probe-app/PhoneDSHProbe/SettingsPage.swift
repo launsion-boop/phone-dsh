@@ -61,10 +61,11 @@ enum SettingsSubpageRoute: Hashable {
     case visionModels
     case agentPresets
     case pluginsTools
-    case bluetoothDevices
-    case connectedComputer
+    case devices
     case remoteConnections
     case moreSettings
+    case walletTopup
+    case walletUsage
     case folders
     case archivedSessions
     case phonePermissions
@@ -102,6 +103,9 @@ struct SettingsPage: View {
     @Environment(\.workspaceModels) private var workspaceModels
     /// Deep entry (`SettingsPage(initialTab:)`) pushes that page on appear.
     @State private var deepLink: NativeSettingsTab?
+    /// A wallet page opened from the account card (充值 / 用量 / 明细).
+    @State private var walletRoute: SettingsSubpageRoute?
+    @Environment(\.settingsRouteOpener) private var routeOpener
 
     @State private var showSchedules = false
     /// Settings-level replay of the first-run onboarding, so a person who skipped or
@@ -222,6 +226,10 @@ struct SettingsPage: View {
                 .toolbar(.visible, for: .navigationBar)
         }
         .navigationDestination(item: $deepLink) { tab in deepPage(tab) }
+        .navigationDestination(item: $walletRoute) { route in
+            subpageDestination(route)
+                .toolbar(.visible, for: .navigationBar)
+        }
         .task {
             await configuration.refresh()
             await phonePermissions.refresh()
@@ -258,31 +266,26 @@ struct SettingsPage: View {
         }
 
         Section {
-            accountLink
+            MeAccountCard(account: account) { destination in
+                let route: SettingsSubpageRoute = switch destination {
+                case .account: .tonoAccount
+                case .topup: .walletTopup
+                case .usage: .walletUsage
+                }
+                // Through the shell's path when there is one, so the session
+                // panel closes as it does for every other row.
+                if let routeOpener { routeOpener.open(route) } else { walletRoute = route }
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
         }
-        .listRowBackground(cardColor)
 
-        Section(NativeText("模型与智能体", "Models and agents")) {
+        // 我的 keeps six entries; everything else lives in 更多设置 (MoreSettingsHubPage).
+        Section {
             routeLink(NativeText("模型服务", "Model providers"), icon: "cpu", route: .modelProviders)
                 .accessibilityIdentifier("settings.row.modelProvider")
-            routeLink(NativeText("视觉模型", "Vision models"), icon: "eye", route: .visionModels)
-                .accessibilityIdentifier("settings.row.visionModels")
-            routeLink(NativeText("Agent 预设", "Agent presets"), icon: "person.2", route: .agentPresets)
-                .accessibilityIdentifier("settings.row.agentPresets")
             routeLink(NativeText("插件与工具", "Plugins and tools"), icon: "puzzlepiece.extension", route: .pluginsTools)
                 .accessibilityIdentifier("settings.row.pluginsTools")
-            Button { AppBrowserController.shared.openBrowserUI() } label: {
-                SettingsRowLabel(title: NativeText("Agent 浏览器", "Agent Browser"), icon: "safari",
-                                 value: builtInBrowserSummary)
-            }
-            .accessibilityIdentifier("settings.row.builtInBrowser")
-        }
-        .listRowBackground(cardColor)
-
-        Section(NativeText("常用", "Common")) {
-            routeLink(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
-                      value: meetingRecordingValue, route: .meetingRecording)
-                .accessibilityIdentifier("settings.row.meetingRecording")
             Button { showSchedules = true } label: {
                 SettingsRowLabel(title: NativeText("定时任务", "Scheduled tasks"), icon: "clock",
                                  value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
@@ -294,19 +297,8 @@ struct SettingsPage: View {
             routeLink(NativeText("通用与显示", "General and display"), icon: "gearshape",
                       route: .generalDisplay)
                 .accessibilityIdentifier("settings.row.generalDisplay")
-            routeLink(NativeText("已归档会话", "Archived sessions"), icon: "archivebox",
-                      value: management.archivedSessions.isEmpty ? nil : "\(management.archivedSessions.count)",
-                      route: .archivedSessions)
-                .accessibilityIdentifier("settings.row.archivedSessions")
-        }
-        .listRowBackground(cardColor)
-
-        Section(NativeText("更多与关于", "More and about")) {
             routeLink(NativeText("更多设置", "More settings"), icon: "ellipsis.circle", route: .moreSettings)
                 .accessibilityIdentifier("settings.row.moreSettings")
-            routeLink(NativeText("关于 DSH Bot", "About DSH Bot"), icon: "info.circle",
-                      value: appVersionText, route: .about)
-                .accessibilityIdentifier("settings.row.about")
         }
         .listRowBackground(cardColor)
 
@@ -385,11 +377,6 @@ struct SettingsPage: View {
         return meetingStore.meetings.isEmpty ? nil : "\(meetingStore.meetings.count)"
     }
 
-    private var connectedComputerValue: String {
-        guard let record = workspaceModels.pcLink.record else { return NativeText("未配对", "Not paired") }
-        return workspaceModels.pcLink.isOnline ? record.peerName : NativeText("离线", "Offline")
-    }
-
     private var engineLabel: String {
         if !chat.isStarted { return chat.busy ? NativeText("引擎启动中", "Engine starting") : NativeText("引擎未启动", "Engine stopped") }
         if providerNeedsKey { return NativeText("待配置模型服务", "Model provider needed") }
@@ -412,12 +399,13 @@ struct SettingsPage: View {
         switch route {
         case .engineRuntime: EngineRuntimeSettingsPage(chat: chat)
         case .tonoAccount: TonoAccountPage()
+        case .walletTopup: TonoAccountPage(focus: TonoAccountPage.topupSection)
+        case .walletUsage: TonoAccountPage(focus: TonoAccountPage.usageSection)
         case .modelProviders: ModelProviderSettingsPage()
         case .visionModels: VisionSettingsPage()
         case .agentPresets: NativeAgentPresetsPage(onOpenSession: openedPresetSession)
         case .pluginsTools: NativeConfigurationPage()
-        case .bluetoothDevices: BluetoothDevicesPage()
-        case .connectedComputer: ConnectedComputerPage()
+        case .devices: DevicesHubPage()
         case .remoteConnections: RemoteConnectionsSettingsPage()
         case .moreSettings:
             MoreSettingsHubPage(
@@ -425,6 +413,9 @@ struct SettingsPage: View {
                 management: management,
                 permissionTitle: permissionTitle,
                 engineLabel: engineLabel,
+                builtInBrowserSummary: builtInBrowserSummary,
+                meetingRecordingValue: meetingRecordingValue,
+                appVersionText: appVersionText,
                 onReplayOnboarding: { showReplayOnboarding = true }
             )
         case .folders: WorkspaceFoldersPage()
@@ -510,10 +501,49 @@ private struct MoreSettingsHubPage: View {
     var management: DSHManagementModel
     var permissionTitle: String
     var engineLabel: String
+    var builtInBrowserSummary: String?
+    var meetingRecordingValue: String?
+    var appVersionText: String
     var onReplayOnboarding: () -> Void
 
     var body: some View {
         List {
+            Section(NativeText("模型与智能体", "Models and agents")) {
+                NavigationLink(value: SettingsSubpageRoute.visionModels) {
+                    SettingsRowLabel(title: NativeText("视觉模型", "Vision models"), icon: "eye")
+                }
+                .accessibilityIdentifier("settings.row.visionModels")
+                NavigationLink(value: SettingsSubpageRoute.agentPresets) {
+                    SettingsRowLabel(title: NativeText("Agent 预设", "Agent presets"), icon: "person.2")
+                }
+                .accessibilityIdentifier("settings.row.agentPresets")
+                Button { AppBrowserController.shared.openBrowserUI() } label: {
+                    SettingsRowLabel(title: NativeText("Agent 浏览器", "Agent Browser"), icon: "safari",
+                                     value: builtInBrowserSummary)
+                }
+                .accessibilityIdentifier("settings.row.builtInBrowser")
+            }
+
+            Section(NativeText("设备", "Devices")) {
+                NavigationLink(value: SettingsSubpageRoute.devices) {
+                    SettingsRowLabel(title: NativeText("设备", "Devices"), icon: "dot.radiowaves.left.and.right")
+                }
+                .accessibilityIdentifier("settings.devices")
+            }
+
+            Section(NativeText("会话与录音", "Sessions and recording")) {
+                NavigationLink(value: SettingsSubpageRoute.meetingRecording) {
+                    SettingsRowLabel(title: NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
+                                     value: meetingRecordingValue)
+                }
+                .accessibilityIdentifier("settings.row.meetingRecording")
+                NavigationLink(value: SettingsSubpageRoute.archivedSessions) {
+                    SettingsRowLabel(title: NativeText("已归档会话", "Archived sessions"), icon: "archivebox",
+                                     value: management.archivedSessions.isEmpty ? nil : "\(management.archivedSessions.count)")
+                }
+                .accessibilityIdentifier("settings.row.archivedSessions")
+            }
+
             Section(NativeText("数据与权限", "Data and permissions")) {
                 NavigationLink { WorkspaceFoldersPage() } label: {
                     SettingsRowLabel(title: NativeText("文件夹", "Folders"), icon: "folder",
@@ -545,6 +575,11 @@ private struct MoreSettingsHubPage: View {
                     SettingsRowLabel(title: NativeText("重新体验新手引导", "Replay onboarding"), icon: "sparkles")
                 }
                 .accessibilityIdentifier("settings.row.replayOnboarding")
+                NavigationLink(value: SettingsSubpageRoute.about) {
+                    SettingsRowLabel(title: NativeText("关于 DSH Bot", "About DSH Bot"), icon: "info.circle",
+                                     value: appVersionText)
+                }
+                .accessibilityIdentifier("settings.row.about")
             }
 
             #if DEBUG

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import PhoneDSH
 import PhoneDSHBot
 import SwiftUI
 
