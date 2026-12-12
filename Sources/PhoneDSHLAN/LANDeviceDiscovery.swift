@@ -310,10 +310,12 @@ final class LANServiceResolver: @unchecked Sendable {
 
     public override init() { super.init() }
 
-    public func start() {
+    /// `keepingResults`: a background re-scan keeps what is listed, so rows
+    /// don't blink out while the browse runs again.
+    public func start(keepingResults: Bool = false) {
         stop()
         expiryTask?.cancel(); expiryTask = nil
-        table = LANDiscoveryTable()
+        if !keepingResults { table = LANDiscoveryTable() }
         permissionDenied = false
         rawServiceCount = 0
         publish()

@@ -889,6 +889,9 @@ private struct DiscoverDeviceGuidePage: View {
     @State private var discovery = DeviceDiscoveryCoordinator.shared
     @State private var metalioModel = MetalioTransferModel.shared
     @State private var metalioLanDiscovery = LANDeviceDiscovery()
+    /// Scans again while the page is open: each scan stops after a few seconds,
+    /// and a device switched on later must still show up.
+    @State private var autoRescanTask: Task<Void, Never>?
     @State private var tvScanning = false
     @State private var nearbyTVCandidates: [BotDiscoveredCandidateDevice] = []
     @State private var tvScanTask: Task<Void, Never>?
@@ -1063,8 +1066,11 @@ private struct DiscoverDeviceGuidePage: View {
             adbConfig = ADBSettings.shared.load()
             refreshNonce &+= 1
             startInlineCategoryScan()
+            startAutoRescan()
         }
         .onDisappear {
+            autoRescanTask?.cancel()
+            autoRescanTask = nil
             stopInlineCategoryScan()
             xiaozhiConnectTask?.cancel()
             xiaozhiConnectTask = nil
@@ -1083,9 +1089,12 @@ private struct DiscoverDeviceGuidePage: View {
     @ViewBuilder
     private var setupGuideAndTipsSections: some View {
         Section {
-            ForEach(device.guideSteps) { step in
-                stepRow(step)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(device.guideSteps) { step in
+                    stepRow(step)
+                }
             }
+            .padding(.vertical, 4)
         } header: {
             sectionHeader(NativeText("接入指引", "Setup guide"))
         }
@@ -1555,9 +1564,12 @@ private struct DiscoverDeviceGuidePage: View {
     /// The setup guide, always open.
     private var guideSection: some View {
         Section {
-            ForEach(device.guideSteps) { step in
-                stepRow(step)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(device.guideSteps) { step in
+                    stepRow(step)
+                }
             }
+            .padding(.vertical, 4)
         } header: {
             sectionHeader(NativeText("接入指引", "Setup guide"))
         }
@@ -1621,6 +1633,36 @@ private struct DiscoverDeviceGuidePage: View {
         default:
             break
         }
+    }
+
+    private func startAutoRescan() {
+        autoRescanTask?.cancel()
+        autoRescanTask = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(18))
+                guard !Task.isCancelled else { return }
+                quietRescan()
+            }
+        }
+    }
+
+    /// Re-runs a scan that has ended, keeping the listed results. Never during
+    /// a connect, which drives the Bluetooth scan itself.
+    private func quietRescan() {
+        switch device {
+        case .metalioEInk:
+            guard !metalioLanDiscovery.scanning else { return }
+            metalioLanDiscovery.start(keepingResults: true)
+        case .androidTV:
+            guard !tvScanning else { return }
+            startInlineCategoryScan()
+        case .xiaozhiLink:
+            guard !bleStore.scanning, !xiaozhiConnecting, reconnectingUnitID == nil, connectingBLEID == nil else { return }
+            bleStore.scan()
+        default:
+            return
+        }
+        DebugTelemetry.action("discover", "auto_rescan", fields: ["device": "\(device)"])
     }
 
     private func stopInlineCategoryScan() {
@@ -2422,7 +2464,6 @@ private struct DiscoverDeviceGuidePage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 4)
     }
 
     private func sectionHeader(_ text: String) -> some View {

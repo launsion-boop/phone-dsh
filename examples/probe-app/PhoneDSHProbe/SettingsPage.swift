@@ -293,10 +293,6 @@ struct SettingsPage: View {
             routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
                       value: phonePermissionSummary, route: .phonePermissions)
                 .accessibilityIdentifier("settings.row.phonePermissions")
-        }
-        .listRowBackground(cardColor)
-
-        Section {
             routeLink(NativeText("设备", "Devices"), icon: "dot.radiowaves.left.and.right", route: .devices)
                 .accessibilityIdentifier("settings.devices")
             Button { AppBrowserController.shared.openBrowserUI() } label: {
