@@ -185,6 +185,7 @@ public fun BotDrawer(
     recessed: Boolean = false,
     handleBack: Boolean = true,
     onClose: () -> Unit = { onIntent(BotDrawerIntent.Close) },
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     val drawer = tokens.drawer
@@ -275,6 +276,7 @@ public fun BotDrawer(
                 },
                 onClearActionError = { actionError = null },
                 onMenuAction = ::choose,
+                footer = footer,
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(0.dp),
             )
@@ -305,6 +307,7 @@ public fun BotDrawer(
                 },
                 onClearActionError = { actionError = null },
                 onMenuAction = ::choose,
+                footer = footer,
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(0.dp),
             )
@@ -347,6 +350,7 @@ public fun BotDrawer(
             },
             onClearActionError = { actionError = null },
             onMenuAction = ::choose,
+            footer = footer,
             modifier = panelModifier,
             shape = panelShape,
         )
@@ -430,6 +434,7 @@ private fun BotDrawerPanel(
     onMenuAction: (BotRosterEntry, ContextMenuItem) -> Unit,
     modifier: Modifier,
     shape: androidx.compose.ui.graphics.Shape,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -505,7 +510,7 @@ private fun BotDrawerPanel(
                 .verticalScroll(scrollState)
                 .padding(
                     top = 4.dp,
-                    bottom = drawerNavigationBarInset() + 24.dp,
+                    bottom = if (footer != null) BotDrawerMetrics.ROW_GAP else drawerNavigationBarInset() + 24.dp,
                 ),
         ) {
 
@@ -624,6 +629,14 @@ private fun BotDrawerPanel(
                     }
                 }
             }
+        }
+        if (footer != null) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = BotDrawerMetrics.ROW_LIST_INSET)
+                    .padding(bottom = drawerNavigationBarInset() + BotDrawerMetrics.ROW_GAP),
+            ) { footer() }
         }
     }
 }

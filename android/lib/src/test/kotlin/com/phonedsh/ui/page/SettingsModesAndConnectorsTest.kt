@@ -3,6 +3,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -64,31 +65,29 @@ class SettingsModesAndConnectorsTest {
         compose.onNodeWithTag(row("me.profile")).assertDoesNotExist()
         compose.onNodeWithTag(row("me.settings")).assertDoesNotExist()
         compose.onNodeWithTag(row("me.modelProvider")).performClick()
-        scrollTo(row("me.devices"))
-        compose.onNodeWithTag(row("me.devices")).performClick()
-        scrollTo(row("me.remoteConnections"))
-        compose.onNodeWithTag(row("me.remoteConnections")).performClick()
         scrollTo(row("me.schedules"))
         compose.onNodeWithTag(row("me.schedules")).performClick()
         compose.onNodeWithText("3").assertIsDisplayed()
         scrollTo(row("me.generalDisplay"))
         compose.onNodeWithTag(row("me.generalDisplay")).performClick()
-        scrollTo(row("me.engineRuntime"))
-        compose.onNodeWithTag(row("me.engineRuntime")).performClick()
-        scrollTo(row("me.about"))
-        compose.onNodeWithTag(row("me.about")).performClick()
+        scrollTo(row("me.moreSettings"))
+        compose.onNodeWithTag(row("me.moreSettings")).performClick()
         assertEquals(
             listOf(
                 SettingsDestination.MODEL_PROVIDER,
-                SettingsDestination.BLUETOOTH,
-                SettingsDestination.REMOTE_CONNECTIONS,
                 SettingsDestination.SCHEDULES,
                 SettingsDestination.GENERAL_DISPLAY,
-                SettingsDestination.ENGINE_RUNTIME,
-                SettingsDestination.ABOUT_HUB,
+                SettingsDestination.MORE_SETTINGS,
             ),
             opened,
         )
+        // 我的 keeps six core entries; the rest live in 更多设置.
+        listOf("me.pluginsTools", "me.phonePermissions").forEach { id ->
+            scrollTo(row(id))
+            compose.onNodeWithTag(row(id)).assertIsDisplayed()
+        }
+        listOf("me.about", "me.agentPresets", "me.builtInBrowser", "me.meetingRecording", "me.archivedSessions", "me.tonoAccount")
+            .forEach { id -> compose.onNodeWithTag(row(id)).assertDoesNotExist() }
         // The sheet-only untagged group id still belongs to SHEET / MORE, not TAB.
         compose.onNodeWithTag(UiPageTags.SETTINGS_INDEX_GROUP_PREFIX + "modelsAgents").assertDoesNotExist()
     }
@@ -223,16 +222,39 @@ class SettingsModesAndConnectorsTest {
         val opened = mutableListOf<SettingsDestination>()
         showSettings(SettingsPageMode.TAB, onNavigate = { opened += it }, tonoAccount = TonoAccountFacts(available = true))
 
-        compose.onNodeWithText("未登录").assertIsDisplayed()
-        compose.onNodeWithTag(row("me.tonoAccount")).performClick()
+        compose.onNodeWithTag(MeAccountCardTags.CARD).assertIsDisplayed()
+        compose.onNodeWithText("登录 Tono 账号", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(MeAccountCardTags.TOPUP).assertDoesNotExist()
+        compose.onNodeWithTag(MeAccountCardTags.BALANCE, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(MeAccountCardTags.SIGN_IN).performClick()
         assertEquals(listOf(SettingsDestination.TONO_ACCOUNT), opened)
     }
 
     @Test
-    fun `the me tab shows the signed-in phone tail`() {
+    fun `the me tab account card shows the balance and opens top up`() {
+        val opened = mutableListOf<SettingsDestination>()
+        showSettings(
+            SettingsPageMode.TAB,
+            onNavigate = { opened += it },
+            tonoAccount = TonoAccountFacts(available = true, signedIn = true, phoneHint = "1234", creditsAvailable = "23.40"),
+        )
+
+        compose.onNodeWithTag(MeAccountCardTags.BALANCE, useUnmergedTree = true).assertTextEquals("23.40")
+        compose.onNodeWithTag(MeAccountCardTags.TOPUP).performClick()
+        compose.onNodeWithTag(MeAccountCardTags.DETAILS).performClick()
+        compose.onNodeWithTag(MeAccountCardTags.HEADER).performClick()
+        assertEquals(
+            listOf(SettingsDestination.WALLET_TOPUP, SettingsDestination.TONO_ACCOUNT, SettingsDestination.TONO_ACCOUNT),
+            opened,
+        )
+    }
+
+    @Test
+    fun `the me tab account row shows no phone digits`() {
         showSettings(SettingsPageMode.TAB, tonoAccount = TonoAccountFacts(available = true, signedIn = true, phoneHint = "1234"))
 
-        compose.onNodeWithText("尾号 1234").assertIsDisplayed()
+        compose.onNodeWithText("Tono 账户", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("1234", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -294,8 +316,12 @@ class SettingsModesAndConnectorsTest {
         compose.onNodeWithTag(UiPageTags.SETTINGS_DONE).assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.SETTINGS_MORE_BACK).performClick()
         assertEquals(1, backs)
-        compose.onNodeWithTag(row("me.modelProvider")).assertIsDisplayed()
+        // 更多设置 holds what 我的 leaves out, never the six core entries.
         compose.onNodeWithTag(row("me.agentPresets")).assertIsDisplayed()
+        scrollTo(row("me.about"))
+        compose.onNodeWithTag(row("me.about")).assertIsDisplayed()
+        compose.onNodeWithTag(row("me.modelProvider")).assertDoesNotExist()
+        compose.onNodeWithTag(row("me.moreSettings")).assertDoesNotExist()
         compose.onNodeWithTag(row("me.profile")).assertDoesNotExist()
     }
 

@@ -117,13 +117,13 @@ class SettingsPageTest {
     @Test
     fun `index has Plan A section inventory and no segmented tab shell`() {
         show()
-        listOf("模型与智能体", "设备与连接", "自动化与数据", "权限与安全", "通用与关于", "开发者（仅 DEBUG）").forEach {
+        listOf("模型与智能体", "常用", "更多与关于", "开发者（仅 DEBUG）").forEach {
             scrollTo(it)
             compose.onNodeWithText(it).assertIsDisplayed()
         }
-        listOf("Tono 账号", "模型服务", "Agent 预设", "插件与工具", "设备连接", "已连接的电脑", "远程与扩展连接",
-            "定时任务", "文件夹", "已归档会话", "手机权限", "新会话默认权限", "网络访问",
-            "通用与显示", "引擎与运行状态", "关于 DSH Bot", "板子与固件工具").forEach {
+        listOf("Tono 账号", "模型服务", "Agent 预设", "插件与工具", "会议录音与纪要",
+            "定时任务", "已归档会话", "手机权限", "通用与显示",
+            "文件夹", "新会话默认权限", "网络访问", "远程与扩展连接", "引擎与运行状态", "关于 DSH Bot", "板子与固件工具").forEach {
             scrollTo(it)
             compose.onNodeWithText(it).assertIsDisplayed()
         }

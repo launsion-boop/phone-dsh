@@ -6,6 +6,7 @@
 // `spec/v1/native-mcp.md` (the android_* tools on this host's `/mcp/native`).
 package com.phonedsh.ui.page
 
+import com.phonedsh.ui.AdbSettingsMetrics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -189,7 +190,7 @@ public fun AndroidADBSettingsPage(
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(UiPageTags.ANDROID_ADB_LIST),
             verticalArrangement = Arrangement.Top,
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = AdbSettingsMetrics.androidADBSettingsPaddingBottom),
         ) {
             item(key = "discover.header") {
                 SettingsSectionLabel(
@@ -209,8 +210,8 @@ public fun AndroidADBSettingsPage(
                         trailing = if (facts.scanning) {
                             {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(AdbSettingsMetrics.androidADBSettingsSize),
+                                    strokeWidth = AdbSettingsMetrics.androidADBSettingsStroke,
                                     color = tokens.colors.accent,
                                 )
                             }
@@ -352,7 +353,7 @@ public fun AndroidADBSettingsPage(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag(UiPageTags.ANDROID_ADB_STATUS)
-                                .padding(horizontal = cardInset, vertical = 14.dp),
+                                .padding(horizontal = cardInset, vertical = AdbSettingsMetrics.androidADBSettingsPaddingV),
                         )
                     }
                 }
@@ -454,7 +455,7 @@ private fun AdbCardNoteRow(
             style = settingsFootnoteStyle().copy(color = tokens.colors.textSecondary),
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = cardInset, vertical = 12.dp),
+                .padding(horizontal = cardInset, vertical = AdbSettingsMetrics.adbCardNoteRowPaddingV),
         )
         if (dividerBelow) {
             SettingsHairline(modifier = Modifier.padding(horizontal = cardInset))
@@ -476,8 +477,8 @@ private fun AdbCandidateRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(UiPageTags.ANDROID_ADB_CANDIDATE_PREFIX + candidate.id)
-            .padding(horizontal = cardInset, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = cardInset, vertical = AdbSettingsMetrics.adbCandidateRowPaddingV),
+        verticalArrangement = Arrangement.spacedBy(AdbSettingsMetrics.adbCandidateRowSpacing),
     ) {
         BasicText(
             text = candidate.displayName,
@@ -507,8 +508,8 @@ private fun AdbCandidateRow(
             null -> Unit
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = AdbSettingsMetrics.adbCandidateRowPaddingTop),
+            horizontalArrangement = Arrangement.spacedBy(AdbSettingsMetrics.adbCandidateRowSpacing8),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -520,7 +521,7 @@ private fun AdbCandidateRow(
                     )
                     .clickable(enabled = connectEnabled, role = Role.Button) { onConnect(candidate) }
                     .testTag(UiPageTags.ANDROID_ADB_CONNECT_PREFIX + candidate.id)
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = AdbSettingsMetrics.adbCandidateRowPaddingH, vertical = AdbSettingsMetrics.adbCandidateRowPaddingV6),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
@@ -539,7 +540,7 @@ private fun AdbCandidateRow(
                         .border(tokens.stroke.hairline, tokens.colors.border, CircleShape)
                         .clickable(role = Role.Button, onClick = onCancelConnection)
                         .testTag(UiPageTags.ANDROID_ADB_CANCEL_CONNECT_PREFIX + candidate.id)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = AdbSettingsMetrics.adbCandidateRowPaddingH, vertical = AdbSettingsMetrics.adbCandidateRowPaddingV6),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(

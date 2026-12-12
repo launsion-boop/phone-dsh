@@ -148,6 +148,7 @@ public object UiPageTags {
     public const val TONO_ACCOUNT_CLOUD_TASKS_STATUS: String = "pdsh.tonoaccount.cloudtasks.status"
     public const val TONO_ACCOUNT_CREDITS_AVAILABLE: String = "pdsh.tonoaccount.credits.available"
     public const val TONO_ACCOUNT_CREDITS_CLAIM: String = "pdsh.tonoaccount.credits.claim"
+    public const val TONO_ACCOUNT_TOPUP: String = "pdsh.tonoaccount.topup"
     public const val CREDITS_BANNER: String = "pdsh.credits.banner"
     public const val CREDITS_BANNER_CLAIM: String = "pdsh.credits.banner.claim"
 

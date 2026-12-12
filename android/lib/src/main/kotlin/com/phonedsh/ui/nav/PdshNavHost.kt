@@ -1016,6 +1016,10 @@ public fun PdshNavHost(
                     onCancel = { onHostAction(PdshHostAction.AndroidAdbCancel) },
                 ),
                 onOpenTvMotionController = onOpenTvMotionController,
+                nearbyCandidates = discoverNearbyCandidates,
+                nearbyScanning = discoverNearbyScanning,
+                onNearbyRescan = onStartDiscoverNearbyScan,
+                onConnectNearby = onConnectDiscoverNearby,
             )
             is PdshRoute.MailConnector -> com.phonedsh.ui.page.MailConnectorPage(
                 providerId = route.providerId,
@@ -1088,6 +1092,18 @@ public fun PdshNavHost(
                 onSetCloudTasks = { onHostAction(PdshHostAction.TonoAccountSetCloudTasks(it)) },
                 onClaimCredits = { onHostAction(PdshHostAction.TonoAccountClaimCredits) },
                 languageId = facts.settings.preferences.language?.id,
+            )
+            // The card's 充值 opens the one account page, scrolled to the packages.
+            PdshRoute.WalletTopup -> com.phonedsh.ui.page.TonoAccountPage(
+                facts = facts.tonoAccount,
+                onBack = onBack,
+                onRequestCode = { onHostAction(PdshHostAction.TonoAccountRequestCode(it)) },
+                onSignIn = { onHostAction(PdshHostAction.TonoAccountSignIn(it)) },
+                onSignOut = { onHostAction(PdshHostAction.TonoAccountSignOut) },
+                onSetCloudTasks = { onHostAction(PdshHostAction.TonoAccountSetCloudTasks(it)) },
+                onClaimCredits = { onHostAction(PdshHostAction.TonoAccountClaimCredits) },
+                languageId = facts.settings.preferences.language?.id,
+                focusTopup = true,
             )
             is PdshRoute.McpEditor -> McpEditorRoute(route, facts, onBack, onHostAction)
             PdshRoute.Runtime -> RuntimeRoute(facts, onBack, onHostAction, backLevel)
@@ -2642,7 +2658,22 @@ private fun ModelProviderRoute(
     backLevel: PdshBackLevel? = null,
 ) {
     var local by remember { mutableStateOf(ModelProviderLocalState()) }
+    // 模型服务 has three tabs; 语音识别 and 语音合成 are their own page under the same header.
+    var kind by com.phonedsh.ui.page.rememberModelServiceKind(facts.voiceServices)
+    val tabs: @Composable () -> Unit = { com.phonedsh.ui.page.ModelServiceTabs(kind) { kind = it } }
+    if (kind != com.phonedsh.ui.page.ModelServiceKind.CHAT) {
+        com.phonedsh.ui.page.VoiceServicePage(
+            kind = kind,
+            facts = facts.voiceServices,
+            onBack = onBack,
+            onAction = onHostAction,
+            tabs = tabs,
+            embedded = embedded,
+        )
+        return
+    }
     ModelProviderSettingsPage(
+        serviceTabs = tabs,
         state = ModelProviderScreenState.from(facts.modelProvider, local),
         onAdd = { onHostAction(PdshHostAction.OpenProviderEditor(null)) },
         onEdit = { id -> onHostAction(PdshHostAction.OpenProviderEditor(id)) },

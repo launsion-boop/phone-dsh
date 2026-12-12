@@ -88,7 +88,7 @@ public data class HardwareAvatarSpec(
         /** Maps a Discover device tile to its official hardware logo spec. */
         public fun forDiscoverDevice(device: DiscoverDevice): HardwareAvatarSpec = when (device) {
             DiscoverDevice.XIAOZHI_LINK -> HardwareAvatarSpec(HardwareAvatarBrand.XIAOZHI_LINK, "小智Link", "XZ", "discover:xiaozhi")
-            DiscoverDevice.METALIO_EINK -> HardwareAvatarSpec(HardwareAvatarBrand.ESPRESSIF, "Metalio", "MT", "discover:metalio")
+            DiscoverDevice.METALIO_EINK -> HardwareAvatarSpec(HardwareAvatarBrand.MONOGRAM, "Metalio", "M", "discover:metalio")
             DiscoverDevice.ANDROID_TV -> HardwareAvatarSpec(HardwareAvatarBrand.ANDROID_TV, "Android TV", "TV", "discover:androidtv")
             DiscoverDevice.BLUETOOTH_PERIPHERALS -> HardwareAvatarSpec(HardwareAvatarBrand.BLUETOOTH, "Bluetooth", "BT", "discover:bluetooth")
             DiscoverDevice.COMPUTER -> HardwareAvatarSpec(HardwareAvatarBrand.COMPUTER, "Computer", "PC", "discover:computer")
@@ -122,6 +122,9 @@ public data class HardwareAvatarSpec(
                 trimmedName.contains("电视")
             ) {
                 return HardwareAvatarSpec(HardwareAvatarBrand.ANDROID_TV, trimmedName.ifEmpty { "Android TV" }, "TV", key.ifEmpty { lower })
+            }
+            if (key.startsWith("metalio:") || lower.contains("metalio")) {
+                return HardwareAvatarSpec(HardwareAvatarBrand.MONOGRAM, trimmedName.ifEmpty { "Metalio" }, "M", key.ifEmpty { "discover:metalio" })
             }
             if (lower.startsWith("tono") || lower.contains("tonocard") || lower.contains("tonoband")) {
                 return HardwareAvatarSpec(HardwareAvatarBrand.TONO, trimmedName, "TN", key.ifEmpty { lower })

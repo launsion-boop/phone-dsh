@@ -149,11 +149,11 @@ class PdshLocalizationTest {
         compose.onNodeWithText("Me").assertIsDisplayed()
         compose.onNodeWithText("Setup required").assertIsDisplayed()
         compose.onNodeWithText("需要设置").assertDoesNotExist()
-        compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(hasText("Connected computer"))
-        compose.onNodeWithText("Connected computer").assertIsDisplayed()
-        compose.onNodeWithText("Unpaired").assertIsDisplayed()
+        // Connected computer moved to Discover (5550b6e42); 我的 ends with 更多设置.
+        compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(hasText("More settings"))
+        compose.onNodeWithText("More settings").assertIsDisplayed()
+        compose.onNodeWithText("更多设置").assertDoesNotExist()
         compose.onNodeWithText("已连接的电脑").assertDoesNotExist()
-        compose.onNodeWithText("未配对").assertDoesNotExist()
     }
 
     @Test
@@ -221,7 +221,7 @@ class PdshLocalizationTest {
     }
 
     @Test
-    fun `Chinese Me tab shows Chinese engine status instead of lowercase running`() {
+    fun `Chinese More settings page shows Chinese engine status instead of lowercase running`() {
         val facts = SettingsFacts(
             preferences = SettingsPreferences(language = SettingsLanguage.ZH),
             engineLifecycle = EngineLifecycleFacts(
@@ -237,7 +237,7 @@ class PdshLocalizationTest {
                     onToggleBackgroundKeepAlive = {},
                     onSelectBusyEnterMode = {},
                     onBack = {},
-                    mode = SettingsPageMode.TAB,
+                    mode = SettingsPageMode.MORE,
                 )
             }
         }

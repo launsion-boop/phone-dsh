@@ -77,14 +77,14 @@ class SettingsRootGeometryTest {
         // kept from #256 sits after 插件与工具).
         val lastModelsRow = compose.onNodeWithTag(row("me.builtInBrowser")).getUnclippedBoundsInRoot()
         val firstDevicesRow = compose.onNodeWithTag(row("me.devices")).getUnclippedBoundsInRoot()
-        val header = compose.onNodeWithTag(SETTINGS_INDEX_GROUP_PREFIX + "me.devicesConnections")
+        val header = compose.onNodeWithTag(SETTINGS_INDEX_GROUP_PREFIX + "me.common")
             .getUnclippedBoundsInRoot()
 
         assertEquals(57.0f, (firstDevicesRow.top - lastModelsRow.bottom).value, 0.01f)
         // The header text lives inside that band, not above or below it.
         assertEquals(lastModelsRow.bottom.value, header.top.value, 0.01f)
         assertEquals(firstDevicesRow.top.value, header.bottom.value, 0.01f)
-        val headerText = compose.onNodeWithText("设备与连接")
+        val headerText = compose.onNodeWithText("常用")
             .getUnclippedBoundsInRoot()
         assertTrue(headerText.top >= header.top)
         assertTrue(headerText.bottom <= header.bottom)

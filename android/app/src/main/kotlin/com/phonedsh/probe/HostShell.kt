@@ -939,6 +939,11 @@ internal fun HostShell(
     val selectedBot = botPlatform?.context?.botID
     var info by remember(selectedBot) { mutableStateOf(BotInfoModelState.initial(hasDriver = true)) }
     var notice by remember { mutableStateOf<String?>(null) }
+    // 模型服务 › 语音识别 / 语音合成. ASR is the meeting pipeline's own config; TTS its own store.
+    val voiceTtsStore = remember(context) { com.phonedsh.probe.voice.VoiceTtsSettingsStore(context) }
+    var voiceFacts by remember { mutableStateOf(com.phonedsh.ui.page.VoiceServiceFacts()) }
+    LaunchedEffect(voiceTtsStore) { voiceFacts = voiceFacts.copy(tts = voiceTtsStore.facts()) }
+    fun voiceText(zh: String, en: String) = com.phonedsh.ui.UiStrings.settingsNativeText(preferences.language?.id, zh, en)
     // The route stack and the contract's push state move as one value: the tab
     // bar, the drawer overlay and the coordinator all read the same [hostBack],
     // so a back gesture can never leave the two halves at different depths.
@@ -1470,6 +1475,16 @@ internal fun HostShell(
                 archivedSessionCount = if (sessionSnapshot.waiting) null else sessionSnapshot.archivedSessions.size,
             ),
             automation = automationFacts.copy(currentSessionID = chatUi.workerSessionId),
+            voiceServices = voiceFacts.copy(
+                asr = meetingRecordingUi.pipelineConfig.let { config ->
+                    com.phonedsh.ui.page.VoiceAsrFacts(
+                        baseUrl = config.asrEndpointUrl,
+                        model = config.asrModel,
+                        language = config.asrLanguage,
+                        hasKey = config.asrApiKey.isNotBlank(),
+                    )
+                },
+            ),
             modelProvider = measured.modelProvider.copy(
                 connectionTest = uiState.providerConnectionTest,
                 providerSave = uiState.providerSave,
@@ -2422,6 +2437,37 @@ internal fun HostShell(
                                 coordinator.selectProvider(action.id) { notice = it }
                             } else if (action is PdshHostAction.GetProviderModels) {
                                 coordinator.fetchProviderModels(action.draft, action.requestId)
+                            } else if (action is PdshHostAction.SaveVoiceAsr) {
+                                val current = meetingRecordingUi.pipelineConfig
+                                meetingRecordingController.savePipelineConfig(
+                                    current.copy(
+                                        asrEndpointUrl = action.baseUrl.trim(),
+                                        asrModel = action.model.trim().ifEmpty { "whisper-1" },
+                                        asrLanguage = action.language.trim().ifEmpty { "zh" },
+                                        asrApiKey = if (action.clearKey) "" else
+                                            action.apiKey?.trim()?.takeIf { it.isNotEmpty() } ?: current.asrApiKey,
+                                    ),
+                                )
+                                voiceFacts = voiceFacts.copy(notice = voiceText(if (action.clearKey) "已删除密钥" else "已保存", if (action.clearKey) "Key deleted" else "Saved"))
+                            } else if (action is PdshHostAction.SaveVoiceTts) {
+                                providerProbeScope.launch {
+                                    voiceTtsStore.save(action.custom, action.baseUrl, action.model, action.voice, action.apiKey, action.clearKey)
+                                    voiceFacts = voiceFacts.copy(
+                                        tts = voiceTtsStore.facts(),
+                                        notice = voiceText(if (action.clearKey) "已删除密钥" else "已保存", if (action.clearKey) "Key deleted" else "Saved"),
+                                    )
+                                }
+                            } else if (action is PdshHostAction.TestVoiceService) {
+                                providerProbeScope.launch {
+                                    voiceFacts = voiceFacts.copy(testing = true, notice = null)
+                                    val stored = if (action.kind == com.phonedsh.ui.page.ModelServiceKind.TTS) {
+                                        voiceTtsStore.apiKey()
+                                    } else {
+                                        meetingRecordingUi.pipelineConfig.asrApiKey.ifBlank { null }
+                                    }
+                                    val result = com.phonedsh.probe.voice.VoiceServiceProbe.run(action, stored, preferences.language?.id)
+                                    voiceFacts = voiceFacts.copy(testing = false, notice = result)
+                                }
                             } else if (action is PdshHostAction.TestProvider) {
                                 coordinator.testProvider(action.draft)
                             } else if (action is PdshHostAction.SaveProvider) {
@@ -3019,6 +3065,14 @@ internal fun HostShell(
                     controller = meetingRecordingController,
                     onDismiss = { showMeetingRecording = false },
                     languageId = meetingLanguageId,
+                    onOpenAsrSettings = {
+                        showMeetingRecording = false
+                        voiceFacts = voiceFacts.copy(
+                            requestedKind = com.phonedsh.ui.page.ModelServiceKind.ASR,
+                            requestNonce = voiceFacts.requestNonce + 1,
+                        )
+                        pushRoute(PdshRoute.ModelProvider)
+                    },
                 )
             }
             if (metalioConnectOpen && activeMetalioController != null) {
@@ -3385,6 +3439,9 @@ private fun actionLabel(action: PdshHostAction): String = when (action) {
     is PdshHostAction.SelectProvider -> "选择默认模型服务"
     is PdshHostAction.GetProviderModels -> "获取模型列表"
     is PdshHostAction.TestProvider -> "测试模型服务"
+    is PdshHostAction.SaveVoiceAsr -> "保存语音识别服务"
+    is PdshHostAction.SaveVoiceTts -> "保存语音合成服务"
+    is PdshHostAction.TestVoiceService -> "测试语音服务"
     PdshHostAction.RevokeUbuntuApproval -> "撤销本地 Ubuntu 授权"
     is PdshHostAction.SetWebSearchEnabled -> "网页搜索开关"
     is PdshHostAction.SelectWebSearchBackend -> "网页搜索后端"
@@ -3462,6 +3519,7 @@ private fun hostRouteNote(route: PdshRoute): String? = when (route) {
     PdshRoute.GitHubAgent -> null
     PdshRoute.AndroidAdb -> null
     PdshRoute.TonoAccount -> null
+    PdshRoute.WalletTopup -> null
     // The connector pages print their own notices.
     PdshRoute.GmailConnector, PdshRoute.GitHubConnector, is PdshRoute.MailConnector, PdshRoute.TencentDocsConnector -> null
 

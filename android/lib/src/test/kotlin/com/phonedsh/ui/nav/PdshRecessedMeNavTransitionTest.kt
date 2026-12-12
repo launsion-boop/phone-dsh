@@ -250,7 +250,7 @@ class PdshRecessedMeNavTransitionTest {
     }
 
     @Test
-    fun `recessed Me panel routes all 15 entries to live destinations or local overlays`() {
+    fun `recessed Me panel routes the six core entries to live destinations or local overlays`() {
         val navigated = mutableListOf<PdshRoute>()
         val overlays = mutableListOf<PdshMeLocalOverlay>()
         compose.setContent {
@@ -273,16 +273,11 @@ class PdshRecessedMeNavTransitionTest {
         }
 
         val routeRows = listOf(
-            "me.tonoAccount" to PdshRoute.TonoAccount,
             "me.modelProvider" to PdshRoute.ModelProvider,
-            "me.agentPresets" to PdshRoute.AgentPresets,
             "me.pluginsTools" to PdshRoute.Configuration,
-            "me.devices" to PdshRoute.Bluetooth,
-            SettingsScreenState.CONNECTED_COMPUTER_ROW_ID to PdshRoute.ConnectedComputer,
             "me.schedules" to PdshRoute.Automation,
-            "me.folders" to PdshRoute.WorkspaceFolders,
             "me.phonePermissions" to PdshRoute.PhonePermissions,
-            "me.network" to PdshRoute.Egress,
+            "me.moreSettings" to PdshRoute.SettingsMore,
         )
         routeRows.forEach { (id, expected) ->
             clickRow(id)
@@ -291,12 +286,7 @@ class PdshRecessedMeNavTransitionTest {
         assertEquals(routeRows.map { it.second }, navigated)
 
         val overlayRows = listOf(
-            "me.remoteConnections" to PdshMeLocalOverlay.REMOTE_CONNECTIONS,
-            "me.archivedSessions" to PdshMeLocalOverlay.ARCHIVED_SESSIONS,
-            "me.permissionDefaults" to PdshMeLocalOverlay.PERMISSION_DEFAULTS,
             "me.generalDisplay" to PdshMeLocalOverlay.GENERAL_DISPLAY,
-            "me.engineRuntime" to PdshMeLocalOverlay.ENGINE_RUNTIME,
-            "me.about" to PdshMeLocalOverlay.ABOUT_HUB,
         )
         overlayRows.forEach { (id, expected) ->
             clickRow(id)

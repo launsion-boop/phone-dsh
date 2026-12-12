@@ -222,6 +222,11 @@ public sealed interface PdshRoute {
         override val presentation: PdshPresentation = PdshPresentation.PUSH
     }
 
+    /** 我的 › 账号卡片 › 充值; push. The Android top-up page (`WalletTopupPage`, UI only for now). */
+    public data object WalletTopup : PdshRoute {
+        override val presentation: PdshPresentation = PdshPresentation.PUSH
+    }
+
     /**
      * The MCP server editor, opened from [Mcp]'s list.
      *
@@ -747,8 +752,10 @@ public object PdshSettingsRows {
         SettingsDestination.SSH -> PdshRoute.Ssh
         SettingsDestination.GITHUB_AGENT -> PdshRoute.GitHubAgent
         SettingsDestination.BLUETOOTH -> PdshRoute.Bluetooth
+        SettingsDestination.DEVICES -> PdshRoute.Discover
         SettingsDestination.ANDROID_ADB -> PdshRoute.AndroidAdb
         SettingsDestination.TONO_ACCOUNT -> PdshRoute.TonoAccount
+        SettingsDestination.WALLET_TOPUP -> PdshRoute.WalletTopup
         SettingsDestination.EGRESS -> PdshRoute.Egress
         SettingsDestination.PLUGIN_CONFIGURATION -> PdshRoute.Configuration
         SettingsDestination.COMMAND -> PdshRoute.Tools

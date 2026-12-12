@@ -111,6 +111,8 @@ public fun BotPageLayer(
     botHardwareConnection: com.phonedsh.ui.bot.page.info.BotHardwareConnectionInfo? = null,
     /** Number of online bound devices (drawer/footer hint). */
     botOnlineDeviceCount: Int = 0,
+    /** Pinned at the foot of the Bot drawer: the account card (`MeAccountCard`). */
+    drawerFooter: (@Composable () -> Unit)? = null,
     content: @Composable (
         onOpenDrawer: () -> Unit,
         onOpenInfo: () -> Unit,
@@ -210,6 +212,7 @@ public fun BotPageLayer(
                     handleBack = false,
                     fish = fish,
                     onClose = dismiss,
+                    footer = drawerFooter,
                     onIntent = { intent ->
                         when (intent) {
                             BotDrawerIntent.Close -> dismiss()

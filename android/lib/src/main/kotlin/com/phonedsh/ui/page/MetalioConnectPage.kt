@@ -2,6 +2,7 @@
 // Pure stateless P09 UI page for Metalio E-Ink LAN pairing & device management (mirrors MetalioConnectPage.swift).
 package com.phonedsh.ui.page
 
+import com.phonedsh.ui.MetalioConnectMetrics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -158,7 +159,7 @@ public fun MetalioConnectPage(
             modifier = Modifier
                 .fillMaxSize()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(top = MetalioConnectMetrics.metalioConnectPaddingTop, bottom = MetalioConnectMetrics.metalioConnectPaddingBottom),
             verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
         ) {
             // Section 1: My Bound Metalio Devices (hidden when empty)
@@ -173,22 +174,22 @@ public fun MetalioConnectPage(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = MetalioConnectMetrics.metalioConnectPaddingH, vertical = MetalioConnectMetrics.metalioConnectPaddingV),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing),
                                 ) {
                                     MetalioHardwareGlyph(
                                         connected = dev.isOnline,
-                                        size = 38.dp,
+                                        size = MetalioConnectMetrics.metalioConnectSize,
                                         languageId = languageId,
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing2),
                                     ) {
                                         Text(
                                             text = dev.name,
-                                            fontSize = 15.sp,
+                                            fontSize = MetalioConnectMetrics.metalioConnectTextSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = tokens.colors.textPrimary,
                                             maxLines = 1,
@@ -196,24 +197,24 @@ public fun MetalioConnectPage(
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing5),
                                         ) {
                                             if (dev.isOnline) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(7.dp)
+                                                        .size(MetalioConnectMetrics.metalioConnectSize7)
                                                         .clip(CircleShape)
                                                         .background(tokens.colors.success),
                                                 )
                                                 Text(
                                                     text = UiStrings.settingsNativeText(languageId, "已连接", "Connected"),
-                                                    fontSize = 12.5.sp,
+                                                    fontSize = MetalioConnectMetrics.metalioConnectTextSize12_5,
                                                     color = tokens.colors.textSecondary,
                                                 )
                                             } else {
                                                 Text(
                                                     text = UiStrings.settingsNativeText(languageId, "未连接", "Disconnected"),
-                                                    fontSize = 12.5.sp,
+                                                    fontSize = MetalioConnectMetrics.metalioConnectTextSize12_5,
                                                     color = tokens.colors.textPlaceholder,
                                                 )
                                             }
@@ -222,7 +223,7 @@ public fun MetalioConnectPage(
 
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing6),
                                     ) {
                                         // `ⓘ` strictly on the LEFT of 去对话 / 连接
                                         MetalioInfoIconButton(
@@ -255,7 +256,7 @@ public fun MetalioConnectPage(
                                     }
                                 }
                                 if (idx != facts.boundDevices.lastIndex) {
-                                    SettingsHairline(modifier = Modifier.padding(start = 64.dp))
+                                    SettingsHairline(modifier = Modifier.padding(start = MetalioConnectMetrics.metalioConnectPaddingStart))
                                 }
                             }
                         }
@@ -269,7 +270,7 @@ public fun MetalioConnectPage(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(end = 10.dp),
+                            .padding(end = MetalioConnectMetrics.metalioConnectPaddingEnd),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -280,18 +281,18 @@ public fun MetalioConnectPage(
                         }
                         if (facts.discovering) {
                             Row(
-                                modifier = Modifier.padding(end = 12.dp),
+                                modifier = Modifier.padding(end = MetalioConnectMetrics.metalioConnectPaddingEnd12),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing5),
                             ) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(12.dp),
-                                    strokeWidth = 1.6.dp,
+                                    modifier = Modifier.size(MetalioConnectMetrics.metalioConnectSize12),
+                                    strokeWidth = MetalioConnectMetrics.metalioConnectStroke,
                                     color = tokens.colors.textSecondary,
                                 )
                                 Text(
                                     text = UiStrings.settingsNativeText(languageId, "扫描中", "Scanning"),
-                                    fontSize = 12.5.sp,
+                                    fontSize = MetalioConnectMetrics.metalioConnectTextSize12_5,
                                     fontWeight = FontWeight.Medium,
                                     color = tokens.colors.textSecondary,
                                 )
@@ -300,13 +301,13 @@ public fun MetalioConnectPage(
                             TextButton(
                                 onClick = onRescan,
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .defaultMinSize(minWidth = MetalioConnectMetrics.metalioConnectMinWidth, minHeight = MetalioConnectMetrics.metalioConnectMinHeight)
                                     .testTag("metalio-connect-rescan"),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = MetalioConnectMetrics.metalioConnectPaddingH12, vertical = MetalioConnectMetrics.metalioConnectPaddingV6),
                             ) {
                                 Text(
                                     text = UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan"),
-                                    fontSize = 12.5.sp,
+                                    fontSize = MetalioConnectMetrics.metalioConnectTextSize12_5,
                                     fontWeight = FontWeight.Medium,
                                     color = tokens.colors.textSecondary,
                                 )
@@ -319,18 +320,18 @@ public fun MetalioConnectPage(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 20.dp),
+                                    .padding(horizontal = MetalioConnectMetrics.metalioConnectPaddingH18, vertical = MetalioConnectMetrics.metalioConnectPaddingV20),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing6),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing8),
                                 ) {
                                     if (facts.discovering) {
                                         CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 1.8.dp,
+                                            modifier = Modifier.size(MetalioConnectMetrics.metalioConnectSize14),
+                                            strokeWidth = MetalioConnectMetrics.metalioConnectStroke1_8,
                                             color = tokens.colors.textSecondary,
                                         )
                                     }
@@ -348,7 +349,7 @@ public fun MetalioConnectPage(
                                                 "No nearby Metalio found",
                                             )
                                         },
-                                        fontSize = 14.sp,
+                                        fontSize = MetalioConnectMetrics.metalioConnectTextSize14,
                                         fontWeight = FontWeight.Medium,
                                         color = tokens.colors.textSecondary,
                                     )
@@ -359,7 +360,7 @@ public fun MetalioConnectPage(
                                         "请确保墨水屏已开机，并与手机连接同一 Wi-Fi",
                                         "Make sure Metalio is powered on and on the same Wi-Fi network",
                                     ),
-                                    fontSize = 12.5.sp,
+                                    fontSize = MetalioConnectMetrics.metalioConnectTextSize12_5,
                                     color = tokens.colors.textPlaceholder,
                                     textAlign = TextAlign.Center,
                                 )
@@ -369,22 +370,22 @@ public fun MetalioConnectPage(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = MetalioConnectMetrics.metalioConnectPaddingH, vertical = MetalioConnectMetrics.metalioConnectPaddingV),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing),
                                 ) {
                                     MetalioHardwareGlyph(
                                         connected = false,
-                                        size = 38.dp,
+                                        size = MetalioConnectMetrics.metalioConnectSize,
                                         languageId = languageId,
                                     )
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing2),
                                     ) {
                                         Text(
                                             text = dev.name.ifBlank { DEFAULT_METALIO_DEVICE_NAME },
-                                            fontSize = 15.sp,
+                                            fontSize = MetalioConnectMetrics.metalioConnectTextSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = tokens.colors.textPrimary,
                                             maxLines = 1,
@@ -393,7 +394,7 @@ public fun MetalioConnectPage(
                                         Text(
                                             text = if (dev.port == 443) dev.host else "${dev.host}:${dev.port}",
                                             fontFamily = FontFamily.Monospace,
-                                            fontSize = 11.5.sp,
+                                            fontSize = MetalioConnectMetrics.metalioConnectTextSize11_5,
                                             color = tokens.colors.textPlaceholder,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -415,7 +416,7 @@ public fun MetalioConnectPage(
                                     )
                                 }
                                 if (idx != facts.nearbyDevices.lastIndex) {
-                                    SettingsHairline(modifier = Modifier.padding(start = 64.dp))
+                                    SettingsHairline(modifier = Modifier.padding(start = MetalioConnectMetrics.metalioConnectPaddingStart))
                                 }
                             }
                         }
@@ -424,10 +425,10 @@ public fun MetalioConnectPage(
                     if (facts.pageError.isNotBlank()) {
                         Text(
                             text = facts.pageError,
-                            fontSize = 13.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize13,
                             color = tokens.colors.pageDanger,
                             modifier = Modifier
-                                .padding(horizontal = 22.dp, vertical = 8.dp)
+                                .padding(horizontal = MetalioConnectMetrics.metalioConnectPaddingH22, vertical = MetalioConnectMetrics.metalioConnectPaddingV8)
                                 .testTag("metalio-connect-error"),
                         )
                     }
@@ -454,29 +455,29 @@ public fun MetalioConnectPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = MetalioConnectMetrics.metalioConnectPaddingH20, vertical = MetalioConnectMetrics.metalioConnectPaddingV8),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing14),
             ) {
                 when (val phase = facts.pairingPhase) {
                     MetalioPairingPhase.Approved -> {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(MetalioConnectMetrics.metalioConnectSize48)
+                                .clip(RoundedCornerShape(MetalioConnectMetrics.metalioConnectRadius))
                                 .background(tokens.colors.success.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "✓",
-                                fontSize = 24.sp,
+                                fontSize = MetalioConnectMetrics.metalioConnectTextSize24,
                                 fontWeight = FontWeight.Bold,
                                 color = tokens.colors.success,
                             )
                         }
                         Text(
                             text = UiStrings.settingsNativeText(languageId, "配对成功", "Paired"),
-                            fontSize = 18.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize18,
                             fontWeight = FontWeight.Bold,
                             color = tokens.colors.textPrimary,
                         )
@@ -486,41 +487,41 @@ public fun MetalioConnectPage(
                                 "正在进入 ${activeTarget.name} 对话…",
                                 "Opening ${activeTarget.name} chat…",
                             ),
-                            fontSize = 13.5.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize13_5,
                             color = tokens.colors.textPlaceholder,
                         )
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(MetalioConnectMetrics.metalioConnectHeight))
                     }
                     is MetalioPairingPhase.Failed -> {
                         Text(
                             text = UiStrings.settingsNativeText(languageId, "未完成配对", "Pairing Failed"),
-                            fontSize = 18.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize18,
                             fontWeight = FontWeight.Bold,
                             color = tokens.colors.textPrimary,
                         )
                         Text(
                             text = activeTarget.name,
-                            fontSize = 13.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize13,
                             color = tokens.colors.textPlaceholder,
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(MetalioConnectMetrics.metalioConnectRadius12))
                                 .background(tokens.colors.pageDanger.copy(alpha = 0.08f))
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = MetalioConnectMetrics.metalioConnectPaddingH, vertical = MetalioConnectMetrics.metalioConnectPaddingV),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = phase.message,
-                                fontSize = 13.5.sp,
+                                fontSize = MetalioConnectMetrics.metalioConnectTextSize13_5,
                                 color = tokens.colors.pageDanger,
                                 textAlign = TextAlign.Center,
                             )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing10),
                         ) {
                             MetalioSheetButton(
                                 label = UiStrings.settingsNativeText(languageId, "关闭", "Close"),
@@ -540,18 +541,18 @@ public fun MetalioConnectPage(
                                 },
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(MetalioConnectMetrics.metalioConnectHeight10))
                     }
                     MetalioPairingPhase.Starting, is MetalioPairingPhase.Waiting -> {
                         Text(
                             text = UiStrings.settingsNativeText(languageId, "在墨水屏上允许", "Approve on Metalio"),
-                            fontSize = 18.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize18,
                             fontWeight = FontWeight.Bold,
                             color = tokens.colors.textPrimary,
                         )
                         Text(
                             text = "${activeTarget.name} · ${activeTarget.host}",
-                            fontSize = 12.5.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize12_5,
                             color = tokens.colors.textPlaceholder,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -561,9 +562,9 @@ public fun MetalioConnectPage(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(MetalioConnectMetrics.metalioConnectRadius16))
                                     .background(tokens.colors.page)
-                                    .padding(vertical = 18.dp, horizontal = 16.dp)
+                                    .padding(vertical = MetalioConnectMetrics.metalioConnectPaddingV18, horizontal = MetalioConnectMetrics.metalioConnectPaddingH16)
                                     .testTag("metalio-pairing-waiting"),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -573,7 +574,7 @@ public fun MetalioConnectPage(
                                         "墨水屏会显示这台手机的名称与来源 IP",
                                         "Metalio shows this phone's name and source IP",
                                     ),
-                                    fontSize = 14.sp,
+                                    fontSize = MetalioConnectMetrics.metalioConnectTextSize14,
                                     color = tokens.colors.textPrimary,
                                     textAlign = TextAlign.Center,
                                 )
@@ -584,17 +585,17 @@ public fun MetalioConnectPage(
                                     "请在设备本机点击「允许」",
                                     "Verify this code on Metalio and tap \"Allow\"",
                                 ),
-                                fontSize = 14.sp,
+                                fontSize = MetalioConnectMetrics.metalioConnectTextSize14,
                                 color = tokens.colors.textPrimary,
                                 textAlign = TextAlign.Center,
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing7),
                             ) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(13.dp),
-                                    strokeWidth = 1.8.dp,
+                                    modifier = Modifier.size(MetalioConnectMetrics.metalioConnectSize13),
+                                    strokeWidth = MetalioConnectMetrics.metalioConnectStroke1_8,
                                     color = tokens.colors.textPlaceholder,
                                 )
                                 Text(
@@ -603,24 +604,24 @@ public fun MetalioConnectPage(
                                         "等待墨水屏确认…",
                                         "Waiting for Metalio confirmation…",
                                     ),
-                                    fontSize = 12.5.sp,
+                                    fontSize = MetalioConnectMetrics.metalioConnectTextSize12_5,
                                     color = tokens.colors.textPlaceholder,
                                 )
                             }
                         } else {
                             Column(
-                                modifier = Modifier.padding(vertical = 22.dp),
+                                modifier = Modifier.padding(vertical = MetalioConnectMetrics.metalioConnectPaddingV22),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing10),
                             ) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(MetalioConnectMetrics.metalioConnectSize22),
+                                    strokeWidth = MetalioConnectMetrics.metalioConnectStroke2,
                                     color = tokens.colors.textSecondary,
                                 )
                                 Text(
                                     text = UiStrings.settingsNativeText(languageId, "正在发起配对…", "Starting pairing…"),
-                                    fontSize = 13.5.sp,
+                                    fontSize = MetalioConnectMetrics.metalioConnectTextSize13_5,
                                     color = tokens.colors.textSecondary,
                                 )
                             }
@@ -635,7 +636,7 @@ public fun MetalioConnectPage(
                                 onDismissPairing()
                             },
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(MetalioConnectMetrics.metalioConnectHeight10))
                     }
                 }
             }
@@ -663,28 +664,28 @@ public fun MetalioConnectPage(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = MetalioConnectMetrics.metalioConnectPaddingH20, vertical = MetalioConnectMetrics.metalioConnectPaddingV8),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing14),
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing4),
                 ) {
                     Text(
                         text = liveDetail.name,
-                        fontSize = 18.sp,
+                        fontSize = MetalioConnectMetrics.metalioConnectTextSize18,
                         fontWeight = FontWeight.Bold,
                         color = tokens.colors.textPrimary,
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing5),
                     ) {
                         if (liveDetail.isOnline) {
                             Box(
                                 modifier = Modifier
-                                    .size(7.dp)
+                                    .size(MetalioConnectMetrics.metalioConnectSize7)
                                     .clip(CircleShape)
                                     .background(tokens.colors.success),
                             )
@@ -701,7 +702,7 @@ public fun MetalioConnectPage(
                         }
                         Text(
                             text = "$statusStr · $linkStr",
-                            fontSize = 13.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize13,
                             color = tokens.colors.textPlaceholder,
                         )
                     }
@@ -752,7 +753,7 @@ public fun MetalioConnectPage(
                                 "再次点击确认忘记此设备",
                                 "Tap again to forget this device",
                             ),
-                            fontSize = 14.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize14,
                             fontWeight = FontWeight.SemiBold,
                             color = tokens.colors.pageDanger,
                         )
@@ -764,13 +765,13 @@ public fun MetalioConnectPage(
                     ) {
                         Text(
                             text = UiStrings.settingsNativeText(languageId, "忘记此设备", "Forget This Device"),
-                            fontSize = 14.sp,
+                            fontSize = MetalioConnectMetrics.metalioConnectTextSize14,
                             fontWeight = FontWeight.SemiBold,
                             color = tokens.colors.pageDanger,
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(MetalioConnectMetrics.metalioConnectHeight8))
             }
         }
     }
@@ -787,13 +788,13 @@ public fun MetalioConnectPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = MetalioConnectMetrics.metalioConnectPaddingH20, vertical = MetalioConnectMetrics.metalioConnectPaddingV8),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing),
             ) {
                 Text(
                     text = UiStrings.settingsNativeText(languageId, "手动输入地址", "Enter LAN Address"),
-                    fontSize = 18.sp,
+                    fontSize = MetalioConnectMetrics.metalioConnectTextSize18,
                     fontWeight = FontWeight.Bold,
                     color = tokens.colors.textPrimary,
                 )
@@ -803,7 +804,7 @@ public fun MetalioConnectPage(
                         "当局域网无法自动发现设备时使用",
                         "Use when LAN auto-discovery cannot find Metalio",
                     ),
-                    fontSize = 13.sp,
+                    fontSize = MetalioConnectMetrics.metalioConnectTextSize13,
                     color = tokens.colors.textPlaceholder,
                 )
                 MetalioManualAddressInputField(
@@ -816,7 +817,7 @@ public fun MetalioConnectPage(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioConnectSpacing10),
                 ) {
                     MetalioSheetButton(
                         label = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
@@ -850,7 +851,7 @@ public fun MetalioConnectPage(
                         },
                     )
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(MetalioConnectMetrics.metalioConnectHeight10))
             }
         }
     }

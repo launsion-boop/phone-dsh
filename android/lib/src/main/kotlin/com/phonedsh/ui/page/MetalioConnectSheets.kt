@@ -2,6 +2,7 @@
 // Shared models, rows, hardware glyph, and sheet components for MetalioConnectPage.
 package com.phonedsh.ui.page
 
+import com.phonedsh.ui.MetalioConnectMetrics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -115,7 +116,7 @@ public data class MetalioConnectFacts(
 @Composable
 public fun MetalioHardwareGlyph(
     connected: Boolean,
-    size: Dp = 38.dp,
+    size: Dp = MetalioConnectMetrics.metalioHardwareGlyphDp,
     languageId: String? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -133,7 +134,7 @@ public fun MetalioHardwareGlyph(
             .size(size)
             .clip(RoundedCornerShape(corner))
             .background(tokens.colors.page)
-            .border(1.dp, tokens.colors.borderList, RoundedCornerShape(corner))
+            .border(MetalioConnectMetrics.metalioHardwareGlyphBorder, tokens.colors.borderList, RoundedCornerShape(corner))
             .semantics { stateDescription = statusDesc },
         contentAlignment = Alignment.Center,
     ) {
@@ -148,8 +149,8 @@ public fun MetalioHardwareGlyph(
                 color = ink,
                 topLeft = Offset(bodyLeft, bodyTop),
                 size = Size(bodyW, bodyH),
-                cornerRadius = CornerRadius(3.5.dp.toPx()),
-                style = Stroke(width = 1.5.dp.toPx()),
+                cornerRadius = CornerRadius(MetalioConnectMetrics.metalioHardwareGlyphCornerRadius.toPx()),
+                style = Stroke(width = MetalioConnectMetrics.metalioHardwareGlyphWidth.toPx()),
             )
             val screenW = bodyW * 0.68f
             val screenH = bodyH * 0.56f
@@ -159,20 +160,20 @@ public fun MetalioHardwareGlyph(
                 color = ink.copy(alpha = 0.6f),
                 topLeft = Offset(screenLeft, screenTop),
                 size = Size(screenW, screenH),
-                cornerRadius = CornerRadius(1.5.dp.toPx()),
-                style = Stroke(width = 1.1.dp.toPx()),
+                cornerRadius = CornerRadius(MetalioConnectMetrics.metalioHardwareGlyphCornerRadius1_5.toPx()),
+                style = Stroke(width = MetalioConnectMetrics.metalioHardwareGlyphWidth1_1.toPx()),
             )
             val chinY = bodyTop + bodyH * 0.83f
             drawCircle(
                 color = dotColor,
-                radius = 1.6.dp.toPx(),
-                center = Offset(screenLeft + 1.8.dp.toPx(), chinY),
+                radius = MetalioConnectMetrics.metalioHardwareGlyphRadius.toPx(),
+                center = Offset(screenLeft + MetalioConnectMetrics.metalioHardwareGlyphValue.toPx(), chinY),
             )
             drawLine(
                 color = ink.copy(alpha = 0.5f),
                 start = Offset(screenLeft + screenW * 0.45f, chinY),
                 end = Offset(screenLeft + screenW, chinY),
-                strokeWidth = 1.4.dp.toPx(),
+                strokeWidth = MetalioConnectMetrics.metalioHardwareGlyphStroke.toPx(),
                 cap = StrokeCap.Round,
             )
         }
@@ -213,19 +214,19 @@ public fun MetalioDiscoverRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(role = Role.Button, onClick = onClick)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = MetalioConnectMetrics.metalioDiscoverRowPaddingH, vertical = MetalioConnectMetrics.metalioDiscoverRowPaddingV)
                     .testTag("discover-metalio-connect"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioDiscoverRowSpacing),
             ) {
-                MetalioHardwareGlyph(connected = isOnline, size = 34.dp, languageId = languageId)
+                MetalioHardwareGlyph(connected = isOnline, size = MetalioConnectMetrics.metalioDiscoverRowSize, languageId = languageId)
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioDiscoverRowSpacing2),
                 ) {
                     Text(
                         text = UiStrings.settingsNativeText(languageId, "Metalio 墨水屏", "Metalio E-Ink"),
-                        fontSize = 15.5.sp,
+                        fontSize = MetalioConnectMetrics.metalioDiscoverRowTextSize,
                         fontWeight = FontWeight.Medium,
                         color = tokens.colors.textPrimary,
                         maxLines = 1,
@@ -233,7 +234,7 @@ public fun MetalioDiscoverRow(
                     )
                     Text(
                         text = subtitle,
-                        fontSize = 13.sp,
+                        fontSize = MetalioConnectMetrics.metalioDiscoverRowTextSize13,
                         color = tokens.colors.textPlaceholder,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -241,19 +242,19 @@ public fun MetalioDiscoverRow(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioDiscoverRowSpacing6),
                 ) {
                     if (isOnline) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(MetalioConnectMetrics.metalioDiscoverRowSize7)
                                 .clip(CircleShape)
                                 .background(tokens.colors.success),
                         )
                     }
                     Text(
                         text = statusText,
-                        fontSize = 13.sp,
+                        fontSize = MetalioConnectMetrics.metalioDiscoverRowTextSize13,
                         fontWeight = if (isOnline) FontWeight.Medium else FontWeight.Normal,
                         color = if (isOnline) tokens.colors.textSecondary else tokens.colors.textPlaceholder,
                     )
@@ -261,12 +262,12 @@ public fun MetalioDiscoverRow(
                         icon = PdshIcon.CHEVRON_RIGHT,
                         contentDescription = null,
                         tint = tokens.colors.iconMuted,
-                        size = 14.dp,
+                        size = MetalioConnectMetrics.metalioDiscoverRowSize14,
                     )
                 }
             }
             if (dividerBelow) {
-                SettingsHairline(modifier = Modifier.padding(start = 62.dp))
+                SettingsHairline(modifier = Modifier.padding(start = MetalioConnectMetrics.metalioDiscoverRowPaddingStart))
             }
         }
     }
@@ -297,30 +298,30 @@ internal fun MetalioConnectTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .padding(horizontal = 8.dp),
+            .height(MetalioConnectMetrics.metalioConnectTopBarHeight)
+            .padding(horizontal = MetalioConnectMetrics.metalioConnectTopBarPaddingH),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(MetalioConnectMetrics.metalioConnectTopBarSize)
                 .clickable(role = Role.Button, onClick = onBack)
                 .testTag("metalio-connect-back"),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(MetalioConnectMetrics.metalioConnectTopBarSize36)
                     .clip(CircleShape)
                     .background(tokens.colors.surface)
-                    .border(1.dp, tokens.colors.borderList, CircleShape),
+                    .border(MetalioConnectMetrics.metalioConnectTopBarBorder, tokens.colors.borderList, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 PdshIconView(
                     icon = PdshIcon.CHEVRON_LEFT,
                     contentDescription = UiStrings.settingsNativeText(languageId, "返回", "Back"),
                     tint = tokens.colors.textPrimary,
-                    size = 18.dp,
+                    size = MetalioConnectMetrics.metalioConnectTopBarSize18,
                 )
             }
         }
@@ -329,7 +330,7 @@ internal fun MetalioConnectTopBar(
             text = title,
             modifier = Modifier.weight(1f),
             textAlign = TextAlign.Center,
-            fontSize = 16.5.sp,
+            fontSize = MetalioConnectMetrics.metalioConnectTopBarTextSize,
             fontWeight = FontWeight.SemiBold,
             color = tokens.colors.textPrimary,
             maxLines = 1,
@@ -349,7 +350,7 @@ internal fun MetalioMoreIconButton(
     val moreDesc = UiStrings.settingsNativeText(languageId, "更多", "More")
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(MetalioConnectMetrics.metalioMoreIconButtonSize)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = moreDesc }
             .testTag("metalio-connect-more"),
@@ -357,14 +358,14 @@ internal fun MetalioMoreIconButton(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(MetalioConnectMetrics.metalioMoreIconButtonSize36)
                 .clip(CircleShape)
                 .background(tokens.colors.surface)
-                .border(1.dp, tokens.colors.borderList, CircleShape),
+                .border(MetalioConnectMetrics.metalioMoreIconButtonBorder, tokens.colors.borderList, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(16.dp)) {
-                val r = 1.4.dp.toPx()
+            Canvas(modifier = Modifier.size(MetalioConnectMetrics.metalioMoreIconButtonSize16)) {
+                val r = MetalioConnectMetrics.metalioMoreIconButtonR.toPx()
                 val cy = size.height / 2f
                 val step = size.width / 4f
                 for (i in 1..3) {
@@ -389,15 +390,15 @@ internal fun MetalioInfoIconButton(
     val infoLabel = UiStrings.settingsNativeText(languageId, "设备详情", "Device details")
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(MetalioConnectMetrics.metalioInfoIconButtonSize)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = infoLabel }
             .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(17.dp)) {
-            val stroke = 1.6.dp.toPx()
+        Canvas(modifier = Modifier.size(MetalioConnectMetrics.metalioInfoIconButtonSize17)) {
+            val stroke = MetalioConnectMetrics.metalioInfoIconButtonStroke.toPx()
             val r = (size.minDimension - stroke) / 2f
             drawCircle(
                 color = tokens.colors.textPlaceholder,
@@ -406,7 +407,7 @@ internal fun MetalioInfoIconButton(
             )
             drawCircle(
                 color = tokens.colors.textPlaceholder,
-                radius = 1.0.dp.toPx(),
+                radius = MetalioConnectMetrics.metalioInfoIconButtonRadius.toPx(),
                 center = Offset(size.width / 2f, size.height * 0.30f),
             )
             drawLine(
@@ -434,24 +435,24 @@ internal fun MetalioPillButton(
     val pillInk = if (primary) tokens.colors.primaryButtonInk else tokens.colors.textPrimary
     Box(
         modifier = Modifier
-            .height(31.dp)
+            .height(MetalioConnectMetrics.metalioPillButtonHeight)
             .clip(CircleShape)
             .background(pillBg)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 13.dp)
+            .padding(horizontal = MetalioConnectMetrics.metalioPillButtonPaddingH)
             .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {
             CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
-                strokeWidth = 1.8.dp,
+                modifier = Modifier.size(MetalioConnectMetrics.metalioPillButtonSize),
+                strokeWidth = MetalioConnectMetrics.metalioPillButtonStroke,
                 color = pillInk,
             )
         } else {
             Text(
                 text = label,
-                fontSize = 13.sp,
+                fontSize = MetalioConnectMetrics.metalioPillButtonTextSize,
                 fontWeight = FontWeight.SemiBold,
                 color = pillInk,
             )
@@ -471,15 +472,15 @@ internal fun MetalioSheetButton(
     val ink = if (primary) tokens.colors.primaryButtonInk else tokens.colors.textPrimary
     Box(
         modifier = modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(MetalioConnectMetrics.metalioSheetButtonHeight)
+            .clip(RoundedCornerShape(MetalioConnectMetrics.metalioSheetButtonRadius))
             .background(bg)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            fontSize = 15.sp,
+            fontSize = MetalioConnectMetrics.metalioSheetButtonTextSize,
             fontWeight = FontWeight.SemiBold,
             color = ink,
         )
@@ -497,7 +498,7 @@ internal fun MetalioDeviceDetailsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(MetalioConnectMetrics.metalioDeviceDetailsCardRadius))
             .background(tokens.colors.page),
     ) {
         MetalioDetailRow(
@@ -507,7 +508,7 @@ internal fun MetalioDeviceDetailsCard(
         )
         val firmwareLabel = details?.firmwareLabel
         if (!firmwareLabel.isNullOrBlank()) {
-            HorizontalDivider(color = tokens.colors.borderList, modifier = Modifier.padding(start = 14.dp))
+            HorizontalDivider(color = tokens.colors.borderList, modifier = Modifier.padding(start = MetalioConnectMetrics.metalioDeviceDetailsCardPaddingStart))
             MetalioDetailRow(
                 label = UiStrings.settingsNativeText(languageId, "固件版本", "Firmware"),
                 value = firmwareLabel,
@@ -515,7 +516,7 @@ internal fun MetalioDeviceDetailsCard(
             )
         }
         if (details != null) {
-            HorizontalDivider(color = tokens.colors.borderList, modifier = Modifier.padding(start = 14.dp))
+            HorizontalDivider(color = tokens.colors.borderList, modifier = Modifier.padding(start = MetalioConnectMetrics.metalioDeviceDetailsCardPaddingStart))
             MetalioDetailRow(
                 label = UiStrings.settingsNativeText(languageId, "SD 卡剩余空间", "SD free space"),
                 value = if (details.sdMounted && !details.sdFreeFormatted.isNullOrBlank()) {
@@ -525,12 +526,12 @@ internal fun MetalioDeviceDetailsCard(
                 },
                 monospace = false,
             )
-            HorizontalDivider(color = tokens.colors.borderList, modifier = Modifier.padding(start = 14.dp))
+            HorizontalDivider(color = tokens.colors.borderList, modifier = Modifier.padding(start = MetalioConnectMetrics.metalioDeviceDetailsCardPaddingStart))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(MetalioConnectMetrics.metalioDeviceDetailsCardPadding),
+                verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioDeviceDetailsCardSpacing),
             ) {
                 Text(
                     text = UiStrings.settingsNativeText(
@@ -538,31 +539,31 @@ internal fun MetalioDeviceDetailsCard(
                         "已装应用（${details.installedApps.size}）",
                         "Installed apps (${details.installedApps.size})",
                     ),
-                    fontSize = 13.5.sp,
+                    fontSize = MetalioConnectMetrics.metalioDeviceDetailsCardTextSize,
                     color = tokens.colors.textSecondary,
                 )
                 if (details.installedApps.isEmpty()) {
                     Text(
                         text = UiStrings.settingsNativeText(languageId, "暂无已安装应用", "No apps installed"),
-                        fontSize = 12.5.sp,
+                        fontSize = MetalioConnectMetrics.metalioDeviceDetailsCardTextSize12_5,
                         color = tokens.colors.textPlaceholder,
                     )
                 } else {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioDeviceDetailsCardSpacing6),
+                        verticalArrangement = Arrangement.spacedBy(MetalioConnectMetrics.metalioDeviceDetailsCardSpacing6),
                     ) {
                         details.installedApps.forEach { appName ->
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(MetalioConnectMetrics.metalioDeviceDetailsCardRadius8))
                                     .background(tokens.colors.surface)
-                                    .border(BorderStroke(1.dp, tokens.colors.borderList), RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    .border(BorderStroke(MetalioConnectMetrics.metalioDeviceDetailsCardBorderStroke, tokens.colors.borderList), RoundedCornerShape(MetalioConnectMetrics.metalioDeviceDetailsCardRadius8))
+                                    .padding(horizontal = MetalioConnectMetrics.metalioDeviceDetailsCardPaddingH, vertical = MetalioConnectMetrics.metalioDeviceDetailsCardPaddingV),
                             ) {
                                 Text(
                                     text = appName,
-                                    fontSize = 12.sp,
+                                    fontSize = MetalioConnectMetrics.metalioDeviceDetailsCardTextSize12,
                                     color = tokens.colors.textPrimary,
                                     maxLines = 1,
                                 )
@@ -590,15 +591,15 @@ internal fun MetalioManualAddressInputField(
             Text(
                 text = "metalio-000001.local",
                 fontFamily = FontFamily.Monospace,
-                fontSize = 14.sp,
+                fontSize = MetalioConnectMetrics.metalioManualAddressInputFieldTextSize,
             )
         },
         textStyle = androidx.compose.ui.text.TextStyle(
             fontFamily = FontFamily.Monospace,
-            fontSize = 14.5.sp,
+            fontSize = MetalioConnectMetrics.metalioManualAddressInputFieldTextSize14_5,
             color = tokens.colors.textPrimary,
         ),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(MetalioConnectMetrics.metalioManualAddressInputFieldRadius),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = tokens.colors.page,
             unfocusedContainerColor = tokens.colors.page,
@@ -612,7 +613,7 @@ internal fun MetalioManualAddressInputField(
     if (error.isNotBlank()) {
         Text(
             text = error,
-            fontSize = 12.5.sp,
+            fontSize = MetalioConnectMetrics.metalioManualAddressInputFieldTextSize12_5,
             color = tokens.colors.pageDanger,
             modifier = Modifier
                 .fillMaxWidth()
@@ -631,19 +632,19 @@ internal fun MetalioDetailRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = MetalioConnectMetrics.metalioDetailRowPaddingH, vertical = MetalioConnectMetrics.metalioDetailRowPaddingV),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            fontSize = 13.5.sp,
+            fontSize = MetalioConnectMetrics.metalioDetailRowTextSize,
             color = tokens.colors.textSecondary,
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(MetalioConnectMetrics.metalioDetailRowWidth))
         Text(
             text = value,
-            fontSize = if (monospace) 12.sp else 13.5.sp,
+            fontSize = if (monospace) MetalioConnectMetrics.metalioDetailRowValue else MetalioConnectMetrics.metalioDetailRowValue13_5,
             fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
             fontWeight = FontWeight.Medium,
             color = tokens.colors.textPrimary,

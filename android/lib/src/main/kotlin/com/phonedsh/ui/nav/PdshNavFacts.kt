@@ -31,6 +31,8 @@ import com.phonedsh.ui.page.MCPEditorFacts
 import com.phonedsh.ui.page.MCPRegistryFacts
 import com.phonedsh.ui.page.MCPServerDraft
 import com.phonedsh.ui.page.ModelProviderFacts
+import com.phonedsh.ui.page.ModelServiceKind
+import com.phonedsh.ui.page.VoiceServiceFacts
 import com.phonedsh.ui.page.PermissionTier
 import com.phonedsh.ui.page.PhonePermissionsFacts
 import com.phonedsh.ui.page.ProviderDraft
@@ -110,6 +112,8 @@ public data class PdshNavFacts(
     public val workspaceFolders: WorkspaceFoldersSnapshot = WorkspaceFoldersSnapshot(),
     public val workbench: WorkbenchSnapshot = WorkbenchSnapshot(),
     public val modelProvider: ModelProviderFacts = ModelProviderFacts(),
+    /** 模型服务 › 语音识别 / 语音合成: the user's own ASR and TTS services. */
+    public val voiceServices: VoiceServiceFacts = VoiceServiceFacts(),
     public val webSearch: WebSearchFacts = WebSearchFacts(),
     public val mcp: MCPRegistryFacts = MCPRegistryFacts(),
     public val mcpEditor: MCPEditorFacts = MCPEditorFacts(),
@@ -428,6 +432,40 @@ public sealed interface PdshHostAction {
      * A host with no test command answers with that fact; the page never claims a
      * test ran.
      */
+    /** Save 语音识别 (meeting transcription). [apiKey] null keeps the stored key. Not a data class: no key in toString. */
+    public class SaveVoiceAsr(
+        public val baseUrl: String,
+        public val model: String,
+        public val language: String,
+        public val apiKey: String?,
+        public val clearKey: Boolean,
+    ) : PdshHostAction {
+        override val wire: String = "voice.asr.save"
+    }
+
+    /** Save 语音合成: Tono cloud or the user's OpenAI-compatible endpoint. */
+    public class SaveVoiceTts(
+        public val custom: Boolean,
+        public val baseUrl: String,
+        public val model: String,
+        public val voice: String,
+        public val apiKey: String?,
+        public val clearKey: Boolean,
+    ) : PdshHostAction {
+        override val wire: String = "voice.tts.save"
+    }
+
+    /** Probe an ASR (`GET /models`) or TTS (`POST /audio/speech`) endpoint; [apiKey] null uses the stored key. */
+    public class TestVoiceService(
+        public val kind: ModelServiceKind,
+        public val baseUrl: String,
+        public val model: String,
+        public val voice: String,
+        public val apiKey: String?,
+    ) : PdshHostAction {
+        override val wire: String = "voice.test"
+    }
+
     public data class TestProvider(public val draft: ProviderDraft) : PdshHostAction {
         override val wire: String = "provider.test"
     }

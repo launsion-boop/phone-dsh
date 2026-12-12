@@ -19,6 +19,7 @@
 // preference, the registration and every pull; the page only reports the tap.
 package com.phonedsh.ui.page
 
+import com.phonedsh.ui.TonoAccountMetrics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -122,6 +123,9 @@ public data class TonoAccountFacts(
     override fun toString(): String = "TonoAccountFacts(available=$available, signedIn=$signedIn, busy=$busy)"
 }
 
+/** The top-up block's position in the signed-in list (see the items above it). */
+internal const val TOPUP_ITEM_INDEX: Int = 4
+
 @Composable
 public fun TonoAccountPage(
     facts: TonoAccountFacts,
@@ -133,6 +137,11 @@ public fun TonoAccountPage(
     onSetCloudTasks: (Boolean) -> Unit = {},
     onClaimCredits: () -> Unit = {},
     languageId: String? = null,
+    onOpenTopup: (() -> Unit)? = null,
+    /** Draw the top-up packages on this page (账户与用量 is one page, like iOS). */
+    showTopup: Boolean = true,
+    /** Open scrolled to the top-up packages (the account card's 充值). */
+    focusTopup: Boolean = false,
 ) {
     fun native(chinese: String, english: String): String =
         UiStrings.settingsNativeText(languageId, chinese, english)
@@ -145,22 +154,29 @@ public fun TonoAccountPage(
     }
     val busy = facts.busy || !facts.available
     val tokens = LocalUiTokens.current
-    val ctaShape = RoundedCornerShape(12.dp)
+    val ctaShape = RoundedCornerShape(TonoAccountMetrics.nativeRadius)
     val ctaColors = ButtonDefaults.buttonColors(
         containerColor = tokens.colors.primaryButton,
         contentColor = tokens.colors.primaryButtonInk,
         disabledContainerColor = tokens.colors.borderList,
         disabledContentColor = tokens.colors.textTertiary,
     )
+    val topupState = rememberWalletTopupState()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(focusTopup, facts.signedIn, facts.creditsShown) {
+        // account.header, account.card, credits.header, credits.card come first.
+        if (focusTopup && facts.signedIn && facts.creditsShown && showTopup) listState.animateScrollToItem(TOPUP_ITEM_INDEX)
+    }
     SettingsSubPageFrame(
-        title = native("Tono 账号", "Tono Account"),
+        title = native("账户与用量", "Account & usage"),
         onBack = onBack,
         rootTag = UiPageTags.TONO_ACCOUNT_ROOT,
         modifier = modifier,
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize().testTag(UiPageTags.TONO_ACCOUNT_LIST),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = TonoAccountMetrics.nativePaddingBottom),
             verticalArrangement = Arrangement.Top,
         ) {
             if (facts.signedIn) {
@@ -171,7 +187,7 @@ public fun TonoAccountPage(
                             title = native("手机号", "Phone"),
                             value = facts.phoneHint?.let { native("尾号 $it", "Ending in $it") } ?: native("已登录", "Signed in"),
                         )
-                        SettingsHairline(Modifier.padding(horizontal = 16.dp))
+                        SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
                         InfoRow(title = native("需重新验证", "Re-verify by"), value = facts.reverifyAt)
                     }
                 }
@@ -185,8 +201,8 @@ public fun TonoAccountPage(
                                 modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CREDITS_AVAILABLE),
                             )
                             if (facts.creditsClaimable) {
-                                SettingsHairline(Modifier.padding(horizontal = 16.dp))
-                                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
+                                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = TonoAccountMetrics.nativePaddingH, vertical = TonoAccountMetrics.nativePaddingV)) {
                                     Button(
                                         onClick = onClaimCredits,
                                         enabled = !busy && !facts.creditsClaiming,
@@ -194,7 +210,7 @@ public fun TonoAccountPage(
                                         colors = ctaColors,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 46.dp)
+                                            .heightIn(min = TonoAccountMetrics.nativeMinHeight)
                                             .testTag(UiPageTags.TONO_ACCOUNT_CREDITS_CLAIM),
                                     ) {
                                         Text(
@@ -203,6 +219,13 @@ public fun TonoAccountPage(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                    if (showTopup) {
+                        item(key = "credits.topup") {
+                            Box(modifier = Modifier.padding(top = TonoAccountMetrics.nativePaddingTop).testTag(UiPageTags.TONO_ACCOUNT_TOPUP)) {
+                                WalletTopupSection(facts, topupState, WalletTopupPreviewTiers, ::native, showBalance = false)
                             }
                         }
                     }
@@ -216,7 +239,7 @@ public fun TonoAccountPage(
                     }
                 }
                 item(key = "signout") {
-                    Box(modifier = Modifier.padding(top = 14.dp)) {
+                    Box(modifier = Modifier.padding(top = TonoAccountMetrics.nativePaddingTop)) {
                         SettingsGroupCard {
                             InfoRow(
                                 title = native("退出登录", "Sign Out"),
@@ -244,8 +267,8 @@ public fun TonoAccountPage(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                .padding(horizontal = TonoAccountMetrics.nativePaddingH, vertical = TonoAccountMetrics.nativePaddingV14),
+                            verticalArrangement = Arrangement.spacedBy(TonoAccountMetrics.nativeSpacing),
                         ) {
                             TonoTextField(phone, native("手机号", "Phone number"), KeyboardType.Phone, UiPageTags.TONO_ACCOUNT_PHONE) { phone = it }
                             Button(
@@ -255,7 +278,7 @@ public fun TonoAccountPage(
                                 colors = ctaColors,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 46.dp)
+                                    .heightIn(min = TonoAccountMetrics.nativeMinHeight)
                                     .testTag(UiPageTags.TONO_ACCOUNT_REQUEST_CODE),
                             ) {
                                 Text(
@@ -272,7 +295,7 @@ public fun TonoAccountPage(
                                     colors = ctaColors,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 46.dp)
+                                        .heightIn(min = TonoAccountMetrics.nativeMinHeight)
                                         .testTag(UiPageTags.TONO_ACCOUNT_SIGN_IN),
                                 ) {
                                     Text(
@@ -331,7 +354,7 @@ public fun TonoAccountPage(
                         )
                         Switch(checked = facts.cloudTasksEnabled, onCheckedChange = null, enabled = enabled)
                     }
-                    SettingsHairline(Modifier.padding(horizontal = 16.dp))
+                    SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
                     val cloudTasksStatusText = when (facts.cloudTasksStatusKind) {
                         TonoCloudTasksStatus.OFF -> native("未开启", "Off")
                         TonoCloudTasksStatus.ON -> native("已开启", "On")
@@ -394,7 +417,7 @@ private fun TonoTextField(
     onValueChange: (String) -> Unit,
 ) {
     val tokens = LocalUiTokens.current
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(TonoAccountMetrics.tonoTextFieldRadius)
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -407,9 +430,9 @@ private fun TonoTextField(
             .testTag(tag)
             .clip(shape)
             .background(tokens.colors.page)
-            .border(1.dp, tokens.colors.borderList, shape)
-            .heightIn(min = 46.dp)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .border(TonoAccountMetrics.tonoTextFieldBorder, tokens.colors.borderList, shape)
+            .heightIn(min = TonoAccountMetrics.tonoTextFieldMinHeight)
+            .padding(horizontal = TonoAccountMetrics.tonoTextFieldPaddingH, vertical = TonoAccountMetrics.tonoTextFieldPaddingV),
         decorationBox = { inner ->
             Box(contentAlignment = Alignment.CenterStart) {
                 if (value.isEmpty()) {

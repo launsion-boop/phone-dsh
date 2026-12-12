@@ -7,6 +7,7 @@ package com.phonedsh.probe.meeting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,6 +130,8 @@ public fun MeetingRecordingScreen(
     controller: AndroidMeetingRecordingController,
     onDismiss: () -> Unit,
     languageId: String? = null,
+    /** ASR keys live in 模型服务 › 语音识别; the host opens that tab. */
+    onOpenAsrSettings: () -> Unit = {},
 ) {
     fun t(zh: String, en: String): String = UiStrings.settingsNativeText(languageId, zh, en)
 
@@ -290,6 +293,7 @@ public fun MeetingRecordingScreen(
                         initial = ui.pipelineConfig,
                         languageId = languageId,
                         onAttachUsb = { token -> controller.attachUsbHighSpeedChannel(token) },
+                        onOpenAsrSettings = onOpenAsrSettings,
                         onSave = {
                             controller.savePipelineConfig(it)
                             showConfigEditor = false
@@ -781,6 +785,7 @@ private fun PipelineConfigEditorCard(
     initial: MeetingPipelineConfig,
     languageId: String?,
     onAttachUsb: (String) -> Unit,
+    onOpenAsrSettings: () -> Unit,
     onSave: (MeetingPipelineConfig) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -823,10 +828,15 @@ private fun PipelineConfigEditorCard(
                 style = TextStyle(fontSize = 12.sp, color = Color(0xFF0C4A6E)),
             )
         }
-        ConfigField(t("ASR 接口地址 (POST /v1/audio/transcriptions)", "ASR Endpoint (POST /v1/audio/transcriptions)"), asrUrl) { asrUrl = it }
-        ConfigField(t("ASR API 密钥（加密存于安全存储）", "ASR API Key (encrypted in SecureStore)"), asrKey) { asrKey = it }
-        ConfigField(t("ASR 模型名称", "ASR Model"), asrModel) { asrModel = it }
-        ConfigField(t("ASR 语言代码 (zh / en)", "ASR Language (zh / en)"), asrLang) { asrLang = it }
+        // ASR service and key: one place for every key, 模型服务 › 语音识别.
+        BasicText(
+            text = t("语音识别（ASR）服务与密钥：在 模型服务 › 语音识别 设置 ›", "Speech recognition service and key: Model providers › Speech recognition ›"),
+            style = TextStyle(fontSize = 13.sp, color = Color(0xFF2563EB)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenAsrSettings)
+                .testTag("meeting.openAsrSettings"),
+        )
         ConfigField(
             t("纪要模型接口地址（可选，空则本地结构化生成）", "Summary LLM Endpoint (optional; blank uses local summary)"),
             sumUrl,
