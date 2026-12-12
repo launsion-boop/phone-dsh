@@ -68,6 +68,7 @@ struct ExportPage: View {
                 write()
             }
         }
+        .trackDebugPage("export_page")
     }
 
     private var preview: String {
@@ -78,7 +79,12 @@ struct ExportPage: View {
     }
 
     private func write() {
+        let startedAt = Date()
+        DebugTelemetry.action("export", "write")
         exportURL = model.writeExport()
         errorText = nil
+        DebugTelemetry.result("export", "write", ok: exportURL != nil,
+                              durationMs: DebugTelemetry.ms(since: startedAt),
+                              fields: ["has_url": exportURL != nil])
     }
 }

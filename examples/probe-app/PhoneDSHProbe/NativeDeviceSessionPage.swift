@@ -380,5 +380,6 @@ struct NativeDeviceSessionPage: View {
         }
         .task { await model.start() }
         .onDisappear { model.stopMonitoring() }
+        .trackDebugPage("native_device_session_page")
     }
 }

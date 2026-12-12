@@ -338,6 +338,9 @@ struct XiaozhiFlashProgress: Equatable {
     /// Starts a build unless one is running, then waits up to 100 s. `directory` is an export directory
     /// (§6.1); without it the build is the reference build.
     func startBuild(directory: String?) async -> Result<XiaozhiBuildJob, XiaozhiToolError> {
+        let startedAt = Date()
+        DebugTelemetry.action("xiaozhi_firmware", "build_start",
+                              fields: ["has_directory": directory != nil])
         let files: [FirmwareEditableSource]
         switch editableSources() {
         case .success(let value): files = value.files
@@ -360,6 +363,10 @@ struct XiaozhiFlashProgress: Equatable {
         let job = XiaozhiBuildJob(id: id, state: .running, changed: changed, ignored: ignored)
         jobs[id] = job
         latestJobID = id
+        DebugTelemetry.result("xiaozhi_firmware", "build_start", ok: true,
+                              durationMs: DebugTelemetry.ms(since: startedAt),
+                              fields: ["job_id": id, "changed": changed.count,
+                                       "ignored": ignored.count, "overrides": overrides.count])
         buildTask = Task { [weak self] in await self?.runBuild(id: id, overrides: overrides) }
 
         let deadline = ContinuousClock.now + Self.buildWait
@@ -490,17 +497,33 @@ struct XiaozhiFlashProgress: Equatable {
 
     /// Stages the finished build with this ELF SHA-256 for `mac`. The caller (the SDK tool) has already asked the user.
     func flash(elfSha256: String, mac: String) -> Result<XiaozhiStagedView, XiaozhiToolError> {
-        guard relay.isOn else { return .failure(XiaozhiToolError(code: "relay_off", message: "the OTA relay is not listening")) }
+        DebugTelemetry.action("xiaozhi_firmware", "flash_stage", fields: [
+            "has_mac": !mac.isEmpty,
+            "relay_on": relay.isOn,
+        ])
+        guard relay.isOn else {
+            DebugTelemetry.result("xiaozhi_firmware", "flash_stage", ok: false, error: "relay_off")
+            return .failure(XiaozhiToolError(code: "relay_off", message: "the OTA relay is not listening"))
+        }
         guard let image = builtImages[elfSha256] else {
             return .failure(XiaozhiToolError(code: "no_build", message: "no finished build in this app session has that elfSha256"))
         }
         do {
             let staged = try relay.stage(mac: mac, image: image, elfSha256: elfSha256)
             stagedAt[mac] = Date()
+            DebugTelemetry.result("xiaozhi_firmware", "flash_stage", ok: true,
+                                  fields: ["has_mac": !mac.isEmpty])
             return .success(staged)
         }
-        catch let error as XiaozhiToolError { return .failure(error) }
-        catch { return .failure(XiaozhiToolError(code: "relay_off", message: error.localizedDescription)) }
+        catch let error as XiaozhiToolError {
+            DebugTelemetry.result("xiaozhi_firmware", "flash_stage", ok: false, error: error.code)
+            return .failure(error)
+        }
+        catch {
+            DebugTelemetry.result("xiaozhi_firmware", "flash_stage", ok: false,
+                                  error: error.localizedDescription)
+            return .failure(XiaozhiToolError(code: "relay_off", message: error.localizedDescription))
+        }
     }
 
     // MARK: Progress (UI only)
@@ -578,6 +601,7 @@ struct XiaozhiFirmwarePage: View {
             packSection
         }
         .navigationTitle(NativeText("小智固件", "Xiaozhi firmware"))
+        .trackDebugPage("xiaozhi_firmware_page")
     }
 
     private var relaySection: some View {

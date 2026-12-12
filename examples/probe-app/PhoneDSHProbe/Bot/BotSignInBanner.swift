@@ -104,5 +104,6 @@ struct TonoSignInSheet: View {
                 }
         }
         .homeSheetChrome()
+        .trackDebugPage("tono_sign_in_sheet")
     }
 }

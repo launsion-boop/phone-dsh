@@ -68,5 +68,6 @@ struct NativePluginInventoryPage: View {
         .searchable(text: $query, prompt: NativeText("搜索插件", "Search plugins"))
         .refreshable { await model.refresh() }
         .task { await model.refresh() }
+        .trackDebugPage("native_plugin_inventory_page")
     }
 }

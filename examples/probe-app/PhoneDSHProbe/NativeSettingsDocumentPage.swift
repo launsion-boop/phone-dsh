@@ -38,5 +38,6 @@ struct NativeSettingsDocumentPage: View {
             await model.refresh()
             document = model.settingsDocument()
         }
+        .trackDebugPage("native_settings_document_page")
     }
 }

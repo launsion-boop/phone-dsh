@@ -34,7 +34,7 @@ import ProbeKit
     private var meetingCmdChain: Task<Void, Never>?
     private var holdsKeepAlive = false
     private let player = VoicePCMPlayer()
-    private let tts = CloudTTSClient()
+    private let tts = VoiceTTSRouter()
     private var hereAudio: Data?
     /// Spoken once after durable admission, and only when execution cannot start now
     /// (deferred or no engine within the admission bound); executable work speaks only its answer.

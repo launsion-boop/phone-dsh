@@ -937,7 +937,7 @@ struct ChatPage: View {
             NativePerfCounters.shared.reportIfDue { ChatModel.appendDiagnostic($0) }
             MainThreadHangMonitor.mark("chatBody.end")
         }
-        return pageLifecycle
+        return pageLifecycle.trackDebugPage("chat_page")
     }
 
     private func onChatAppear() {
@@ -2833,6 +2833,7 @@ struct ChatPage: View {
 
     private func submitPlanApproval(_ item: HarnessQuestionItem) {
         guard let approve = item.approve else { return }
+        DebugTelemetry.action("chat", "plan_approval", fields: ["answer": approve])
         let values = [item.id: [approve]]
         guard JSONSerialization.isValidJSONObject(values),
               let data = try? JSONSerialization.data(withJSONObject: values, options: [.sortedKeys]),
@@ -2855,6 +2856,10 @@ struct ChatPage: View {
     }
 
     private func submitQuestion(_ batch: NativeQuestionAnswerBatch) {
+        DebugTelemetry.action("chat", "question_answer", fields: [
+            "questions": batch.answers.count,
+            "skipped": batch.answers.filter(\.skipped).count,
+        ])
         var values: [String: Any] = [:]
         for answer in batch.answers {
             if answer.skipped {
@@ -3598,6 +3603,15 @@ struct ChatPage: View {
             return
         }
         let wasRunning = model.turnRunning
+        let sendStartedAt = Date()
+        DebugTelemetry.action("chat", "send", fields: [
+            "backend": model.backendID == .phone ? "phone" : "cloud",
+            "steer": steer,
+            "attachments": pendingAttachments.count,
+            "chars": text.count,
+            "turn_running": wasRunning,
+            "preview": DebugTelemetry.text(text, maxChars: 80),
+        ])
         // 一按发送就清空:失败那条留在气泡里,重试原样再发,新打的字进新气泡。
         draft = ""
         slashMenuDismissed = false
@@ -3616,6 +3630,9 @@ struct ChatPage: View {
                     scrollToLatestTrigger += 1
                 }
             }
+            DebugTelemetry.result("chat", "send", ok: succeeded,
+                                  durationMs: DebugTelemetry.ms(since: sendStartedAt),
+                                  fields: ["steer": steer, "attachments": pendingAttachments.count])
             if !succeeded { hapticTurnActive = priorHapticTurn }
             if succeeded {
                 // 发送即收起键盘。官方 Web 端发完保持聚焦（输入框就是 combobox），
@@ -3710,9 +3727,11 @@ struct ChatPage: View {
     private func stopRun() {
         guard !stopping else { return }
         stopping = true
+        DebugTelemetry.action("chat", "stop", fields: ["backend": model.backendID == .phone ? "phone" : "cloud"])
         Task {
             await model.cancelTurn()
             stopping = false
+            DebugTelemetry.result("chat", "stop", ok: true)
         }
     }
 
@@ -4894,6 +4913,7 @@ private struct NativeScheduleListSheet: View {
                 }
             }
         }
+        .trackDebugPage("native_schedule_list_sheet")
     }
 }
 
@@ -4942,6 +4962,7 @@ private struct NativeJobListSheet: View {
                 }
             }
         }
+        .trackDebugPage("native_job_list_sheet")
     }
 }
 
@@ -5727,6 +5748,7 @@ struct RuntimeDetailsPage: View {
         } message: {
             Text("正在跑的任务会停下来。会话和文件都还在。")
         }
+        .trackDebugPage("runtime_details_page")
     }
 }
 
@@ -5779,6 +5801,7 @@ private struct CommandExecutionResultPage: View {
                 }
             }
         }
+        .trackDebugPage("command_execution_result_page")
     }
 }
 

@@ -104,6 +104,9 @@ struct DeviceAppsPage: View {
         } message: {
             Text(DeviceAppCustomerText.deleteConfirmation)
         }
+        #if !PDSH_PROBE_HOSTLESS_TESTS
+        .trackDebugPage("device_apps_page")
+        #endif
     }
 
     // MARK: Sections
@@ -310,10 +313,15 @@ struct DeviceEntryPage: View {
 
     var body: some View {
         let current = store.devices.first { $0.id == device.id } ?? device
-        if DeviceAppsPageModel.isDeviceAppTarget(tools: current.linkTools) {
-            DeviceAppsPage(device: current, store: store)
-        } else {
-            DevicePanelPage(device: current, store: store)
+        Group {
+            if DeviceAppsPageModel.isDeviceAppTarget(tools: current.linkTools) {
+                DeviceAppsPage(device: current, store: store)
+            } else {
+                DevicePanelPage(device: current, store: store)
+            }
         }
+        #if !PDSH_PROBE_HOSTLESS_TESTS
+        .trackDebugPage("device_entry_page")
+        #endif
     }
 }

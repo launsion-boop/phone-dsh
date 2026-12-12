@@ -82,6 +82,7 @@ struct FilesPage: View {
                     .accessibilityLabel(NativeText("打开 3D 示例", "Open 3D example"))
                 }
             }
+        .trackDebugPage("files_page")
     }
 
     /// The demo is served from the bundled library only; it has no session

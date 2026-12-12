@@ -75,9 +75,20 @@ final class TonoCloudCreditsTests: XCTestCase {
 
     private final class Recorder: @unchecked Sendable {
         private let lock = NSLock()
-        private var items: [TonoCloudResponsePolicy.CreditsCondition] = []
-        func add(_ c: TonoCloudResponsePolicy.CreditsCondition) { lock.withLock { items.append(c) } }
-        var all: [TonoCloudResponsePolicy.CreditsCondition] { lock.withLock { items } }
+        private var items: [TonoCloudResponsePolicy.BillingNotice] = []
+        func add(_ c: TonoCloudResponsePolicy.BillingNotice) { lock.withLock { items.append(c) } }
+        var all: [TonoCloudResponsePolicy.BillingNotice] { lock.withLock { items } }
+    }
+
+    /// The shared `credits_responses` spelling of one notice (a 429 is never one
+    /// of those cases).
+    private static func raw(_ notice: TonoCloudResponsePolicy.BillingNotice) -> String {
+        switch notice {
+        case .creditsNotClaimed: return "not_claimed"
+        case .insufficientCredits: return "insufficient"
+        case .unspecifiedCredits: return "unspecified"
+        case .concurrencyLimited: return "concurrency_limited"
+        }
     }
 
     private struct FixedProvider: CredentialProvider {
@@ -125,7 +136,63 @@ final class TonoCloudCreditsTests: XCTestCase {
             XCTAssertEqual(response.status, 402, item.name)
             XCTAssertEqual(response.body, body, item.name)
             XCTAssertEqual(server.requests.count, 1, item.name)
-            XCTAssertEqual(recorder.all.map(\.rawValue), item.expect.credits.map { [$0] } ?? [], item.name)
+            XCTAssertEqual(recorder.all.map(Self.raw), item.expect.credits.map { [$0] } ?? [], item.name)
+            await gateway.shutdown()
+            server.stop()
+            try? FileManager.default.removeItem(at: root)
+        }
+    }
+
+    /// §13.9: a 429 `concurrency_limit` is the third billing answer. The gateway
+    /// forwards it unchanged, contacts the upstream once (no retry of the failed
+    /// turn) and reports `Retry-After`.
+    func testGatewayForwardsConcurrencyLimitOnceAndReportsRetryAfter() async throws {
+        func body(_ code: String) -> Data {
+            Data("{\"error\":{\"type\":\"billing_error\",\"code\":\"\(code)\",\"message\":\"m\"}}".utf8)
+        }
+        let cases: [(name: String, status: Int, retryAfter: String?, body: Data, expect: TonoCloudResponsePolicy.BillingNotice?)] = [
+            ("concurrency-7s", 429, "7", body("concurrency_limit"),
+             .concurrencyLimited(retryAfterSeconds: 7)),
+            ("concurrency-no-header", 429, nil, body("concurrency_limit"),
+             .concurrencyLimited(retryAfterSeconds: nil)),
+            ("concurrency-with-date", 429, "Wed, 21 Oct 2026 07:28:00 GMT", body("concurrency_limit"),
+             .concurrencyLimited(retryAfterSeconds: nil)),
+            ("other-429", 429, "3", body("rate_limited"), nil),
+        ]
+        let path = "/v1/llm/anthropic/v1/messages"
+        for item in cases {
+            let server = try MockUpstreamServer { _ in
+                var headers = ["content-type": "application/json"]
+                if let retryAfter = item.retryAfter { headers["retry-after"] = retryAfter }
+                return .full(status: item.status, headers: headers, body: item.body)
+            }
+            let port = try await server.start()
+            let local = "http://127.0.0.1:\(port)"
+            let recorder = Recorder()
+            let root = try makeTemporaryDirectory()
+            let gateway = ModelGateway(
+                configuration: ModelGatewayConfiguration(
+                    allowedUpstreamHosts: ["127.0.0.1:\(port)"],
+                    // A model turn is a POST: the failed turn is never re-sent
+                    // (§11.1), so the 429 is answered as-is.
+                    replaySafeModelEndpoints: [],
+                    responseLogQuotaBytes: 1_000_000,
+                    backoff: ModelGatewayBackoffPolicy(initialDelay: 1, multiplier: 2, maximumDelay: 60,
+                                                       jitterFraction: 0, maximumAttempts: 5),
+                    upstreamRequestTimeout: 5),
+                credentialProvider: FixedProvider(),
+                responseLog: try ResponseLog(root: root, quotaBytes: 1_000_000),
+                clock: ManualGatewayClock(),
+                cloudResponsePolicy: TonoCloudResponsePolicy(origins: [local]),
+                cloudCreditsHandler: { recorder.add($0) })
+            let response = try await collectGatewayResponse(gateway.handle(GatewayRequest(
+                method: "POST", url: URL(string: local + path)!,
+                headers: ["content-type": "application/json", "x-api-key": "phone-host-injects-key"],
+                body: Data(#"{"model":"deepseek-flash","messages":[]}"#.utf8))))
+            XCTAssertEqual(response.status, item.status, item.name)
+            XCTAssertEqual(response.body, item.body, item.name)
+            XCTAssertEqual(server.requests.count, 1, item.name)
+            XCTAssertEqual(recorder.all, item.expect.map { [$0] } ?? [], item.name)
             await gateway.shutdown()
             server.stop()
             try? FileManager.default.removeItem(at: root)

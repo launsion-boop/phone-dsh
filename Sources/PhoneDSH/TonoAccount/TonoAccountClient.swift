@@ -56,11 +56,18 @@ public final class URLSessionTonoAccountTransport: TonoAccountTransport, @unchec
 /// The four account-service operations, classified per §2.
 public struct TonoAccountClient: Sendable {
     public let origin: URL
-    private let transport: any TonoAccountTransport
+    /// Kept so a deployment switch can build the same client for the other origin
+    /// (§12.1) without re-creating the transport.
+    public let transport: any TonoAccountTransport
 
     public init(origin: URL = TonoAccountProtocol.accountOrigin, transport: any TonoAccountTransport) {
         self.origin = origin
         self.transport = transport
+    }
+
+    /// The same transport against another deployment's account origin.
+    public func withOrigin(_ origin: URL) -> TonoAccountClient {
+        TonoAccountClient(origin: origin, transport: transport)
     }
 
     public func sendCode(phone: String) async -> TonoAccountProtocol.OTPOutcome {
@@ -82,6 +89,12 @@ public struct TonoAccountClient: Sendable {
     /// Best effort; the outcome is ignored by design (§3 sign-out).
     public func signOut(accessToken: String) async {
         _ = await exchange(TonoAccountProtocol.signOutRequest(accessToken: accessToken, origin: origin))
+    }
+
+    /// §2.5/§3 sign-out without a usable access token: revoke the refresh token.
+    /// Best effort, and the token never reaches a log or an error message.
+    public func revoke(refreshToken: String) async {
+        _ = await exchange(TonoAccountProtocol.revokeRequest(refreshToken: refreshToken, origin: origin))
     }
 
     private func exchange(_ request: URLRequest) async -> TonoAccountProtocol.Answer? {

@@ -256,6 +256,7 @@ struct XiaoZhiLinkConsoleSection: View {
         } header: {
             Text(NativeText("Link 控制台 · 扩展能力", "Link Console · Extensions"))
         }
+        .trackDebugPage("xiaozhi_link_console_section")
     }
 
     private func extensionRow(

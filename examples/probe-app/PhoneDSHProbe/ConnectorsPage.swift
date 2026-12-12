@@ -22,6 +22,7 @@ import PhoneDSHMail
 import PhoneDSHPCLink
 import ProbeKit
 import SwiftUI
+import UIKit
 
 enum DiscoverTab: String, CaseIterable, Identifiable {
     case devices
@@ -364,15 +365,12 @@ struct ConnectorsPage: View {
 
     @Environment(\.workspaceModels) private var workspaceModels
     @State private var selectedTab: DiscoverTab
-    @State private var pushedDevice: DiscoverDevice?
     @State private var pushedConnector: DiscoverConnector?
-    @State private var pushMetalioQRConnect = false
     @State private var bleStore = BLEDeviceStore.shared
     @State private var sshStore = SSHSettingsStore.shared
     @State private var adbConfig = ADBSettings.shared.load()
     @State private var connectorService = MCPConnectorService.shared
     @State private var mailModel = MailConnectorModel.shared
-    @State private var discovery = DeviceDiscoveryCoordinator.shared
 
     init(initialTab: DiscoverTab = .devices, onCloseSheet: (() -> Void)? = nil) {
         _selectedTab = State(initialValue: initialTab)
@@ -383,7 +381,7 @@ struct ConnectorsPage: View {
         VStack(spacing: 0) {
             tabBar
             if selectedTab == .devices {
-                devicesList
+                DevicesHubPage(onCloseSheet: onCloseSheet, embedded: true)
             } else {
                 connectorsList
             }
@@ -392,31 +390,10 @@ struct ConnectorsPage: View {
         .navigationTitle(NativeText("发现", "Discover"))
         .navigationBarTitleDisplayMode(.inline)
         .presentationCornerRadius(32)
-        .navigationDestination(item: $pushedDevice) { device in
-            DiscoverDeviceGuidePage(device: device, onCloseSheet: onCloseSheet)
-        }
         .navigationDestination(item: $pushedConnector) { connector in
             connectorDestination(connector)
         }
-        .navigationDestination(isPresented: $pushMetalioQRConnect) {
-            MetalioConnectPage(onConnectedToBot: onCloseSheet)
-        }
-        .onAppear {
-            adbConfig = ADBSettings.shared.load()
-            if selectedTab == .devices {
-                discovery.startDiscoverPageScan()
-            }
-        }
-        .onDisappear {
-            discovery.stopDiscoverPageScan()
-        }
-        .onChange(of: selectedTab) { _, tab in
-            if tab == .devices {
-                discovery.startDiscoverPageScan()
-            } else {
-                discovery.stopDiscoverPageScan()
-            }
-        }
+        .trackDebugPage("connectors_page")
     }
 
     private var tabBar: some View {
@@ -434,40 +411,207 @@ struct ConnectorsPage: View {
         .accessibilityIdentifier("discover.tab.picker")
     }
 
-    // MARK: - Left Tab: Devices
+    // MARK: - Right Tab: Connectors
 
-    private var devicesList: some View {
+    private var connectorsList: some View {
         List {
-            nearbyDevicesSection
-
-            DevicePanelShortcuts()
-                .listRowSeparator(.hidden)
-                .listSectionSeparator(.hidden)
-
             Section {
-                ForEach(DiscoverDevice.featuredHardware) { device in
-                    deviceRow(device)
+                ForEach(DiscoverConnector.connectorTabCases) { connector in
+                    connectorRow(connector)
                 }
             } header: {
-                sectionHeader(NativeText("智能硬件", "Smart hardware"))
+                sectionHeader(NativeText("连接器", "Connectors"))
             }
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)
 
             Section {
-                ForEach(DiscoverDevice.moreDevices) { device in
-                    deviceRow(device)
+                NavigationLink { NativeConfigurationPage() } label: {
+                    SettingsRowLabel(title: NativeText("插件与工具", "Plugins and tools"), icon: "puzzlepiece.extension")
                 }
             } header: {
-                sectionHeader(NativeText("更多设备", "More devices"))
+                sectionHeader(NativeText("更多", "More"))
             }
             .listRowSeparator(.hidden)
             .listSectionSeparator(.hidden)
         }
         .homeGroupedList()
         .listSectionSpacing(16)
+        .environment(\.defaultMinListRowHeight, 54)
+        .accessibilityIdentifier("discover.connectors.list")
+    }
+
+    @ViewBuilder
+    private func connectorDestination(_ connector: DiscoverConnector) -> some View {
+        switch connector {
+        case .devices: BluetoothDevicesPage()
+        case .webSearch: WebSearchSettingsPage()
+        case .mcp: MCPSettingsPage()
+        case .gmail: GmailConnectorPage()
+        case .github: GitHubConnectorPage()
+        case .tencentDocs:
+            MCPConnectorPage(connector: PhoneMCPConnectorCatalog.tencentDocs, title: connector.title)
+        case .qqMail: MailConnectorPage(provider: .qq)
+        case .neteaseMail: MailConnectorPage(provider: .netease)
+        }
+    }
+
+    private func connectorStatusBadge(for connector: DiscoverConnector) -> (active: Bool, text: String) {
+        if let provider = connector.mailProvider {
+            let connected = !mailModel.accounts(for: provider).isEmpty
+            return connected
+                ? (true, NativeText("已连接", "Connected"))
+                : (false, NativeText("连接", "Connect"))
+        }
+        if let mcp = connector.mcpConnector {
+            switch connectorService.state(mcp) {
+            case .connected: return (true, NativeText("已连接", "Connected"))
+            case .connecting: return (false, NativeText("连接中", "Connecting"))
+            case .needsReauth: return (false, NativeText("重新连接", "Reconnect"))
+            case .notConnected: return (false, NativeText("连接", "Connect"))
+            }
+        }
+        switch connector {
+        case .devices:
+            let connected = bleStore.devices.filter { $0.state == "已连接" }.count
+            if connected > 0 {
+                return (true, String(format: NativeText("已连 %d 台", "%d connected"), connected))
+            }
+            return (false, NativeText("未连接", "Not connected"))
+        case .webSearch:
+            return (true, NativeText("已启用", "Active"))
+        case .mcp:
+            return (false, NativeText("配置", "Set up"))
+        case .gmail, .github, .qqMail, .neteaseMail, .tencentDocs:
+            return (false, NativeText("打开", "Open"))
+        }
+    }
+
+    private func connectorRow(_ connector: DiscoverConnector) -> some View {
+        let badge = connectorStatusBadge(for: connector)
+        return Button { pushedConnector = connector } label: {
+            HStack(spacing: 12) {
+                ConnectorIcon(connector: connector)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(connector.title)
+                        .font(.system(size: HomeSpec.bodySize, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                    Text(connector.subtitle)
+                        .font(.system(size: 13))
+                        .foregroundStyle(HomeSpec.textPlaceholder)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                statusBadgeTrailing(badge)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("discover.connector.\(connector.rawValue)")
+    }
+
+}
+
+/// 设备: the one place for every device the phone uses (Bluetooth/小智, Metalio,
+/// computers, TVs, SSH hosts). 发现 shows it as its 设备 tab and 我的 › 更多设置 ›
+/// 设备 pushes it; every per-kind connect flow starts from here.
+struct DevicesHubPage: View {
+    var onCloseSheet: (() -> Void)? = nil
+    /// True inside 发现 (the tab bar is its header); false when pushed as a page.
+    var embedded = false
+    @Environment(\.workspaceModels) private var workspaceModels
+    @State private var pushedDevice: DiscoverDevice?
+    @State private var pushMetalioQRConnect = false
+    @State private var pushMCPConnect = false
+    @State private var bleStore = BLEDeviceStore.shared
+    @State private var sshStore = SSHSettingsStore.shared
+    @State private var adbConfig = ADBSettings.shared.load()
+    @State private var discovery = DeviceDiscoveryCoordinator.shared
+
+    var body: some View {
+        devicesList
+            .navigationDestination(item: $pushedDevice) { device in
+                DiscoverDeviceGuidePage(device: device, onCloseSheet: onCloseSheet)
+            }
+            .navigationDestination(isPresented: $pushMetalioQRConnect) {
+                MetalioConnectPage(onConnectedToBot: onCloseSheet)
+            }
+            .navigationDestination(isPresented: $pushMCPConnect) { MCPSettingsPage() }
+            .onAppear {
+                adbConfig = ADBSettings.shared.load()
+                discovery.startDiscoverPageScan()
+            }
+            .onDisappear { discovery.stopDiscoverPageScan() }
+            .navigationTitle(embedded ? NativeText("发现", "Discover") : NativeText("设备", "Devices"))
+            .navigationBarTitleDisplayMode(.inline)
+            .trackDebugPage("devices_hub_page")
+    }
+
+
+    private var devicesList: some View {
+        let mine = DiscoverDevice.allCases.filter(isSetUp)
+        let toAdd = DiscoverDevice.allCases.filter { !isSetUp($0) }
+        return List {
+            // 我的设备: device panels, then every kind already set up, with live status.
+            DevicePanelShortcuts()
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
+            if !mine.isEmpty {
+                Section {
+                    ForEach(mine) { device in deviceRow(device) }
+                } header: {
+                    sectionHeader(NativeText("我的设备", "My devices"))
+                }
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
+            }
+
+            nearbyDevicesSection
+
+            if !toAdd.isEmpty {
+                Section {
+                    ForEach(toAdd) { device in deviceRow(device) }
+                } header: {
+                    sectionHeader(NativeText("添加设备", "Add a device"))
+                } footer: {
+                    if !mine.isEmpty {
+                        Text(NativeText("已接入的设备在上方「我的设备」里，点进去可以再添加同类设备。",
+                                        "Kinds you already use are under My devices; open one to add another."))
+                            .font(.system(size: 12))
+                            .foregroundStyle(HomeSpec.textPlaceholder)
+                    }
+                }
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
+            }
+        }
+        .homeGroupedList()
+        .listSectionSpacing(16)
         .environment(\.defaultMinListRowHeight, 56)
         .accessibilityIdentifier("discover.devices.list")
+    }
+
+    /// A kind is "mine" once anything of it is connected, paired, bound or saved.
+    private func isSetUp(_ device: DiscoverDevice) -> Bool {
+        switch device {
+        case .xiaozhiLink:
+            return bleStore.devices.contains { $0.state == "已连接" && TonoLinkPhoneControlSection.applies(to: $0.name) }
+                || TonoLinkVoiceHost.shared.isArmed
+                || !DeviceBotRegistry.shared.allTonoLinkBotIDs().isEmpty
+        case .metalioEInk:
+            let metalio = MetalioTransferModel.shared
+            return !(metalio.activeHost ?? "").isEmpty || !metalio.lastHost.isEmpty
+                || !DeviceBotRegistry.shared.allMetalioBotIDs().isEmpty
+        case .bluetoothPeripherals:
+            return bleStore.devices.contains { $0.state == "已连接" }
+        case .computer:
+            return workspaceModels.pcLink.record != nil
+        case .androidTV:
+            return (adbConfig.enabled && !adbConfig.host.isEmpty) || !DeviceBotRegistry.shared.allAndroidTVBotIDs().isEmpty
+        case .sshHost:
+            return !sshStore.connections.isEmpty
+        }
     }
 
     private func deviceStatusBadge(for device: DiscoverDevice) -> (active: Bool, text: String) {
@@ -682,7 +826,7 @@ struct ConnectorsPage: View {
                             case .openMetalioQR:
                                 pushMetalioQRConnect = true
                             case .openLANMCPConnect:
-                                pushedConnector = .mcp
+                                pushMCPConnect = true
                             case .directADB, .directBLE:
                                 break
                             }
@@ -724,129 +868,29 @@ struct ConnectorsPage: View {
         }
     }
 
-    // MARK: - Right Tab: Connectors
+}
 
-    private var connectorsList: some View {
-        List {
-            Section {
-                ForEach(DiscoverConnector.connectorTabCases) { connector in
-                    connectorRow(connector)
-                }
-            } header: {
-                sectionHeader(NativeText("连接器", "Connectors"))
-            }
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
 
-            Section {
-                NavigationLink { NativeConfigurationPage() } label: {
-                    SettingsRowLabel(title: NativeText("插件与工具", "Plugins and tools"), icon: "puzzlepiece.extension")
-                }
-            } header: {
-                sectionHeader(NativeText("更多", "More"))
-            }
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden)
+fileprivate func sectionHeader(_ text: String) -> some View {
+    Text(text)
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(HomeSpec.textPlaceholder)
+        .textCase(nil)
+}
+
+fileprivate func statusBadgeTrailing(_ badge: (active: Bool, text: String)) -> some View {
+    HStack(spacing: 6) {
+        if badge.active {
+            Circle()
+                .fill(HomeSpec.success)
+                .frame(width: 7, height: 7)
         }
-        .homeGroupedList()
-        .listSectionSpacing(16)
-        .environment(\.defaultMinListRowHeight, 54)
-        .accessibilityIdentifier("discover.connectors.list")
-    }
-
-    @ViewBuilder
-    private func connectorDestination(_ connector: DiscoverConnector) -> some View {
-        switch connector {
-        case .devices: BluetoothDevicesPage()
-        case .webSearch: WebSearchSettingsPage()
-        case .mcp: MCPSettingsPage()
-        case .gmail: GmailConnectorPage()
-        case .github: GitHubConnectorPage()
-        case .tencentDocs:
-            MCPConnectorPage(connector: PhoneMCPConnectorCatalog.tencentDocs, title: connector.title)
-        case .qqMail: MailConnectorPage(provider: .qq)
-        case .neteaseMail: MailConnectorPage(provider: .netease)
-        }
-    }
-
-    private func connectorStatusBadge(for connector: DiscoverConnector) -> (active: Bool, text: String) {
-        if let provider = connector.mailProvider {
-            let connected = !mailModel.accounts(for: provider).isEmpty
-            return connected
-                ? (true, NativeText("已连接", "Connected"))
-                : (false, NativeText("连接", "Connect"))
-        }
-        if let mcp = connector.mcpConnector {
-            switch connectorService.state(mcp) {
-            case .connected: return (true, NativeText("已连接", "Connected"))
-            case .connecting: return (false, NativeText("连接中", "Connecting"))
-            case .needsReauth: return (false, NativeText("重新连接", "Reconnect"))
-            case .notConnected: return (false, NativeText("连接", "Connect"))
-            }
-        }
-        switch connector {
-        case .devices:
-            let connected = bleStore.devices.filter { $0.state == "已连接" }.count
-            if connected > 0 {
-                return (true, String(format: NativeText("已连 %d 台", "%d connected"), connected))
-            }
-            return (false, NativeText("未连接", "Not connected"))
-        case .webSearch:
-            return (true, NativeText("已启用", "Active"))
-        case .mcp:
-            return (false, NativeText("配置", "Set up"))
-        case .gmail, .github, .qqMail, .neteaseMail, .tencentDocs:
-            return (false, NativeText("打开", "Open"))
-        }
-    }
-
-    private func connectorRow(_ connector: DiscoverConnector) -> some View {
-        let badge = connectorStatusBadge(for: connector)
-        return Button { pushedConnector = connector } label: {
-            HStack(spacing: 12) {
-                ConnectorIcon(connector: connector)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(connector.title)
-                        .font(.system(size: HomeSpec.bodySize, weight: .medium))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                    Text(connector.subtitle)
-                        .font(.system(size: 13))
-                        .foregroundStyle(HomeSpec.textPlaceholder)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                statusBadgeTrailing(badge)
-            }
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("discover.connector.\(connector.rawValue)")
-    }
-
-    // MARK: - Shared Helpers
-
-    private func sectionHeader(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(HomeSpec.textPlaceholder)
-            .textCase(nil)
-    }
-
-    private func statusBadgeTrailing(_ badge: (active: Bool, text: String)) -> some View {
-        HStack(spacing: 6) {
-            if badge.active {
-                Circle()
-                    .fill(HomeSpec.success)
-                    .frame(width: 7, height: 7)
-            }
-            Text(badge.text)
-                .font(.system(size: 13, weight: badge.active ? .medium : .regular))
-                .foregroundStyle(badge.active ? HomeSpec.textSecondary : HomeSpec.textPlaceholder)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(HomeSpec.iconMuted)
-        }
+        Text(badge.text)
+            .font(.system(size: 13, weight: badge.active ? .medium : .regular))
+            .foregroundStyle(badge.active ? HomeSpec.textSecondary : HomeSpec.textPlaceholder)
+        Image(systemName: "chevron.right")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(HomeSpec.iconMuted)
     }
 }
 
@@ -890,6 +934,9 @@ private struct DiscoverDeviceGuidePage: View {
     @State private var tvScanTask: Task<Void, Never>?
     @State private var connectingBLEID: UUID?
     @State private var openPrimaryDestination = false
+    /// 「手动输入地址」presents the address sheet **on this page**. The person
+    /// stays where they are instead of landing on a second Metalio page.
+    @State private var showMetalioManualSheet = false
     @State private var guideExpanded = false
     @State private var showDeleteConfirm = false
     @State private var pendingDeleteUnit: BoundHardwareUnit?
@@ -1002,6 +1049,17 @@ private struct DiscoverDeviceGuidePage: View {
         .navigationDestination(isPresented: $openPrimaryDestination) {
             primaryDestination
         }
+        .sheet(isPresented: $showMetalioManualSheet) {
+            MetalioManualAddressSheet(
+                initialAddress: metalioManualPrefill,
+                onConnectedToBot: {
+                    refreshNonce &+= 1
+                    onCloseSheet?()
+                }
+            )
+            .presentationDetents([.height(280), .medium])
+            .presentationDragIndicator(.visible)
+        }
         .fullScreenCover(isPresented: $showTVMotionController) {
             TVMotionControllerView(
                 initialHost: tvRemoteTarget?.host ?? adbConfig.host,
@@ -1069,6 +1127,7 @@ private struct DiscoverDeviceGuidePage: View {
                 reconnectingUnitID = nil
             }
         }
+        .trackDebugPage("discover_device_guide_page")
     }
 
     @ViewBuilder
@@ -1231,15 +1290,73 @@ private struct DiscoverDeviceGuidePage: View {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    /// Seed for the manual sheet: the bound/last Metalio host when there is one,
+    /// otherwise the `metalio-` prefix so only the suffix has to be typed.
+    private var metalioManualPrefill: String {
+        let last = metalioModel.lastHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        return last.isEmpty ? "metalio-" : last
+    }
+
+    /// 「附近的设备」with no candidate. The discovery's own status is shown —
+    /// a local-network permission denial or a browser error must not read as a
+    /// generic "no devices" — with the Settings shortcut when that is the cause.
+    @ViewBuilder
+    private var metalioEmptyState: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if metalioLanDiscovery.scanning {
+                    ProgressView().controlSize(.small)
+                    Text(NativeText("正在搜索同一局域网设备…", "Searching devices on this Wi-Fi…"))
+                        .font(.system(size: 14))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                } else {
+                    Text(metalioLanDiscovery.status)
+                        .font(.system(size: 14))
+                        .foregroundStyle(metalioEmptyStatusStyle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if metalioLanDiscovery.permissionDenied {
+                Button {
+                    openLocalNetworkSettings()
+                } label: {
+                    Text(NativeText("去系统设置开启本地网络", "Open Settings › Local Network"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background(HomeSpec.primaryButton, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("discover.metalio.openLocalNetworkSettings")
+            }
+            #if DEBUG
+            if !metalioLanDiscovery.scanning {
+                Text(metalioLanDiscovery.diagnosticSummary)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(HomeSpec.textPlaceholder)
+                    .accessibilityIdentifier("discover.metalio.diagnosticSummary")
+            }
+            #endif
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var metalioEmptyStatusStyle: Color {
+        metalioLanDiscovery.permissionDenied ? HomeSpec.textPrimary : HomeSpec.textSecondary
+    }
+
+    private func openLocalNetworkSettings() {
+        DebugTelemetry.action("metalio_lan", "open_local_network_settings")
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
+
     @ViewBuilder
     private var metalioInlineNearbyRows: some View {
         let candidates = filteredMetalioLANCandidates
         if candidates.isEmpty {
-            inlineNearbyStatusRow(
-                scanning: metalioLanDiscovery.scanning,
-                scanningText: NativeText("正在搜索同一局域网设备…", "Searching devices on this Wi-Fi…"),
-                emptyText: NativeText("未发现附近设备", "No nearby devices found")
-            )
+            metalioEmptyState
         } else {
             ForEach(candidates) { candidate in
                 let urlString = candidate.url.absoluteString
@@ -1271,8 +1388,15 @@ private struct DiscoverDeviceGuidePage: View {
                     if enrolled {
                         Button {
                             Task {
+                                let startedAt = Date()
+                                DebugTelemetry.action("metalio_lan", "one_tap_connect", fields: [
+                                    "host": host, "port": port, "enrolled": true,
+                                ])
                                 do {
                                     let snap = try await metalioModel.connectEnrolledOpenDevice(urlString: urlString)
+                                    DebugTelemetry.result("metalio_lan", "one_tap_connect", ok: true,
+                                                          durationMs: DebugTelemetry.ms(since: startedAt),
+                                                          fields: ["host": host, "port": port])
                                     let label = metalioModel.openDeviceMeta?.title
                                     let deviceID = metalioModel.openDeviceMeta?.deviceId
                                     if let botID = await DeviceBotRegistry.shared.ensureMetalioBot(
@@ -1286,6 +1410,10 @@ private struct DiscoverDeviceGuidePage: View {
                                         onCloseSheet?()
                                     }
                                 } catch {
+                                    DebugTelemetry.result("metalio_lan", "one_tap_connect", ok: false,
+                                                          durationMs: DebugTelemetry.ms(since: startedAt),
+                                                          error: error.localizedDescription,
+                                                          fields: ["host": host, "port": port])
                                     refreshNonce &+= 1
                                 }
                             }
@@ -1303,11 +1431,19 @@ private struct DiscoverDeviceGuidePage: View {
                     } else {
                         Button {
                             Task {
+                                let startedAt = Date()
+                                DebugTelemetry.action("metalio_lan", "pair_tap", fields: [
+                                    "host": host, "port": port, "name": candidate.name,
+                                ])
                                 let ok = await metalioModel.startLanPairing(
                                     host: host,
                                     port: port,
                                     onConnected: onCloseSheet
                                 )
+                                DebugTelemetry.result("metalio_lan", "pair_tap", ok: ok,
+                                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                                      error: ok ? nil : metalioModel.errorText,
+                                                      fields: ["host": host, "port": port])
                                 if ok {
                                     refreshNonce &+= 1
                                 }
@@ -1507,7 +1643,13 @@ private struct DiscoverDeviceGuidePage: View {
         Section {
             if device == .metalioEInk {
                 Button {
-                    openPrimaryDestination = true
+                    // Same page, same sheet: no second Metalio page is pushed.
+                    showMetalioManualSheet = true
+                    DebugTelemetry.action("metalio_lan", "manual_entry_tap", fields: [
+                        "source": "discover_guide",
+                        "candidates": metalioLanDiscovery.candidates.count,
+                        "permission_denied": metalioLanDiscovery.permissionDenied,
+                    ])
                 } label: {
                     SettingsRowLabel(
                         title: NativeText("手动输入地址", "Enter address manually"),
@@ -1555,6 +1697,10 @@ private struct DiscoverDeviceGuidePage: View {
         switch device {
         case .metalioEInk:
             metalioLanDiscovery.start()
+            DebugTelemetry.action("metalio_lan", "scan_start", fields: [
+                "bound_units": boundHardwareUnits.count,
+                "already_scanning": metalioLanDiscovery.scanning,
+            ])
         case .androidTV:
             tvScanTask?.cancel()
             tvScanning = true
@@ -1585,6 +1731,11 @@ private struct DiscoverDeviceGuidePage: View {
     private func stopInlineCategoryScan() {
         switch device {
         case .metalioEInk:
+            DebugTelemetry.action("metalio_lan", "scan_stop", fields: [
+                "candidates": metalioLanDiscovery.candidates.count,
+                "permission_denied": metalioLanDiscovery.permissionDenied,
+                "summary": metalioLanDiscovery.diagnosticSummary,
+            ])
             metalioLanDiscovery.stop()
             metalioModel.cancelLanPairing()
         case .androidTV:
@@ -2133,11 +2284,17 @@ private struct DiscoverDeviceGuidePage: View {
                 switch outcome {
                 case .success:
                     unitErrors.removeValue(forKey: unit.id)
+                    DebugTelemetry.result("metalio_lan", "reconnect_unit", ok: true)
                     DeviceDiscoveryCoordinator.shared.refreshConnectedDevices()
                 case .failure(let err):
                     unitErrors[unit.id] = err.message
+                    DebugTelemetry.result("metalio_lan", "reconnect_unit", ok: false,
+                                          error: err.message, fields: ["kind": "\(err.kind)"])
                     if err.kind == .unauthorized || err.kind == .tlsPinMismatch {
-                        openPrimaryDestination = true
+                        // A refused credential or a changed pin needs a new pairing
+                        // turn; that is the in-place sheet, not another page.
+                        if device == .metalioEInk { showMetalioManualSheet = true }
+                        else { openPrimaryDestination = true }
                     }
                 }
             }
@@ -2427,7 +2584,9 @@ private struct DiscoverDeviceGuidePage: View {
         case .xiaozhiLink, .bluetoothPeripherals:
             BluetoothDevicesPage()
         case .metalioEInk:
-            MetalioConnectPage(onConnectedToBot: onCloseSheet)
+            // The Metalio category never pushes a second page: its manual entry
+            // is a sheet on the guide page itself.
+            EmptyView()
         case .computer:
             ConnectedComputerPage()
         case .androidTV:

@@ -154,6 +154,7 @@ struct TVMotionControllerView: View {
             motionModel.stop()
             remoteModel.stopAll()
         }
+        .trackDebugPage("tv_motion_controller_page")
     }
 
     private var tabBar: some View {

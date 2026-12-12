@@ -204,6 +204,7 @@ struct BotChatPage: View {
                 }
             }
             .onAppear { model.noteInteraction() }
+            .trackDebugPage("bot_chat_page")
     }
 
     /// Floating header and optional top banners over the full-height transcript.
@@ -1650,6 +1651,11 @@ private struct BotComposerDock: View {
         // callback made this cue depend on a round trip (and feel like it was
         // missing), while approval haptics already proved the generator works.
         PhoneHaptics.thinking()
+        DebugTelemetry.action("bot_chat", "send", fields: [
+            "chars": text.count,
+            "files": files.count,
+            "preview": DebugTelemetry.text(text, maxChars: 80),
+        ])
         model.send(text: text, files: files)
         onSend()
     }
@@ -2090,6 +2096,7 @@ private struct BotSourceSheet: View {
             .navigationTitle("消息来源")
             .toolbar { Button("完成") { dismiss() } }
         }
+        .trackDebugPage("bot_source_sheet")
     }
 }
 

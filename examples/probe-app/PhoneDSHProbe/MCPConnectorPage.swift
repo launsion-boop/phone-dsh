@@ -55,6 +55,7 @@ struct MCPConnectorPage: View {
         .confirmationDialog(NativeText("断开\(title)？", "Disconnect \(title)?"),
                             isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button(NativeText("断开连接", "Disconnect"), role: .destructive) {
+                DebugTelemetry.action("mcp_connector", "disconnect", fields: ["connector": connector.id])
                 Task { await service.disconnect(connector) }
             }
             Button(NativeText("取消", "Cancel"), role: .cancel) {
@@ -64,11 +65,21 @@ struct MCPConnectorPage: View {
             Text(NativeText("将删除本机保存的授权，对话里不再能使用\(title)的工具。",
                             "The saved authorization is deleted from this phone and \(title) tools leave the chat."))
         }
+        .trackDebugPage("mcp_connector_page")
     }
 
     private func connectButton(_ label: String) -> some View {
         Button {
-            Task { await service.connect(connector) }
+            DebugTelemetry.action("mcp_connector", "connect", fields: ["connector": connector.id])
+            Task {
+                let startedAt = Date()
+                await service.connect(connector)
+                let failure = service.errorText[connector.id]
+                DebugTelemetry.result("mcp_connector", "connect", ok: failure == nil,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: failure,
+                                      fields: ["connector": connector.id])
+            }
         } label: {
             Label(label, systemImage: "person.crop.circle.badge.plus")
         }

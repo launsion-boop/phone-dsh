@@ -155,6 +155,7 @@ struct DailyBriefPage: View {
                 .presentationDetents([.medium])
                 .homeSheetChrome()
         }
+        .trackDebugPage("daily_brief_page")
     }
 }
 
@@ -244,5 +245,6 @@ private struct DailyBriefSourceEditor: View {
                 }
             }
         }
+        .trackDebugPage("daily_brief_source_editor")
     }
 }

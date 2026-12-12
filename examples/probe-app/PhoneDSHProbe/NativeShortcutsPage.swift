@@ -29,6 +29,7 @@ struct NativeShortcutsPage: View {
         .homeGroupedList()
         .navigationTitle(NativeText("快捷键", "Shortcuts"))
         .navigationBarTitleDisplayMode(.inline)
+        .trackDebugPage("native_shortcuts_page")
     }
 }
 
@@ -80,6 +81,7 @@ private struct NativeShortcutEditor: View {
         .homeGroupedList()
         .navigationTitle(nativeShortcutTitle(action))
         .navigationBarTitleDisplayMode(.inline)
+        .trackDebugPage("native_shortcut_editor")
     }
 }
 

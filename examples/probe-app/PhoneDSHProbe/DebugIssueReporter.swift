@@ -227,7 +227,9 @@ private struct DebugFabOverlayContent: View {
     let onCaptureHiddenChange: (Bool) -> Void
 
     @State private var pinnedTrailing: Bool = true
-    @State private var normalizedY: CGFloat = 0.62
+    /// Rests lower than the settings rows it used to cover: at 0.62 the FAB sat on
+    /// the disclosure chevrons of「Tono 账号」and「充值记录」on a 951pt screen.
+    @State private var normalizedY: CGFloat = 0.74
     @State private var dragOffset: CGSize = .zero
     @State private var isDragging: Bool = false
     @State private var hiddenForCapture: Bool = false

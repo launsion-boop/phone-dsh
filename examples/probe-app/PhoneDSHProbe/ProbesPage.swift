@@ -46,6 +46,7 @@ struct ProbesPage: View {
                 }
             }
         }
+        .trackDebugPage("probes_page")
     }
 
     private var header: some View {

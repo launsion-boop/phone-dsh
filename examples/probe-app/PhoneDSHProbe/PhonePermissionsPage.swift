@@ -60,6 +60,7 @@ struct PhonePermissionsPage: View {
             } message: {
                 Text("这只停用 Phone DSH 的\(disableNotice?.title ?? "")能力，不会撤销系统权限。撤销或修改系统授权请前往系统设置。")
             }
+        .trackDebugPage("phone_permissions_page")
     }
 
     private var permissionList: some View {
@@ -286,9 +287,15 @@ struct PhonePermissionsPage: View {
     }
 
     private func request(_ capability: PhoneCapability) async {
+        let startedAt = Date()
+        DebugTelemetry.action("phone_permission", "request", fields: ["capability": capability.rawValue])
         let result = await requester.request(capability)
         store.setEnabled(result.permitsUse, for: capability)
         await loadAudit()
+        DebugTelemetry.result("phone_permission", "request", ok: result.permitsUse,
+                              durationMs: DebugTelemetry.ms(since: startedAt),
+                              error: result.permitsUse ? nil : "denied",
+                              fields: ["capability": capability.rawValue])
     }
 
     private func refresh() async {
@@ -307,6 +314,7 @@ struct PhonePermissionsPage: View {
     }
 
     private func openSettings() {
+        DebugTelemetry.action("phone_permission", "open_settings")
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
     }

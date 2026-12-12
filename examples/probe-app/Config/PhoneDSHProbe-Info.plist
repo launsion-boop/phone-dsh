@@ -129,13 +129,13 @@
 	<true/>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_pdsh._tcp.</string>
-		<string>_pdsh-mcp._tcp.</string>
-		<string>_adb._tcp.</string>
-		<string>_androidtvremote2._tcp.</string>
-		<string>_googlecast._tcp.</string>
-		<string>_airplay._tcp.</string>
-		<string>_roku-rcp._tcp.</string>
+		<string>_pdsh._tcp</string>
+		<string>_pdsh-mcp._tcp</string>
+		<string>_adb._tcp</string>
+		<string>_androidtvremote2._tcp</string>
+		<string>_googlecast._tcp</string>
+		<string>_airplay._tcp</string>
+		<string>_roku-rcp._tcp</string>
 	</array>
 	<!-- Connecting an MCP server on the household/corporate LAN triggers the
 	     iOS local-network prompt. The Android ADB page starts a foreground TV

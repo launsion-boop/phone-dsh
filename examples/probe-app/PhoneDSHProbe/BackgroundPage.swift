@@ -171,6 +171,7 @@ struct BackgroundPage: View {
             .navigationTitle("Background")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .trackDebugPage("background_page")
     }
 
     private var instruction: String {

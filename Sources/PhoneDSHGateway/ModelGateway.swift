@@ -578,8 +578,9 @@ public actor ModelGateway {
     private nonisolated let purposeAbsentOnce = GatewayOnceFlag()
     /// spec/v1/tono-account.md §5: which origins get the 401/503 inspection.
     private nonisolated let cloudResponsePolicy: TonoCloudResponsePolicy
-    /// spec/v1/tono-account.md §11: told about each cloud-origin 402.
-    private nonisolated let cloudCreditsHandler: (@Sendable (TonoCloudResponsePolicy.CreditsCondition) -> Void)?
+    /// spec/v1/tono-account.md §11/§13.9: told about each cloud-origin billing
+    /// answer (402 or 429 `concurrency_limit`).
+    private nonisolated let cloudCreditsHandler: (@Sendable (TonoCloudResponsePolicy.BillingNotice) -> Void)?
     private nonisolated let responseLog: (any ResponseLogging)?
     private nonisolated let responseOutcomeHandler: (@Sendable (GatewayResponseReceipt) -> Void)?
     private nonisolated let clock: any GatewayClock
@@ -616,8 +617,10 @@ public actor ModelGateway {
     ///   - cloudResponsePolicy: The origins whose 401 `credential_expired` /
     ///     503 `identity_unavailable` answers are re-sent
     ///     (spec/v1/tono-account.md §5). Production keeps the default.
-    ///   - cloudCreditsHandler: Called once per cloud-origin 402 with its
-    ///     credits condition (§11). The answer itself is forwarded unchanged.
+    ///   - cloudCreditsHandler: Called once per cloud-origin billing answer —
+    ///     the §11 credits conditions of a 402 and the §13.9 429
+    ///     `concurrency_limit` — with its notice. The answer itself is
+    ///     forwarded unchanged and never re-sent for a billing answer.
     public init(configuration: ModelGatewayConfiguration,
                 credentialProvider: any CredentialProvider,
                 responseLog: (any ResponseLogging)? = nil,
@@ -629,7 +632,7 @@ public actor ModelGateway {
                 officialDeepSeekWebCredentialProvider: (any CredentialProvider)? = nil,
                 upstreamDiagnostics: GatewayUpstreamDiagnostics = .standardError,
                 cloudResponsePolicy: TonoCloudResponsePolicy = .production,
-                cloudCreditsHandler: (@Sendable (TonoCloudResponsePolicy.CreditsCondition) -> Void)? = nil) {
+                cloudCreditsHandler: (@Sendable (TonoCloudResponsePolicy.BillingNotice) -> Void)? = nil) {
         self.configuration = configuration
         self.cloudResponsePolicy = cloudResponsePolicy
         self.cloudCreditsHandler = cloudCreditsHandler
@@ -1118,10 +1121,10 @@ public actor ModelGateway {
                 let inspection = await Self.inspectCloudAnswer(&events,
                                                                url: url,
                                                                policy: cloudResponsePolicy)
-                // §11: a credits answer is forwarded unchanged and never
+                // §11/§13.9: a billing answer is forwarded unchanged and never
                 // re-sent; the host only learns that it happened.
-                if let credits = inspection.credits {
-                    cloudCreditsHandler?(credits)
+                if let notice = inspection.billing {
+                    cloudCreditsHandler?(notice)
                 }
                 switch inspection.decision {
                 case .refreshRetry where carriesHostCredential
@@ -1477,7 +1480,7 @@ public actor ModelGateway {
         url: URL,
         policy: TonoCloudResponsePolicy
     ) async -> (decision: TonoCloudResponsePolicy.Decision,
-                credits: TonoCloudResponsePolicy.CreditsCondition?,
+                billing: TonoCloudResponsePolicy.BillingNotice?,
                 consumed: [UpstreamAttemptEvent]) {
         guard let first = await events.next() else { return (.forward, nil, []) }
         guard case .response(let status, let headers) = first,
@@ -1485,8 +1488,8 @@ public actor ModelGateway {
             return (.forward, nil, [first])
         }
         // §11: a 402 that cannot be read in full is still a credits answer.
-        let unreadCredits: TonoCloudResponsePolicy.CreditsCondition? =
-            status == 402 ? .unspecified : nil
+        let unreadBilling: TonoCloudResponsePolicy.BillingNotice? =
+            status == 402 ? .unspecifiedCredits : nil
         var consumed = [first]
         var body = Data()
         while let event = await events.next() {
@@ -1497,16 +1500,16 @@ public actor ModelGateway {
             case .data(let data):
                 body.append(data)
                 if body.count > TonoCloudResponsePolicy.inspectBodyLimit {
-                    return (.forward, unreadCredits, consumed)
+                    return (.forward, unreadBilling, consumed)
                 }
             case .finished(let error):
-                guard error == nil else { return (.forward, unreadCredits, consumed) }
+                guard error == nil else { return (.forward, unreadBilling, consumed) }
                 return (policy.decide(url: url, status: status, headers: headers, body: body),
-                        policy.creditsCondition(url: url, status: status, body: body),
+                        policy.billingNotice(url: url, status: status, headers: headers, body: body),
                         consumed)
             }
         }
-        return (.forward, unreadCredits, consumed)
+        return (.forward, unreadBilling, consumed)
     }
 
     // MARK: - Resumed delivery

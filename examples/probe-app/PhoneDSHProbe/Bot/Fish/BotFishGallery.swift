@@ -64,6 +64,7 @@ struct BotFishGalleryView: View {
         }
         .background(HomeSpec.page)
         .accessibilityIdentifier("bot.fish.gallery")
+        .trackDebugPage("bot_fish_gallery")
     }
 
     /// One still tile per action/expression. Tiles are kept compact so the
@@ -308,6 +309,7 @@ struct BotFishAppearanceGalleryView: View {
         }
         .background(HomeSpec.page)
         .accessibilityIdentifier("bot.fish.appearance")
+        .trackDebugPage("bot_fish_appearance_gallery")
     }
 
     /// Builds each tile through the additive public initialiser that the

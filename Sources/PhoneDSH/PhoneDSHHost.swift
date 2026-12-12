@@ -4035,8 +4035,9 @@ public actor PhoneDSHHost: PhoneDSHHosting {
                                            as? any BotEgressWriteApproving,
                                        officialDeepSeekWebCredentialProvider: configuration.officialDeepSeekWebCredentialProvider,
                                        upstreamDiagnostics: gatewayDiagnostics,
-                                       // tono-account.md §11: the credits UI
-                                       // listens; the 402 itself is forwarded.
+                                       // tono-account.md §11/§13.9: the credits
+                                       // UI listens; the billing answer itself
+                                       // is forwarded and never re-sent.
                                        cloudCreditsHandler: { TonoCloudCreditsSignal.post($0) })
             let coordinator = PhoneDSHChannelCoordinator(eventBus: eventBus)
             // D15: build the facade handoff owner over this exact live log,

@@ -72,6 +72,7 @@ struct WebSearchSettingsPage: View {
         } message: {
             Text("地址和密钥都会删掉,搜索回到用模型服务自带的那份。")
         }
+        .trackDebugPage("web_search_settings_page")
     }
 
     // MARK: - 用哪一份搜索
@@ -317,6 +318,11 @@ struct WebSearchSettingsPage: View {
     /// 两件事分开提交:地址改完就走(回车/失焦/离开),密钥只有按下「保存」才算。
     /// `key` 传进来就存它(按下去那一刻的内容),不传就只动地址,粘了一半的密钥不会被顺手存下。
     private func commit(_ reason: SubmitReason, row: FeedbackRow = .address, key explicitKey: String? = nil) {
+        DebugTelemetry.action("web_search", "commit", fields: [
+            "mode": mode.rawValue,
+            "row": "\(row)",
+            "reason": "\(reason)",
+        ])
         guard mode == .searchAPI else {
             // 跟随模型不保存地址和密钥,但模式本身必须落盘:早退会让
             // 「用模型服务自带」看起来选中了,离开页面又弹回原来的模式。
@@ -440,6 +446,7 @@ struct WebSearchSettingsPage: View {
     }
 
     private func clearAPIKey() {
+        DebugTelemetry.action("web_search", "clear_api_key")
         do {
             try settings.clearAPIKey()
             keyTail = ""
@@ -451,6 +458,7 @@ struct WebSearchSettingsPage: View {
     }
 
     private func removeConfiguration() {
+        DebugTelemetry.action("web_search", "remove_configuration", fields: ["mode": mode.rawValue])
         do {
             try settings.remove()
             apiKey = ""

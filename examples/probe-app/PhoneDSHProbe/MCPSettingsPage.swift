@@ -44,15 +44,18 @@ struct MCPSettingsPage: View {
     }
 
     var body: some View {
-        if let draft {
-            // The Web tab could not finish a row that needs a native-only
-            // authentication value. It opens the same sheet with the
-            // non-secret fields prefilled; saving here writes the Keychain,
-            // commits the exact grant and upserts the one Worker registry.
-            MCPEditorPage(model: model, server: nil, controlDraft: draft)
-        } else {
-            list
+        Group {
+            if let draft {
+                // The Web tab could not finish a row that needs a native-only
+                // authentication value. It opens the same sheet with the
+                // non-secret fields prefilled; saving here writes the Keychain,
+                // commits the exact grant and upserts the one Worker registry.
+                MCPEditorPage(model: model, server: nil, controlDraft: draft)
+            } else {
+                list
+            }
         }
+        .trackDebugPage("mcp_settings_page")
     }
 
     private var list: some View {
@@ -286,8 +289,11 @@ private struct MCPEditorPage: View {
                     Button(role: .destructive) {
                         Task {
                             saving = true
+                            DebugTelemetry.action("mcp_server", "remove")
                             await model.remove(existing)
                             saving = false
+                            DebugTelemetry.result("mcp_server", "remove", ok: model.errorText == nil,
+                                                  error: model.errorText)
                             if model.errorText == nil { dismiss() }
                             else { errorText = model.errorText }
                         }
@@ -318,12 +324,19 @@ private struct MCPEditorPage: View {
                 .accessibilityLabel(existing == nil ? "保存并连接" : "保存修改并重连")
             }
         }
+        .trackDebugPage("mcp_editor_page")
     }
 
     @MainActor
     private func save() async {
         saving = true
         defer { saving = false }
+        let startedAt = Date()
+        DebugTelemetry.action("mcp_server", "save", fields: [
+            "editing": existing != nil,
+            "has_headers": !draft.headers.isEmpty,
+            "discovered": discoveredURL != nil,
+        ])
         if let discoveredURL {
             guard draft.url == discoveredURL.absoluteString,
                   draft.headers.contains(where: { $0.name.lowercased() == "authorization" && $0.value.hasPrefix("Bearer ") && $0.value.count > 7 }) else {
@@ -333,9 +346,15 @@ private struct MCPEditorPage: View {
         }
         await model.save(draft)
         if model.errorText == nil {
+            DebugTelemetry.result("mcp_server", "save", ok: true,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  fields: ["editing": existing != nil])
             dismiss()
         } else {
             errorText = model.errorText
+            DebugTelemetry.result("mcp_server", "save", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: model.errorText)
         }
     }
 }

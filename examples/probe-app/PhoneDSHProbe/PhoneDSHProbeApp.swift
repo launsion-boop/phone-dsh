@@ -14,6 +14,7 @@ import ProbeKit
 import SwiftUI
 import PhoneDSH
 import PhoneDSHBLE
+import PhoneDSHLAN
 #if DEBUG
 import BackgroundTasks
 #endif
@@ -47,7 +48,30 @@ struct PhoneDSHProbeApp: App {
         DebugTelemetryBridge.install { event, fields in
             ADBTelemetry.record(event, fields: fields)
         }
-        ADBTelemetry.record("app.launch", fields: [:])
+        // The LAN discovery lives in the PhoneDSHLAN module and cannot import the
+        // app's telemetry: it exposes one DEBUG sink instead, installed here, once.
+        // A Release build leaves the sink nil, so every discovery emission is a
+        // no-op and `Package.swift` gains no cross-target dependency.
+        LANDeviceDiscovery.debugEventSink = { event, fields in
+            var payload: [String: Any] = fields
+            // A discovery failure is a statement about the links this device has
+            // (`en0`, `pdp_ip0`, a VPN's `utun*`), and the device has no
+            // `ifconfig`. Recorded at every scan start, not only at launch, so a
+            // scan after a Wi-Fi change carries its own interface table.
+            if event == "lan.scan.start" {
+                payload["interfaces"] = ADBTelemetry.networkInterfaces()
+            }
+            ADBTelemetry.record(event, fields: payload)
+        }
+        ADBTelemetry.record("app.launch", fields: [
+            "bundle_id": Bundle.main.bundleIdentifier ?? "",
+            "tono_env": TonoEnvironmentSelection.shared.current.rawValue,
+            "has_collector": ADBTelemetry.configuredCollectorOrigin() != nil,
+            "collector_origin": ADBTelemetry.collectorOrigin(),
+            "telemetry_file": ADBTelemetry.debugLogURL()?.path ?? "",
+            "interfaces": ADBTelemetry.networkInterfaces(),
+            "debug_build": true,
+        ])
         NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification,
             object: nil,
@@ -100,6 +124,9 @@ struct PhoneDSHProbeApp: App {
         // The phone task queue follows the account from launch, a background launch by a
         // task push included. It starts no engine and no timer.
         Task { @MainActor in CloudTaskCenter.shared.start() }
+        // Apple consumables (spec/v1/tono-account.md §13.5): one `Transaction.updates`
+        // listener for the whole process. It reports nothing while signed out.
+        Task { @MainActor in TonoAppleIAPManager.shared.startObserving() }
         // PLAN §2.8: every channel (board, push, BGTask) delivers to the one
         // launch orchestrator entry. Installing here covers a background
         // relaunch by Bluetooth state restoration too.
@@ -115,9 +142,21 @@ struct PhoneDSHProbeApp: App {
         #endif
     }
 
+    @ViewBuilder private var debugRoot: some View {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PDSH_DEBUG_ACCOUNT_CARD"] == "1" {
+            MeAccountCardGallery()
+        } else {
+            RootView()
+        }
+        #else
+        RootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            debugRoot
                 // The native shell is a light design (hard-coded ink and
                 // surface colors); without this the system's dark appearance
                 // turns the page background black under a light layout.
@@ -131,6 +170,11 @@ struct PhoneDSHProbeApp: App {
                 // `deliver` serializes and supersedes its own deliveries; the
                 // Task here only leaves SwiftUI's synchronous callback.
                 .onChange(of: scenePhase) { _, newPhase in
+                    #if DEBUG
+                    DebugTelemetry.action("app", "scene_phase", fields: [
+                        "phase": Self.scenePhaseLabel(newPhase),
+                    ])
+                    #endif
                     MainThreadHangMonitor.shared.setSuspended(newPhase == .background)
                     Task { @MainActor in
                         // I5: a scene-based SwiftUI App receives the background
@@ -150,6 +194,9 @@ struct PhoneDSHProbeApp: App {
                                 // foreground must also wake PCLinkClient and
                                 // refill the follow stream.
                                 if phase == .active {
+                                    // §13.5: every return to the foreground sweeps the
+                                    // transactions StoreKit still holds unfinished.
+                                    await TonoAppleIAPManager.shared.sweepUnfinished()
                                     await workspaceModels.scenePhaseChanged(true)
                                     // One pull → admit → ack pass (cloud-tasks.md §7); off = no-op.
                                     CloudTaskCenter.shared.appBecameActive()
@@ -247,6 +294,16 @@ struct PhoneDSHProbeApp: App {
 
 #if DEBUG
 extension PhoneDSHProbeApp {
+    /// `ui.page.*` speaks snake_case; the scene phase uses the same vocabulary.
+    static func scenePhaseLabel(_ phase: ScenePhase) -> String {
+        switch phase {
+        case .active: return "active"
+        case .inactive: return "inactive"
+        case .background: return "background"
+        @unknown default: return "unknown"
+        }
+    }
+
     /// 调试用:从环境变量一次性写入模型服务与密钥,避免把密钥敲进界面。
     /// 只在值变化时写,正常启动什么都不做。
     static func seedProviderFromEnvironment() {

@@ -82,5 +82,6 @@ struct TaskScreenPage: View {
                 }
             }
         }
+        .trackDebugPage("task_screen_page")
     }
 }

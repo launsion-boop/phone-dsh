@@ -664,6 +664,7 @@ struct OnboardingTestFlowView: View {
         .onChange(of: botName) { _, _ in persistResumeState() }
         .onChange(of: appearance) { _, _ in persistResumeState() }
         .onChange(of: isDark) { _, _ in persistResumeState() }
+        .trackDebugPage("onboarding_test_flow_page")
     }
 
     // MARK: - Top Navigation Bar
@@ -1325,6 +1326,8 @@ struct OnboardingTestFlowView: View {
         haptic(.medium)
         authBusy = true
         authErrorText = nil
+        let startedAt = Date()
+        DebugTelemetry.action("onboarding", "otp_request", fields: ["step": step])
         Task {
             defer { authBusy = false }
             do {
@@ -1334,8 +1337,13 @@ struct OnboardingTestFlowView: View {
                 await TonoAccountSession.shared.clearNotice()
                 phoneFieldFocused = false
                 codeFieldFocused = true
+                DebugTelemetry.result("onboarding", "otp_request", ok: true,
+                                      durationMs: DebugTelemetry.ms(since: startedAt))
             } catch {
                 authErrorText = error.localizedDescription
+                DebugTelemetry.result("onboarding", "otp_request", ok: false,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: error.localizedDescription)
             }
         }
     }

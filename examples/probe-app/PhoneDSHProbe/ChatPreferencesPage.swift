@@ -83,5 +83,6 @@ struct ChatPreferencesPage: View {
                 .accessibilityLabel("完成")
             }
         }
+        .trackDebugPage("chat_preferences_page")
     }
 }

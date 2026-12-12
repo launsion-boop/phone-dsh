@@ -53,11 +53,6 @@ struct MeetingRecordingHubView: View {
     @State private var selectedFilter: MeetingListFilter = .all
     @State private var showSearchField = false
     @State private var searchQuery = ""
-    @State private var draftASRBaseURL = ""
-    @State private var draftASRModel = "whisper-1"
-    @State private var draftASRLanguage = "zh"
-    @State private var draftASRAPIKey = ""
-    @State private var clearStoredASRKey = false
 
     private var filteredMeetings: [MeetingRecordItem] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -185,30 +180,18 @@ struct MeetingRecordingHubView: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $showASRSettings) {
+        .sheet(isPresented: $showASRSettings, onDismiss: { store.reloadASRSettings() }) {
+            // One place for every key: 模型服务 › 语音识别.
             NavigationStack {
-                asrSettingsForm
-                    .navigationTitle("ASR 转写服务设置")
-                    .navigationBarTitleDisplayMode(.inline)
+                ModelProviderSettingsPage(initialKind: .asr)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("取消") { showASRSettings = false }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("保存") {
-                                store.saveASRSettings(
-                                    baseURL: draftASRBaseURL,
-                                    model: draftASRModel,
-                                    language: draftASRLanguage,
-                                    apiKey: draftASRAPIKey,
-                                    clearAPIKey: clearStoredASRKey
-                                )
-                                showASRSettings = false
-                            }
+                            Button(NativeText("完成", "Done")) { showASRSettings = false }
                         }
                     }
             }
         }
+        .trackDebugPage("meeting_recording_hub_page")
     }
 
     // MARK: - Top Compact Audio Source Selector Strip
@@ -628,87 +611,10 @@ struct MeetingRecordingHubView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - ASR Settings Sheet
+    // MARK: - ASR settings (模型服务 › 语音识别)
 
     private func openASRSettings() {
-        draftASRBaseURL = store.asrSettings.baseURLString
-        draftASRModel = store.asrSettings.model
-        draftASRLanguage = store.asrSettings.language
-        draftASRAPIKey = ""
-        clearStoredASRKey = false
         showASRSettings = true
-    }
-
-    private var asrSettingsForm: some View {
-        Form {
-            Section {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "lock.shield.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 2)
-                    Text(meetingAudioPrivacyDisclosure(for: draftASRBaseURL))
-                        .font(.footnote)
-                        .foregroundStyle(HomeSpec.textPrimary)
-                }
-                .padding(.vertical, 2)
-            } header: {
-                Text(NativeText("音频隐私说明", "Audio Privacy"))
-            }
-
-            Section {
-                HomeFieldRow(title: NativeText("接口地址", "Base URL")) {
-                    TextField(
-                        "",
-                        text: $draftASRBaseURL,
-                        prompt: Text(verbatim: "https://api.example.com/v1")
-                            .foregroundStyle(HomeSpec.inputPlaceholder)
-                    )
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                }
-                HomeFieldRow(title: NativeText("模型名称", "Model")) {
-                    TextField(
-                        "",
-                        text: $draftASRModel,
-                        prompt: Text(verbatim: "whisper-1")
-                            .foregroundStyle(HomeSpec.inputPlaceholder)
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                }
-                HomeFieldRow(title: NativeText("语言代码", "Language")) {
-                    TextField(
-                        "",
-                        text: $draftASRLanguage,
-                        prompt: Text(verbatim: "zh")
-                            .foregroundStyle(HomeSpec.inputPlaceholder)
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                }
-            } header: {
-                Text("转写接口（Whisper / 火山豆包 SeedASR）")
-            } footer: {
-                Text("支持 OpenAI Whisper（{BaseURL}/audio/transcriptions）或火山豆包语音大模型（/api/v3/auc/bigmodel/recognize/flash，模型填 volc.seedasr.auc）。纪要总结自动复用「模型服务」中已配置的大模型。")
-            }
-
-            Section("API Key（存于本机钥匙串）") {
-                SecureField(
-                    "",
-                    text: $draftASRAPIKey,
-                    prompt: Text(store.asrSettings.hasStoredAPIKey ? "已保存密钥（留空保持不变）" : "Bearer Token（本地自建服务可留空）")
-                        .foregroundStyle(HomeSpec.inputPlaceholder)
-                )
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                if store.asrSettings.hasStoredAPIKey {
-                    Toggle("清除已保存的 ASR 密钥", isOn: $clearStoredASRKey)
-                }
-            }
-        }
-        .homeGroupedList()
     }
 
     private var connectedLinkBLEDevice: BLEDeviceStore.Device? {
@@ -1003,6 +909,7 @@ private struct LiveMeetingRecordingSheet: View {
                 dismiss()
             }
         }
+        .trackDebugPage("meeting_live_recording_sheet")
     }
 
     private var topControlBar: some View {

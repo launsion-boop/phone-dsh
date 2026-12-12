@@ -77,6 +77,10 @@ private enum CapsuleSelection: Equatable {
 }
 
 struct ModelProviderSettingsPage: View {
+    /// The tab to open on: 对话模型, 语音识别 or 语音合成.
+    var initialKind: ModelServiceKind = .chat
+    @State private var serviceKind: ModelServiceKind = .chat
+    @State private var appliedInitialKind = false
     @State private var model = ChatModel.shared
     @State private var snapshot = ModelProviderSettingsSnapshot()
     @State private var selection: CapsuleSelection = .preset("deepseek")
@@ -106,12 +110,32 @@ struct ModelProviderSettingsPage: View {
     @State private var pendingDeleteProfileID: String?
     @State private var hasLoadedInitial = false
     @FocusState private var modelSearchFocused: Bool
+    /// The built-in Tono cloud profile authenticates with the Tono **account**, so
+    /// its page shows an account card instead of a mandatory API-key field.
+    @State private var tonoAccountState: TonoAccountState = .signedOut(notice: nil)
+    @State private var tonoCredits = CloudCreditsCenter.shared
 
     private let settings = PhoneModelProviderSettings.shared
 
     private var hasStoredKey: Bool { keyStatus == .present }
     private var keyIsUnreadable: Bool { keyStatus == .unreadable }
     private var efforts: [String] { ["off", "low", "high", "max"] }
+
+    /// tono-account.md §4: the built-in Tono cloud profile is authorized by the
+    /// signed-in Tono account. Recognised by its seeded id or by either cloud
+    /// origin, so a renamed copy of the same endpoint behaves the same way.
+    private var isTonoCloudProfile: Bool {
+        if draft.id == "tono-cloud" { return true }
+        let trimmed = draft.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let host = URL(string: trimmed)?.host?.lowercased() else { return false }
+        let cloudHosts = Set(TonoEnvironment.allCases.map { $0.cloudOrigin.host?.lowercased() ?? "" })
+        return !host.isEmpty && cloudHosts.contains(host)
+    }
+
+    private var tonoAccountSignedIn: Bool {
+        if case .signedIn = tonoAccountState { return true }
+        return false
+    }
 
     private var keyStatusText: String {
         switch keyStatus {
@@ -203,7 +227,33 @@ struct ModelProviderSettingsPage: View {
     }
 
     var body: some View {
-        Form {
+        chrome(Form {
+            Section {
+                Picker("", selection: $serviceKind) {
+                    ForEach(ModelServiceKind.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("modelService.tabs")
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+
+            switch serviceKind {
+            case .asr: VoiceASRSettingsSections()
+            case .tts: VoiceTTSSettingsSections()
+            case .chat: chatSections
+            }
+        }
+        .homeGroupedList()
+        .listSectionSpacing(16)
+        .onAppear {
+            guard !appliedInitialKind else { return }
+            appliedInitialKind = true
+            serviceKind = initialKind
+        })
+    }
+
+    @ViewBuilder private var chatSections: some View {
             providerCapsuleSection
             connectionSection
             modelsSection
@@ -235,22 +285,35 @@ struct ModelProviderSettingsPage: View {
                 .listRowSeparator(.hidden)
                 .listSectionSeparator(.hidden)
             }
-        }
-        .homeGroupedList()
-        .listSectionSpacing(16)
+    }
+
+    /// Everything the page chains after its `Form`.
+    fileprivate func chrome<Content: View>(_ content: Content) -> some View {
+        content
         .navigationTitle(NativeText("模型服务", "Model Providers"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button { save() } label: {
+                if serviceKind == .chat { Button { save() } label: {
                     Image(systemName: "checkmark")
                 }
                 .disabled(!canSave)
                 .accessibilityLabel(NativeText("保存", "Save"))
                 .accessibilityIdentifier("provider.save")
+                }
             }
         }
         .phoneOwnedSettingsNotice()
+        .task {
+            for await value in await TonoAccountSession.shared.states() {
+                tonoAccountState = value
+                if case .signedIn = value { await tonoCredits.refresh() }
+            }
+        }
+        .onAppear {
+            tonoCredits.start()
+            tonoAccountState = TonoAccountSession.shared.state
+        }
         .sheet(isPresented: Binding(
             get: { editingModelIndex != nil },
             set: { if !$0 { editingModelIndex = nil } }
@@ -326,6 +389,7 @@ struct ModelProviderSettingsPage: View {
         .onChange(of: model.isStarted) { _, _ in
             refreshSnapshot()
         }
+        .trackDebugPage("model_provider_settings_page")
     }
 
     // MARK: - Sections
@@ -404,29 +468,6 @@ struct ModelProviderSettingsPage: View {
                     .textInputAutocapitalization(.words)
                     .accessibilityIdentifier("provider.name")
             }
-            HomeFieldRow(title: NativeText("密钥", "API key")) {
-                HStack(spacing: 6) {
-                    SecureField("", text: $apiKey, prompt: Text(hasStoredKey ? "已保存，输入以替换" : "粘贴或输入 API 密钥"))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .textContentType(.password)
-                        .accessibilityIdentifier("provider.key")
-                    Button {
-                        if let value = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
-                            apiKey = value
-                            removeStoredKey = false
-                        }
-                    } label: {
-                        Image(systemName: "doc.on.clipboard")
-                            .font(.system(size: 16, weight: .regular))
-                            .foregroundStyle(HomeSpec.textSecondary)
-                            .frame(width: 32, height: 32)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(NativeText("粘贴密钥", "Paste API key"))
-                }
-            }
             HomeFieldRow(title: NativeText("接口地址", "API URL")) {
                 TextField("", text: $draft.baseURL, prompt: Text("https://api.deepseek.com/anthropic"))
                     .textInputAutocapitalization(.never)
@@ -435,10 +476,38 @@ struct ModelProviderSettingsPage: View {
                     .textContentType(.URL)
                     .accessibilityIdentifier("provider.api")
             }
-            DisclosureGroup(NativeText("连接与密钥", "Connection & key"), isExpanded: $showConnectionAdvanced) {
-                Label(keyStatusText, systemImage: keyStatusSymbol)
-                    .font(.system(size: 14))
-                    .foregroundStyle(keyStatusColor)
+            if isTonoCloudProfile {
+                tonoAccountCard
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            } else {
+                HomeFieldRow(title: NativeText("密钥", "API key")) {
+                    apiKeyField
+                }
+            }
+            DisclosureGroup(
+                isTonoCloudProfile
+                    ? NativeText("高级：使用自定义 API 密钥（可选）", "Advanced: custom API key (optional)")
+                    : NativeText("连接与密钥", "Connection & key"),
+                isExpanded: $showConnectionAdvanced
+            ) {
+                if isTonoCloudProfile {
+                    apiKeyField
+                    Text(NativeText(
+                        "只有在使用企业内部网关时才需要填这里：留空时，请求会使用当前登录的 Tono 账号鉴权。",
+                        "Only needed for an internal gateway: when empty, requests use the signed-in Tono account."
+                    ))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                // A missing key is only alarming for a provider that needs one.
+                if !isTonoCloudProfile || hasStoredKey || keyIsUnreadable || !apiKey.isEmpty {
+                    Label(keyStatusText, systemImage: keyStatusSymbol)
+                        .font(.system(size: 14))
+                        .foregroundStyle(isTonoCloudProfile ? HomeSpec.textSecondary : keyStatusColor)
+                }
                 if hasStoredKey {
                     Toggle(NativeText("删除已保存的密钥", "Delete saved key"), isOn: $removeStoredKey)
                         .onChange(of: removeStoredKey) { _, remove in if remove { apiKey = "" } }
@@ -480,6 +549,106 @@ struct ModelProviderSettingsPage: View {
         .onChange(of: apiKey) { _, entered in
             if !entered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { removeStoredKey = false }
         }
+    }
+
+    /// The API-key field, shared by a key-only provider and the optional
+    /// enterprise override under the Tono account card.
+    private var apiKeyField: some View {
+        HStack(spacing: 6) {
+            SecureField("", text: $apiKey, prompt: Text(hasStoredKey ? "已保存，输入以替换" : "粘贴或输入 API 密钥"))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textContentType(.password)
+                .accessibilityIdentifier("provider.key")
+            Button {
+                if let value = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
+                    apiKey = value
+                    removeStoredKey = false
+                }
+            } label: {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(NativeText("粘贴密钥", "Paste API key"))
+        }
+    }
+
+    /// tono-account.md §4/§13.1: the built-in「Tono 云端」profile is authorized by
+    /// the Tono account, so the page shows the account, not a key requirement. The
+    /// red "no key saved" status belongs to providers that do need a key.
+    private var tonoAccountCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(tonoAccountSignedIn ? HomeSpec.success : HomeSpec.textPlaceholder)
+                    .frame(width: 8, height: 8)
+                Text(tonoAccountSignedIn
+                     ? "已自动使用 Tono 账号登录鉴权，无需填写密钥"
+                     : "登录 Tono 账号后即可直接使用，无需填写密钥")
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+
+            if tonoAccountSignedIn {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("可用积分")
+                        .font(.system(size: 12))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                    Text(tonoCredits.wallet.map { TonoCreditPresentation.credits($0.availableMicroCredits) } ?? "—")
+                        .font(.system(size: 15, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(HomeSpec.textPrimary)
+                    Text("积分")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                    Spacer(minLength: 0)
+                }
+                if case .signedIn(let summary) = tonoAccountState, let hint = summary.phoneHint {
+                    Text("当前账号：+86 •••• \(hint)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(HomeSpec.textSecondary)
+                }
+                NavigationLink {
+                    TonoAccountPage()
+                } label: {
+                    Text("查看 Tono 账号与积分明细")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                }
+                .accessibilityIdentifier("provider.tonoAccount.open")
+            } else {
+                Text("云端模型、语音和网页搜索按 Tono 账号的积分计费；登录后不需要在这里粘贴任何密钥。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                NavigationLink {
+                    TonoAccountPage()
+                } label: {
+                    Text("去登录账号")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(HomeSpec.primaryButtonInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                        .background(HomeSpec.primaryButton, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("provider.tonoAccount.signIn")
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HomeSpec.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(HomeSpec.borderList, lineWidth: 0.5)
+        )
+        .accessibilityIdentifier("provider.tonoAccount.card")
     }
 
     private var modelsSection: some View {
@@ -780,6 +949,8 @@ struct ModelProviderSettingsPage: View {
     // MARK: - Model Operations
 
     private func setAsDefault(modelID: String) {
+        DebugTelemetry.action("model_provider", "set_default_model",
+                              fields: ["model_id": modelID])
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         draft.model = modelID
         guard !isNew else { return }
@@ -862,19 +1033,33 @@ struct ModelProviderSettingsPage: View {
         guard !fetchingModels else { return }
         fetchingModels = true
         catalogStatus = nil
-        defer { fetchingModels = false }
+        let startedAt = Date()
+        let fetchFields: [String: Any] = [
+            "provider_id": draft.id,
+            "auth_mode": isTonoCloudProfile ? "tono_account" : "api_key",
+            "host": DebugTelemetry.text(URL(string: draft.baseURL)?.host ?? "", maxChars: 80),
+        ]
+        DebugTelemetry.action("model_provider", "fetch_models", fields: fetchFields)
+        defer {
+            fetchingModels = false
+            DebugTelemetry.result("model_provider", "fetch_models",
+                                  ok: catalogStatus == nil,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: catalogStatus,
+                                  fields: fetchFields.merging(["models": modelDrafts.count]) { _, new in new })
+        }
         let base = draft.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let url = URL(string: base), url.scheme == "https", url.host != nil,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
             catalogStatus = "请输入有效的 HTTPS API 地址。"; return
         }
-        let key: String
-        do {
-            key = !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-                : (try settings.apiKey(for: draft.id) ?? "")
-        } catch { catalogStatus = "无法读取已保存的密钥，请解锁手机后重试。"; return }
-        guard !key.isEmpty else { catalogStatus = "请先填写 API 密钥。"; return }
+        guard let credential = await effectiveCredential() else {
+            catalogStatus = isTonoCloudProfile
+                ? "请先登录 Tono 账号，或在高级设置里填写自定义密钥。"
+                : "请先填写 API 密钥。"
+            return
+        }
+        let key = credential.value
         do {
             var request = URLRequest(url: url.appendingPathComponent("models"))
             request.timeoutInterval = 20
@@ -969,8 +1154,16 @@ struct ModelProviderSettingsPage: View {
     }
 
     private func save() {
+        let startedAt = Date()
+        DebugTelemetry.action("model_provider", "save", fields: [
+            "provider_id": draft.id,
+            "is_new": isNew,
+            "models": draft.models?.count ?? 0,
+        ])
         guard modelValidationError == nil else {
             errorText = modelValidationError
+            DebugTelemetry.result("model_provider", "save", ok: false, error: "validation",
+                                  fields: ["is_new": isNew])
             return
         }
         let resolvedModels = effectiveModelsForSave
@@ -1010,9 +1203,15 @@ struct ModelProviderSettingsPage: View {
             }
             loadSavedProfile(saved)
             showTransientNotice(NativeText("已保存", "Saved"))
+            DebugTelemetry.result("model_provider", "save", ok: true,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  fields: ["provider_id": saved.id, "is_new": wasNew])
             Task { await ChatModel.shared.reloadModelProvider() }
         } catch {
             errorText = error.localizedDescription
+            DebugTelemetry.result("model_provider", "save", ok: false,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: error.localizedDescription)
         }
     }
 
@@ -1045,26 +1244,44 @@ struct ModelProviderSettingsPage: View {
         }
     }
 
+    // MARK: - Credential
+
+    /// The credential this profile actually uses.
+    ///
+    /// A typed or saved key wins. For the built-in Tono cloud profile with no key,
+    /// the gateway injects the signed-in account's access token itself
+    /// (`PhoneModelProviderSettings.modelCredential`), so the test and the model
+    /// list must use that token rather than claim no key exists.
+    private func effectiveCredential() async -> (value: String, isTonoAccount: Bool)? {
+        let typed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty { return (typed, false) }
+        if let stored = try? settings.apiKey(for: draft.id), !stored.isEmpty {
+            return (stored, false)
+        }
+        guard isTonoCloudProfile, TonoAccountSession.shared.signedIn,
+              let token = try? await TonoAccountSession.shared.accessToken(),
+              !token.isEmpty else { return nil }
+        return (token, true)
+    }
+
     // MARK: - Connection Test
 
     private func runConnectionTest() async {
         testing = true
         testResult = nil
         defer { testing = false }
-        let key: String
-        do {
-            if !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            } else if let stored = try settings.apiKey(for: draft.id), !stored.isEmpty {
-                key = stored
-            } else {
-                testResult = NativeText("还没有保存密钥。", "No API key has been saved.")
-                return
-            }
-        } catch {
-            testResult = String(format: NativeText("读不到已保存的密钥：%@", "Could not read the saved key: %@"), error.localizedDescription)
+        guard let credential = await effectiveCredential() else {
+            testResult = isTonoCloudProfile
+                ? NativeText("还没有登录 Tono 账号，也没有保存自定义密钥。",
+                             "No Tono account is signed in and no custom key is saved.")
+                : NativeText("还没有保存密钥。", "No API key has been saved.")
             return
         }
+        let key = credential.value
+        // A Tono account token is not an API key: say which one the cloud rejected.
+        let credentialLabel = credential.isTonoAccount
+            ? NativeText("Tono 账号登录", "the Tono account sign-in")
+            : NativeText("密钥", "the key")
         var base = draft.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         if !base.contains("://") { base = "https://" + base }
         while base.hasSuffix("/") { base.removeLast() }
@@ -1079,13 +1296,21 @@ struct ModelProviderSettingsPage: View {
         for proto in attempts {
             switch await probe(proto, base: base, model: model, key: key) {
             case .success(let status, let path):
-                testResult = String(format: NativeText("连接正常（HTTP %d，%@，%@）。密钥可用。", "Connected (HTTP %d, %@, %@). The key is valid."), status, proto.title, path)
+                testResult = credential.isTonoAccount
+                    ? String(format: NativeText("连接正常（HTTP %d，%@，%@）。已使用 Tono 账号鉴权。",
+                                                "Connected (HTTP %d, %@, %@). Authenticated with the Tono account."),
+                             status, proto.title, path)
+                    : String(format: NativeText("连接正常（HTTP %d，%@，%@）。密钥可用。", "Connected (HTTP %d, %@, %@). The key is valid."), status, proto.title, path)
                 return
             case .authRejected(let status, _):
-                testResult = String(format: NativeText("密钥被拒绝（HTTP %d，%@）。确认密钥与“%@”属于同一个平台。", "The key was rejected (HTTP %d, %@). Make sure the key and “%@” belong to the same platform."), status, proto.title, draft.baseURL)
+                testResult = credential.isTonoAccount
+                    ? String(format: NativeText("Tono 账号登录被拒绝（HTTP %d，%@）。请在「Tono 账号」重新登录。",
+                                                "The Tono account sign-in was rejected (HTTP %d, %@). Sign in again in Tono Account."),
+                             status, proto.title)
+                    : String(format: NativeText("密钥被拒绝（HTTP %d，%@）。确认密钥与“%@”属于同一个平台。", "The key was rejected (HTTP %d, %@). Make sure the key and “%@” belong to the same platform."), status, proto.title, draft.baseURL)
                 return
             case .rateLimited(let status, _):
-                testResult = String(format: NativeText("请求太频繁（HTTP %d），密钥本身是有效的。", "Too many requests (HTTP %d). The key itself is valid."), status)
+                testResult = String(format: NativeText("请求太频繁（HTTP %d），%@本身是有效的。", "Too many requests (HTTP %d). %@ is valid."), status, credentialLabel)
                 return
             case .notFound:
                 lastFailure = String(format: NativeText("%@ 路径不存在（HTTP 404）", "%@ path not found (HTTP 404)"), proto.title)
@@ -1175,6 +1400,7 @@ struct ModelProviderEditorPage: View {
 
     var body: some View {
         ModelProviderSettingsPage()
+        .trackDebugPage("model_provider_editor_page")
     }
 }
 

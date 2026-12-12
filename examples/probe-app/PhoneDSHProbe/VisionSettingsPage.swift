@@ -45,25 +45,44 @@ struct VisionSettingsPage: View {
             let saved = VenusSettings.shared.load(); baseURL = saved.baseURL; model = saved.model
         }
         .onDisappear { task?.cancel() }
+        .trackDebugPage("vision_settings_page")
     }
     private func save() {
         do {
             try VenusSettings.shared.save(VenusConfiguration(baseURL: baseURL.trimmingCharacters(in: .whitespacesAndNewlines), model: model), key: key.isEmpty ? nil : key)
             key = ""; status = "已保存。新视觉请求立即使用所选模型。"
-        } catch { status = error.localizedDescription }
+            DebugTelemetry.result("vision_settings", "save", ok: true,
+                                  fields: ["model": model,
+                                           "host": DebugTelemetry.text(URL(string: baseURL)?.host ?? "", maxChars: 80)])
+        } catch {
+            status = error.localizedDescription
+            DebugTelemetry.result("vision_settings", "save", ok: false, error: error.localizedDescription)
+        }
     }
     private func check() {
         save()
         guard status.hasPrefix("已保存") else { return }
         busy = true
+        let startedAt = Date()
+        DebugTelemetry.action("vision_settings", "check", fields: ["model": model])
         task = Task {
             defer { busy = false }
             do {
                 let found = try await VenusClient().models()
                 guard found.contains(model) else { status = "模型目录中没有所选模型，请重新选择。"; models = found; return }
                 models = found; status = "服务已连接，\(found.count) 个可选模型。\n" + found.joined(separator: "\n")
-            } catch is CancellationError { }
-            catch { status = error.localizedDescription }
+                DebugTelemetry.result("vision_settings", "check", ok: true,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      fields: ["models": found.count])
+            } catch is CancellationError {
+                DebugTelemetry.result("vision_settings", "check", ok: false, error: "cancelled")
+            }
+            catch {
+                status = error.localizedDescription
+                DebugTelemetry.result("vision_settings", "check", ok: false,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: error.localizedDescription)
+            }
         }
     }
 }

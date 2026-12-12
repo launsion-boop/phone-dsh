@@ -41,5 +41,6 @@ struct NativeWorkbenchPage: View {
         }
         .presentationDetents([.large])
         .homeSheetChrome()
+        .trackDebugPage("native_workbench_page")
     }
 }

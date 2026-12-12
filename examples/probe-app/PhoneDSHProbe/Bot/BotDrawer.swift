@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import PhoneDSH
 import PhoneDSHBot
 import SwiftUI
 
@@ -121,6 +122,7 @@ struct BotDrawerPanel: View {
         // The panel remains mounted while slid off screen. Stop its avatar
         // timelines there, while preserving the app-wide pause conditions.
         .environment(\.botFishPaused, parentFishPaused || !isOpen)
+        .trackDebugPage("bot_drawer_panel")
     }
 
     /// Drawer-owned closing stays inside the panel; the host may do extra work
@@ -285,6 +287,7 @@ struct BotDrawer: View {
         } message: {
             Text("删除会中止运行、拒绝待审批、撤销授权、归档会话，并清除这个 Bot 的记忆、例行任务和待处理消息，无法撤销。")
         }
+        .trackDebugPage("bot_drawer")
     }
 
     private var header: some View {
@@ -731,6 +734,7 @@ struct BotManageList: View {
                 Text("删除会中止运行、拒绝待审批、撤销授权、归档会话，并清除这个 Bot 的记忆、例行任务和待处理消息，无法撤销。")
             }
         }
+        .trackDebugPage("bot_manage_list")
     }
 
     private func manageRow(_ entry: BotRosterEntry) -> some View {
@@ -954,6 +958,7 @@ struct BotAddDialog: View {
                 }
             }
         }
+        .trackDebugPage("bot_add_dialog")
     }
 
     private func submit() {

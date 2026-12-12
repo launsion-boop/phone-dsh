@@ -432,6 +432,8 @@ final class TVAdbRemoteModel {
         portText = String(endpoint.port)
         connectionState = .connecting
         if !silent { statusMessage = "" }
+        let startedAt = Date()
+        DebugTelemetry.action("tv_remote", "connect", fields: ["port": endpoint.port, "silent": silent])
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -461,16 +463,28 @@ final class TVAdbRemoteModel {
                     self.foregroundApp = fg
                     self.statusMessage = ""
                     if !silent { self.showToast(NativeText("ADB 遥控已连接", "ADB remote connected")) }
+                    DebugTelemetry.result("tv_remote", "connect", ok: true,
+                                          durationMs: DebugTelemetry.ms(since: startedAt),
+                                          fields: ["port": endpoint.port,
+                                                   "foreground_app": DebugTelemetry.text(fg, maxChars: 80)])
                 }
                 await self.inputChannel.warmUp(endpoint: endpoint)
             } catch {
                 self.handleError(error, prefix: NativeText("连接 ADB 失败", "ADB connect failed"))
+                DebugTelemetry.result("tv_remote", "connect", ok: false,
+                                      durationMs: DebugTelemetry.ms(since: startedAt),
+                                      error: error.localizedDescription,
+                                      fields: ["port": endpoint.port])
             }
         }
     }
 
     func sendKey(_ keyCode: Int) {
         triggerHaptic()
+        DebugTelemetry.action("tv_remote", "key_press", fields: [
+            "key_code": keyCode,
+            "connected": connected,
+        ])
         guard let cmd = try? TVAdbRemoteCommands.keyEventCommand(keyCode) else {
             showToast(NativeText("不支持的按键：\(keyCode)", "Unsupported key: \(keyCode)"))
             return

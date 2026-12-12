@@ -185,6 +185,7 @@ struct SessionActivityPage: View {
                 }
                 Button("取消", role: .cancel) { confirmSubagent = nil }
             }
+        .trackDebugPage("session_activity_page")
     }
 
     private var goalConfirmationTitle: String {

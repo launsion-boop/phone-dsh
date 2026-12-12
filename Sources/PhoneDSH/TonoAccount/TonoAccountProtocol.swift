@@ -18,6 +18,8 @@ public enum TonoAccountProtocol {
     public static let reverifyAfterSeconds: Int64 = 15_552_000
     public static let tokenMaxLength = 4096
     public static let recordVersion = 1
+    /// §2.5: sign-out with only a refresh token left.
+    public static let revokePath = "/v1/oauth/revoke"
 
     // MARK: - Input normalization
 
@@ -122,6 +124,15 @@ public enum TonoAccountProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = Data()
         return request
+    }
+
+    /// §2.5: revoke the refresh token instead of logging a session out by its
+    /// access token — the only sign-out the account service accepts when the
+    /// access token is already gone. No credential header: the token in the body
+    /// *is* the credential.
+    public static func revokeRequest(refreshToken: String, origin: URL = accountOrigin) -> URLRequest {
+        jsonRequest(origin: origin, path: revokePath,
+                    body: ["token": refreshToken, "client_id": clientID])
     }
 
     /// §2.3 form encoding: unreserved bytes kept, every other UTF-8 byte `%XX`.

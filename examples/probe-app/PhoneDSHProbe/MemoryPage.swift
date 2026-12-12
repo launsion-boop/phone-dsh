@@ -48,6 +48,7 @@ struct MemoryPage: View {
                 }
             }
         }
+        .trackDebugPage("memory_page")
     }
 
     private var bundleCard: some View {

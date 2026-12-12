@@ -442,6 +442,7 @@ struct SessionsPage: View {
                     }
                 }
         }
+        .trackDebugPage("sessions_page")
     }
 
     /// 文件夹一行 44:箭头 12 在左 16,名字 17 semibold 距箭头 7,「· N 个会话」13 距名字 6,
@@ -645,6 +646,7 @@ struct SessionsPage: View {
     /// 归档;如果归档的是正开着的那个,页面回到空屏,并给一句两秒就消失的提示。
     private func archiveSession(_ session: ManagedSession) {
         let wasCurrent = ChatModel.shared.currentSessionID == session.id
+        DebugTelemetry.action("sessions", "archive", fields: ["was_current": wasCurrent])
         Task {
             await management.archive(session)
             guard management.error == nil, !management.archivedIDs.isEmpty || wasCurrent else { return }
@@ -658,15 +660,32 @@ struct SessionsPage: View {
     }
 
     private func open(_ session: ManagedSession) {
+        DebugTelemetry.action("sessions", "open")
         Task { if await management.select(session) { onSelect() } }
     }
 
     private func fork(_ session: ManagedSession) {
-        Task { if await management.fork(session) != nil { onSelect() } }
+        let startedAt = Date()
+        DebugTelemetry.action("sessions", "fork")
+        Task {
+            let forked = await management.fork(session) != nil
+            DebugTelemetry.result("sessions", "fork", ok: forked,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: forked ? nil : management.error)
+            if forked { onSelect() }
+        }
     }
 
     private func createSession(in workspace: ManagedWorkspace) {
-        Task { if await management.createSession(workspaceID: workspace.id) != nil { onSelect() } }
+        let startedAt = Date()
+        DebugTelemetry.action("sessions", "create")
+        Task {
+            let created = await management.createSession(workspaceID: workspace.id) != nil
+            DebugTelemetry.result("sessions", "create", ok: created,
+                                  durationMs: DebugTelemetry.ms(since: startedAt),
+                                  error: created ? nil : management.error)
+            if created { onSelect() }
+        }
     }
 
 }
@@ -747,5 +766,6 @@ private struct SessionQueuePage: View {
                     }
             }
         }
+        .trackDebugPage("session_queue_page")
     }
 }

@@ -13,22 +13,63 @@ import Foundation
 import PhoneDSHGateway
 
 public typealias TonoCreditsCondition = TonoCloudResponsePolicy.CreditsCondition
+/// §11 + §13.9: the billing answer the host broadcasts (`TonoCloudCreditsSignal`).
+public typealias TonoBillingNotice = TonoCloudResponsePolicy.BillingNotice
 
 /// What the wallet page may show. Counters are micro-credit decimal strings.
+///
+/// §10 required only `available` and `claimable`; §13.1 adds the wallet-topup v1
+/// members as **optional**, so a cloud build without them still decodes and the
+/// shared §10 cases stay valid: an absent debt is no debt and an absent
+/// `can_topup` is `false`.
 public struct TonoCloudWallet: Equatable, Sendable {
     public var availableMicroCredits: String
     public var claimable: Bool
     /// `shadow`, `live` or a future value; informational only.
     public var mode: String?
+    public var reservedMicroCredits: String?
+    /// `gift + paid − debt`; may be negative.
+    public var balanceMicroCredits: String?
+    public var giftMicroCredits: String?
+    public var paidMicroCredits: String?
+    public var debtMicroCredits: String?
+    /// `nil` when the cloud does not answer the member (§13.1: not `false`).
+    public var canTopUp: Bool?
 
-    public init(availableMicroCredits: String, claimable: Bool, mode: String?) {
+    public init(availableMicroCredits: String,
+                claimable: Bool,
+                mode: String?,
+                reservedMicroCredits: String? = nil,
+                balanceMicroCredits: String? = nil,
+                giftMicroCredits: String? = nil,
+                paidMicroCredits: String? = nil,
+                debtMicroCredits: String? = nil,
+                canTopUp: Bool? = nil) {
         self.availableMicroCredits = availableMicroCredits
         self.claimable = claimable
         self.mode = mode
+        self.reservedMicroCredits = reservedMicroCredits
+        self.balanceMicroCredits = balanceMicroCredits
+        self.giftMicroCredits = giftMicroCredits
+        self.paidMicroCredits = paidMicroCredits
+        self.debtMicroCredits = debtMicroCredits
+        self.canTopUp = canTopUp
     }
 
     /// §10 display: credits, truncated to two decimals.
     public var displayCredits: String { TonoCloudWalletProtocol.displayCredits(availableMicroCredits) ?? "0" }
+
+    /// §13.2: the debt as shown in 「已欠费 X 积分，充值后先抵扣」; `nil` when there is none.
+    public var displayDebt: String? {
+        guard let debtMicroCredits, let value = TonoCreditFormat.debt(debtMicroCredits),
+              value != "0" else { return nil }
+        return value
+    }
+
+    public var hasDebt: Bool { displayDebt != nil }
+
+    /// §13.4: the top-up entry is shown exactly when the cloud allows it.
+    public var allowsTopUp: Bool { canTopUp == true }
 }
 
 public enum TonoCloudWalletProtocol {
@@ -123,26 +164,50 @@ public enum TonoCloudWalletProtocol {
             guard let string = raw as? String else { return nil }
             mode = string
         }
-        return TonoCloudWallet(availableMicroCredits: available, claimable: claimable, mode: mode)
+        // §13.1: the v1 members are optional, but a present one must be right.
+        guard let reserved = optionalMicroCredits(object, "reserved_micro_credits", signed: false),
+              let balance = optionalMicroCredits(object, "balance_micro_credits", signed: true),
+              let gift = optionalMicroCredits(object, "gift_micro_credits", signed: false),
+              let paid = optionalMicroCredits(object, "paid_micro_credits", signed: false),
+              let debt = optionalMicroCredits(object, "debt_micro_credits", signed: false) else { return nil }
+        var canTopUp: Bool?
+        if let raw = object["can_topup"] {
+            guard let value = raw as? Bool, isBoolean(raw) else { return nil }
+            canTopUp = value
+        }
+        return TonoCloudWallet(availableMicroCredits: available, claimable: claimable, mode: mode,
+                               reservedMicroCredits: reserved, balanceMicroCredits: balance,
+                               giftMicroCredits: gift, paidMicroCredits: paid,
+                               debtMicroCredits: debt, canTopUp: canTopUp)
     }
 
-    /// 1…30 ASCII digits.
+    /// `nil` when absent; fails the whole object when present but malformed.
+    private static func optionalMicroCredits(_ object: [String: Any], _ key: String,
+                                             signed: Bool) -> String?? {
+        guard let raw = object[key] else { return .some(nil) }
+        guard let text = raw as? String, isMicroCredits(text, signed: signed) else { return nil }
+        return .some(text)
+    }
+
+    /// 1…30 ASCII digits; §13.1 allows a leading `-` for `balance_micro_credits`.
     public static func isMicroCredits(_ value: String) -> Bool {
-        let bytes = value.utf8
-        return !bytes.isEmpty && bytes.count <= microCreditsMaxDigits
-            && bytes.allSatisfy { $0 >= 0x30 && $0 <= 0x39 }
+        isMicroCredits(value, signed: false)
+    }
+
+    public static func isMicroCredits(_ value: String, signed: Bool) -> Bool {
+        var digits = Substring(value)
+        if digits.first == "-" {
+            guard signed else { return false }
+            digits = digits.dropFirst()
+        }
+        guard !digits.isEmpty, digits.count <= microCreditsMaxDigits else { return false }
+        return digits.allSatisfy { $0 >= "0" && $0 <= "9" }
     }
 
     /// §10: micro-credits ÷ 1 000 000, truncated to two decimals, trailing
     /// zeros and point removed, no grouping. `nil` for an invalid value.
     public static func displayCredits(_ micro: String) -> String? {
-        guard isMicroCredits(micro) else { return nil }
-        var digits = Array(micro.drop { $0 == "0" })
-        if digits.count < 7 { digits = Array(repeating: "0", count: 7 - digits.count) + digits }
-        let integer = String(digits.dropLast(6))
-        var fraction = String(digits.suffix(6).prefix(2))
-        while fraction.hasSuffix("0") { fraction.removeLast() }
-        return fraction.isEmpty ? integer : "\(integer).\(fraction)"
+        TonoCreditFormat.amount(micro)
     }
 
     /// §11 rule 2.
@@ -176,7 +241,7 @@ public struct TonoCloudWalletClient: Sendable {
     private let transport: any TonoAccountTransport
     private let tokens: any TonoAccessTokenSource
 
-    public init(origin: URL = URL(string: TonoCloudResponsePolicy.cloudOrigin)!,
+    public init(origin: URL = TonoEnvironment.production.cloudOrigin,
                 transport: any TonoAccountTransport,
                 tokens: any TonoAccessTokenSource) {
         self.origin = origin
@@ -209,10 +274,12 @@ public struct TonoCloudWalletClient: Sendable {
             return Exchanged(answer: nil)
         }
         let first = try? await transport.send(make(token))
+        // §5: the policy inspects the origin this client actually talks to, not the
+        // production cloud, so the same refresh rule holds on the dev deployment.
+        let policy = TonoCloudResponsePolicy(origins: [origin.absoluteString])
         guard let first, first.status == 401,
-              TonoCloudResponsePolicy.production.decide(url: URL(string: TonoCloudResponsePolicy.cloudOrigin)!,
-                                                         status: 401, headers: first.headers,
-                                                         body: first.body) == .refreshRetry else {
+              policy.decide(url: origin, status: 401, headers: first.headers,
+                            body: first.body) == .refreshRetry else {
             return Exchanged(answer: first)
         }
         await tokens.invalidate(accessToken: token)
@@ -221,16 +288,24 @@ public struct TonoCloudWalletClient: Sendable {
     }
 }
 
-/// Process-wide broadcast of §11 credits conditions. Posting has no side
-/// effect when nobody listens (tests, a host without the credits UI).
+/// Process-wide broadcast of §11 credits conditions and the §13.9 429
+/// `concurrency_limit`. Posting has no side effect when nobody listens (tests, a
+/// host without the credits UI). The failed request is never re-sent by any of
+/// these paths.
 public enum TonoCloudCreditsSignal {
     private static let state = Locked()
 
+    /// §11: one credits condition (the ASR handshake knows only that one).
     public static func post(_ condition: TonoCreditsCondition) {
-        for continuation in state.snapshot() { continuation.yield(condition) }
+        post(.init(condition))
     }
 
-    public static func conditions() -> AsyncStream<TonoCreditsCondition> {
+    /// §11 + §13.9: one billing answer, including the 429 `concurrency_limit`.
+    public static func post(_ notice: TonoBillingNotice) {
+        for continuation in state.snapshot() { continuation.yield(notice) }
+    }
+
+    public static func conditions() -> AsyncStream<TonoBillingNotice> {
         AsyncStream { continuation in
             let id = state.add(continuation)
             continuation.onTermination = { _ in state.remove(id) }
@@ -240,9 +315,9 @@ public enum TonoCloudCreditsSignal {
     private final class Locked: @unchecked Sendable {
         private let lock = NSLock()
         private var next = 0
-        private var listeners: [Int: AsyncStream<TonoCreditsCondition>.Continuation] = [:]
+        private var listeners: [Int: AsyncStream<TonoBillingNotice>.Continuation] = [:]
 
-        func add(_ continuation: AsyncStream<TonoCreditsCondition>.Continuation) -> Int {
+        func add(_ continuation: AsyncStream<TonoBillingNotice>.Continuation) -> Int {
             lock.lock(); defer { lock.unlock() }
             next += 1
             listeners[next] = continuation
@@ -254,7 +329,7 @@ public enum TonoCloudCreditsSignal {
             listeners[id] = nil
         }
 
-        func snapshot() -> [AsyncStream<TonoCreditsCondition>.Continuation] {
+        func snapshot() -> [AsyncStream<TonoBillingNotice>.Continuation] {
             lock.lock(); defer { lock.unlock() }
             return Array(listeners.values)
         }

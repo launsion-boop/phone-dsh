@@ -102,6 +102,7 @@ struct SessionArtifactsPage: View {
         } message: {
             Text(openError ?? "")
         }
+        .trackDebugPage("session_artifacts_page")
     }
 
     private func artifactRow(_ artifact: OfficeArtifactRef, unassigned: Bool) -> some View {
@@ -308,6 +309,7 @@ private struct SessionArtifactPreviewPage: View {
                 .accessibilityLabel("分享文件")
             }
         }
+        .trackDebugPage("session_artifact_preview_page")
     }
 }
 
