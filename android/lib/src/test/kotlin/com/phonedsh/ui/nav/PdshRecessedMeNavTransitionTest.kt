@@ -274,7 +274,6 @@ class PdshRecessedMeNavTransitionTest {
 
         val routeRows = listOf(
             "me.modelProvider" to PdshRoute.ModelProvider,
-            "me.pluginsTools" to PdshRoute.Configuration,
             "me.schedules" to PdshRoute.Automation,
             "me.phonePermissions" to PdshRoute.PhonePermissions,
             "me.moreSettings" to PdshRoute.SettingsMore,
@@ -285,13 +284,8 @@ class PdshRecessedMeNavTransitionTest {
         }
         assertEquals(routeRows.map { it.second }, navigated)
 
-        val overlayRows = listOf(
-            "me.generalDisplay" to PdshMeLocalOverlay.GENERAL_DISPLAY,
-        )
-        overlayRows.forEach { (id, expected) ->
-            clickRow(id)
-            assertEquals("row $id must open overlay $expected", expected, overlays.lastOrNull())
-        }
-        assertEquals(overlayRows.map { it.second }, overlays)
+        // 通用与显示 moved into 更多设置 (iOS parity): 我的 opens no local overlay.
+        compose.onNodeWithTag(UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.generalDisplay").assertDoesNotExist()
+        assertEquals(emptyList<PdshMeLocalOverlay>(), overlays)
     }
 }

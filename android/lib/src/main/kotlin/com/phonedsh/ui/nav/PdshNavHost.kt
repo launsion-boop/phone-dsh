@@ -1128,6 +1128,8 @@ public fun PdshNavHost(
                 onSetCloudTasks = { onHostAction(PdshHostAction.TonoAccountSetCloudTasks(it)) },
                 onClaimCredits = { onHostAction(PdshHostAction.TonoAccountClaimCredits) },
                 languageId = facts.settings.preferences.language?.id,
+                onLoadActivity = { onHostAction(PdshHostAction.TonoAccountLoadActivity(it)) },
+                onConfigureModel = { onHostAction(PdshHostAction.OpenModelService(it)) },
             )
             // The card's 充值 opens the one account page, scrolled to the packages.
             PdshRoute.WalletTopup -> com.phonedsh.ui.page.TonoAccountPage(
@@ -1139,6 +1141,8 @@ public fun PdshNavHost(
                 onSetCloudTasks = { onHostAction(PdshHostAction.TonoAccountSetCloudTasks(it)) },
                 onClaimCredits = { onHostAction(PdshHostAction.TonoAccountClaimCredits) },
                 languageId = facts.settings.preferences.language?.id,
+                onLoadActivity = { onHostAction(PdshHostAction.TonoAccountLoadActivity(it)) },
+                onConfigureModel = { onHostAction(PdshHostAction.OpenModelService(it)) },
                 focusTopup = true,
             )
             is PdshRoute.McpEditor -> McpEditorRoute(route, facts, onBack, onHostAction)

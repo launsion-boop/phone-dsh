@@ -1655,6 +1655,36 @@ private fun SettingsIndexList(
             value = generalDisplaySummary,
             callback = { onNavigate(SettingsDestination.GENERAL_DISPLAY) },
         )
+    val coreBuiltInBrowser = SettingsIndexEntry(
+            id = "me.builtInBrowser",
+            title = native("Agent 浏览器", "Agent Browser"),
+            icon = com.phonedsh.ui.icon.PdshIcon.COMPASS,
+            value = builtInBrowserSummary,
+            enabled = onOpenBuiltInBrowser != null,
+            callback = onOpenBuiltInBrowser,
+        )
+    val coreDevices = SettingsIndexEntry(
+            id = "me.devices",
+            title = native("设备", "Devices"),
+            icon = com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO,
+            callback = { onNavigate(SettingsDestination.DEVICES) },
+        )
+    val coreMeetingRecording = SettingsIndexEntry(
+            id = "me.meetingRecording",
+            title = native("会议录音与纪要", "Meeting recording"),
+            icon = com.phonedsh.ui.icon.PdshIcon.WAVEFORM,
+            value = meetingRecordingSummary,
+            enabled = onOpenMeetingRecording != null,
+            callback = onOpenMeetingRecording,
+        )
+    val coreFolders = SettingsIndexEntry(
+            id = "me.folders",
+            title = native("文件夹", "Folders"),
+            icon = com.phonedsh.ui.icon.PdshIcon.FOLDER,
+            value = folderValue,
+            enabled = onOpenFolders != null,
+            callback = onOpenFolders,
+        )
     val coreMoreSettings = SettingsIndexEntry(
             id = "me.moreSettings",
             title = native("更多设置", "More settings"),
@@ -1684,12 +1714,16 @@ private fun SettingsIndexList(
             ),
         ), modes = SHEET_ONLY),
         // 我的: the six core entries.
+        // 我的 (iOS `SettingsPage.swift`): daily entries in one group; 通用与显示 and
+        // 插件与工具 live in 更多设置.
         SettingsIndexSection("me.core", "", listOf(
             coreModelProvider,
-            corePluginsTools,
             coreSchedules,
             corePhonePermissions,
-            coreGeneralDisplay,
+            coreDevices,
+            coreBuiltInBrowser,
+            coreMeetingRecording,
+            coreFolders,
             coreMoreSettings,
         ), modes = TAB_ONLY),
         // Group 1: Models & agents.
@@ -1703,35 +1737,16 @@ private fun SettingsIndexList(
                 enabled = onOpenAgentPresets != null,
                 callback = onOpenAgentPresets,
             ),
-            corePluginsTools.copy(modes = SHEET_ONLY),
-            SettingsIndexEntry(
-                id = "me.builtInBrowser",
-                title = native("Agent 浏览器", "Agent Browser"),
-                icon = com.phonedsh.ui.icon.PdshIcon.COMPASS,
-                value = builtInBrowserSummary,
-                enabled = onOpenBuiltInBrowser != null,
-                callback = onOpenBuiltInBrowser,
-            ),
+            corePluginsTools,
+            coreBuiltInBrowser.copy(modes = SHEET_ONLY),
         ), modes = MORE_AND_SHEET),
         // Group 2: Common. 设备 opens the one Discover 设备 hub (no second device page).
         SettingsIndexSection("me.common", native("常用", "Common"), listOf(
-            SettingsIndexEntry(
-                id = "me.devices",
-                title = native("设备", "Devices"),
-                icon = com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO,
-                callback = { onNavigate(SettingsDestination.DEVICES) },
-            ),
-            SettingsIndexEntry(
-                id = "me.meetingRecording",
-                title = native("会议录音与纪要", "Meeting recording"),
-                icon = com.phonedsh.ui.icon.PdshIcon.WAVEFORM,
-                value = meetingRecordingSummary,
-                enabled = onOpenMeetingRecording != null,
-                callback = onOpenMeetingRecording,
-            ),
+            coreDevices.copy(modes = SHEET_ONLY),
+            coreMeetingRecording.copy(modes = SHEET_ONLY),
             coreSchedules.copy(modes = SHEET_ONLY),
             corePhonePermissions.copy(modes = SHEET_ONLY),
-            coreGeneralDisplay.copy(modes = SHEET_ONLY),
+            coreGeneralDisplay,
             SettingsIndexEntry(
                 id = "me.archivedSessions",
                 title = native("已归档会话", "Archived sessions"),
@@ -1753,14 +1768,7 @@ private fun SettingsIndexList(
         ), modes = MORE_AND_SHEET),
         // Level-2 更多设置: Data & permissions.
         SettingsIndexSection("me.dataPermissions", native("数据与权限", "Data & permissions"), listOf(
-            SettingsIndexEntry(
-                id = "me.folders",
-                title = native("文件夹", "Folders"),
-                icon = com.phonedsh.ui.icon.PdshIcon.FOLDER,
-                value = folderValue,
-                enabled = onOpenFolders != null,
-                callback = onOpenFolders,
-            ),
+            coreFolders.copy(modes = SHEET_ONLY),
             SettingsIndexEntry(
                 id = "me.permissionDefaults",
                 title = native("新会话默认权限", "Default permission for new chats"),

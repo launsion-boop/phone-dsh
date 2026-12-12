@@ -116,4 +116,14 @@ public object AccountCardMetrics {
 
     /** Gap between action icon and label. Source: `MeAccountCard.swift` `HStack(spacing: 5)`. Confidence: exact. */
     public val actionIconGap: Dp get() = 5.dp
+
+    /** 我的 balance. Source: `MeAccountCard.swift` `MeAccountCardSpec.balanceSize = 32`. Confidence: exact. */
+    public val meBalanceTextSize: TextUnit get() = 32.sp
+
+    /** 我的 header text (Tono 账户 / 用量明细). Source: `MeAccountCard.swift` 15 / 14 pt. Confidence: exact. */
+    public val meHeaderTextSize: TextUnit get() = 15.sp
+    public val meDetailsTextSize: TextUnit get() = 14.sp
+
+    /** Small 充值 pill padding. Source: `MeAccountCard.swift` horizontal 16. Confidence: exact. */
+    public val smallActionPadding: Dp get() = 16.dp
 }

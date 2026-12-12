@@ -56,4 +56,34 @@ public object TonoAccountMetrics {
 
     /** `TonoAccountPage.kt`: `tonoTextFieldRadius`. Source: Android page as merged in #275; not yet checked against an iOS literal. Confidence: inferred. */
     public val tonoTextFieldRadius: Dp get() = 10.dp
+
+    /** 明细 filter chip height. Source: `TonoAccountPage.swift` activity filter frame(height: 28). Confidence: exact. */
+    public val filterChipHeight: Dp get() = 28.dp
+
+    /** 明细 filter chip horizontal padding. Source: `TonoAccountPage.swift` padding(.horizontal, 10). Confidence: exact. */
+    public val filterChipPaddingH: Dp get() = 10.dp
+
+    /** Gap between filter chips. Source: `TonoAccountPage.swift` HStack(spacing: 6). Confidence: exact. */
+    public val filterChipGap: Dp get() = 6.dp
+
+    /** Filter chip and day label text. Source: `TonoActivityTimeline.swift` 13 pt. Confidence: exact. */
+    public val smallTextSize: TextUnit get() = 13.sp
+
+    /** Activity row title. Source: `TonoActivityTimeline.swift` 15 pt. Confidence: exact. */
+    public val rowTitleTextSize: TextUnit get() = 15.sp
+
+    /** Gap between day groups. Source: `TonoActivityTimeline.swift` VStack(spacing: 14). Confidence: exact. */
+    public val dayGap: Dp get() = 14.dp
+
+    /** Day label inset. Source: `TonoActivityTimeline.swift` padding(.horizontal, 4). Confidence: exact. */
+    public val dayLabelInset: Dp get() = 4.dp
+
+    /** Hero balance. Source: `TonoAccountPage.swift` balanceLine 34 pt. Confidence: close. */
+    public val heroBalanceTextSize: TextUnit get() = 34.sp
+
+    /** Hero 充值 capsule height. Source: `TonoAccountPage.swift` frame(height: 32). Confidence: exact. */
+    public val heroTopupHeight: Dp get() = 32.dp
+
+    /** Hero 充值 capsule padding. Source: `TonoAccountPage.swift` padding(.horizontal, 16). Confidence: exact. */
+    public val heroTopupPaddingH: Dp get() = 16.dp
 }

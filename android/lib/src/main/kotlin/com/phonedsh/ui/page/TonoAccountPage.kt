@@ -21,6 +21,7 @@ package com.phonedsh.ui.page
 
 import com.phonedsh.ui.TonoAccountMetrics
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,6 +120,8 @@ public data class TonoAccountFacts(
     public val creditsError: String? = null,
     /** The §11 notice after a cloud 402: `claim`, `exhausted`, `unknown`, or `null`. */
     public val creditsNotice: String? = null,
+    /** 明细: wallet changes and daily usage (iOS `TonoActivityTimeline`). */
+    public val activity: TonoActivityFacts = TonoActivityFacts(),
 ) {
     override fun toString(): String = "TonoAccountFacts(available=$available, signedIn=$signedIn, busy=$busy)"
 }
@@ -126,6 +129,7 @@ public data class TonoAccountFacts(
 /** The top-up block's position in the signed-in list (see the items above it). */
 internal const val TOPUP_ITEM_INDEX: Int = 4
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 public fun TonoAccountPage(
     facts: TonoAccountFacts,
@@ -140,8 +144,12 @@ public fun TonoAccountPage(
     onOpenTopup: (() -> Unit)? = null,
     /** Draw the top-up packages on this page (账户与用量 is one page, like iOS). */
     showTopup: Boolean = true,
-    /** Open scrolled to the top-up packages (the account card's 充值). */
+    /** Open with the top-up sheet up (the account card's 充值). */
     focusTopup: Boolean = false,
+    /** Read 明细 again (`more` = older records). */
+    onLoadActivity: (more: Boolean) -> Unit = {},
+    /** 明细 › 配置模型: open 模型服务 on this tab. */
+    onConfigureModel: (ModelServiceKind) -> Unit = {},
 ) {
     fun native(chinese: String, english: String): String =
         UiStrings.settingsNativeText(languageId, chinese, english)
@@ -163,9 +171,23 @@ public fun TonoAccountPage(
     )
     val topupState = rememberWalletTopupState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var topupOpen by remember { mutableStateOf(false) }
+    var activityFilter by remember { mutableStateOf(TonoActivityFilter.ALL) }
     LaunchedEffect(focusTopup, facts.signedIn, facts.creditsShown) {
-        // account.header, account.card, credits.header, credits.card come first.
-        if (focusTopup && facts.signedIn && facts.creditsShown && showTopup) listState.animateScrollToItem(TOPUP_ITEM_INDEX)
+        if (focusTopup && facts.signedIn && facts.creditsShown && showTopup) topupOpen = true
+    }
+    LaunchedEffect(facts.signedIn) {
+        if (facts.signedIn) onLoadActivity(false)
+    }
+    if (topupOpen && showTopup) {
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { topupOpen = false },
+            containerColor = tokens.colors.surface,
+        ) {
+            Box(Modifier.padding(bottom = TonoAccountMetrics.nativePaddingBottom).testTag(UiPageTags.TONO_ACCOUNT_TOPUP)) {
+                WalletTopupSection(facts, topupState, WalletTopupPreviewTiers, ::native, showBalance = false)
+            }
+        }
     }
     SettingsSubPageFrame(
         title = native("账户与用量", "Account & usage"),
@@ -180,67 +202,76 @@ public fun TonoAccountPage(
             verticalArrangement = Arrangement.Top,
         ) {
             if (facts.signedIn) {
-                item(key = "account.header") { SettingsSectionLabel(native("当前账号", "Current Account")) }
-                item(key = "account.card") {
-                    SettingsGroupCard {
-                        InfoRow(
-                            title = native("手机号", "Phone"),
-                            value = facts.phoneHint?.let { native("尾号 $it", "Ending in $it") } ?: native("已登录", "Signed in"),
-                        )
-                        SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
-                        InfoRow(title = native("需重新验证", "Re-verify by"), value = facts.reverifyAt)
-                    }
-                }
                 if (facts.creditsShown) {
-                    item(key = "credits.header") { SettingsSectionLabel(native("积分", "Credits")) }
-                    item(key = "credits.card") {
-                        SettingsGroupCard {
-                            InfoRow(
-                                title = native("剩余积分", "Remaining Credits"),
-                                value = facts.creditsAvailable,
-                                modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CREDITS_AVAILABLE),
-                            )
-                            if (facts.creditsClaimable) {
-                                SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
-                                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = TonoAccountMetrics.nativePaddingH, vertical = TonoAccountMetrics.nativePaddingV)) {
-                                    Button(
-                                        onClick = onClaimCredits,
-                                        enabled = !busy && !facts.creditsClaiming,
-                                        shape = ctaShape,
-                                        colors = ctaColors,
+                    // The balance, with a small 充值 on the same line (iOS hero).
+                    item(key = "credits.hero") {
+                        val type = LocalUiType.current
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = TonoAccountMetrics.nativePaddingV),
+                            verticalArrangement = Arrangement.spacedBy(TonoAccountMetrics.nativeSpacing),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BasicText(
+                                    text = facts.creditsAvailable,
+                                    modifier = Modifier.weight(1f).testTag(UiPageTags.TONO_ACCOUNT_CREDITS_AVAILABLE),
+                                    style = type.body.copy(fontSize = TonoAccountMetrics.heroBalanceTextSize, fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary),
+                                    maxLines = 1,
+                                )
+                                if (showTopup) {
+                                    val pill = RoundedCornerShape(percent = 50)
+                                    Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = TonoAccountMetrics.nativeMinHeight)
-                                            .testTag(UiPageTags.TONO_ACCOUNT_CREDITS_CLAIM),
+                                            .heightIn(min = TonoAccountMetrics.heroTopupHeight)
+                                            .clip(pill)
+                                            .background(tokens.colors.primaryButton, pill)
+                                            .clickable(role = Role.Button) { topupOpen = true }
+                                            .padding(horizontal = TonoAccountMetrics.heroTopupPaddingH)
+                                            .testTag(UiPageTags.TONO_ACCOUNT_TOPUP_OPEN),
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(
-                                            text = native("领取积分", "Claim Credits"),
-                                            fontWeight = FontWeight.Medium,
+                                        BasicText(
+                                            text = native("充值", "Top up"),
+                                            style = type.body.copy(fontSize = TonoAccountMetrics.smallTextSize, fontWeight = FontWeight.SemiBold, color = tokens.colors.primaryButtonInk),
                                         )
                                     }
                                 }
                             }
-                        }
-                    }
-                    if (showTopup) {
-                        item(key = "credits.topup") {
-                            Box(modifier = Modifier.padding(top = TonoAccountMetrics.nativePaddingTop).testTag(UiPageTags.TONO_ACCOUNT_TOPUP)) {
-                                WalletTopupSection(facts, topupState, WalletTopupPreviewTiers, ::native, showBalance = false)
+                            if (facts.creditsClaimable) {
+                                Button(
+                                    onClick = onClaimCredits,
+                                    enabled = !busy && !facts.creditsClaiming,
+                                    shape = ctaShape,
+                                    colors = ctaColors,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = TonoAccountMetrics.nativeMinHeight)
+                                        .testTag(UiPageTags.TONO_ACCOUNT_CREDITS_CLAIM),
+                                ) {
+                                    Text(text = native("领取积分", "Claim Credits"), fontWeight = FontWeight.Medium)
+                                }
                             }
+                            facts.creditsError?.let { SettingsFootnoteRow(text = it) }
                         }
                     }
-                    item(key = "credits.footer") {
-                        SettingsFootnoteRow(
-                            text = facts.creditsError ?: native(
-                                "云端模型、语音和网页搜索按用量扣积分。每个账号可以领取一次。",
-                                "Cloud models, voice, and web search use credits by usage. Each account can claim once.",
-                            ),
-                        )
+                    item(key = "activity.header") {
+                        TonoActivityHeader(activityFilter, { activityFilter = it }, ::native)
+                    }
+                    item(key = "activity.list") {
+                        TonoActivityList(facts.activity, activityFilter, onConfigureModel, onLoadActivity, ::native)
                     }
                 }
-                item(key = "signout") {
+                item(key = "account.card") {
                     Box(modifier = Modifier.padding(top = TonoAccountMetrics.nativePaddingTop)) {
                         SettingsGroupCard {
+                            InfoRow(
+                                title = native("手机号", "Phone"),
+                                value = facts.phoneHint?.let { native("尾号 $it", "Ending in $it") } ?: native("已登录", "Signed in"),
+                            )
+                            SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
+                            InfoRow(title = native("需重新验证", "Re-verify by"), value = facts.reverifyAt)
+                            SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
                             InfoRow(
                                 title = native("退出登录", "Sign Out"),
                                 value = null,
@@ -251,14 +282,6 @@ public fun TonoAccountPage(
                             )
                         }
                     }
-                }
-                item(key = "signout.footer") {
-                    SettingsFootnoteRow(
-                        text = native(
-                            "退出后，云端模型和网页搜索改用你在「模型服务」和「网页搜索」里粘贴的密钥。",
-                            "After signing out, cloud models and web search fall back to the API keys saved in Model Service and Web Search.",
-                        ),
-                    )
                 }
             } else {
                 item(key = "login.header") { SettingsSectionLabel(native("手机号登录", "Phone Sign-In")) }
@@ -354,10 +377,9 @@ public fun TonoAccountPage(
                         )
                         Switch(checked = facts.cloudTasksEnabled, onCheckedChange = null, enabled = enabled)
                     }
-                    SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
                     val cloudTasksStatusText = when (facts.cloudTasksStatusKind) {
-                        TonoCloudTasksStatus.OFF -> native("未开启", "Off")
-                        TonoCloudTasksStatus.ON -> native("已开启", "On")
+                        TonoCloudTasksStatus.OFF -> null
+                        TonoCloudTasksStatus.ON -> null
                         TonoCloudTasksStatus.ON_NOT_CHECKED -> native(
                             "已开启，回到前台时检查新任务",
                             "On, checks for new tasks when returning to foreground",
@@ -386,22 +408,18 @@ public fun TonoAccountPage(
                             "已关闭；云端的登记会在下次联网时删除",
                             "Turned off; cloud registration will be removed when back online",
                         )
-                        null -> facts.cloudTasksStatus?.takeIf { it.isNotEmpty() } ?: native("未开启", "Off")
+                        null -> facts.cloudTasksStatus?.takeIf { it.isNotEmpty() }
                     }
-                    InfoRow(
-                        title = native("状态", "Status"),
-                        value = cloudTasksStatusText,
-                        modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_STATUS),
-                    )
+                    // Only a problem gets a line; 已开启 / 未开启 is what the switch shows.
+                    if (cloudTasksStatusText != null) {
+                        SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
+                        InfoRow(
+                            title = native("状态", "Status"),
+                            value = cloudTasksStatusText,
+                            modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_STATUS),
+                        )
+                    }
                 }
-            }
-            item(key = "cloudtasks.footer") {
-                SettingsFootnoteRow(
-                    text = native(
-                        "开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。任务在这台手机上运行，需要权限时仍会照常询问你。",
-                        "When enabled, tasks left for this phone from your other signed-in devices are stored encrypted in the cloud until fetched. Tasks run on this phone and still ask for permissions as usual.",
-                    ),
-                )
             }
         }
     }
