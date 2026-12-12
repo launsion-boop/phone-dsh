@@ -679,6 +679,8 @@ public fun ModelProviderSettingsPage(
     onGetModels: (ProviderDraft, String) -> Unit = { _, _ -> },
     /** Existing route back chain; the per-model capability sheet consumes one inner back step. */
     backLevel: PdshBackLevel? = null,
+    /** The 对话模型 / 语音识别 / 语音合成 strip, drawn above the provider pills. */
+    serviceTabs: (@Composable () -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -1008,6 +1010,7 @@ public fun ModelProviderSettingsPage(
         modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            serviceTabs?.invoke()
             if (state.failure != null) {
                 SessionFailureLine(
                     message = state.failure,
@@ -2047,7 +2050,7 @@ private fun ModelDefinitionEditorSheet(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ProviderSwitchPill(
+internal fun ProviderSwitchPill(
     label: String,
     active: Boolean,
     isSelectedDefault: Boolean,
@@ -2234,7 +2237,7 @@ private fun ProviderSearchFieldRow(
 }
 
 @Composable
-private fun ProviderField(
+internal fun ProviderField(
     label: String,
     value: String,
     placeholder: String,
@@ -2306,7 +2309,7 @@ private fun ProviderField(
 }
 
 @Composable
-private fun ProviderFooterLine(text: String, restartNotice: Boolean = false) {
+internal fun ProviderFooterLine(text: String, restartNotice: Boolean = false) {
     val tokens = LocalUiTokens.current
     BasicText(
         text = pdshLocalize(text),

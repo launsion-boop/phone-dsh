@@ -273,53 +273,6 @@ class PcDrawerTest {
     }
 
     @Test
-    fun `settings 已连接的电脑 is the first clickable row of its group with three values`() {
-        val value = mutableStateOf("未配对")
-        var opened = false
-        compose.setContent {
-            PdshTheme {
-                SettingsPage(
-                    state = SettingsScreenState.from(
-                        SettingsFacts(preferences = SettingsPreferences(language = SettingsLanguage.ZH)),
-                    ),
-                    onNavigate = {},
-                    onToggleBackgroundKeepAlive = {},
-                    onSelectBusyEnterMode = {},
-                    onBack = {},
-                    mode = SettingsPageMode.TAB,
-                    connectedComputerValue = value.value,
-                    onOpenConnectedComputer = { opened = true },
-                )
-            }
-        }
-        compose.waitForIdle()
-        val list = compose.onNodeWithTag(com.phonedsh.ui.UiTags.SETTINGS_LIST)
-        list.performScrollToNode(hasTestTag(
-            UiPageTags.SETTINGS_INDEX_ROW_PREFIX + SettingsScreenState.CONNECTED_COMPUTER_ROW_ID,
-        ))
-        compose.waitForIdle()
-        val connected = compose.onNodeWithTag(
-            UiPageTags.SETTINGS_INDEX_ROW_PREFIX + SettingsScreenState.CONNECTED_COMPUTER_ROW_ID,
-        )
-        connected.assertTextContains("未配对")
-        list.performScrollToNode(hasTestTag(UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.remoteConnections"))
-        compose.waitForIdle()
-        val remoteRow = compose.onNodeWithTag(UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.remoteConnections")
-        val connectedTop = connected.getUnclippedBoundsInRoot().top
-        val remoteTop = remoteRow.getUnclippedBoundsInRoot().top
-        assertTrue("已连接的电脑 must sit before 远程与扩展连接 in the Devices & connections group", connectedTop < remoteTop)
-
-        compose.runOnUiThread { value.value = "离线" }
-        compose.waitForIdle()
-        connected.assertTextContains("离线")
-        compose.runOnUiThread { value.value = "Studio" }
-        compose.waitForIdle()
-        connected.assertTextContains("Studio")
-        connected.performClick()
-        assertTrue(opened)
-    }
-
-    @Test
     fun `the two PCLink routes render and keep the iOS presentation`() {
         assertEquals(PdshPresentation.SHEET, PdshRoute.PcPairing.presentation)
         assertEquals(PdshPresentation.PUSH, PdshRoute.ConnectedComputer.presentation)

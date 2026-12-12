@@ -5,6 +5,7 @@
 // disconnected); deleting an app always goes through an explicit confirmation step.
 package com.phonedsh.ui.page
 
+import com.phonedsh.ui.DeviceAppsMetrics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -129,7 +130,7 @@ public fun DeviceAppsPage(
                 val refreshEnabled = facts.connected && !facts.busy
                 Box(
                     modifier = Modifier
-                        .height(32.dp)
+                        .height(DeviceAppsMetrics.deviceAppsHeight)
                         .clip(CircleShape)
                         .background(
                             if (refreshEnabled) tokens.colors.userBubble
@@ -137,13 +138,13 @@ public fun DeviceAppsPage(
                         )
                         .clickable(enabled = refreshEnabled, role = Role.Button, onClick = onRefresh)
                         .testTag(DeviceAppsPageTags.REFRESH)
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = DeviceAppsMetrics.deviceAppsPaddingH),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(
                         text = if (facts.busy && facts.busyRowId == null) "刷新中" else "刷新",
                         style = settingsLabelStyle().copy(
-                            fontSize = 14.sp,
+                            fontSize = DeviceAppsMetrics.deviceAppsTextSize,
                             fontWeight = FontWeight.SemiBold,
                             color = if (refreshEnabled) tokens.colors.textPrimary else tokens.colors.tertiary,
                         ),
@@ -158,17 +159,17 @@ public fun DeviceAppsPage(
                 .weight(1f)
                 .fillMaxWidth()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(top = DeviceAppsMetrics.deviceAppsPaddingTop, bottom = DeviceAppsMetrics.deviceAppsPaddingBottom),
+            verticalArrangement = Arrangement.spacedBy(DeviceAppsMetrics.deviceAppsSpacing),
         ) {
             item(key = "apps.device_header") {
                 BasicText(
                     text = DeviceAppsPageModel.deviceName(facts.deviceName),
                     style = settingsFootnoteStyle().copy(
-                        fontSize = 13.sp,
+                        fontSize = DeviceAppsMetrics.deviceAppsTextSize13,
                         color = tokens.colors.textSecondary,
                     ),
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    modifier = Modifier.padding(horizontal = DeviceAppsMetrics.deviceAppsPaddingH20),
                 )
             }
 
@@ -181,13 +182,13 @@ public fun DeviceAppsPage(
                                 .fillMaxWidth()
                                 .clickable(role = Role.Button, onClick = onDismissBanner)
                                 .testTag(DeviceAppsPageTags.BANNER)
-                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                                .padding(horizontal = DeviceAppsMetrics.deviceAppsPaddingH16, vertical = DeviceAppsMetrics.deviceAppsPaddingV),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             BasicText(
                                 text = banner.text,
                                 style = settingsFootnoteStyle().copy(
-                                    fontSize = 14.sp,
+                                    fontSize = DeviceAppsMetrics.deviceAppsTextSize,
                                     color = if (banner.isError) tokens.colors.pageWarning else tokens.colors.textPrimary,
                                 ),
                                 modifier = Modifier.weight(1f),
@@ -205,8 +206,8 @@ public fun DeviceAppsPage(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag(DeviceAppsPageTags.DELETE_CONFIRM_CARD)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(horizontal = DeviceAppsMetrics.deviceAppsPaddingH16, vertical = DeviceAppsMetrics.deviceAppsPaddingV14),
+                            verticalArrangement = Arrangement.spacedBy(DeviceAppsMetrics.deviceAppsSpacing10),
                         ) {
                             BasicText(
                                 text = "确认删除「${deleteTarget.title}」？",
@@ -218,13 +219,13 @@ public fun DeviceAppsPage(
                             BasicText(
                                 text = DeviceAppCustomerText.DELETE_CONFIRMATION,
                                 style = settingsFootnoteStyle().copy(
-                                    fontSize = 13.sp,
+                                    fontSize = DeviceAppsMetrics.deviceAppsTextSize13,
                                     color = tokens.colors.textSecondary,
                                 ),
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                                horizontalArrangement = Arrangement.spacedBy(DeviceAppsMetrics.deviceAppsSpacing10, Alignment.End),
                             ) {
                                 DeviceAppActionPill(
                                     text = "取消",
@@ -253,13 +254,13 @@ public fun DeviceAppsPage(
                             BasicText(
                                 text = DeviceAppCustomerText.PAGE_NOT_CONNECTED,
                                 style = settingsFootnoteStyle().copy(
-                                    fontSize = 14.sp,
+                                    fontSize = DeviceAppsMetrics.deviceAppsTextSize,
                                     color = tokens.colors.pageWarning,
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag(DeviceAppsPageTags.NOT_CONNECTED)
-                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                    .padding(horizontal = DeviceAppsMetrics.deviceAppsPaddingH16, vertical = DeviceAppsMetrics.deviceAppsPaddingV16),
                             )
                         }
                     }
@@ -270,19 +271,19 @@ public fun DeviceAppsPage(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                                    .padding(horizontal = DeviceAppsMetrics.deviceAppsPaddingH16, vertical = DeviceAppsMetrics.deviceAppsPaddingV18),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(DeviceAppsMetrics.deviceAppsSpacing10),
                             ) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(DeviceAppsMetrics.deviceAppsSize),
+                                    strokeWidth = DeviceAppsMetrics.deviceAppsStroke,
                                     color = tokens.colors.textSecondary,
                                 )
                                 BasicText(
                                     text = "正在读取设备应用…",
                                     style = settingsFootnoteStyle().copy(
-                                        fontSize = 14.sp,
+                                        fontSize = DeviceAppsMetrics.deviceAppsTextSize,
                                         color = tokens.colors.textSecondary,
                                     ),
                                 )
@@ -296,12 +297,12 @@ public fun DeviceAppsPage(
                             BasicText(
                                 text = phase.message,
                                 style = settingsFootnoteStyle().copy(
-                                    fontSize = 14.sp,
+                                    fontSize = DeviceAppsMetrics.deviceAppsTextSize,
                                     color = tokens.colors.pageWarning,
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                    .padding(horizontal = DeviceAppsMetrics.deviceAppsPaddingH16, vertical = DeviceAppsMetrics.deviceAppsPaddingV16),
                             )
                         }
                     }
@@ -311,7 +312,7 @@ public fun DeviceAppsPage(
                     if (running != null) {
                         item(key = "apps.running") {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                SettingsSectionLabel(title = "正在运行", indent = 20.dp)
+                                SettingsSectionLabel(title = "正在运行", indent = DeviceAppsMetrics.deviceAppsIndent)
                                 SettingsGroupCard {
                                     DeviceAppRowItem(
                                         row = running,
@@ -334,25 +335,25 @@ public fun DeviceAppsPage(
                                 BasicText(
                                     text = DeviceAppCustomerText.EMPTY_DEVICE,
                                     style = settingsFootnoteStyle().copy(
-                                        fontSize = 14.sp,
+                                        fontSize = DeviceAppsMetrics.deviceAppsTextSize,
                                         color = tokens.colors.textSecondary,
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag(DeviceAppsPageTags.EMPTY)
-                                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                                        .padding(horizontal = DeviceAppsMetrics.deviceAppsPaddingH16, vertical = DeviceAppsMetrics.deviceAppsPaddingV18),
                                 )
                             }
                         }
                     } else if (facts.listRows.isNotEmpty()) {
                         item(key = "apps.list") {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                SettingsSectionLabel(title = "设备上的应用", indent = 20.dp)
+                                SettingsSectionLabel(title = "设备上的应用", indent = DeviceAppsMetrics.deviceAppsIndent)
                                 SettingsGroupCard {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
+                                            .padding(vertical = DeviceAppsMetrics.deviceAppsPaddingV4),
                                     ) {
                                         for (row in facts.listRows) {
                                             DeviceAppRowItem(
@@ -377,13 +378,13 @@ public fun DeviceAppsPage(
                             BasicText(
                                 text = facts.freeSpace,
                                 style = settingsFootnoteStyle().copy(
-                                    fontSize = 12.sp,
+                                    fontSize = DeviceAppsMetrics.deviceAppsTextSize12,
                                     color = tokens.colors.textSecondary,
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag(DeviceAppsPageTags.FREE_SPACE)
-                                    .padding(horizontal = 20.dp),
+                                    .padding(horizontal = DeviceAppsMetrics.deviceAppsPaddingH20),
                             )
                         }
                     }
@@ -412,23 +413,23 @@ private fun DeviceAppRowItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 60.dp)
+            .defaultMinSize(minHeight = DeviceAppsMetrics.deviceAppRowItemMinHeight)
             .testTag(cardTag)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = DeviceAppsMetrics.deviceAppRowItemPaddingH, vertical = DeviceAppsMetrics.deviceAppRowItemPaddingV),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(DeviceAppsMetrics.deviceAppRowItemSpacing),
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(DeviceAppsMetrics.deviceAppRowItemSize)
+                .clip(RoundedCornerShape(DeviceAppsMetrics.deviceAppRowItemRadius))
                 .background(badgeColor),
             contentAlignment = Alignment.Center,
         ) {
             BasicText(
                 text = glyph,
                 style = settingsLabelStyle().copy(
-                    fontSize = 16.sp,
+                    fontSize = DeviceAppsMetrics.deviceAppRowItemTextSize,
                     fontWeight = FontWeight.Bold,
                     color = tokens.colors.page,
                 ),
@@ -437,7 +438,7 @@ private fun DeviceAppRowItem(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(DeviceAppsMetrics.deviceAppRowItemSpacing2),
         ) {
             BasicText(
                 text = row.title,
@@ -452,7 +453,7 @@ private fun DeviceAppRowItem(
                 BasicText(
                     text = row.detail.orEmpty(),
                     style = settingsFootnoteStyle().copy(
-                        fontSize = 12.sp,
+                        fontSize = DeviceAppsMetrics.deviceAppRowItemTextSize12,
                         color = tokens.colors.textSecondary,
                     ),
                     maxLines = 1,
@@ -498,18 +499,18 @@ private fun DeviceAppActionPill(
     }
     Box(
         modifier = Modifier
-            .height(32.dp)
+            .height(DeviceAppsMetrics.deviceAppActionPillHeight)
             .clip(CircleShape)
             .background(bg)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .testTag(tag)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = DeviceAppsMetrics.deviceAppActionPillPaddingH),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
             text = text,
             style = settingsLabelStyle().copy(
-                fontSize = 13.sp,
+                fontSize = DeviceAppsMetrics.deviceAppActionPillTextSize,
                 fontWeight = FontWeight.SemiBold,
                 color = fg,
             ),

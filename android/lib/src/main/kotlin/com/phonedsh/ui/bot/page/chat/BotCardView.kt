@@ -711,7 +711,7 @@ internal fun BotDeviceConnectCardView(
                                 label = if (isEnglish) "Open chat" else "去对话",
                                 primary = false,
                                 enabled = true,
-                                tag = "bot.device_connect.open.${device.botId}",
+                                tag = BotChatTags.deviceConnectChat(device.botId),
                                 onClick = { actions.onOpenBot(device.botId) },
                             )
                         }
@@ -786,7 +786,7 @@ internal fun BotDeviceConnectCardView(
                                         label = if (isEnglish) "Open chat" else "去对话",
                                         primary = true,
                                         enabled = true,
-                                        tag = "bot.device_connect.open.$connectedBotId",
+                                        tag = BotChatTags.deviceConnectChat(connectedBotId),
                                         onClick = { actions.onOpenBot(connectedBotId) },
                                     )
                                     phase is BotDeviceConnectPhase.Connecting -> DeviceCardPillButton(
@@ -807,7 +807,7 @@ internal fun BotDeviceConnectCardView(
                                         label = if (isEnglish) "Connect" else "连接",
                                         primary = true,
                                         enabled = candidate.connectable,
-                                        tag = "bot.device_connect.connect.${candidate.id}",
+                                        tag = BotChatTags.deviceConnectConnect(candidate.id),
                                         onClick = { actions.onConnectCandidate(rowId, candidate) },
                                     )
                                 }

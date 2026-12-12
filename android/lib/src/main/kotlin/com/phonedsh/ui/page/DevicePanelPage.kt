@@ -9,6 +9,7 @@
 //     unset optional editors are omitted from the submitted JSON arguments.
 package com.phonedsh.ui.page
 
+import com.phonedsh.ui.DevicePanelMetrics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -155,8 +156,8 @@ public fun DevicePanelPage(
                 .weight(1f)
                 .fillMaxWidth()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(top = DevicePanelMetrics.devicePanelPaddingTop, bottom = DevicePanelMetrics.devicePanelPaddingBottom),
+            verticalArrangement = Arrangement.spacedBy(DevicePanelMetrics.devicePanelSpacing),
         ) {
             if (!facts.connected) {
                 item(key = "panel.disconnected") {
@@ -164,12 +165,12 @@ public fun DevicePanelPage(
                         BasicText(
                             text = "设备未连接，请连接后再执行面板操作。",
                             style = settingsFootnoteStyle().copy(
-                                fontSize = 14.sp,
+                                fontSize = DevicePanelMetrics.devicePanelTextSize,
                                 color = tokens.colors.pageWarning,
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = DevicePanelMetrics.devicePanelPaddingH, vertical = DevicePanelMetrics.devicePanelPaddingV),
                         )
                     }
                 }
@@ -181,13 +182,13 @@ public fun DevicePanelPage(
                         BasicText(
                             text = facts.statusMessage,
                             style = settingsFootnoteStyle().copy(
-                                fontSize = 14.sp,
+                                fontSize = DevicePanelMetrics.devicePanelTextSize,
                                 color = if (facts.isError) tokens.colors.pageWarning else tokens.colors.textPrimary,
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag(DevicePanelPageTags.BANNER)
-                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                                .padding(horizontal = DevicePanelMetrics.devicePanelPaddingH, vertical = DevicePanelMetrics.devicePanelPaddingV13),
                         )
                     }
                 }
@@ -199,13 +200,13 @@ public fun DevicePanelPage(
                         BasicText(
                             text = "当前设备暂无可展示的面板控件。",
                             style = settingsFootnoteStyle().copy(
-                                fontSize = 14.sp,
+                                fontSize = DevicePanelMetrics.devicePanelTextSize,
                                 color = tokens.colors.textSecondary,
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag(DevicePanelPageTags.EMPTY)
-                                .padding(horizontal = 16.dp, vertical = 18.dp),
+                                .padding(horizontal = DevicePanelMetrics.devicePanelPaddingH, vertical = DevicePanelMetrics.devicePanelPaddingV18),
                         )
                     }
                 }
@@ -216,13 +217,13 @@ public fun DevicePanelPage(
                         BasicText(
                             text = "以下表单输入仅作为待发送参数，不代表设备当前状态；仅在点按执行后才会发送。",
                             style = settingsFootnoteStyle().copy(
-                                fontSize = 12.sp,
+                                fontSize = DevicePanelMetrics.devicePanelTextSize12,
                                 color = tokens.colors.textSecondary,
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag(DevicePanelPageTags.DRAFT_DISCLAIMER)
-                                .padding(horizontal = 20.dp),
+                                .padding(horizontal = DevicePanelMetrics.devicePanelPaddingH20),
                         )
                     }
                 }
@@ -230,7 +231,7 @@ public fun DevicePanelPage(
                 items(items = facts.controls, key = { it.id }) { control ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (!control.group.isNullOrBlank()) {
-                            SettingsSectionLabel(title = control.group, indent = 20.dp)
+                            SettingsSectionLabel(title = control.group, indent = DevicePanelMetrics.devicePanelIndent)
                         }
                         val controlDrafts = draftsByControl[control.id].orEmpty()
                         DevicePanelControlCard(
@@ -271,15 +272,15 @@ private fun DevicePanelControlCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = DevicePanelMetrics.devicePanelControlCardPaddingH, vertical = DevicePanelMetrics.devicePanelControlCardPaddingV),
+            verticalArrangement = Arrangement.spacedBy(DevicePanelMetrics.devicePanelControlCardSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DevicePanelMetrics.devicePanelControlCardSpacing2)) {
                     BasicText(
                         text = control.label,
                         style = settingsLabelStyle().copy(
@@ -292,7 +293,7 @@ private fun DevicePanelControlCard(
                     BasicText(
                         text = control.tool,
                         style = settingsFootnoteStyle().copy(
-                            fontSize = 12.sp,
+                            fontSize = DevicePanelMetrics.devicePanelControlCardTextSize,
                             color = tokens.colors.textSecondary,
                         ),
                         maxLines = 1,
@@ -382,10 +383,10 @@ private fun ToggleDraftEditor(
     ) {
         BasicText(
             text = if (editor.required) "$title *" else title,
-            style = settingsLabelStyle().copy(fontSize = 14.sp, color = tokens.colors.textPrimary),
+            style = settingsLabelStyle().copy(fontSize = DevicePanelMetrics.toggleDraftEditorTextSize, color = tokens.colors.textPrimary),
             modifier = Modifier.weight(1f),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(DevicePanelMetrics.toggleDraftEditorSpacing)) {
             ChoiceChip(
                 text = "开",
                 selected = current == true,
@@ -411,7 +412,7 @@ private fun SliderDraftEditor(
     onSelect: (Double) -> Unit,
 ) {
     val tokens = LocalUiTokens.current
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DevicePanelMetrics.sliderDraftEditorSpacing)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -419,7 +420,7 @@ private fun SliderDraftEditor(
         ) {
             BasicText(
                 text = if (editor.required) "$title *" else title,
-                style = settingsLabelStyle().copy(fontSize = 14.sp, color = tokens.colors.textPrimary),
+                style = settingsLabelStyle().copy(fontSize = DevicePanelMetrics.sliderDraftEditorTextSize, color = tokens.colors.textPrimary),
             )
             val valueText = when {
                 current == null -> "未设置"
@@ -428,7 +429,7 @@ private fun SliderDraftEditor(
             }
             BasicText(
                 text = valueText,
-                style = settingsValueStyle().copy(fontSize = 13.sp, color = tokens.colors.textSecondary),
+                style = settingsValueStyle().copy(fontSize = DevicePanelMetrics.sliderDraftEditorTextSize13, color = tokens.colors.textSecondary),
             )
         }
         val minF = editor.min.toFloat()
@@ -462,16 +463,16 @@ private fun PickerDraftEditor(
     onSelect: (String) -> Unit,
 ) {
     val tokens = LocalUiTokens.current
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DevicePanelMetrics.pickerDraftEditorSpacing)) {
         BasicText(
             text = if (editor.required) "$title *" else title,
-            style = settingsLabelStyle().copy(fontSize = 14.sp, color = tokens.colors.textPrimary),
+            style = settingsLabelStyle().copy(fontSize = DevicePanelMetrics.pickerDraftEditorTextSize, color = tokens.colors.textPrimary),
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(DevicePanelMetrics.pickerDraftEditorSpacing8),
         ) {
             for (option in editor.options) {
                 ChoiceChip(
@@ -497,19 +498,19 @@ private fun ChoiceChip(
     val fg = if (selected) tokens.colors.page else tokens.colors.textPrimary
     Box(
         modifier = Modifier
-            .defaultMinSize(minHeight = 32.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .defaultMinSize(minHeight = DevicePanelMetrics.choiceChipMinHeight)
+            .clip(RoundedCornerShape(DevicePanelMetrics.choiceChipRadius))
             .background(bg)
-            .border(width = 1.dp, color = tokens.colors.userBubble, shape = RoundedCornerShape(16.dp))
+            .border(width = DevicePanelMetrics.choiceChipWidth, color = tokens.colors.userBubble, shape = RoundedCornerShape(DevicePanelMetrics.choiceChipRadius))
             .clickable(role = Role.Button, onClick = onClick)
             .testTag(tag)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = DevicePanelMetrics.choiceChipPaddingH, vertical = DevicePanelMetrics.choiceChipPaddingV),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
             text = text,
             style = settingsLabelStyle().copy(
-                fontSize = 13.sp,
+                fontSize = DevicePanelMetrics.choiceChipTextSize,
                 fontWeight = FontWeight.Medium,
                 color = fg,
             ),
@@ -530,18 +531,18 @@ private fun ActionPillButton(
     val fg = if (enabled) tokens.colors.page else tokens.colors.tertiary
     Box(
         modifier = Modifier
-            .height(34.dp)
+            .height(DevicePanelMetrics.actionPillButtonHeight)
             .clip(CircleShape)
             .background(bg)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .testTag(tag)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = DevicePanelMetrics.actionPillButtonPaddingH),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
             text = text,
             style = settingsLabelStyle().copy(
-                fontSize = 14.sp,
+                fontSize = DevicePanelMetrics.actionPillButtonTextSize,
                 fontWeight = FontWeight.SemiBold,
                 color = fg,
             ),

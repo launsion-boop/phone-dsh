@@ -256,12 +256,17 @@ public enum class SettingsDestination {
 
     /** 蓝牙设备: scan + standard GATT (`spec/device/v1/android-standard-gatt.md`). */
     BLUETOOTH,
+    /** 设备: the Discover 设备 hub. */
+    DEVICES,
 
     /** Android ADB: the LAN ADB target of the native android_* tools (`spec/v1/native-mcp.md`). */
     ANDROID_ADB,
 
     /** Tono 账号: SMS sign-in for the phoneDSH cloud service (`spec/v1/tono-account.md`). */
     TONO_ACCOUNT,
+
+    /** 我的 › 账号卡片 › 充值: the Android top-up page (UI only until `alipay_app` is served). */
+    WALLET_TOPUP,
     WEB_SEARCH,
     EGRESS,
     PLUGIN_CONFIGURATION,
@@ -1611,6 +1616,51 @@ private fun SettingsIndexList(
     // (Models & agents, Devices & connections, Automation & data, Permissions & security,
     // General & about), with all rows keeping transparent linear vector icons.
     // The SHEET / MORE groups follow for SettingsPageMode.SHEET & SettingsPageMode.MORE.
+    // 我的 keeps six core entries in one card under the account card; the 设置
+    // sheet keeps them in their groups and 更多设置 holds everything else.
+    val coreModelProvider = SettingsIndexEntry(
+            id = "me.modelProvider",
+            title = native("模型服务", "Model providers"),
+            icon = com.phonedsh.ui.icon.PdshIcon.CPU,
+            value = providerValue,
+            callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) },
+        )
+    val corePluginsTools = SettingsIndexEntry(
+            id = "me.pluginsTools",
+            title = native("插件与工具", "Plugins & tools"),
+            icon = com.phonedsh.ui.icon.PdshIcon.PUZZLE,
+            value = if (onOpenPluginsTools == null) unavailableLabel else null,
+            enabled = onOpenPluginsTools != null,
+            callback = onOpenPluginsTools,
+        )
+    val coreSchedules = SettingsIndexEntry(
+            id = "me.schedules",
+            title = native("定时任务", "Scheduled tasks"),
+            icon = com.phonedsh.ui.icon.PdshIcon.CLOCK,
+            value = state.scheduleCount?.takeIf { it > 0 }?.toString(),
+            callback = { onNavigate(SettingsDestination.SCHEDULES) },
+        )
+    val corePhonePermissions = SettingsIndexEntry(
+            id = "me.phonePermissions",
+            title = native("手机权限", "Phone permissions"),
+            icon = com.phonedsh.ui.icon.PdshIcon.HAND,
+            value = permissionSummary,
+            enabled = onOpenPhonePermissions != null,
+            callback = onOpenPhonePermissions,
+        )
+    val coreGeneralDisplay = SettingsIndexEntry(
+            id = "me.generalDisplay",
+            title = native("通用与显示", "General & display"),
+            icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
+            value = generalDisplaySummary,
+            callback = { onNavigate(SettingsDestination.GENERAL_DISPLAY) },
+        )
+    val coreMoreSettings = SettingsIndexEntry(
+            id = "me.moreSettings",
+            title = native("更多设置", "More settings"),
+            icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
+            callback = { onNavigate(SettingsDestination.MORE_SETTINGS) },
+        )
     val sections = listOf(
         // Conditional restart engine alert: shown only when the engine needs a reset.
         SettingsIndexSection("me.restart", "", if (state.engineLifecycle?.needsReset == true) listOf(
@@ -1632,16 +1682,19 @@ private fun SettingsIndexList(
                 value = tonoValue,
                 callback = { onNavigate(SettingsDestination.TONO_ACCOUNT) },
             ),
-        )),
+        ), modes = SHEET_ONLY),
+        // 我的: the six core entries.
+        SettingsIndexSection("me.core", "", listOf(
+            coreModelProvider,
+            corePluginsTools,
+            coreSchedules,
+            corePhonePermissions,
+            coreGeneralDisplay,
+            coreMoreSettings,
+        ), modes = TAB_ONLY),
         // Group 1: Models & agents.
         SettingsIndexSection("me.modelsAgents", native("模型与智能体", "Models & agents"), listOf(
-            SettingsIndexEntry(
-                id = "me.modelProvider",
-                title = native("模型服务", "Model providers"),
-                icon = com.phonedsh.ui.icon.PdshIcon.CPU,
-                value = providerValue,
-                callback = { onNavigate(SettingsDestination.MODEL_PROVIDER) },
-            ),
+            coreModelProvider.copy(modes = SHEET_ONLY),
             SettingsIndexEntry(
                 id = "me.agentPresets",
                 title = native("Agent 预设", "Agent presets"),
@@ -1650,14 +1703,7 @@ private fun SettingsIndexList(
                 enabled = onOpenAgentPresets != null,
                 callback = onOpenAgentPresets,
             ),
-            SettingsIndexEntry(
-                id = "me.pluginsTools",
-                title = native("插件与工具", "Plugins & tools"),
-                icon = com.phonedsh.ui.icon.PdshIcon.PUZZLE,
-                value = if (onOpenPluginsTools == null) unavailableLabel else null,
-                enabled = onOpenPluginsTools != null,
-                callback = onOpenPluginsTools,
-            ),
+            corePluginsTools.copy(modes = SHEET_ONLY),
             SettingsIndexEntry(
                 id = "me.builtInBrowser",
                 title = native("Agent 浏览器", "Agent Browser"),
@@ -1666,40 +1712,14 @@ private fun SettingsIndexList(
                 enabled = onOpenBuiltInBrowser != null,
                 callback = onOpenBuiltInBrowser,
             ),
-        )),
-        // Group 2: Devices & connections.
-        SettingsIndexSection("me.devicesConnections", native("设备与连接", "Devices & connections"), listOf(
+        ), modes = MORE_AND_SHEET),
+        // Group 2: Common. 设备 opens the one Discover 设备 hub (no second device page).
+        SettingsIndexSection("me.common", native("常用", "Common"), listOf(
             SettingsIndexEntry(
                 id = "me.devices",
-                title = native("设备连接", "Devices"),
+                title = native("设备", "Devices"),
                 icon = com.phonedsh.ui.icon.PdshIcon.DEVICE_RADIO,
-                value = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_value_bluetooth),
-                callback = { onNavigate(SettingsDestination.BLUETOOTH) },
-            ),
-            SettingsIndexEntry(
-                id = SettingsScreenState.CONNECTED_COMPUTER_ROW_ID,
-                title = native("已连接的电脑", "Connected computer"),
-                icon = com.phonedsh.ui.icon.PdshIcon.DESKTOP_COMPUTER,
-                value = com.phonedsh.ui.i18n.PdshStrings.connectedComputerValue(connectedComputerValue, isEnglish),
-                enabled = onOpenConnectedComputer != null,
-                callback = onOpenConnectedComputer,
-            ),
-            SettingsIndexEntry(
-                id = "me.remoteConnections",
-                title = native("远程与扩展连接", "Remote & extended"),
-                icon = com.phonedsh.ui.icon.PdshIcon.SERVER_RACK,
-                value = null,
-                callback = { onNavigate(SettingsDestination.REMOTE_CONNECTIONS) },
-            ),
-        )),
-        // Group 3: Automation & data.
-        SettingsIndexSection("me.automationData", native("自动化与数据", "Automation & data"), listOf(
-            SettingsIndexEntry(
-                id = "me.schedules",
-                title = native("定时任务", "Scheduled tasks"),
-                icon = com.phonedsh.ui.icon.PdshIcon.CLOCK,
-                value = state.scheduleCount?.takeIf { it > 0 }?.toString(),
-                callback = { onNavigate(SettingsDestination.SCHEDULES) },
+                callback = { onNavigate(SettingsDestination.DEVICES) },
             ),
             SettingsIndexEntry(
                 id = "me.meetingRecording",
@@ -1709,14 +1729,9 @@ private fun SettingsIndexList(
                 enabled = onOpenMeetingRecording != null,
                 callback = onOpenMeetingRecording,
             ),
-            SettingsIndexEntry(
-                id = "me.folders",
-                title = native("文件夹", "Folders"),
-                icon = com.phonedsh.ui.icon.PdshIcon.FOLDER,
-                value = folderValue,
-                enabled = onOpenFolders != null,
-                callback = onOpenFolders,
-            ),
+            coreSchedules.copy(modes = SHEET_ONLY),
+            corePhonePermissions.copy(modes = SHEET_ONLY),
+            coreGeneralDisplay.copy(modes = SHEET_ONLY),
             SettingsIndexEntry(
                 id = "me.archivedSessions",
                 title = native("已归档会话", "Archived sessions"),
@@ -1725,16 +1740,26 @@ private fun SettingsIndexList(
                 enabled = onOpenArchivedSessions != null,
                 callback = onOpenArchivedSessions,
             ),
-        )),
-        // Group 4: Permissions & security.
-        SettingsIndexSection("me.permissionsSecurity", native("权限与安全", "Permissions & security"), listOf(
+        ), modes = MORE_AND_SHEET),
+        // Group 3: More & about (the 我的 tab only opens the Level-2 更多设置 page).
+        SettingsIndexSection("me.moreAbout", native("更多与关于", "More & about"), listOf(
             SettingsIndexEntry(
-                id = "me.phonePermissions",
-                title = native("手机权限", "Phone permissions"),
-                icon = com.phonedsh.ui.icon.PdshIcon.HAND,
-                value = permissionSummary,
-                enabled = onOpenPhonePermissions != null,
-                callback = onOpenPhonePermissions,
+                id = "me.about",
+                title = native("关于 DSH Bot", "About DSH Bot"),
+                icon = com.phonedsh.ui.icon.PdshIcon.INFO,
+                value = compactVersionValue,
+                callback = { onNavigate(SettingsDestination.ABOUT_HUB) },
+            ),
+        ), modes = MORE_AND_SHEET),
+        // Level-2 更多设置: Data & permissions.
+        SettingsIndexSection("me.dataPermissions", native("数据与权限", "Data & permissions"), listOf(
+            SettingsIndexEntry(
+                id = "me.folders",
+                title = native("文件夹", "Folders"),
+                icon = com.phonedsh.ui.icon.PdshIcon.FOLDER,
+                value = folderValue,
+                enabled = onOpenFolders != null,
+                callback = onOpenFolders,
             ),
             SettingsIndexEntry(
                 id = "me.permissionDefaults",
@@ -1749,15 +1774,14 @@ private fun SettingsIndexList(
                 icon = com.phonedsh.ui.icon.PdshIcon.NETWORK,
                 callback = { onNavigate(SettingsDestination.EGRESS) },
             ),
-        )),
-        // Group 5: General & about.
-        SettingsIndexSection("me.generalAbout", native("通用与关于", "General & about"), listOfNotNull(
+        ), modes = MORE_AND_SHEET),
+        // Level-2 更多设置: Development & engine.
+        SettingsIndexSection("me.devEngine", native("开发与引擎", "Development & engine"), listOfNotNull(
             SettingsIndexEntry(
-                id = "me.generalDisplay",
-                title = native("通用与显示", "General & display"),
-                icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
-                value = generalDisplaySummary,
-                callback = { onNavigate(SettingsDestination.GENERAL_DISPLAY) },
+                id = "me.remoteConnections",
+                title = native("远程与扩展连接", "Remote & extended"),
+                icon = com.phonedsh.ui.icon.PdshIcon.SERVER_RACK,
+                callback = { onNavigate(SettingsDestination.REMOTE_CONNECTIONS) },
             ),
             SettingsIndexEntry(
                 id = "me.engineRuntime",
@@ -1765,13 +1789,6 @@ private fun SettingsIndexList(
                 icon = com.phonedsh.ui.icon.PdshIcon.BOLT,
                 value = engineLabel,
                 callback = { onNavigate(SettingsDestination.ENGINE_RUNTIME) },
-            ),
-            SettingsIndexEntry(
-                id = "me.about",
-                title = native("关于 DSH Bot", "About DSH Bot"),
-                icon = com.phonedsh.ui.icon.PdshIcon.INFO,
-                value = compactVersionValue,
-                callback = { onNavigate(SettingsDestination.ABOUT_HUB) },
             ),
             onReplayOnboarding?.let { replay ->
                 SettingsIndexEntry(
@@ -1781,7 +1798,7 @@ private fun SettingsIndexList(
                     callback = replay,
                 )
             },
-        )),
+        ), modes = MORE_AND_SHEET),
         // Group 6: Developer firmware & board tools (DEBUG).
         SettingsIndexSection("me.developerFirmware", native("开发者（仅 DEBUG）", "Developer (DEBUG)"), listOf(
             SettingsIndexEntry(
@@ -1812,9 +1829,31 @@ private fun SettingsIndexList(
             .then(if (hasBottomWorkspaceBar) Modifier else Modifier.navigationBarsPadding())
             .testTag(SETTINGS_INDEX_LIST_TAG),
     ) {
+        val accountFacts = state.tonoAccount?.takeIf { it.available }
+        if (isTabMode && accountFacts != null) {
+            item(key = "me.accountCard") {
+                MeAccountCard(
+                    facts = accountFacts,
+                    onOpen = { destination ->
+                        onNavigate(
+                            when (destination) {
+                                MeAccountDestination.ACCOUNT -> SettingsDestination.TONO_ACCOUNT
+                                MeAccountDestination.TOPUP -> SettingsDestination.WALLET_TOPUP
+                            },
+                        )
+                    },
+                    languageId = languageId,
+                    modifier = Modifier.padding(
+                        start = tokens.geometry.pageOuterMarginH,
+                        end = tokens.geometry.pageOuterMarginH,
+                        top = com.phonedsh.ui.HomeMetrics.navTop,
+                    ),
+                )
+            }
+        }
         sections.forEach { section ->
             item(key = section.id) {
-                val firstSection = section === sections.first()
+                val firstSection = section === sections.first() && !(isTabMode && accountFacts != null)
                 val titled = section.title.isNotBlank()
                 val topGap = when {
                     titled -> null
@@ -1939,6 +1978,8 @@ internal data class SettingsIndexSection(
 )
 
 private val TAB_ONLY: Set<SettingsPageMode> = setOf(SettingsPageMode.TAB)
+private val TAB_AND_SHEET: Set<SettingsPageMode> = setOf(SettingsPageMode.TAB, SettingsPageMode.SHEET)
+private val MORE_AND_SHEET: Set<SettingsPageMode> = setOf(SettingsPageMode.MORE, SettingsPageMode.SHEET)
 private val SHEET_ONLY: Set<SettingsPageMode> = setOf(SettingsPageMode.SHEET)
 private val LIST_MODES: Set<SettingsPageMode> = setOf(SettingsPageMode.TAB, SettingsPageMode.SHEET, SettingsPageMode.MORE)
 

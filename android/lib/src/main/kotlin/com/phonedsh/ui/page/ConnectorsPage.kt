@@ -14,6 +14,7 @@
 // and lives in 我的 › 手机权限.
 package com.phonedsh.ui.page
 
+import com.phonedsh.ui.surface.SettingsFootnoteRow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -78,6 +79,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.phonedsh.lib.R
 import com.phonedsh.ui.ConnectorsMetrics
+import com.phonedsh.ui.DiscoverMetrics
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.SettingsMetrics
 import com.phonedsh.ui.UiStrings
@@ -230,18 +232,18 @@ public enum class DiscoverDevice(
             METALIO_EINK -> listOf(
                 GuideStep(
                     1,
-                    t("在墨水屏打开「传书 → Wi-Fi 传输」", "Open Transfer → Wi-Fi Transfer on Metalio"),
+                    t("唤醒墨水屏并连上同一 Wi-Fi", "Wake Metalio and join the same Wi-Fi"),
                     t(
-                        "确保墨水屏与手机连在同一局域网，打开「传书 → Wi-Fi 传输」，无需扫码，手机会自动发现附近的 Metalio 设备。",
-                        "Connect Metalio and your phone to the same Wi-Fi, then open Transfer → Wi-Fi Transfer. No QR scan needed.",
+                        "墨水屏唤醒、处于开机状态即可，无需打开任何传输页面，也无需扫码；手机会自动发现附近的 Metalio 设备。",
+                        "Just wake the Metalio on the same Wi-Fi. No transfer page or QR scan is needed; the phone finds it automatically.",
                     ),
                 ),
                 GuideStep(
                     2,
-                    t("点「配对连接」并在墨水屏点「允许」", "Tap Pair, then Allow on the Metalio screen"),
+                    t("在「附近的设备」点选并在墨水屏点「允许」", "Tap it under Nearby devices, then Allow on the Metalio screen"),
                     t(
-                        "点「配对连接」后，墨水屏会弹出配对请求，在设备端点「允许」即可完成 TLS 证书固定并进入「Metalio 墨水屏」对话；不会显示任何验证码。",
-                        "Tap Pair, then tap Allow on the device to pin TLS and open its Bot. The app never shows a verification code.",
+                        "点选发现的墨水屏后，墨水屏会弹出配对请求，在设备端点「允许」即可完成 TLS 证书固定并进入「Metalio 墨水屏」对话；不会显示任何验证码。",
+                        "Tap the discovered unit, then tap Allow on the device to pin TLS and open its Bot. The app never shows a verification code.",
                     ),
                 ),
             )
@@ -663,6 +665,28 @@ public fun ConnectorsPage(
             verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
         ) {
             if (selectedTab == DiscoverTab.DEVICES) {
+                // 设备 hub (iOS DevicesHubPage): 我的设备 → 附近发现 → 添加设备.
+                val myDevices = DiscoverDevice.entries.filter { isDeviceSetUp(it, deviceStatus) }
+                val toAdd = DiscoverDevice.entries.filterNot { isDeviceSetUp(it, deviceStatus) }
+                if (myDevices.isNotEmpty()) {
+                    item(key = "my_devices") {
+                        Column {
+                            SettingsSectionLabel(title = UiStrings.settingsNativeText(languageId, "我的设备", "My devices"))
+                            SettingsGroupCard {
+                                Column(Modifier.fillMaxWidth().padding(vertical = HomeMetrics.navTop / 2)) {
+                                    myDevices.forEach { device ->
+                                        DiscoverDeviceRow(
+                                            device = device,
+                                            badge = deviceBadge(device, deviceStatus, languageId),
+                                            languageId = languageId,
+                                            onClick = { selectedDeviceName = device.name },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 item(key = "nearby_devices") {
                     DiscoverNearbyDevicesSection(
                         candidates = nearbyCandidates,
@@ -676,40 +700,30 @@ public fun ConnectorsPage(
                         },
                     )
                 }
-                item(key = "smart_hardware") {
-                    Column {
-                        SettingsSectionLabel(
-                            title = UiStrings.settingsNativeText(languageId, "智能硬件", "Smart hardware"),
-                        )
-                        SettingsGroupCard {
-                            Column(Modifier.fillMaxWidth().padding(vertical = HomeMetrics.navTop / 2)) {
-                                DiscoverDevice.featuredHardware.forEach { device ->
-                                    DiscoverDeviceRow(
-                                        device = device,
-                                        badge = deviceBadge(device, deviceStatus, languageId),
-                                        languageId = languageId,
-                                        onClick = { selectedDeviceName = device.name },
-                                    )
+                if (toAdd.isNotEmpty()) {
+                    item(key = "add_devices") {
+                        Column {
+                            SettingsSectionLabel(title = UiStrings.settingsNativeText(languageId, "添加设备", "Add a device"))
+                            SettingsGroupCard {
+                                Column(Modifier.fillMaxWidth().padding(vertical = HomeMetrics.navTop / 2)) {
+                                    toAdd.forEach { device ->
+                                        DiscoverDeviceRow(
+                                            device = device,
+                                            badge = deviceBadge(device, deviceStatus, languageId),
+                                            languageId = languageId,
+                                            onClick = { selectedDeviceName = device.name },
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    }
-                }
-                item(key = "more_devices") {
-                    Column {
-                        SettingsSectionLabel(
-                            title = UiStrings.settingsNativeText(languageId, "更多设备", "More devices"),
-                        )
-                        SettingsGroupCard {
-                            Column(Modifier.fillMaxWidth().padding(vertical = HomeMetrics.navTop / 2)) {
-                                DiscoverDevice.moreDevices.forEach { device ->
-                                    DiscoverDeviceRow(
-                                        device = device,
-                                        badge = deviceBadge(device, deviceStatus, languageId),
-                                        languageId = languageId,
-                                        onClick = { selectedDeviceName = device.name },
-                                    )
-                                }
+                            if (myDevices.isNotEmpty()) {
+                                SettingsFootnoteRow(
+                                    text = UiStrings.settingsNativeText(
+                                        languageId,
+                                        "已接入的设备在上方「我的设备」里，点进去可以再添加同类设备。",
+                                        "Kinds you already use are under My devices; open one to add another.",
+                                    ),
+                                )
                             }
                         }
                     }
@@ -845,6 +859,19 @@ internal data class DeviceStatusBadge(
     val active: Boolean,
     val text: String,
 )
+
+
+/** A kind is "mine" once anything of it is connected, paired, bound or saved (iOS `isSetUp`). */
+internal fun isDeviceSetUp(device: DiscoverDevice, status: DiscoverDeviceStatusSummary): Boolean = when (device) {
+    DiscoverDevice.XIAOZHI_LINK ->
+        status.xiaozhiConnected || status.xiaozhiVoiceArmed || status.xiaozhiBotBound || status.xiaozhiBoundCount > 0
+    DiscoverDevice.METALIO_EINK -> status.metalioOnline || status.metalioBoundCount > 0
+    DiscoverDevice.ANDROID_TV ->
+        status.androidTvBoundCount > 0 || (status.androidAdb.enabled && status.androidAdb.host.isNotBlank())
+    DiscoverDevice.BLUETOOTH_PERIPHERALS -> status.connectedBluetooth.isNotEmpty()
+    DiscoverDevice.COMPUTER -> status.connectedComputerName != null || status.connectedComputerOnline != null
+    DiscoverDevice.SSH_HOST -> status.sshConnections.isNotEmpty()
+}
 
 private fun deviceBadge(
     device: DiscoverDevice,
@@ -1068,7 +1095,7 @@ private fun DiscoverDeviceGuideView(
     val adbFacts = deviceStatus.androidAdb
     val badge = guideLiveSummary(device, deviceStatus, languageId)
     val statusRows = if (multiHardware) emptyList() else deviceStatusRows(device, deviceStatus, languageId)
-    var guideExpanded by rememberSaveable(device.name) { mutableStateOf(!multiHardware) }
+    var guideExpanded by rememberSaveable(device.name) { mutableStateOf(!multiHardware || device.isMetalio) }
     var pendingDeleteBotId by rememberSaveable(device.name) { mutableStateOf<String?>(null) }
     var showManualAdbDialog by rememberSaveable(device.name) { mutableStateOf(false) }
     var hasAutoScannedAdb by rememberSaveable(device.name) { mutableStateOf(false) }
@@ -1128,32 +1155,32 @@ private fun DiscoverDeviceGuideView(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = 14.dp),
+                                    .padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
                             ) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(DiscoverMetrics.spinnerSize),
+                                    strokeWidth = DiscoverMetrics.spinnerStroke,
                                     color = tokens.colors.accent,
                                 )
                                 BasicText(
                                     text = metalioPairingStatus.orEmpty(),
-                                    style = type.caption.copy(fontSize = 13.5.sp, color = tokens.colors.textPrimary),
+                                    style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize, color = tokens.colors.textPrimary),
                                     modifier = Modifier.weight(1f),
                                 )
                                 if (onCancelMetalioPairing != null) {
                                     BasicText(
                                         text = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
                                         style = type.caption.copy(
-                                            fontSize = 13.sp,
+                                            fontSize = DiscoverMetrics.captionTextSize,
                                             fontWeight = FontWeight.Medium,
                                             color = tokens.colors.accent,
                                         ),
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(DiscoverMetrics.chipRadius))
                                             .clickable(role = Role.Button, onClick = onCancelMetalioPairing)
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
                                     )
                                 }
                             }
@@ -1171,6 +1198,7 @@ private fun DiscoverDeviceGuideView(
                         onRescan = { onNearbyRescan?.invoke() },
                         onConnect = { candidate -> onConnectNearby?.invoke(candidate) },
                         onOpenManualIp = { onOpenManualIp?.invoke() ?: onPrimaryAction() },
+                        showShortcuts = !device.isMetalio,
                     )
                 }
 
@@ -1191,34 +1219,13 @@ private fun DiscoverDeviceGuideView(
                     }
                 }
 
-                if (device.isMetalio) {
-                    item(key = "metalioOneTap") {
-                        SettingsGroupCard {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 44.dp)
-                                    .clickable(role = Role.Button, onClick = onPrimaryAction)
-                                    .testTag("pdsh.connectors.metalio.oneTap")
-                                    .padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                BasicText(
-                                    text = "一键连接",
-                                    style = type.body.copy(fontSize = 14.5.sp, color = tokens.colors.textPrimary),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item(key = "actions") {
+                if (!device.isMetalio) item(key = "actions") {
                     SettingsGroupCard {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
+                            verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
                         ) {
                             HomePrimaryAction(
                                 label = device.primaryActionTitle(languageId),
@@ -1258,25 +1265,25 @@ private fun DiscoverDeviceGuideView(
                         BasicText(
                             text = UiStrings.settingsNativeText(languageId, "如何接入与连接", "How to onboard & connect"),
                             style = type.caption.copy(
-                                fontSize = 13.sp,
+                                fontSize = DiscoverMetrics.captionTextSize,
                                 fontWeight = FontWeight.Medium,
                                 color = tokens.colors.textPlaceholder,
                             ),
                             modifier = Modifier.padding(
                                 horizontal = tokens.spacing.cardInset,
-                                vertical = 4.dp,
+                                vertical = DiscoverMetrics.sectionHeaderPaddingV,
                             ),
                         )
                         SettingsGroupCard {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                Box(
+                                if (!device.isMetalio) Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(role = Role.Button) { guideExpanded = !guideExpanded }
                                         .testTag(ConnectorsPageTags.DEVICE_GUIDE_TOGGLE)
                                         .padding(
                                             horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
-                                            vertical = 14.dp,
+                                            vertical = DiscoverMetrics.rowPaddingV,
                                         ),
                                 ) {
                                     BasicText(
@@ -1285,13 +1292,15 @@ private fun DiscoverDeviceGuideView(
                                         } else {
                                             UiStrings.settingsNativeText(languageId, "查看接入指引", "View setup guide")
                                         },
-                                        style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textSecondary),
+                                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textSecondary),
                                     )
                                 }
                                 if (guideExpanded) {
                                     DiscoverGuideStepsList(device = device, languageId = languageId)
-                                    SettingsHairline(modifier = Modifier.padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp))
-                                    DiscoverGuideTipsList(device = device, languageId = languageId)
+                                    if (!device.isMetalio) {
+                                        SettingsHairline(modifier = Modifier.padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp))
+                                        DiscoverGuideTipsList(device = device, languageId = languageId)
+                                    }
                                 }
                             }
                         }
@@ -1381,11 +1390,11 @@ private fun DiscoverDeviceGuideView(
                             BasicText(
                                 text = UiStrings.settingsNativeText(languageId, "当前连接状态", "Current status"),
                                 style = type.caption.copy(
-                                    fontSize = 13.sp,
+                                    fontSize = DiscoverMetrics.captionTextSize,
                                     fontWeight = FontWeight.Medium,
                                     color = tokens.colors.textPlaceholder,
                                 ),
-                                modifier = Modifier.padding(horizontal = tokens.spacing.cardInset, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = tokens.spacing.cardInset, vertical = DiscoverMetrics.sectionHeaderPaddingV),
                             )
                             SettingsGroupCard {
                                 Column(
@@ -1452,11 +1461,11 @@ private fun DiscoverDeviceGuideView(
                             BasicText(
                                 text = UiStrings.settingsNativeText(languageId, "更多工具", "More tools"),
                                 style = type.caption.copy(
-                                    fontSize = 13.sp,
+                                    fontSize = DiscoverMetrics.captionTextSize,
                                     fontWeight = FontWeight.Medium,
                                     color = tokens.colors.textPlaceholder,
                                 ),
-                                modifier = Modifier.padding(horizontal = tokens.spacing.cardInset, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = tokens.spacing.cardInset, vertical = DiscoverMetrics.sectionHeaderPaddingV),
                             )
                             SettingsGroupCard {
                                 InfoRow(
@@ -1501,7 +1510,7 @@ private fun DiscoverDeviceGuideView(
                         "删除 ${target.displayName}？",
                         "Delete ${target.displayName}?",
                     ),
-                    style = type.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                    style = type.body.copy(fontSize = DiscoverMetrics.cardTitleTextSize, fontWeight = FontWeight.SemiBold),
                 )
             },
             text = {
@@ -1511,37 +1520,37 @@ private fun DiscoverDeviceGuideView(
                         "将仅断开并移除这台硬件及其专属 Bot，不影响其他已绑定设备。",
                         "This disconnects and removes only this device and its dedicated Bot, leaving other devices intact.",
                     ),
-                    style = type.caption.copy(fontSize = 13.5.sp),
+                    style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize),
                 )
             },
             confirmButton = {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
                         .background(tokens.colors.danger)
                         .clickable(role = Role.Button) {
                             pendingDeleteBotId = null
                             onDeleteBoundUnit.invoke(target)
                         }
                         .testTag(ConnectorsPageTags.BOUND_DELETE_CONFIRM)
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                        .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
                 ) {
                     BasicText(
                         text = UiStrings.settingsNativeText(languageId, "删除", "Delete"),
-                        style = type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White),
+                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, fontWeight = FontWeight.SemiBold, color = Color.White),
                     )
                 }
             },
             dismissButton = {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
                         .clickable(role = Role.Button) { pendingDeleteBotId = null }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                        .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
                 ) {
                     BasicText(
                         text = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
-                        style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textSecondary),
+                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textSecondary),
                     )
                 }
             },
@@ -1970,6 +1979,7 @@ private fun DiscoverNearbyDevicesSection(
     onConnect: (DiscoverNearbyCandidate) -> Unit,
     onOpenManualIp: () -> Unit,
     title: String? = null,
+    showShortcuts: Boolean = true,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -1981,7 +1991,7 @@ private fun DiscoverNearbyDevicesSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = tokens.spacing.cardInset, vertical = 4.dp),
+                .padding(horizontal = tokens.spacing.cardInset, vertical = DiscoverMetrics.sectionHeaderPaddingV),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (title == null) {
@@ -1993,7 +2003,7 @@ private fun DiscoverNearbyDevicesSection(
                 BasicText(
                     text = title,
                     style = type.caption.copy(
-                        fontSize = 13.sp,
+                        fontSize = DiscoverMetrics.captionTextSize,
                         fontWeight = FontWeight.Medium,
                         color = tokens.colors.textSecondary,
                     ),
@@ -2005,18 +2015,18 @@ private fun DiscoverNearbyDevicesSection(
                     .clip(CircleShape)
                     .clickable(enabled = !scanning, role = Role.Button, onClick = onRescan)
                     .testTag(ConnectorsPageTags.NEARBY_RESCAN)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
                 contentAlignment = Alignment.Center,
             ) {
                 if (scanning) {
                     BasicText(
                         text = "扫描中",
-                        style = type.caption.copy(fontSize = 13.sp, color = tokens.colors.textPlaceholder),
+                        style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, color = tokens.colors.textPlaceholder),
                     )
                 } else {
                     BasicText(
                         text = "重新扫描",
-                        style = type.caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = tokens.colors.accent),
+                        style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, fontWeight = FontWeight.Medium, color = tokens.colors.accent),
                     )
                 }
             }
@@ -2026,14 +2036,14 @@ private fun DiscoverNearbyDevicesSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = inset, vertical = 14.dp),
+                        .padding(horizontal = inset, vertical = DiscoverMetrics.rowPaddingV),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
                 ) {
                     if (scanning) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(DiscoverMetrics.spinnerSize),
+                            strokeWidth = DiscoverMetrics.spinnerStroke,
                             color = tokens.colors.accent,
                         )
                     }
@@ -2048,25 +2058,26 @@ private fun DiscoverNearbyDevicesSection(
                             )
                         },
                         style = type.caption.copy(
-                            fontSize = 13.sp,
+                            fontSize = DiscoverMetrics.captionTextSize,
                             color = tokens.colors.textSecondary,
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (showShortcuts) {
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(tokens.colors.userBubble)
                             .clickable(role = Role.Button, onClick = onRescan)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = DiscoverMetrics.pillPaddingH, vertical = DiscoverMetrics.pillPaddingV),
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
                             text = UiStrings.settingsNativeText(languageId, "蓝牙", "Bluetooth"),
                             style = type.caption.copy(
-                                fontSize = 12.5.sp,
+                                fontSize = DiscoverMetrics.smallTextSize,
                                 fontWeight = FontWeight.Medium,
                                 color = tokens.colors.textPrimary,
                             ),
@@ -2079,22 +2090,23 @@ private fun DiscoverNearbyDevicesSection(
                             .background(tokens.colors.userBubble)
                             .clickable(role = Role.Button, onClick = onOpenManualIp)
                             .testTag(ConnectorsPageTags.NEARBY_MANUAL_IP)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = DiscoverMetrics.pillPaddingH, vertical = DiscoverMetrics.pillPaddingV),
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
                             text = UiStrings.settingsNativeText(languageId, "手动 IP", "Manual IP"),
                             style = type.caption.copy(
-                                fontSize = 12.5.sp,
+                                fontSize = DiscoverMetrics.smallTextSize,
                                 fontWeight = FontWeight.Medium,
                                 color = tokens.colors.textPrimary,
                             ),
                             maxLines = 1,
                         )
                     }
+                    }
                 }
             } else {
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = DiscoverMetrics.listPaddingV)) {
                     supportedCandidates.forEachIndexed { index, candidate ->
                         if (index > 0) SettingsHairline(modifier = Modifier.padding(horizontal = inset))
                         val endpoint = candidate.endpoint?.takeIf { ep ->
@@ -2105,21 +2117,21 @@ private fun DiscoverNearbyDevicesSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag(ConnectorsPageTags.NEARBY_ROW_PREFIX + candidate.id)
-                                .padding(horizontal = inset, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                .padding(horizontal = inset, vertical = DiscoverMetrics.candidateRowPaddingV),
+                            verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.candidateRowSpacing),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
                             ) {
                                 DiscoverDeviceIcon(
                                     device = discoverDeviceForCategory(candidate.category),
-                                    size = 36.dp,
+                                    size = DiscoverMetrics.candidateIconSize,
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.titleSubtitleGap),
                                 ) {
                                     BasicText(
                                         text = candidate.name,
@@ -2134,7 +2146,7 @@ private fun DiscoverNearbyDevicesSection(
                                         BasicText(
                                             text = endpoint,
                                             style = type.caption.copy(
-                                                fontSize = 12.sp,
+                                                fontSize = DiscoverMetrics.metaTextSize,
                                                 color = tokens.colors.textPlaceholder,
                                             ),
                                             maxLines = 1,
@@ -2145,7 +2157,7 @@ private fun DiscoverNearbyDevicesSection(
                                 val alreadyConnected = candidate.connectedBotId != null
                                 Box(
                                     modifier = Modifier
-                                        .height(32.dp)
+                                        .height(DiscoverMetrics.connectButtonHeight)
                                         .clip(CircleShape)
                                         .background(
                                             if (candidate.connecting || alreadyConnected) tokens.colors.userBubble
@@ -2155,11 +2167,11 @@ private fun DiscoverNearbyDevicesSection(
                                             onConnect(candidate)
                                         }
                                         .testTag(ConnectorsPageTags.NEARBY_CONNECT_PREFIX + candidate.id)
-                                        .padding(horizontal = 14.dp),
+                                        .padding(horizontal = DiscoverMetrics.buttonPaddingH),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     val pillStyle = type.caption.copy(
-                                        fontSize = 13.sp,
+                                        fontSize = DiscoverMetrics.captionTextSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (candidate.connecting) tokens.colors.textPlaceholder else tokens.colors.primaryButtonInk,
                                     )
@@ -2177,7 +2189,7 @@ private fun DiscoverNearbyDevicesSection(
                             if (!candidate.error.isNullOrBlank()) {
                                 BasicText(
                                     text = candidate.error,
-                                    style = type.caption.copy(fontSize = 12.sp, color = tokens.colors.danger),
+                                    style = type.caption.copy(fontSize = DiscoverMetrics.metaTextSize, color = tokens.colors.danger),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -2211,13 +2223,13 @@ private fun DiscoverBoundHardwareSection(
                 "Bound (${instances.size})",
             ),
             style = type.caption.copy(
-                fontSize = 13.sp,
+                fontSize = DiscoverMetrics.captionTextSize,
                 fontWeight = FontWeight.Medium,
                 color = tokens.colors.textPlaceholder,
             ),
             modifier = Modifier.padding(
                 horizontal = tokens.spacing.cardInset,
-                vertical = 4.dp,
+                vertical = DiscoverMetrics.sectionHeaderPaddingV,
             ),
         )
         SettingsGroupCard {
@@ -2227,23 +2239,23 @@ private fun DiscoverBoundHardwareSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag(ConnectorsPageTags.BOUND_ROW_PREFIX + instance.botId)
-                            .padding(horizontal = inset, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = inset, vertical = DiscoverMetrics.compactRowPaddingV),
+                        verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.boundRowSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
                         ) {
-                            DiscoverDeviceIcon(device = instance.device, size = 34.dp)
+                            DiscoverDeviceIcon(device = instance.device, size = DiscoverMetrics.boundIconSize)
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.titleSubtitleGap),
                             ) {
                                 BasicText(
                                     text = instance.displayName,
                                     style = type.body.copy(
-                                        fontSize = 15.sp,
+                                        fontSize = DiscoverMetrics.bodyTextSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = tokens.colors.textPrimary,
                                     ),
@@ -2252,11 +2264,11 @@ private fun DiscoverBoundHardwareSection(
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.statusDotGap),
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(6.dp)
+                                            .size(DiscoverMetrics.boundStatusDotSize)
                                             .clip(CircleShape)
                                             .background(if (instance.online) tokens.colors.success else amberInk),
                                     )
@@ -2275,7 +2287,7 @@ private fun DiscoverBoundHardwareSection(
                                     BasicText(
                                         text = subtitle,
                                         style = type.caption.copy(
-                                            fontSize = 12.5.sp,
+                                            fontSize = DiscoverMetrics.smallTextSize,
                                             color = tokens.colors.textSecondary,
                                         ),
                                         maxLines = 1,
@@ -2287,15 +2299,15 @@ private fun DiscoverBoundHardwareSection(
                                 BasicText(
                                     text = "删除设备",
                                     style = type.caption.copy(
-                                        fontSize = 13.sp,
+                                        fontSize = DiscoverMetrics.captionTextSize,
                                         fontWeight = FontWeight.Medium,
                                         color = tokens.colors.danger,
                                     ),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(DiscoverMetrics.chipRadius))
                                         .clickable(role = Role.Button) { onRequestDelete(instance) }
                                         .testTag(ConnectorsPageTags.BOUND_DELETE_PREFIX + instance.botId)
-                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                        .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.statusChipPaddingV),
                                 )
                             }
                         }
@@ -2303,35 +2315,35 @@ private fun DiscoverBoundHardwareSection(
                         if (instance.device == DiscoverDevice.METALIO_EINK && instance.online) {
                             Box(
                                 modifier = Modifier
-                                    .heightIn(min = 34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .heightIn(min = DiscoverMetrics.compactButtonMinHeight)
+                                    .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
                                     .background(tokens.colors.userBubble)
                                     .clickable(role = Role.Button) { onReconnect?.invoke(instance) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = DiscoverMetrics.compactButtonPaddingH, vertical = DiscoverMetrics.compactButtonPaddingV),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 BasicText(
                                     text = "断开",
-                                    style = type.caption.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.colors.textPrimary),
+                                    style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize, fontWeight = FontWeight.SemiBold, color = tokens.colors.textPrimary),
                                 )
                             }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.buttonGap),
                         ) {
                             if (!instance.online && onReconnect != null) {
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
                                         .background(tokens.colors.accent)
                                         .clickable(enabled = !instance.reconnecting, role = Role.Button) {
                                             onReconnect(instance)
                                         }
                                         .alpha(if (instance.reconnecting) 0.6f else 1f)
                                         .testTag(ConnectorsPageTags.BOUND_RECONNECT_PREFIX + instance.botId)
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        .padding(horizontal = DiscoverMetrics.compactButtonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     BasicText(
@@ -2341,7 +2353,7 @@ private fun DiscoverBoundHardwareSection(
                                             UiStrings.settingsNativeText(languageId, "重新连接", "Reconnect")
                                         },
                                         style = type.caption.copy(
-                                            fontSize = 13.5.sp,
+                                            fontSize = DiscoverMetrics.detailTextSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = Color.White,
                                         ),
@@ -2353,17 +2365,17 @@ private fun DiscoverBoundHardwareSection(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
                                         .background(if (instance.online) tokens.colors.accent else tokens.colors.userBubble)
                                         .clickable(role = Role.Button) { onOpenBot(instance) }
                                         .testTag(ConnectorsPageTags.BOUND_OPEN_BOT_PREFIX + instance.botId)
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        .padding(horizontal = DiscoverMetrics.compactButtonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     BasicText(
                                         text = UiStrings.settingsNativeText(languageId, "打开对话", "Open chat"),
                                         style = type.caption.copy(
-                                            fontSize = 13.5.sp,
+                                            fontSize = DiscoverMetrics.detailTextSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (instance.online) Color.White else tokens.colors.textPrimary,
                                         ),
@@ -2378,8 +2390,8 @@ private fun DiscoverBoundHardwareSection(
                             BasicText(
                                 text = err,
                                 style = type.caption.copy(
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 17.sp,
+                                    fontSize = DiscoverMetrics.smallTextSize,
+                                    lineHeight = DiscoverMetrics.smallLineHeight,
                                     color = tokens.colors.danger,
                                 ),
                             )
@@ -2419,7 +2431,7 @@ private fun DiscoverInlineAndroidAdbSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = tokens.spacing.cardInset, vertical = 4.dp),
+                .padding(horizontal = tokens.spacing.cardInset, vertical = DiscoverMetrics.sectionHeaderPaddingV),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SettingsSectionLabel(
@@ -2431,7 +2443,7 @@ private fun DiscoverInlineAndroidAdbSection(
                     .clip(CircleShape)
                     .clickable(enabled = canScan, role = Role.Button, onClick = onScan)
                     .testTag(ConnectorsPageTags.NEARBY_RESCAN)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
@@ -2441,7 +2453,7 @@ private fun DiscoverInlineAndroidAdbSection(
                         UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan")
                     },
                     style = type.caption.copy(
-                        fontSize = 13.sp,
+                        fontSize = DiscoverMetrics.captionTextSize,
                         fontWeight = FontWeight.Medium,
                         color = if (canScan) tokens.colors.accent else tokens.colors.textPlaceholder,
                     ),
@@ -2454,14 +2466,14 @@ private fun DiscoverInlineAndroidAdbSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = inset, vertical = 14.dp),
+                            .padding(horizontal = inset, vertical = DiscoverMetrics.rowPaddingV),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
                     ) {
                         if (facts.scanning) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(DiscoverMetrics.spinnerSize),
+                                strokeWidth = DiscoverMetrics.spinnerStroke,
                                 color = tokens.colors.accent,
                             )
                         }
@@ -2475,7 +2487,7 @@ private fun DiscoverInlineAndroidAdbSection(
                             } else {
                                 UiStrings.settingsNativeText(languageId, "未发现附近电视", "No nearby TVs found")
                             },
-                            style = type.caption.copy(fontSize = 13.sp, color = tokens.colors.textSecondary),
+                            style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, color = tokens.colors.textSecondary),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -2499,11 +2511,11 @@ private fun DiscoverInlineAndroidAdbSection(
                             .fillMaxWidth()
                             .clickable(role = Role.Button, onClick = onOpenTvMotionController)
                             .testTag(ConnectorsPageTags.DEVICE_GUIDE_SECONDARY + ".tvMotion")
-                            .padding(horizontal = inset, vertical = 14.dp),
+                            .padding(horizontal = inset, vertical = DiscoverMetrics.rowPaddingV),
                     ) {
                         BasicText(
                             text = UiStrings.settingsNativeText(languageId, "电视遥控器", "TV remote"),
-                            style = type.body.copy(fontSize = 15.sp, color = tokens.colors.accent),
+                            style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.accent),
                         )
                     }
                 }
@@ -2512,7 +2524,7 @@ private fun DiscoverInlineAndroidAdbSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(role = Role.Button, onClick = onOpenManualDialog)
-                        .padding(horizontal = inset, vertical = 14.dp),
+                        .padding(horizontal = inset, vertical = DiscoverMetrics.rowPaddingV),
                 ) {
                     BasicText(
                         text = UiStrings.settingsNativeText(
@@ -2520,7 +2532,7 @@ private fun DiscoverInlineAndroidAdbSection(
                             "手动添加电视 / ADB 地址",
                             "Add a TV / ADB address manually",
                         ),
-                        style = type.body.copy(fontSize = 15.sp, color = tokens.colors.accent),
+                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.accent),
                     )
                 }
             }
@@ -2545,21 +2557,21 @@ private fun InlineAdbCandidateRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = inset, vertical = 12.dp),
+            .padding(horizontal = inset, vertical = DiscoverMetrics.compactRowPaddingV),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.textLineGap)) {
             BasicText(
                 text = candidate.displayName,
-                style = type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = tokens.colors.textPrimary),
+                style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, fontWeight = FontWeight.Medium, color = tokens.colors.textPrimary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (showEndpoint) {
                 BasicText(
                     text = endpoint,
-                    style = type.caption.copy(fontSize = 12.sp, color = tokens.colors.textSecondary),
+                    style = type.caption.copy(fontSize = DiscoverMetrics.metaTextSize, color = tokens.colors.textSecondary),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -2584,7 +2596,7 @@ private fun InlineAdbCandidateRow(
                 }
                 BasicText(
                     text = phaseText,
-                    style = type.caption.copy(fontSize = 12.sp, lineHeight = 17.sp, color = phaseColor),
+                    style = type.caption.copy(fontSize = DiscoverMetrics.metaTextSize, lineHeight = DiscoverMetrics.smallLineHeight, color = phaseColor),
                 )
             }
         }
@@ -2595,13 +2607,13 @@ private fun InlineAdbCandidateRow(
                         .clip(CircleShape)
                         .background(tokens.colors.danger.copy(alpha = 0.12f))
                         .clickable(role = Role.Button, onClick = onCancelConnection)
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.smallButtonPaddingV),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(
                         text = com.phonedsh.ui.i18n.pdshText("取消", "Cancel"),
                         style = type.caption.copy(
-                            fontSize = 13.sp,
+                            fontSize = DiscoverMetrics.captionTextSize,
                             fontWeight = FontWeight.SemiBold,
                             color = tokens.colors.danger,
                         ),
@@ -2614,13 +2626,13 @@ private fun InlineAdbCandidateRow(
                         .background(tokens.colors.accent.copy(alpha = if (canConnect) 0.14f else 0.06f))
                         .clickable(enabled = canConnect, role = Role.Button, onClick = onConnect)
                         .alpha(if (canConnect) 1f else 0.45f)
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.smallButtonPaddingV),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(
                         text = com.phonedsh.ui.i18n.pdshText("连接", "Connect"),
                         style = type.caption.copy(
-                            fontSize = 13.sp,
+                            fontSize = DiscoverMetrics.captionTextSize,
                             fontWeight = FontWeight.SemiBold,
                             color = tokens.colors.accent,
                         ),
@@ -2664,11 +2676,11 @@ private fun ManualAndroidAdbDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .clip(RoundedCornerShape(topStart = DiscoverMetrics.sheetRadius, topEnd = DiscoverMetrics.sheetRadius))
                     .background(tokens.colors.surface)
                     .clickable(enabled = false) {}
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = DiscoverMetrics.dialogPaddingH, vertical = DiscoverMetrics.dialogPaddingV),
+                verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.dialogSpacing),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2677,7 +2689,7 @@ private fun ManualAndroidAdbDialog(
                     BasicText(
                         text = UiStrings.settingsNativeText(languageId, "手动添加 Android ADB", "Manual Android ADB"),
                         style = type.body.copy(
-                            fontSize = 17.sp,
+                            fontSize = DiscoverMetrics.dialogTitleTextSize,
                             fontWeight = FontWeight.SemiBold,
                             color = tokens.colors.textPrimary,
                         ),
@@ -2685,10 +2697,10 @@ private fun ManualAndroidAdbDialog(
                     )
                     BasicText(
                         text = UiStrings.settingsNativeText(languageId, "关闭", "Close"),
-                        style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textSecondary),
+                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textSecondary),
                         modifier = Modifier
                             .clickable(role = Role.Button, onClick = onDismiss)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .padding(horizontal = DiscoverMetrics.closeButtonPaddingH, vertical = DiscoverMetrics.closeButtonPaddingV),
                     )
                 }
 
@@ -2702,7 +2714,7 @@ private fun ManualAndroidAdbDialog(
                             "允许控制 Android",
                             "Allow controlling Android",
                         ),
-                        style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPrimary),
+                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textPrimary),
                         modifier = Modifier.weight(1f),
                     )
                     Switch(
@@ -2720,14 +2732,14 @@ private fun ManualAndroidAdbDialog(
                     value = host,
                     onValueChange = { host = it },
                     singleLine = true,
-                    textStyle = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPrimary),
+                    textStyle = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textPrimary),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     cursorBrush = SolidColor(tokens.colors.accent),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(DiscoverMetrics.fieldRadius))
                         .background(fieldBg)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = DiscoverMetrics.fieldPaddingH, vertical = DiscoverMetrics.fieldPaddingV),
                     decorationBox = { inner ->
                         if (host.isEmpty()) {
                             BasicText(
@@ -2736,7 +2748,7 @@ private fun ManualAndroidAdbDialog(
                                     "Android IP 地址或主机名（如 192.0.2.25）",
                                     "Android IP address or hostname (e.g. 192.0.2.25)",
                                 ),
-                                style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPlaceholder),
+                                style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textPlaceholder),
                             )
                         }
                         inner()
@@ -2747,14 +2759,14 @@ private fun ManualAndroidAdbDialog(
                     value = port,
                     onValueChange = { port = it },
                     singleLine = true,
-                    textStyle = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPrimary),
+                    textStyle = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textPrimary),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     cursorBrush = SolidColor(tokens.colors.accent),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(DiscoverMetrics.fieldRadius))
                         .background(fieldBg)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = DiscoverMetrics.fieldPaddingH, vertical = DiscoverMetrics.fieldPaddingV),
                     decorationBox = { inner ->
                         if (port.isEmpty()) {
                             BasicText(
@@ -2763,7 +2775,7 @@ private fun ManualAndroidAdbDialog(
                                     "ADB 端口（默认 5555）",
                                     "ADB port (default 5555)",
                                 ),
-                                style = type.body.copy(fontSize = 15.sp, color = tokens.colors.textPlaceholder),
+                                style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textPlaceholder),
                             )
                         }
                         inner()
@@ -2774,8 +2786,8 @@ private fun ManualAndroidAdbDialog(
                     BasicText(
                         text = facts.status,
                         style = type.caption.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
+                            fontSize = DiscoverMetrics.captionTextSize,
+                            lineHeight = DiscoverMetrics.detailLineHeight,
                             color = if (facts.failed) tokens.colors.danger else tokens.colors.textSecondary,
                         ),
                     )
@@ -2783,22 +2795,22 @@ private fun ManualAndroidAdbDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.dialogButtonGap),
                 ) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(DiscoverMetrics.largeButtonRadius))
                             .background(tokens.colors.accent.copy(alpha = if (canMutate) 0.14f else 0.06f))
                             .clickable(enabled = canMutate, role = Role.Button) { onSave(draft) }
                             .alpha(if (canMutate) 1f else 0.45f)
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = DiscoverMetrics.largeButtonPaddingV),
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
                             text = UiStrings.SAVE,
                             style = type.body.copy(
-                                fontSize = 15.sp,
+                                fontSize = DiscoverMetrics.bodyTextSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = tokens.colors.accent,
                             ),
@@ -2807,16 +2819,16 @@ private fun ManualAndroidAdbDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(DiscoverMetrics.largeButtonRadius))
                             .background(if (canCheck) tokens.colors.accent else tokens.colors.accent.copy(alpha = 0.25f))
                             .clickable(enabled = canCheck, role = Role.Button) { onCheck(draft) }
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = DiscoverMetrics.largeButtonPaddingV),
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
                             text = UiStrings.settingsNativeText(languageId, "测试连接", "Test connection"),
                             style = type.body.copy(
-                                fontSize = 15.sp,
+                                fontSize = DiscoverMetrics.bodyTextSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
                             ),
@@ -2828,10 +2840,10 @@ private fun ManualAndroidAdbDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(DiscoverMetrics.largeButtonRadius))
                             .background(tokens.colors.danger.copy(alpha = 0.12f))
                             .clickable(role = Role.Button, onClick = onCancel)
-                            .padding(vertical = 11.dp),
+                            .padding(vertical = DiscoverMetrics.tertiaryButtonPaddingV),
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
@@ -2841,7 +2853,7 @@ private fun ManualAndroidAdbDialog(
                                 "Stop the current Android operation",
                             ),
                             style = type.body.copy(
-                                fontSize = 14.sp,
+                                fontSize = DiscoverMetrics.tertiaryButtonTextSize,
                                 fontWeight = FontWeight.Medium,
                                 color = tokens.colors.danger,
                             ),
@@ -2864,18 +2876,18 @@ private fun DiscoverSecondaryAction(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = DiscoverMetrics.secondaryActionMinHeight)
+            .clip(RoundedCornerShape(DiscoverMetrics.largeButtonRadius))
             .background(tokens.colors.userBubble)
             .clickable(role = Role.Button, onClick = onClick)
             .testTag(tag)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = DiscoverMetrics.secondaryActionPaddingH, vertical = DiscoverMetrics.secondaryActionPaddingV),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
             text = label,
             style = type.body.copy(
-                fontSize = 14.5.sp,
+                fontSize = DiscoverMetrics.rowTitleTextSize,
                 fontWeight = FontWeight.Medium,
                 color = tokens.colors.textPrimary,
             ),
@@ -2894,18 +2906,18 @@ private fun DiscoverGuideStepsList(device: DiscoverDevice, languageId: String?) 
             .fillMaxWidth()
             .padding(
                 horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
-                vertical = 14.dp,
+                vertical = DiscoverMetrics.rowPaddingV,
             ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.stepsSpacing),
     ) {
         device.guideSteps(languageId).forEach { step ->
             Row(
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(DiscoverMetrics.stepBadgeSize)
                         .clip(CircleShape)
                         .background(device.accentColor),
                     contentAlignment = Alignment.Center,
@@ -2913,7 +2925,7 @@ private fun DiscoverGuideStepsList(device: DiscoverDevice, languageId: String?) 
                     BasicText(
                         text = step.number.toString(),
                         style = type.caption.copy(
-                            fontSize = 13.sp,
+                            fontSize = DiscoverMetrics.captionTextSize,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                         ),
@@ -2921,21 +2933,21 @@ private fun DiscoverGuideStepsList(device: DiscoverDevice, languageId: String?) 
                 }
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.textLineGap),
                 ) {
                     BasicText(
                         text = step.title,
                         style = type.body.copy(
-                            fontSize = 15.sp,
+                            fontSize = DiscoverMetrics.bodyTextSize,
                             fontWeight = FontWeight.SemiBold,
                             color = tokens.colors.textPrimary,
                         ),
                     )
-                    BasicText(
+                    if (!device.isMetalio) BasicText(
                         text = step.detail,
                         style = type.caption.copy(
-                            fontSize = 13.5.sp,
-                            lineHeight = 19.sp,
+                            fontSize = DiscoverMetrics.detailTextSize,
+                            lineHeight = DiscoverMetrics.detailLineHeight,
                             color = tokens.colors.textSecondary,
                         ),
                     )
@@ -2954,27 +2966,27 @@ private fun DiscoverGuideTipsList(device: DiscoverDevice, languageId: String?) {
             .fillMaxWidth()
             .padding(
                 horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
-                vertical = 14.dp,
+                vertical = DiscoverMetrics.rowPaddingV,
             ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
     ) {
         device.tips(languageId).forEach { tip ->
             Row(
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
             ) {
                 PdshIconView(
                     icon = PdshIcon.INFO,
-                    size = 16.dp,
+                    size = DiscoverMetrics.tipIconSize,
                     tint = Color(0xFFE67D2E),
                     contentDescription = null,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = DiscoverMetrics.tipIconTop),
                 )
                 BasicText(
                     text = tip,
                     style = type.caption.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 19.sp,
+                        fontSize = DiscoverMetrics.detailTextSize,
+                        lineHeight = DiscoverMetrics.detailLineHeight,
                         color = tokens.colors.textSecondary,
                     ),
                 )

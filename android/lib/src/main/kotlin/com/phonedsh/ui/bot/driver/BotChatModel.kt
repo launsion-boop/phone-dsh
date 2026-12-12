@@ -40,6 +40,7 @@ import com.phonedsh.ui.bot.state.BotTimers
 import com.phonedsh.ui.bot.state.BotTranscriptState
 import com.phonedsh.ui.bot.state.BotUiContext
 import com.phonedsh.ui.bot.state.BotUiState
+import com.phonedsh.ui.bot.state.BotRowDerivation
 import com.phonedsh.ui.bot.state.BotUiStateDerivation
 import com.phonedsh.ui.bot.state.BotUiStateInput
 import com.phonedsh.ui.bot.state.BotUICardContent
@@ -326,13 +327,13 @@ public class BotChatModel(
     private val lineState: BotActivityLineState = BotActivityLineState()
     private var lastLoggedActivityKey: String = ""
     private var activeLiveSetStatus: String? = null
-    private var derivedCache: BotUiState? = null
+    private var rowDerivationCache: BotRowDerivation? = null
     private var derivedCacheKey: DerivedCacheKey? = null
     private val cancelledTurnIDs: MutableSet<String> = mutableSetOf()
     private val endedTurnIDs: MutableSet<String> = mutableSetOf()
 
     /**
-     * Cache key for one [BotUiState] derivation. Every member is either an
+     * Cache key for one [BotRowDerivation]. Every member is either an
      * identity-stable reference (replaced only when the underlying list/map is
      * rebuilt) or a value that changes exactly when the derived rows can.
      */
@@ -946,14 +947,15 @@ public class BotChatModel(
             checklistProgress = checklist,
             inputFollowingCount = context.followingCount,
         )
-        val derived = if (derivedCacheKey == cacheKey) {
-            derivedCache
-        } else {
-            BotUiStateDerivation.derive(input).also {
-                derivedCache = it
-                derivedCacheKey = cacheKey
-            }
-        } ?: BotUiStateDerivation.derive(input)
+        // Only the row half is cached: the header, activity line, fish state and
+        // drawer status read the problem text, presentations and clock, so they
+        // are derived fresh for every snapshot.
+        val cachedRows = rowDerivationCache?.takeIf { derivedCacheKey == cacheKey }
+        val rowDerivation = cachedRows ?: BotUiStateDerivation.deriveRows(input).also {
+            rowDerivationCache = it
+            derivedCacheKey = cacheKey
+        }
+        val derived = BotUiStateDerivation.derive(input, rowDerivation)
         lineState.receive(derived.header.line, now)
         val hasLiveText = live?.buffer?.isNotEmpty() == true || pendingDelta.isNotEmpty()
         val activityKey = "${derived.header.line?.status}|${derived.header.line?.category}|" +

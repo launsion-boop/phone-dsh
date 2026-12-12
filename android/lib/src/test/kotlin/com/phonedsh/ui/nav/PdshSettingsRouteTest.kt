@@ -94,8 +94,10 @@ class PdshSettingsRouteTest {
                 SettingsDestination.SSH, // PdshRoute.Ssh
                 SettingsDestination.GITHUB_AGENT, // PdshRoute.GitHubAgent
                 SettingsDestination.BLUETOOTH, // PdshRoute.Bluetooth
+                SettingsDestination.DEVICES, // PdshRoute.Discover
                 SettingsDestination.ANDROID_ADB, // PdshRoute.AndroidAdb
                 SettingsDestination.TONO_ACCOUNT, // PdshRoute.TonoAccount
+                SettingsDestination.WALLET_TOPUP, // PdshRoute.WalletTopup
                 SettingsDestination.WEB_SEARCH,
                 SettingsDestination.EGRESS,
                 SettingsDestination.PLUGIN_CONFIGURATION,

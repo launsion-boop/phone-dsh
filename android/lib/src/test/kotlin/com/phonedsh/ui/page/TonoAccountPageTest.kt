@@ -87,8 +87,9 @@ class TonoAccountPageTest {
             onSetCloudTasks = { asked += it },
         )
 
-        scrollTo(footer)
+        // 当前账号 heads the list; the top-up packages sit between it and the footer.
         compose.onNodeWithText("当前账号").assertExists()
+        scrollTo(footer)
         compose.onNodeWithText("云端任务").assertExists()
         compose.onNodeWithText("已开启").assertExists()
         compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_TOGGLE).assertIsOn().performClick()
@@ -110,7 +111,7 @@ class TonoAccountPageTest {
     @Test
     fun `english mode renders localized CTA buttons and default cloud tasks status when signed out`() {
         show(TonoAccountFacts(available = true, codeSent = true), languageId = "en")
-        compose.onNodeWithText("Tono Account").assertExists()
+        compose.onNodeWithText("Account & usage").assertExists()
         compose.onNodeWithText("Phone Sign-In").assertExists()
         compose.onNodeWithText("Get Code").assertExists()
         compose.onNodeWithText("Sign In").assertExists()

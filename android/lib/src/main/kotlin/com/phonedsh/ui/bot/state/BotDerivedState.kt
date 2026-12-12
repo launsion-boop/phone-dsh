@@ -281,6 +281,17 @@ public data class BotUiStateInput(
     public val drawer: BotDrawerState = BotDrawerState(),
 )
 
+/** The row-dependent half of [BotUiStateDerivation.derive]; see [BotUiStateDerivation.deriveRows]. */
+public class BotRowDerivation internal constructor(
+    internal val visible: List<BotRow>,
+    internal val display: List<BotRow>,
+    internal val muted: List<String>,
+    internal val settlements: List<BotRowSettlement>,
+    internal val pending: Int,
+    internal val attention: Int,
+    internal val following: Int,
+)
+
 /** The complete derived view state of one Bot chat page snapshot. */
 public data class BotUiState(
     public val visibleRowIDs: List<String>,
@@ -786,8 +797,14 @@ public object BotUiStateDerivation {
         return "${date.monthValue}月${date.dayOfMonth}日"
     }
 
-    /** Derives the complete state; the only entry point pages need. */
-    public fun derive(input: BotUiStateInput): BotUiState {
+    /**
+     * The row-dependent part of [derive]: visibility, display order, muting,
+     * settlements and counts. It reads only `rows`, `live`, the action-state
+     * maps, `checklistProgress` and `context.followingCount`, so a caller may
+     * reuse one result while none of those change. Everything that reads the
+     * clock, the problem text or the presentations stays in [derive].
+     */
+    public fun deriveRows(input: BotUiStateInput): BotRowDerivation {
         val visible = visibleRows(input.rows)
         val display = displayRows(visible, input.live)
         val muted = BotMutedCards.ids(visible, input.actionStates, input.checklistProgress)
@@ -807,6 +824,18 @@ public object BotUiStateDerivation {
             visible, input.actionStates, input.checklistProgress, muted,
             input.dismissedCardIDs, input.autoDeclinedApprovalIDs, input.answeredOptionIDs)
         val following = BotCounts.following(visible, input.context.followingCount)
+        return BotRowDerivation(visible, display, muted, settlements, pending, attention, following)
+    }
+
+    /** Derives the complete state; the only entry point pages need. */
+    public fun derive(input: BotUiStateInput, rows: BotRowDerivation = deriveRows(input)): BotUiState {
+        val visible = rows.visible
+        val display = rows.display
+        val muted = rows.muted
+        val settlements = rows.settlements
+        val pending = rows.pending
+        val attention = rows.attention
+        val following = rows.following
         val turnActive = showsActivityLine(input)
         val line = lineActivity(input, pending)
         val fishState = BotFishProjection.resolve(

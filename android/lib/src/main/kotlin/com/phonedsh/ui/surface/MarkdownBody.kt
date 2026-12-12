@@ -356,48 +356,41 @@ private fun MarkdownBlockView(
             }
         }
 
-        is MarkdownBlock.Quote -> {
-            val quoteShape = RoundedCornerShape(
-                topStart = 2.dp,
-                bottomStart = 2.dp,
-                topEnd = 8.dp,
-                bottomEnd = 8.dp,
-            )
-            val barColor = tokens.colors.secondary.copy(alpha = 0.45f)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(quoteShape)
-                    .background(tokens.colors.code)
-                    .drawBehind {
-                        val width = 3.dp.toPx()
-                        drawRoundRect(
-                            color = barColor,
-                            topLeft = Offset.Zero,
-                            size = Size(width, size.height),
-                            cornerRadius = CornerRadius(width / 2f, width / 2f),
-                        )
-                    }
-                    .padding(
-                        start = if (variant == MarkdownVariant.COMPACT) 10.dp else 13.dp,
-                        end = if (variant == MarkdownVariant.COMPACT) 8.dp else 10.dp,
-                        top = if (variant == MarkdownVariant.COMPACT) 4.dp else 8.dp,
-                        bottom = if (variant == MarkdownVariant.COMPACT) 4.dp else 8.dp,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(
-                    if (variant == MarkdownVariant.COMPACT) 4.dp else 6.dp,
-                ),
-            ) {
-                block.blocks.forEach { child ->
-                    MarkdownBlockView(
-                        block = child,
-                        onOpenFile = onOpenFile,
-                        onOpenResource = onOpenResource,
-                        variant = variant,
-                        imageSource = imageSource,
-                        listDepth = listDepth,
+        // Parity with iOS NativeMarkdownBody.swift:91-101: a leading inset and a
+        // 2 pt bar per level, nothing else, so deeply nested quotes (capped at
+        // MAX_MARKDOWN_BLOCK_DEPTH) still leave room for their text.
+        is MarkdownBlock.Quote -> Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    val width = ChatMetrics.MARKDOWN_QUOTE_BAR_WIDTH_PT.dp.toPx()
+                    drawRect(
+                        color = tokens.colors.caption,
+                        size = Size(width, size.height),
+                        topLeft = Offset.Zero,
                     )
                 }
+                .padding(
+                    start = if (variant == MarkdownVariant.COMPACT) {
+                        ChatMetrics.MARKDOWN_QUOTE_COMPACT_INSET_PT.dp
+                    } else {
+                        ChatMetrics.MARKDOWN_QUOTE_INSET_PT.dp
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(
+                if (variant == MarkdownVariant.COMPACT) ChatMetrics.MARKDOWN_QUOTE_COMPACT_CHILD_GAP_PT.dp
+                else ChatMetrics.MARKDOWN_QUOTE_CHILD_GAP_PT.dp,
+            ),
+        ) {
+            block.blocks.forEach { child ->
+                MarkdownBlockView(
+                    block = child,
+                    onOpenFile = onOpenFile,
+                    onOpenResource = onOpenResource,
+                    variant = variant,
+                    imageSource = imageSource,
+                    listDepth = listDepth,
+                )
             }
         }
 

@@ -55,6 +55,8 @@ class HardwareAvatarTest {
             HardwareAvatarBrand.ESPRESSIF,
             HardwareAvatarSpec.forDevice("ESP32-S3 DevKit").brand,
         )
+        assertEquals(HardwareAvatarBrand.MONOGRAM, HardwareAvatarSpec.forDevice("Metalio E-Ink").brand)
+        assertEquals("M", HardwareAvatarSpec.forDevice("Metalio E-Ink").monogram)
         assertEquals(
             HardwareAvatarBrand.DEFAULT_DEVICE,
             HardwareAvatarSpec.forDevice("").brand,
