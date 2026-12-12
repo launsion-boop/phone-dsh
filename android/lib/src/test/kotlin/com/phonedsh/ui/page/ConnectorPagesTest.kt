@@ -289,9 +289,11 @@ class ConnectorPagesTest {
         }
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "xiaozhi_link").assertIsDisplayed()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "bluetooth_peripherals").assertIsDisplayed()
-        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "xiaozhi_link").performClick()
+        // iOS: a single-instance page (Bluetooth) has the setup button; a 1-unit-1-Bot
+        // page (XiaoZhi) connects from its nearby rows and has none.
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "bluetooth_peripherals").performClick()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_ROOT).assertIsDisplayed()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY).performClick()
-        assertEquals(listOf(DiscoverDevice.XIAOZHI_LINK), openedDevices)
+        assertEquals(listOf(DiscoverDevice.BLUETOOTH_PERIPHERALS), openedDevices)
     }
 }

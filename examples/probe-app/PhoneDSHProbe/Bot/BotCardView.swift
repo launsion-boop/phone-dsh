@@ -159,7 +159,8 @@ private struct BotChoiceCardView: View {
             model.answer(row: row, optionID: choice.id)
         } label: {
             BotCardRow(label: choice.label, detail: isSteps ? nil : choice.description,
-                       labelInk: choice.danger ? NativeParityTokens.error : HomeSpec.textPrimary) {
+                       labelInk: choice.danger ? NativeParityTokens.error : HomeSpec.textPrimary,
+                       singleLineLabel: isSteps) {
                 EmptyView()
             } trailing: {
                 if choice.recommended { BotCardTag(text: "建议", tone: .choice) }

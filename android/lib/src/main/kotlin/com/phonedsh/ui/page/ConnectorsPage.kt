@@ -540,6 +540,11 @@ public object ConnectorsPageTags {
     public const val DEVICE_GUIDE_SECONDARY: String = "pdsh.connectors.deviceGuide.secondary"
     public const val DEVICE_GUIDE_TOGGLE: String = "pdsh.connectors.deviceGuide.toggle"
     public const val DEVICE_GUIDE_DELETE: String = "pdsh.connectors.deviceGuide.delete"
+    public const val NEARBY_BLUETOOTH: String = "pdsh.connectors.nearby.bluetooth"
+    public const val BOUND_DISCONNECT_PREFIX: String = "pdsh.connectors.bound.disconnect."
+    public const val BOUND_TV_REMOTE_PREFIX: String = "pdsh.connectors.bound.tvRemote."
+    public const val METALIO_PAIRING: String = "pdsh.connectors.metalio.pairing"
+    public const val METALIO_PAIRING_CANCEL: String = "pdsh.connectors.metalio.pairingCancel"
 }
 
 /**
@@ -600,6 +605,15 @@ public fun ConnectorsPage(
     onCancelMetalioPairing: (() -> Unit)? = null,
     androidAdbActions: AndroidAdbInlineActions? = null,
     onOpenTvMotionController: (() -> Unit)? = null,
+    /** Metalio 断开: drop the live session, keep the saved host (iOS `disconnect(clearingSavedHost: false)`). */
+    onDisconnectBoundUnit: ((BoundHardwareInstance) -> Unit)? = null,
+    /**
+     * Metalio category page 配对连接: start the on-device 允许 pairing inline
+     * (iOS `startLanPairing`). `null` falls back to [onConnectNearby].
+     */
+    onPairMetalioNearby: ((DiscoverNearbyCandidate) -> Unit)? = null,
+    /** 删除设备 on a single-instance page (iOS: Computer unpair). `null` hides the button. */
+    onDeleteDevice: ((DiscoverDevice) -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
@@ -623,9 +637,14 @@ public fun ConnectorsPage(
             nearbyCandidates = nearbyCandidates,
             nearbyScanning = nearbyScanning,
             onNearbyRescan = onNearbyRescan,
-            onConnectNearby = onConnectNearby,
-            onOpenManualIp = onOpenManualIp ?: { onOpenDevice(selectedDevice) },
+            onConnectNearby = if (selectedDevice.isMetalio && onPairMetalioNearby != null) {
+                onPairMetalioNearby
+            } else {
+                onConnectNearby
+            },
             boundUnits = boundUnits.filter { it.device == selectedDevice },
+            onDisconnectBoundUnit = onDisconnectBoundUnit,
+            onDeleteDevice = onDeleteDevice?.let { delete -> { delete(selectedDevice) } },
             onOpenBoundBot = onOpenBoundBot,
             onReconnectBoundUnit = onReconnectBoundUnit,
             onDeleteBoundUnit = onDeleteBoundUnit,
@@ -695,9 +714,10 @@ public fun ConnectorsPage(
                         deviceStatus = deviceStatus,
                         onRescan = { onNearbyRescan?.invoke() },
                         onConnect = { candidate -> onConnectNearby?.invoke(candidate) },
-                        onOpenManualIp = {
-                            onOpenManualIp?.invoke() ?: onOpenDevice(DiscoverDevice.ANDROID_TV)
-                        },
+                        // iOS empty-state chips open the matching device page in 发现,
+                        // not a scan or a settings route.
+                        onOpenBluetooth = { selectedDeviceName = DiscoverDevice.BLUETOOTH_PERIPHERALS.name },
+                        onOpenManualIp = { selectedDeviceName = DiscoverDevice.ANDROID_TV.name },
                     )
                 }
                 if (toAdd.isNotEmpty()) {
@@ -879,11 +899,11 @@ private fun deviceBadge(
     languageId: String?,
 ): DeviceStatusBadge = when (device) {
     DiscoverDevice.XIAOZHI_LINK -> when {
-        status.xiaozhiConnected ->
+        status.xiaozhiConnected || status.xiaozhiVoiceArmed ->
             DeviceStatusBadge(true, UiStrings.settingsNativeText(languageId, "已连接", "Connected"))
         status.xiaozhiBoundCount > 1 ->
             DeviceStatusBadge(false, UiStrings.settingsNativeText(languageId, "已绑 ${status.xiaozhiBoundCount} 台", "${status.xiaozhiBoundCount} bound"))
-        status.xiaozhiBotBound ->
+        status.xiaozhiBotBound || status.xiaozhiBoundCount == 1 ->
             DeviceStatusBadge(false, UiStrings.settingsNativeText(languageId, "已配对 · 离线", "Paired · Offline"))
         else -> DeviceStatusBadge(false, UiStrings.settingsNativeText(languageId, "去接入", "Set up"))
     }
@@ -1063,6 +1083,79 @@ internal fun connectorStatusBadge(
     }
 }
 
+/** iOS `DiscoverConnectionPhase` for the single-instance kinds (Bluetooth, Computer, SSH). */
+internal enum class DiscoverConnectionPhase { CONNECTED, PAIRED_OFFLINE, UNPAIRED }
+
+/** iOS `connectionPhase`: what a single-instance device page shows. Multi-hardware kinds are always [DiscoverConnectionPhase.UNPAIRED]. */
+internal fun discoverConnectionPhase(
+    device: DiscoverDevice,
+    status: DiscoverDeviceStatusSummary,
+): DiscoverConnectionPhase = when (device) {
+    DiscoverDevice.COMPUTER -> when (resolveComputerPeer(status)?.second) {
+        null -> DiscoverConnectionPhase.UNPAIRED
+        true -> DiscoverConnectionPhase.CONNECTED
+        false -> DiscoverConnectionPhase.PAIRED_OFFLINE
+    }
+    DiscoverDevice.BLUETOOTH_PERIPHERALS ->
+        if (status.connectedBluetooth.isNotEmpty()) DiscoverConnectionPhase.CONNECTED else DiscoverConnectionPhase.UNPAIRED
+    DiscoverDevice.SSH_HOST ->
+        if (status.sshConnections.isNotEmpty()) DiscoverConnectionPhase.CONNECTED else DiscoverConnectionPhase.UNPAIRED
+    else -> DiscoverConnectionPhase.UNPAIRED
+}
+
+/** iOS hero button title per phase (`legacyConnectedPrimaryLabel` / 重新连接 / `primaryActionTitle`). */
+internal fun discoverPrimaryLabel(
+    device: DiscoverDevice,
+    phase: DiscoverConnectionPhase,
+    languageId: String?,
+): String = when (phase) {
+    DiscoverConnectionPhase.PAIRED_OFFLINE -> UiStrings.settingsNativeText(languageId, "重新连接", "Reconnect")
+    DiscoverConnectionPhase.UNPAIRED -> device.primaryActionTitle(languageId)
+    DiscoverConnectionPhase.CONNECTED -> when (device) {
+        DiscoverDevice.COMPUTER -> UiStrings.settingsNativeText(languageId, "管理已连接的电脑", "Manage connected computer")
+        DiscoverDevice.SSH_HOST -> UiStrings.settingsNativeText(languageId, "管理 SSH 主机", "Manage SSH hosts")
+        DiscoverDevice.BLUETOOTH_PERIPHERALS -> UiStrings.settingsNativeText(languageId, "管理已连接设备", "Manage connected devices")
+        else -> device.primaryActionTitle(languageId)
+    }
+}
+
+/**
+ * The footer row of a multi-hardware page (iOS `compactMultiHardwareFooterSection`):
+ * Metalio 手动输入地址, TV 手动输入 IP / 端口, XiaoZhi 蓝牙与控制设置 once a unit is bound.
+ */
+internal fun multiHardwareFooterLabel(
+    device: DiscoverDevice,
+    hasBoundUnits: Boolean,
+    languageId: String?,
+): String? = when (device) {
+    DiscoverDevice.METALIO_EINK -> UiStrings.settingsNativeText(languageId, "手动输入地址", "Enter address manually")
+    DiscoverDevice.ANDROID_TV -> UiStrings.settingsNativeText(languageId, "手动输入 IP / 端口", "Enter IP / port manually")
+    DiscoverDevice.XIAOZHI_LINK -> if (hasBoundUnits) {
+        UiStrings.settingsNativeText(languageId, "蓝牙与控制设置", "Bluetooth & device controls")
+    } else {
+        null
+    }
+    else -> null
+}
+
+/**
+ * Projects bound hardware units into the hub's status summary, so a kind whose
+ * Bot is bound counts as 我的设备 exactly as iOS `isSetUp` does.
+ */
+public fun DiscoverDeviceStatusSummary.withBoundUnits(units: List<BoundHardwareInstance>): DiscoverDeviceStatusSummary {
+    fun of(device: DiscoverDevice) = units.filter { it.device == device }
+    val xiaozhi = of(DiscoverDevice.XIAOZHI_LINK)
+    val metalio = of(DiscoverDevice.METALIO_EINK)
+    val tv = of(DiscoverDevice.ANDROID_TV)
+    return copy(
+        xiaozhiBoundCount = xiaozhi.size,
+        xiaozhiBotBound = xiaozhiBotBound || xiaozhi.isNotEmpty(),
+        metalioBoundCount = metalio.size,
+        metalioOnline = metalioOnline || metalio.any { it.online },
+        androidTvBoundCount = tv.size,
+    )
+}
+
 @Composable
 private fun DiscoverDeviceGuideView(
     device: DiscoverDevice,
@@ -1075,33 +1168,36 @@ private fun DiscoverDeviceGuideView(
     nearbyScanning: Boolean = false,
     onNearbyRescan: (() -> Unit)? = null,
     onConnectNearby: ((DiscoverNearbyCandidate) -> Unit)? = null,
-    onOpenManualIp: (() -> Unit)? = null,
     boundUnits: List<BoundHardwareInstance> = emptyList(),
     onOpenBoundBot: ((BoundHardwareInstance) -> Unit)? = null,
     onReconnectBoundUnit: ((BoundHardwareInstance) -> Unit)? = null,
     onDeleteBoundUnit: ((BoundHardwareInstance) -> Unit)? = null,
+    onDisconnectBoundUnit: ((BoundHardwareInstance) -> Unit)? = null,
     onSecondaryAction: (() -> Unit)? = null,
     metalioPairingStatus: String? = null,
     onCancelMetalioPairing: (() -> Unit)? = null,
     androidAdbActions: AndroidAdbInlineActions? = null,
     onOpenTvMotionController: (() -> Unit)? = null,
+    onDeleteDevice: (() -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     val multiHardware = device.isMultiHardwareCategory
-    // The Android TV device page scans and connects inline (`D-22`) instead of
-    // sending the user to the standalone ADB settings page.
+    // The Android TV device page scans and connects inline (`D-22`), like iOS's
+    // category scan, instead of sending the user to the standalone ADB page.
     val inlineAdb = device == DiscoverDevice.ANDROID_TV && androidAdbActions != null
     val adbFacts = deviceStatus.androidAdb
-    val badge = guideLiveSummary(device, deviceStatus, languageId)
+    val phase = discoverConnectionPhase(device, deviceStatus)
     val statusRows = if (multiHardware) emptyList() else deviceStatusRows(device, deviceStatus, languageId)
-    var guideExpanded by rememberSaveable(device.name) { mutableStateOf(!multiHardware || device.isMetalio) }
+    // iOS: the guide is a collapsed disclosure except on an unpaired single-instance page.
+    var guideExpanded by rememberSaveable(device.name) { mutableStateOf(false) }
     var pendingDeleteBotId by rememberSaveable(device.name) { mutableStateOf<String?>(null) }
+    var showDeleteDeviceConfirm by rememberSaveable(device.name) { mutableStateOf(false) }
     var showManualAdbDialog by rememberSaveable(device.name) { mutableStateOf(false) }
     var hasAutoScannedAdb by rememberSaveable(device.name) { mutableStateOf(false) }
     LaunchedEffect(inlineAdb, adbFacts.available) {
-        // One automatic scan when the TV page opens with nothing discovered yet;
-        // the explicit 重新扫描 row stays available afterwards.
+        // One automatic scan when the TV page opens with nothing discovered yet
+        // (iOS scans on appear); 重新扫描 stays available afterwards.
         if (inlineAdb && !hasAutoScannedAdb && adbFacts.available &&
             adbFacts.candidates.isEmpty() && !adbFacts.scanning
         ) {
@@ -1110,6 +1206,12 @@ private fun DiscoverDeviceGuideView(
         }
     }
     val pendingDelete = pendingDeleteBotId?.let { id -> boundUnits.firstOrNull { it.botId == id } }
+    val footerLabel = multiHardwareFooterLabel(device, boundUnits.isNotEmpty(), languageId)
+    val footerAction: (() -> Unit)? = when {
+        footerLabel == null -> null
+        inlineAdb -> ({ showManualAdbDialog = true })
+        else -> onSecondaryAction
+    }
 
     Column(
         modifier = modifier
@@ -1133,6 +1235,7 @@ private fun DiscoverDeviceGuideView(
             verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
         ) {
             if (multiHardware) {
+                // iOS `multiHardwareSections`: 已绑定 → 正在配对 → 附近的设备 → footer.
                 if (boundUnits.isNotEmpty()) {
                     item(key = "bound") {
                         DiscoverBoundHardwareSection(
@@ -1140,6 +1243,8 @@ private fun DiscoverDeviceGuideView(
                             languageId = languageId,
                             onOpenBot = onOpenBoundBot,
                             onReconnect = onReconnectBoundUnit,
+                            onDisconnect = onDisconnectBoundUnit,
+                            onOpenTvRemote = onOpenTvMotionController,
                             onRequestDelete = if (onDeleteBoundUnit != null) {
                                 { instance -> pendingDeleteBotId = instance.botId }
                             } else {
@@ -1151,158 +1256,103 @@ private fun DiscoverDeviceGuideView(
 
                 if (device.isMetalio && !metalioPairingStatus.isNullOrBlank()) {
                     item(key = "metalioPairing") {
-                        SettingsGroupCard {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(DiscoverMetrics.spinnerSize),
-                                    strokeWidth = DiscoverMetrics.spinnerStroke,
-                                    color = tokens.colors.accent,
-                                )
-                                BasicText(
-                                    text = metalioPairingStatus.orEmpty(),
-                                    style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize, color = tokens.colors.textPrimary),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (onCancelMetalioPairing != null) {
-                                    BasicText(
-                                        text = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
-                                        style = type.caption.copy(
-                                            fontSize = DiscoverMetrics.captionTextSize,
-                                            fontWeight = FontWeight.Medium,
-                                            color = tokens.colors.accent,
-                                        ),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(DiscoverMetrics.chipRadius))
-                                            .clickable(role = Role.Button, onClick = onCancelMetalioPairing)
-                                            .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
+                        Column {
+                            SettingsSectionLabel(title = UiStrings.settingsNativeText(languageId, "正在配对", "Pairing"))
+                            SettingsGroupCard {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag(ConnectorsPageTags.METALIO_PAIRING)
+                                        .padding(horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(DiscoverMetrics.spinnerSize),
+                                        strokeWidth = DiscoverMetrics.spinnerStroke,
+                                        color = tokens.colors.accent,
                                     )
+                                    BasicText(
+                                        text = metalioPairingStatus.orEmpty(),
+                                        style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize, color = tokens.colors.textPrimary),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (onCancelMetalioPairing != null) {
+                                        BasicText(
+                                            text = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
+                                            style = type.caption.copy(
+                                                fontSize = DiscoverMetrics.captionTextSize,
+                                                fontWeight = FontWeight.Medium,
+                                                color = tokens.colors.accent,
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(DiscoverMetrics.chipRadius))
+                                                .clickable(role = Role.Button, onClick = onCancelMetalioPairing)
+                                                .testTag(ConnectorsPageTags.METALIO_PAIRING_CANCEL)
+                                                .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                item(key = "nearby") {
-                    DiscoverNearbyDevicesSection(
-                        candidates = nearbyCandidates.filter { matchesDeviceCategory(it.category, device) },
-                        scanning = nearbyScanning,
-                        languageId = languageId,
-                        deviceStatus = deviceStatus,
-                        title = UiStrings.settingsNativeText(languageId, "附近的设备", "Nearby devices"),
-                        onRescan = { onNearbyRescan?.invoke() },
-                        onConnect = { candidate -> onConnectNearby?.invoke(candidate) },
-                        onOpenManualIp = { onOpenManualIp?.invoke() ?: onPrimaryAction() },
-                        showShortcuts = !device.isMetalio,
-                    )
-                }
-
                 if (inlineAdb) {
+                    // The TV's own LAN scan is the page's one nearby list (no second
+                    // generic list for the same TVs).
                     item(key = "inline_android_adb") {
                         DiscoverInlineAndroidAdbSection(
                             facts = adbFacts,
                             languageId = languageId,
-                            onOpenTvMotionController = onOpenTvMotionController,
                             onScan = {
                                 hasAutoScannedAdb = true
                                 androidAdbActions?.onScan?.invoke()
                             },
                             onConnect = { candidate -> androidAdbActions?.onConnect?.invoke(candidate) },
                             onCancelConnection = { androidAdbActions?.onCancelConnection?.invoke() },
-                            onOpenManualDialog = { showManualAdbDialog = true },
+                        )
+                    }
+                } else {
+                    item(key = "nearby") {
+                        DiscoverNearbyDevicesSection(
+                            candidates = nearbyCandidates.filter { matchesDeviceCategory(it.category, device) },
+                            scanning = nearbyScanning,
+                            languageId = languageId,
+                            deviceStatus = deviceStatus,
+                            title = UiStrings.settingsNativeText(languageId, "附近的设备", "Nearby devices"),
+                            onRescan = { onNearbyRescan?.invoke() },
+                            onConnect = { candidate -> onConnectNearby?.invoke(candidate) },
+                            onOpenBluetooth = {},
+                            onOpenManualIp = {},
+                            showShortcuts = false,
+                            connectLabel = if (device.isMetalio) {
+                                UiStrings.settingsNativeText(languageId, "配对连接", "Pair")
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
 
-                if (!device.isMetalio) item(key = "actions") {
+                item(key = "footer") {
                     SettingsGroupCard {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
-                            verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
-                        ) {
-                            HomePrimaryAction(
-                                label = device.primaryActionTitle(languageId),
-                                onClick = onPrimaryAction,
-                                tag = ConnectorsPageTags.DEVICE_GUIDE_PRIMARY,
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (footerLabel != null && footerAction != null) {
+                                InfoRow(
+                                    title = footerLabel,
+                                    value = null,
+                                    onClick = footerAction,
+                                    modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_GUIDE_SECONDARY),
+                                )
+                                SettingsHairline(modifier = Modifier.padding(horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp))
+                            }
+                            DiscoverGuideDisclosure(
+                                device = device,
+                                expanded = guideExpanded,
+                                languageId = languageId,
+                                onToggle = { guideExpanded = !guideExpanded },
                             )
-                            if (onSecondaryAction != null && !inlineAdb) {
-                                DiscoverSecondaryAction(
-                                    label = if (device.isMetalio) {
-                                        "手动输入地址"
-                                    } else if (device == DiscoverDevice.ANDROID_TV) {
-                                        "手动输入 IP / 端口"
-                                    } else {
-                                        "蓝牙与控制设置"
-                                    },
-                                    onClick = onSecondaryAction,
-                                    tag = ConnectorsPageTags.DEVICE_GUIDE_SECONDARY,
-                                )
-                            }
-                            if (inlineAdb) {
-                                DiscoverSecondaryAction(
-                                    label = UiStrings.settingsNativeText(
-                                        languageId,
-                                        "手动添加电视 / ADB 地址",
-                                        "Add a TV / ADB address",
-                                    ),
-                                    onClick = { showManualAdbDialog = true },
-                                    tag = ConnectorsPageTags.DEVICE_GUIDE_SECONDARY,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                item(key = "guide") {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        BasicText(
-                            text = UiStrings.settingsNativeText(languageId, "如何接入与连接", "How to onboard & connect"),
-                            style = type.caption.copy(
-                                fontSize = DiscoverMetrics.captionTextSize,
-                                fontWeight = FontWeight.Medium,
-                                color = tokens.colors.textPlaceholder,
-                            ),
-                            modifier = Modifier.padding(
-                                horizontal = tokens.spacing.cardInset,
-                                vertical = DiscoverMetrics.sectionHeaderPaddingV,
-                            ),
-                        )
-                        SettingsGroupCard {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                if (!device.isMetalio) Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(role = Role.Button) { guideExpanded = !guideExpanded }
-                                        .testTag(ConnectorsPageTags.DEVICE_GUIDE_TOGGLE)
-                                        .padding(
-                                            horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
-                                            vertical = DiscoverMetrics.rowPaddingV,
-                                        ),
-                                ) {
-                                    BasicText(
-                                        text = if (guideExpanded) {
-                                            UiStrings.settingsNativeText(languageId, "收起接入指引", "Hide setup guide")
-                                        } else {
-                                            UiStrings.settingsNativeText(languageId, "查看接入指引", "View setup guide")
-                                        },
-                                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textSecondary),
-                                    )
-                                }
-                                if (guideExpanded) {
-                                    DiscoverGuideStepsList(device = device, languageId = languageId)
-                                    if (!device.isMetalio) {
-                                        SettingsHairline(modifier = Modifier.padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp))
-                                        DiscoverGuideTipsList(device = device, languageId = languageId)
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -1316,6 +1366,7 @@ private fun DiscoverDeviceGuideView(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
                         ) {
+                            val badge = guideLiveSummary(device, deviceStatus, languageId)
                             DiscoverDeviceIcon(device = device, size = HomeMetrics.homePrimaryButtonHeight)
                             BasicText(
                                 text = device.title(languageId),
@@ -1324,38 +1375,16 @@ private fun DiscoverDeviceGuideView(
                                     color = tokens.colors.textPrimary,
                                 ),
                             )
-                            BasicText(
-                                text = device.subtitle(languageId),
-                                style = type.listItem.copy(
-                                    color = tokens.colors.textPlaceholder,
-                                    textAlign = TextAlign.Center,
-                                ),
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(HomeMetrics.navTop),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            if (phase == DiscoverConnectionPhase.UNPAIRED) {
                                 BasicText(
-                                    text = device.transportTag(languageId),
-                                    style = type.tagLabel.copy(color = tokens.colors.textSecondary),
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(tokens.colors.userBubble)
-                                        .border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
-                                        .padding(
-                                            horizontal = tokens.spacing.badgeInsetH,
-                                            vertical = tokens.spacing.badgeInsetV,
-                                        ),
+                                    text = device.subtitle(languageId),
+                                    style = type.listItem.copy(
+                                        color = tokens.colors.textPlaceholder,
+                                        textAlign = TextAlign.Center,
+                                    ),
                                 )
+                            } else {
                                 Row(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(tokens.colors.userBubble)
-                                        .border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
-                                        .padding(
-                                            horizontal = tokens.spacing.badgeInsetH,
-                                            vertical = tokens.spacing.badgeInsetV,
-                                        ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(tokens.geometry.bubbleBadgeGap),
                                 ) {
@@ -1363,19 +1392,18 @@ private fun DiscoverDeviceGuideView(
                                         modifier = Modifier
                                             .size(ConnectorsMetrics.statusDotSize)
                                             .clip(CircleShape)
-                                            .background(if (badge.active) tokens.colors.success else tokens.colors.iconMuted),
+                                            .background(if (badge.active) tokens.colors.success else tokens.colors.warning),
                                     )
                                     BasicText(
                                         text = badge.text,
-                                        style = type.tagLabel.copy(
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (badge.active) tokens.colors.textPrimary else tokens.colors.textSecondary,
-                                        ),
+                                        style = type.listItem.copy(color = tokens.colors.textSecondary),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
                             HomePrimaryAction(
-                                label = device.primaryActionTitle(languageId),
+                                label = discoverPrimaryLabel(device, phase, languageId),
                                 onClick = onPrimaryAction,
                                 tag = ConnectorsPageTags.DEVICE_GUIDE_PRIMARY,
                                 modifier = Modifier.padding(top = ConnectorsMetrics.aboutRowSpacing),
@@ -1387,21 +1415,19 @@ private fun DiscoverDeviceGuideView(
                 if (statusRows.isNotEmpty()) {
                     item(key = "status") {
                         Column {
-                            BasicText(
-                                text = UiStrings.settingsNativeText(languageId, "当前连接状态", "Current status"),
-                                style = type.caption.copy(
-                                    fontSize = DiscoverMetrics.captionTextSize,
-                                    fontWeight = FontWeight.Medium,
-                                    color = tokens.colors.textPlaceholder,
-                                ),
-                                modifier = Modifier.padding(horizontal = tokens.spacing.cardInset, vertical = DiscoverMetrics.sectionHeaderPaddingV),
+                            SettingsSectionLabel(
+                                title = if (phase == DiscoverConnectionPhase.PAIRED_OFFLINE) {
+                                    UiStrings.settingsNativeText(languageId, "已保存的连接记录", "Saved connection")
+                                } else {
+                                    UiStrings.settingsNativeText(languageId, "实时连接信息", "Live connection")
+                                },
                             )
                             SettingsGroupCard {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(
-                                            horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
+                                            horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
                                             vertical = tokens.spacing.cardInset,
                                         ),
                                     verticalArrangement = Arrangement.spacedBy(ConnectorsMetrics.aboutHeaderTop),
@@ -1433,49 +1459,58 @@ private fun DiscoverDeviceGuideView(
                     }
                 }
 
-                item(key = "steps") {
-                    Column {
-                        SettingsSectionLabel(
-                            title = UiStrings.settingsNativeText(languageId, "如何接入与连接", "How to onboard & connect"),
-                        )
-                        SettingsGroupCard {
-                            DiscoverGuideStepsList(device = device, languageId = languageId)
-                        }
-                    }
-                }
-
-                item(key = "tips") {
-                    Column {
-                        SettingsSectionLabel(
-                            title = UiStrings.settingsNativeText(languageId, "连接提示", "Connection tips"),
-                        )
-                        SettingsGroupCard {
-                            DiscoverGuideTipsList(device = device, languageId = languageId)
-                        }
-                    }
-                }
-
-                if (device == DiscoverDevice.XIAOZHI_LINK) {
-                    item(key = "guide.moreTools") {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            BasicText(
-                                text = UiStrings.settingsNativeText(languageId, "更多工具", "More tools"),
-                                style = type.caption.copy(
-                                    fontSize = DiscoverMetrics.captionTextSize,
-                                    fontWeight = FontWeight.Medium,
-                                    color = tokens.colors.textPlaceholder,
-                                ),
-                                modifier = Modifier.padding(horizontal = tokens.spacing.cardInset, vertical = DiscoverMetrics.sectionHeaderPaddingV),
+                if (phase == DiscoverConnectionPhase.UNPAIRED) {
+                    item(key = "steps") {
+                        Column {
+                            SettingsSectionLabel(
+                                title = UiStrings.settingsNativeText(languageId, "如何接入与连接", "How to onboard & connect"),
                             )
                             SettingsGroupCard {
-                                InfoRow(
-                                    title = UiStrings.settingsNativeText(
-                                        languageId,
-                                        "USB 固件更新（DEBUG）",
-                                        "USB firmware update (DEBUG)",
+                                DiscoverGuideStepsList(device = device, languageId = languageId)
+                            }
+                        }
+                    }
+                    item(key = "tips") {
+                        Column {
+                            SettingsSectionLabel(
+                                title = UiStrings.settingsNativeText(languageId, "连接提示", "Connection tips"),
+                            )
+                            SettingsGroupCard {
+                                DiscoverGuideTipsList(device = device, languageId = languageId)
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "guide") {
+                        SettingsGroupCard {
+                            DiscoverGuideDisclosure(
+                                device = device,
+                                expanded = guideExpanded,
+                                languageId = languageId,
+                                onToggle = { guideExpanded = !guideExpanded },
+                            )
+                        }
+                    }
+                }
+
+                if (onDeleteDevice != null && device == DiscoverDevice.COMPUTER && phase != DiscoverConnectionPhase.UNPAIRED) {
+                    item(key = "deleteDevice") {
+                        SettingsGroupCard {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(role = Role.Button) { showDeleteDeviceConfirm = true }
+                                    .testTag(ConnectorsPageTags.DEVICE_GUIDE_DELETE)
+                                    .padding(vertical = DiscoverMetrics.rowPaddingV),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BasicText(
+                                    text = UiStrings.settingsNativeText(languageId, "删除设备", "Delete device"),
+                                    style = type.body.copy(
+                                        fontSize = DiscoverMetrics.bodyTextSize,
+                                        fontWeight = FontWeight.Medium,
+                                        color = tokens.colors.danger,
                                     ),
-                                    value = null,
-                                    onClick = { onPrimaryAction() },
                                 )
                             }
                         }
@@ -1501,71 +1536,122 @@ private fun DiscoverDeviceGuideView(
 
     if (pendingDelete != null && onDeleteBoundUnit != null) {
         val target = pendingDelete
-        com.phonedsh.ui.theme.PdshAlertDialog(
-            onDismissRequest = { pendingDeleteBotId = null },
-            title = {
-                BasicText(
-                    text = UiStrings.settingsNativeText(
-                        languageId,
-                        "删除 ${target.displayName}？",
-                        "Delete ${target.displayName}?",
-                    ),
-                    style = type.body.copy(fontSize = DiscoverMetrics.cardTitleTextSize, fontWeight = FontWeight.SemiBold),
-                )
+        DiscoverDeleteConfirm(
+            title = UiStrings.settingsNativeText(languageId, "删除 ${target.displayName}？", "Delete ${target.displayName}?"),
+            message = UiStrings.settingsNativeText(
+                languageId,
+                "将仅断开并移除这台硬件及其专属「${target.displayName}」Bot，不影响其他已绑定设备。",
+                "This disconnects and removes only this device and its dedicated ${target.displayName} Bot, leaving other devices intact.",
+            ),
+            languageId = languageId,
+            onDismiss = { pendingDeleteBotId = null },
+            onConfirm = {
+                pendingDeleteBotId = null
+                onDeleteBoundUnit.invoke(target)
             },
-            text = {
-                BasicText(
-                    text = UiStrings.settingsNativeText(
-                        languageId,
-                        "将仅断开并移除这台硬件及其专属 Bot，不影响其他已绑定设备。",
-                        "This disconnects and removes only this device and its dedicated Bot, leaving other devices intact.",
-                    ),
-                    style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize),
-                )
-            },
-            confirmButton = {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
-                        .background(tokens.colors.danger)
-                        .clickable(role = Role.Button) {
-                            pendingDeleteBotId = null
-                            onDeleteBoundUnit.invoke(target)
-                        }
-                        .testTag(ConnectorsPageTags.BOUND_DELETE_CONFIRM)
-                        .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
-                ) {
-                    BasicText(
-                        text = UiStrings.settingsNativeText(languageId, "删除", "Delete"),
-                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, fontWeight = FontWeight.SemiBold, color = Color.White),
-                    )
-                }
-            },
-            dismissButton = {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
-                        .clickable(role = Role.Button) { pendingDeleteBotId = null }
-                        .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
-                ) {
-                    BasicText(
-                        text = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
-                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textSecondary),
-                    )
-                }
+        )
+    }
+
+    if (showDeleteDeviceConfirm && onDeleteDevice != null) {
+        DiscoverDeleteConfirm(
+            title = UiStrings.settingsNativeText(languageId, "删除 ${device.title(languageId)}？", "Delete ${device.title(languageId)}?"),
+            message = UiStrings.settingsNativeText(
+                languageId,
+                "将断开连接并清除本机保存的设备配置。",
+                "This disconnects the device and clears saved configuration on this phone.",
+            ),
+            languageId = languageId,
+            onDismiss = { showDeleteDeviceConfirm = false },
+            onConfirm = {
+                showDeleteDeviceConfirm = false
+                onDeleteDevice()
             },
         )
     }
 }
 
-private fun secondaryActionLabel(device: DiscoverDevice, languageId: String?): String = when (device) {
-    DiscoverDevice.METALIO_EINK ->
-        UiStrings.settingsNativeText(languageId, "手动输入地址", "Enter address manually")
-    DiscoverDevice.ANDROID_TV ->
-        UiStrings.settingsNativeText(languageId, "手动输入 IP / 端口", "Enter IP / port manually")
-    DiscoverDevice.XIAOZHI_LINK ->
-        UiStrings.settingsNativeText(languageId, "蓝牙与控制设置", "Bluetooth & device controls")
-    else -> UiStrings.settingsNativeText(languageId, "管理设备", "Manage device")
+@Composable
+private fun DiscoverDeleteConfirm(
+    title: String,
+    message: String,
+    languageId: String?,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    com.phonedsh.ui.theme.PdshAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            BasicText(
+                text = title,
+                style = type.body.copy(fontSize = DiscoverMetrics.cardTitleTextSize, fontWeight = FontWeight.SemiBold),
+            )
+        },
+        text = {
+            BasicText(text = message, style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize))
+        },
+        confirmButton = {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
+                    .background(tokens.colors.danger)
+                    .clickable(role = Role.Button, onClick = onConfirm)
+                    .testTag(ConnectorsPageTags.BOUND_DELETE_CONFIRM)
+                    .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
+            ) {
+                BasicText(
+                    text = UiStrings.settingsNativeText(languageId, "删除", "Delete"),
+                    style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, fontWeight = FontWeight.SemiBold, color = Color.White),
+                )
+            }
+        },
+        dismissButton = {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
+                    .clickable(role = Role.Button, onClick = onDismiss)
+                    .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
+            ) {
+                BasicText(
+                    text = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
+                    style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textSecondary),
+                )
+            }
+        },
+    )
+}
+
+/** iOS `DisclosureGroup("查看接入指引")`: the numbered steps, collapsed until tapped. */
+@Composable
+private fun DiscoverGuideDisclosure(
+    device: DiscoverDevice,
+    expanded: Boolean,
+    languageId: String?,
+    onToggle: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onToggle)
+                .testTag(ConnectorsPageTags.DEVICE_GUIDE_TOGGLE)
+                .padding(horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = UiStrings.settingsNativeText(languageId, "查看接入指引", "View setup guide"),
+                style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.textSecondary),
+                modifier = Modifier.weight(1f),
+            )
+            SettingsChevron(tint = tokens.colors.iconMuted)
+        }
+        if (expanded) {
+            DiscoverGuideStepsList(device = device, languageId = languageId)
+        }
+    }
 }
 
 private fun matchesDeviceCategory(category: String, device: DiscoverDevice): Boolean {
@@ -1977,9 +2063,12 @@ private fun DiscoverNearbyDevicesSection(
     deviceStatus: DiscoverDeviceStatusSummary,
     onRescan: () -> Unit,
     onConnect: (DiscoverNearbyCandidate) -> Unit,
+    onOpenBluetooth: () -> Unit,
     onOpenManualIp: () -> Unit,
     title: String? = null,
     showShortcuts: Boolean = true,
+    /** Idle pill label; iOS says 连接 everywhere except the Metalio page's 配对连接. */
+    connectLabel: String? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -2020,12 +2109,12 @@ private fun DiscoverNearbyDevicesSection(
             ) {
                 if (scanning) {
                     BasicText(
-                        text = "扫描中",
+                        text = UiStrings.settingsNativeText(languageId, "扫描中", "Scanning"),
                         style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, color = tokens.colors.textPlaceholder),
                     )
                 } else {
                     BasicText(
-                        text = "重新扫描",
+                        text = UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan"),
                         style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, fontWeight = FontWeight.Medium, color = tokens.colors.accent),
                     )
                 }
@@ -2051,11 +2140,7 @@ private fun DiscoverNearbyDevicesSection(
                         text = if (scanning) {
                             UiStrings.settingsNativeText(languageId, "正在扫描附近设备…", "Scanning nearby devices…")
                         } else {
-                            UiStrings.settingsNativeText(
-                                languageId,
-                                "暂未发现附近设备 · 开启蓝牙 / 同 Wi-Fi",
-                                "No nearby devices · Check Bluetooth / Wi-Fi",
-                            )
+                            UiStrings.settingsNativeText(languageId, "暂未发现附近设备", "No nearby devices found")
                         },
                         style = type.caption.copy(
                             fontSize = DiscoverMetrics.captionTextSize,
@@ -2070,7 +2155,8 @@ private fun DiscoverNearbyDevicesSection(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(tokens.colors.userBubble)
-                            .clickable(role = Role.Button, onClick = onRescan)
+                            .clickable(role = Role.Button, onClick = onOpenBluetooth)
+                            .testTag(ConnectorsPageTags.NEARBY_BLUETOOTH)
                             .padding(horizontal = DiscoverMetrics.pillPaddingH, vertical = DiscoverMetrics.pillPaddingV),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2163,6 +2249,7 @@ private fun DiscoverNearbyDevicesSection(
                                             if (candidate.connecting || alreadyConnected) tokens.colors.userBubble
                                             else tokens.colors.primaryButton,
                                         )
+                                        // A connected candidate's 去对话 goes to its Bot (host routes on connectedBotId).
                                         .clickable(enabled = !candidate.connecting, role = Role.Button) {
                                             onConnect(candidate)
                                         }
@@ -2175,15 +2262,16 @@ private fun DiscoverNearbyDevicesSection(
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (candidate.connecting) tokens.colors.textPlaceholder else tokens.colors.primaryButtonInk,
                                     )
-                                    if (candidate.connecting) {
-                                        BasicText(text = "连接中…", style = pillStyle, maxLines = 1)
-                                    } else if (alreadyConnected) {
-                                        BasicText(text = "去对话", style = pillStyle, maxLines = 1)
-                                    } else if (candidate.category.equals("metalio", ignoreCase = true)) {
-                                        BasicText(text = "配对连接", style = pillStyle, maxLines = 1)
-                                    } else {
-                                        BasicText(text = "连接", style = pillStyle, maxLines = 1)
+                                    val label = when {
+                                        candidate.connecting -> UiStrings.settingsNativeText(languageId, "连接中…", "Connecting…")
+                                        alreadyConnected -> UiStrings.settingsNativeText(languageId, "去对话", "Chat")
+                                        else -> connectLabel ?: UiStrings.settingsNativeText(languageId, "连接", "Connect")
                                     }
+                                    BasicText(
+                                        text = label,
+                                        style = if (alreadyConnected) pillStyle.copy(color = tokens.colors.textPrimary) else pillStyle,
+                                        maxLines = 1,
+                                    )
                                 }
                             }
                             if (!candidate.error.isNullOrBlank()) {
@@ -2209,11 +2297,12 @@ private fun DiscoverBoundHardwareSection(
     onOpenBot: ((BoundHardwareInstance) -> Unit)?,
     onReconnect: ((BoundHardwareInstance) -> Unit)?,
     onRequestDelete: ((BoundHardwareInstance) -> Unit)?,
+    onDisconnect: ((BoundHardwareInstance) -> Unit)? = null,
+    onOpenTvRemote: (() -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     val inset = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp
-    val amberInk = Color(0xFFD97706)
 
     Column(modifier = Modifier.testTag(ConnectorsPageTags.BOUND_SECTION)) {
         BasicText(
@@ -2270,7 +2359,7 @@ private fun DiscoverBoundHardwareSection(
                                         modifier = Modifier
                                             .size(DiscoverMetrics.boundStatusDotSize)
                                             .clip(CircleShape)
-                                            .background(if (instance.online) tokens.colors.success else amberInk),
+                                            .background(if (instance.online) tokens.colors.success else tokens.colors.warning),
                                     )
                                     val statusLabel = when {
                                         instance.online -> UiStrings.settingsNativeText(languageId, "已连接", "Connected")
@@ -2295,93 +2384,68 @@ private fun DiscoverBoundHardwareSection(
                                     )
                                 }
                             }
-                            if (onRequestDelete != null) {
-                                BasicText(
-                                    text = "删除设备",
-                                    style = type.caption.copy(
-                                        fontSize = DiscoverMetrics.captionTextSize,
-                                        fontWeight = FontWeight.Medium,
-                                        color = tokens.colors.danger,
-                                    ),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(DiscoverMetrics.chipRadius))
-                                        .clickable(role = Role.Button) { onRequestDelete(instance) }
-                                        .testTag(ConnectorsPageTags.BOUND_DELETE_PREFIX + instance.botId)
-                                        .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.statusChipPaddingV),
-                                )
-                            }
                         }
 
-                        if (instance.device == DiscoverDevice.METALIO_EINK && instance.online) {
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(min = DiscoverMetrics.compactButtonMinHeight)
-                                    .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
-                                    .background(tokens.colors.userBubble)
-                                    .clickable(role = Role.Button) { onReconnect?.invoke(instance) }
-                                    .padding(horizontal = DiscoverMetrics.compactButtonPaddingH, vertical = DiscoverMetrics.compactButtonPaddingV),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                BasicText(
-                                    text = "断开",
-                                    style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize, fontWeight = FontWeight.SemiBold, color = tokens.colors.textPrimary),
-                                )
-                            }
-                        }
+                        // iOS `boundUnitRow` actions: 打开对话 · 断开 (Metalio online) ·
+                        // 重新连接 (offline) · TV remote · delete.
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.buttonGap),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (!instance.online && onReconnect != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
-                                        .background(tokens.colors.accent)
-                                        .clickable(enabled = !instance.reconnecting, role = Role.Button) {
-                                            onReconnect(instance)
-                                        }
-                                        .alpha(if (instance.reconnecting) 0.6f else 1f)
-                                        .testTag(ConnectorsPageTags.BOUND_RECONNECT_PREFIX + instance.botId)
-                                        .padding(horizontal = DiscoverMetrics.compactButtonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    BasicText(
-                                        text = if (instance.reconnecting) {
-                                            UiStrings.settingsNativeText(languageId, "正在重新连接…", "Reconnecting…")
-                                        } else {
-                                            UiStrings.settingsNativeText(languageId, "重新连接", "Reconnect")
-                                        },
-                                        style = type.caption.copy(
-                                            fontSize = DiscoverMetrics.detailTextSize,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White,
-                                        ),
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
                             if (onOpenBot != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
-                                        .background(if (instance.online) tokens.colors.accent else tokens.colors.userBubble)
-                                        .clickable(role = Role.Button) { onOpenBot(instance) }
-                                        .testTag(ConnectorsPageTags.BOUND_OPEN_BOT_PREFIX + instance.botId)
-                                        .padding(horizontal = DiscoverMetrics.compactButtonPaddingH, vertical = DiscoverMetrics.buttonPaddingV),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    BasicText(
-                                        text = UiStrings.settingsNativeText(languageId, "打开对话", "Open chat"),
-                                        style = type.caption.copy(
-                                            fontSize = DiscoverMetrics.detailTextSize,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (instance.online) Color.White else tokens.colors.textPrimary,
-                                        ),
-                                        maxLines = 1,
-                                    )
-                                }
+                                BoundActionButton(
+                                    label = UiStrings.settingsNativeText(languageId, "打开对话", "Open chat"),
+                                    background = tokens.colors.userBubble,
+                                    ink = tokens.colors.textPrimary,
+                                    onClick = { onOpenBot(instance) },
+                                    tag = ConnectorsPageTags.BOUND_OPEN_BOT_PREFIX + instance.botId,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (instance.device == DiscoverDevice.METALIO_EINK && instance.online && onDisconnect != null) {
+                                BoundActionButton(
+                                    label = UiStrings.settingsNativeText(languageId, "断开", "Disconnect"),
+                                    background = tokens.colors.warning.copy(alpha = 0.12f),
+                                    ink = tokens.colors.warning,
+                                    onClick = { onDisconnect(instance) },
+                                    tag = ConnectorsPageTags.BOUND_DISCONNECT_PREFIX + instance.botId,
+                                )
+                            }
+                            if (!instance.online && onReconnect != null) {
+                                BoundActionButton(
+                                    label = if (instance.reconnecting) {
+                                        UiStrings.settingsNativeText(languageId, "正在重新连接…", "Reconnecting…")
+                                    } else {
+                                        UiStrings.settingsNativeText(languageId, "重新连接", "Reconnect")
+                                    },
+                                    background = tokens.colors.primaryButton,
+                                    ink = tokens.colors.primaryButtonInk,
+                                    enabled = !instance.reconnecting,
+                                    onClick = { onReconnect(instance) },
+                                    tag = ConnectorsPageTags.BOUND_RECONNECT_PREFIX + instance.botId,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (instance.device == DiscoverDevice.ANDROID_TV && onOpenTvRemote != null) {
+                                BoundIconButton(
+                                    icon = PdshIcon.DEVICE,
+                                    contentDescription = UiStrings.settingsNativeText(languageId, "电视遥控", "TV Remote"),
+                                    background = tokens.colors.userBubble,
+                                    tint = tokens.colors.textPrimary,
+                                    onClick = onOpenTvRemote,
+                                    tag = ConnectorsPageTags.BOUND_TV_REMOTE_PREFIX + instance.botId,
+                                )
+                            }
+                            if (onRequestDelete != null) {
+                                BoundIconButton(
+                                    icon = PdshIcon.TRASH,
+                                    contentDescription = UiStrings.settingsNativeText(languageId, "删除设备", "Delete device"),
+                                    background = tokens.colors.danger.copy(alpha = 0.10f),
+                                    tint = tokens.colors.danger,
+                                    onClick = { onRequestDelete(instance) },
+                                    tag = ConnectorsPageTags.BOUND_DELETE_PREFIX + instance.botId,
+                                )
                             }
                         }
 
@@ -2415,11 +2479,9 @@ private fun DiscoverBoundHardwareSection(
 private fun DiscoverInlineAndroidAdbSection(
     facts: AndroidAdbFacts,
     languageId: String?,
-    onOpenTvMotionController: (() -> Unit)?,
     onScan: () -> Unit,
     onConnect: (AndroidAdbCandidate) -> Unit,
     onCancelConnection: () -> Unit,
-    onOpenManualDialog: () -> Unit,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -2435,7 +2497,7 @@ private fun DiscoverInlineAndroidAdbSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SettingsSectionLabel(
-                title = UiStrings.settingsNativeText(languageId, "附近的电视", "Nearby TVs"),
+                title = UiStrings.settingsNativeText(languageId, "附近的设备", "Nearby devices"),
                 modifier = Modifier.weight(1f),
             )
             Box(
@@ -2485,7 +2547,7 @@ private fun DiscoverInlineAndroidAdbSection(
                                     "Searching devices on LAN…",
                                 )
                             } else {
-                                UiStrings.settingsNativeText(languageId, "未发现附近电视", "No nearby TVs found")
+                                UiStrings.settingsNativeText(languageId, "未发现附近设备", "No nearby devices found")
                             },
                             style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, color = tokens.colors.textSecondary),
                             maxLines = 1,
@@ -2502,37 +2564,6 @@ private fun DiscoverInlineAndroidAdbSection(
                         canConnect = facts.available && !facts.busy && !anyConnecting,
                         onConnect = { onConnect(candidate) },
                         onCancelConnection = onCancelConnection,
-                    )
-                }
-                if (onOpenTvMotionController != null) {
-                    SettingsHairline(modifier = Modifier.padding(horizontal = inset))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button, onClick = onOpenTvMotionController)
-                            .testTag(ConnectorsPageTags.DEVICE_GUIDE_SECONDARY + ".tvMotion")
-                            .padding(horizontal = inset, vertical = DiscoverMetrics.rowPaddingV),
-                    ) {
-                        BasicText(
-                            text = UiStrings.settingsNativeText(languageId, "电视遥控器", "TV remote"),
-                            style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.accent),
-                        )
-                    }
-                }
-                SettingsHairline(modifier = Modifier.padding(horizontal = inset))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button, onClick = onOpenManualDialog)
-                        .padding(horizontal = inset, vertical = DiscoverMetrics.rowPaddingV),
-                ) {
-                    BasicText(
-                        text = UiStrings.settingsNativeText(
-                            languageId,
-                            "手动添加电视 / ADB 地址",
-                            "Add a TV / ADB address manually",
-                        ),
-                        style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, color = tokens.colors.accent),
                     )
                 }
             }
@@ -2866,38 +2897,6 @@ private fun ManualAndroidAdbDialog(
 }
 
 @Composable
-private fun DiscoverSecondaryAction(
-    label: String,
-    onClick: () -> Unit,
-    tag: String,
-) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = DiscoverMetrics.secondaryActionMinHeight)
-            .clip(RoundedCornerShape(DiscoverMetrics.largeButtonRadius))
-            .background(tokens.colors.userBubble)
-            .clickable(role = Role.Button, onClick = onClick)
-            .testTag(tag)
-            .padding(horizontal = DiscoverMetrics.secondaryActionPaddingH, vertical = DiscoverMetrics.secondaryActionPaddingV),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = type.body.copy(
-                fontSize = DiscoverMetrics.rowTitleTextSize,
-                fontWeight = FontWeight.Medium,
-                color = tokens.colors.textPrimary,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
 private fun DiscoverGuideStepsList(device: DiscoverDevice, languageId: String?) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -2943,7 +2942,7 @@ private fun DiscoverGuideStepsList(device: DiscoverDevice, languageId: String?) 
                             color = tokens.colors.textPrimary,
                         ),
                     )
-                    if (!device.isMetalio) BasicText(
+                    BasicText(
                         text = step.detail,
                         style = type.caption.copy(
                             fontSize = DiscoverMetrics.detailTextSize,
@@ -2994,3 +2993,77 @@ private fun DiscoverGuideTipsList(device: DiscoverDevice, languageId: String?) {
         }
     }
 }
+
+@Composable
+private fun BoundActionButton(
+    label: String,
+    background: Color,
+    ink: Color,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val type = LocalUiType.current
+    Box(
+        modifier = modifier
+            .heightIn(min = DiscoverMetrics.compactButtonMinHeight)
+            .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
+            .background(background)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.6f)
+            .testTag(tag)
+            .padding(horizontal = DiscoverMetrics.compactButtonPaddingH, vertical = DiscoverMetrics.compactButtonPaddingV),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize, fontWeight = FontWeight.SemiBold, color = ink),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun BoundIconButton(
+    icon: PdshIcon,
+    contentDescription: String,
+    background: Color,
+    tint: Color,
+    onClick: () -> Unit,
+    tag: String,
+) {
+    Box(
+        modifier = Modifier
+            .size(DiscoverMetrics.compactButtonMinHeight)
+            .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
+            .background(background)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        PdshIconView(
+            icon = icon,
+            size = DiscoverMetrics.tipIconSize,
+            tint = tint,
+            contentDescription = contentDescription,
+        )
+    }
+}
+
+/**
+ * The inline TV list's candidate as a 发现 nearby candidate, so its connect runs
+ * the same discovery path (ADB connect → TV Bot) as the hub's 附近设备 row. The
+ * id is kept, so the ADB connect phase still lands on the inline row.
+ */
+public fun discoverCandidateForAdb(candidate: AndroidAdbCandidate): DiscoverNearbyCandidate =
+    DiscoverNearbyCandidate(
+        id = candidate.id,
+        name = candidate.displayName,
+        category = "tv",
+        transport = "adb",
+        address = candidate.host,
+        port = candidate.port,
+        verifiedProtocol = true,
+    )
