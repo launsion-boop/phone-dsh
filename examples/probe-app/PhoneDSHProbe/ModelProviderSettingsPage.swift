@@ -115,6 +115,7 @@ struct ModelProviderSettingsPage: View {
     @State private var tonoCredits = CloudCreditsCenter.shared
     /// The toolbar ✓ saves whichever tab is open; the voice and UI tabs save on a tick.
     @State private var voiceSaveTick = 0
+    @State private var voiceTestTick = 0
 
     private let settings = PhoneModelProviderSettings.shared
 
@@ -240,9 +241,9 @@ struct ModelProviderSettingsPage: View {
             .listRowBackground(Color.clear)
 
             switch serviceKind {
-            case .asr: VoiceASRSettingsSections(saveTick: voiceSaveTick)
-            case .tts: VoiceTTSSettingsSections(saveTick: voiceSaveTick)
-            case .ui: UIOperationSettingsSections(saveTick: voiceSaveTick)
+            case .asr: VoiceASRSettingsSections(saveTick: voiceSaveTick, testTick: voiceTestTick)
+            case .tts: VoiceTTSSettingsSections(saveTick: voiceSaveTick, testTick: voiceTestTick)
+            case .ui: UIOperationSettingsSections(saveTick: voiceSaveTick, testTick: voiceTestTick)
             case .chat: chatSections
             }
         }
@@ -268,6 +269,34 @@ struct ModelProviderSettingsPage: View {
         .navigationTitle(NativeText("模型服务", "Model Providers"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        if serviceKind == .chat { Task { await runConnectionTest() } } else { voiceTestTick += 1 }
+                    } label: {
+                        Label(NativeText("测试连接", "Test connection"), systemImage: "bolt.horizontal")
+                    }
+                    .disabled(serviceKind == .chat && (!canSave || testing))
+                    .accessibilityIdentifier("provider.menu.test")
+                    if serviceKind == .chat, !model.isStarted {
+                        Button { Task { await model.start() } } label: {
+                            Label(NativeText("启动本地引擎", "Start local engine"), systemImage: "play.circle")
+                        }
+                    }
+                    if serviceKind == .chat, !isNew, !isTonoCloudProfile {
+                        Button(role: .destructive) {
+                            pendingDeleteProfileID = nil
+                            confirmDelete = true
+                        } label: {
+                            Label(NativeText("删除此服务", "Delete service"), systemImage: "trash")
+                        }
+                        .accessibilityIdentifier("provider.delete")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityIdentifier("provider.menu")
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button {
                     if serviceKind == .chat { save() } else { voiceSaveTick += 1 }
@@ -456,39 +485,31 @@ struct ModelProviderSettingsPage: View {
         }
     }
 
+    @ViewBuilder
     private var chatActionSection: some View {
-        Section {
-            Button {
-                Task { await runConnectionTest() }
-            } label: {
-                HStack {
-                    SettingsRowLabel(title: testing ? NativeText("正在测试…", "Testing…")
-                                                    : NativeText("测试连接", "Test connection"),
-                                     icon: "bolt.horizontal")
-                    if testing { ProgressView().controlSize(.small) }
+        if testing || testResult != nil || savedNotice != nil || errorText != nil {
+            Section {
+                if testing {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        statusLine(NativeText("正在测试…", "Testing…"), ok: true)
+                    }
                 }
-            }
-            .disabled(!canSave || testing)
-            .accessibilityIdentifier("provider.test")
-            if let testResult { statusLine(testResult, ok: testResult.hasPrefix(NativeText("连接正常", "Connected"))) }
-            if let savedNotice { statusLine(savedNotice, ok: true) }
-            if let errorText { statusLine(errorText, ok: false) }
-            if !model.isStarted {
-                Button { Task { await model.start() } } label: {
-                    SettingsRowLabel(title: NativeText("启动本地引擎", "Start local engine"), icon: "play.circle")
-                }
-            }
-            if !isNew {
-                Button(role: .destructive) {
-                    pendingDeleteProfileID = nil
-                    confirmDelete = true
-                } label: {
-                    Text(NativeText("删除此服务", "Delete service"))
-                        .foregroundStyle(ChatPage.danger)
-                }
-                .accessibilityIdentifier("provider.delete")
+                if let testResult { statusLine(testResult, ok: testResult.hasPrefix(NativeText("连接正常", "Connected"))) }
+                if let savedNotice { statusLine(savedNotice, ok: true) }
+                if let errorText { statusLine(errorText, ok: false) }
             }
         }
+    }
+
+    private func modelTag(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(HomeSpec.textSecondary)
+            .padding(.horizontal, 6)
+            .frame(height: 18)
+            .background(HomeSpec.textPrimary.opacity(0.06), in: Capsule())
+            .fixedSize()
     }
 
     private func statusLine(_ text: String, ok: Bool) -> some View {
@@ -582,18 +603,14 @@ struct ModelProviderSettingsPage: View {
                 HStack(spacing: 10) {
                     Button { setAsDefault(modelID: item.id) } label: {
                         HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
                                 Text(item.id)
                                     .font(.system(size: 15, weight: isDefault ? .semibold : .regular))
                                     .foregroundStyle(HomeSpec.textPrimary)
                                     .lineLimit(1)
-                                let summary = modelCapabilitySummary(item)
-                                if !summary.isEmpty {
-                                    Text(summary)
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(HomeSpec.textPlaceholder)
-                                        .lineLimit(1)
-                                }
+                                    .truncationMode(.middle)
+                                modelTag(NativeText("文本", "Text"))
+                                if item.imageInput { modelTag(NativeText("视觉", "Vision")) }
                             }
                             Spacer(minLength: 8)
                             if isDefault {

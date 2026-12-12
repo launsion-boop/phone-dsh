@@ -474,20 +474,6 @@ struct MetalioConnectPage: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
-                        if manualAddressInput.isEmpty {
-                            manualAddressInput = model.lastHost.isEmpty ? "metalio-" : model.lastHost
-                        }
-                        showManualSheet = true
-                        DebugTelemetry.action("metalio_connect", "menu_manual_address")
-                    } label: {
-                        Label(
-                            NativeText("手动输入局域网地址", "Enter LAN address"),
-                            systemImage: "keyboard"
-                        )
-                    }
-                    .accessibilityIdentifier("metalio.connect.menu.manual")
-
-                    Button {
                         showHelpAlert = true
                     } label: {
                         Label(

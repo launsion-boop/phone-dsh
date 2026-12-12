@@ -18,14 +18,14 @@ import SwiftUI
 
 /// The three tabs of 模型服务.
 enum ModelServiceKind: String, CaseIterable, Identifiable {
-    case chat, ui, asr, tts
+    case chat, asr, tts, ui
     var id: String { rawValue }
     var title: String {
         switch self {
         case .chat: NativeText("对话", "Chat")
         case .ui: NativeText("UI 操作", "UI actions")
-        case .asr: NativeText("识别", "Recognition")
-        case .tts: NativeText("合成", "Synthesis")
+        case .asr: NativeText("语音识别", "Speech in")
+        case .tts: NativeText("语音合成", "Speech out")
         }
     }
 }
@@ -246,6 +246,8 @@ struct PCMResampler24kTo16k {
 struct VoiceASRSettingsSections: View {
     /// Bumped by the page's ✓: save what is on screen.
     var saveTick = 0
+    /// Bumped by the page's … › 测试连接.
+    var testTick = 0
     @State private var baseURL = ""
     @State private var model = "whisper-1"
     @State private var language = "zh"
@@ -266,6 +268,9 @@ struct VoiceASRSettingsSections: View {
             }
             .accessibilityIdentifier("voice.asr.provider")
         }
+        .onAppear(perform: load)
+        .onChange(of: saveTick) { _, _ in save() }
+        .onChange(of: testTick) { _, _ in test() }
         Section {
             HomeFieldRow(title: NativeText("接口地址", "API URL")) {
                 TextField("", text: $baseURL, prompt: Text("https://api.openai.com/v1"))
@@ -290,9 +295,7 @@ struct VoiceASRSettingsSections: View {
                 Toggle(NativeText("删除已保存的密钥", "Delete saved key"), isOn: $clearKey)
             }
         }
-        testSection(test: test, testing: testing, notice: notice, prefix: "voice.asr")
-            .onAppear(perform: load)
-            .onChange(of: saveTick) { _, _ in save() }
+        noticeSection(testing: testing, notice: notice, prefix: "voice.asr")
     }
 
     private func load() {
@@ -317,6 +320,8 @@ struct VoiceASRSettingsSections: View {
 struct VoiceTTSSettingsSections: View {
     /// Bumped by the page's ✓: save what is on screen.
     var saveTick = 0
+    /// Bumped by the page's … › 测试连接.
+    var testTick = 0
     @State private var settings = VoiceTTSSettings.load()
     @State private var apiKey = ""
     @State private var clearKey = false
@@ -331,6 +336,7 @@ struct VoiceTTSSettingsSections: View {
             .accessibilityIdentifier("voice.tts.provider")
         }
         .onChange(of: saveTick) { _, _ in save() }
+        .onChange(of: testTick) { _, _ in if settings.provider == .openAICompatible { test() } }
         if settings.provider == .openAICompatible {
             Section {
                 HomeFieldRow(title: NativeText("接口地址", "API URL")) {
@@ -357,11 +363,7 @@ struct VoiceTTSSettingsSections: View {
                 }
             }
         }
-        if settings.provider == .openAICompatible {
-            testSection(test: test, testing: testing, notice: notice, prefix: "voice.tts")
-        } else if let notice {
-            Section { Text(notice).font(.system(size: 13)).foregroundStyle(HomeSpec.textSecondary) }
-        }
+        noticeSection(testing: testing, notice: notice, prefix: "voice.tts")
     }
 
     private func save() {
@@ -395,23 +397,18 @@ struct VoiceTTSSettingsSections: View {
     }
 }
 
+/// The result of 保存 or 测试连接, shown only while there is one.
 @ViewBuilder
-func testSection(test: @escaping () -> Void, testing: Bool, notice: String?, prefix: String) -> some View {
-    Section {
-        Button(action: test) {
-            HStack {
-                SettingsRowLabel(title: testing ? NativeText("正在测试…", "Testing…") : NativeText("测试连接", "Test connection"),
-                                 icon: "bolt.horizontal")
+func noticeSection(testing: Bool, notice: String?, prefix: String) -> some View {
+    if testing || notice != nil {
+        Section {
+            HStack(spacing: 8) {
                 if testing { ProgressView().controlSize(.small) }
+                Text(testing ? NativeText("正在测试…", "Testing…") : (notice ?? ""))
+                    .font(.system(size: 13))
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .accessibilityIdentifier("\(prefix).notice")
             }
-        }
-        .disabled(testing)
-        .accessibilityIdentifier("\(prefix).test")
-        if let notice {
-            Text(notice)
-                .font(.system(size: 13))
-                .foregroundStyle(HomeSpec.textSecondary)
-                .accessibilityIdentifier("\(prefix).notice")
         }
     }
 }

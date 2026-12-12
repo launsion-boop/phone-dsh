@@ -181,6 +181,7 @@ struct SettingsPage: View {
                 }
                 .listStyle(.grouped)
                 .listSectionSpacing(16)
+                .environment(\.defaultMinListHeaderHeight, 0)
                 .scrollContentBackground(.hidden)
                 .background(HomeSpec.recessedPage)
                 .font(.system(size: HomeSpec.bodySize))
@@ -292,27 +293,20 @@ struct SettingsPage: View {
             routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
                       value: phonePermissionSummary, route: .phonePermissions)
                 .accessibilityIdentifier("settings.row.phonePermissions")
-            routeLink(NativeText("通用与显示", "General and display"), icon: "gearshape",
-                      route: .generalDisplay)
-                .accessibilityIdentifier("settings.row.generalDisplay")
         }
         .listRowBackground(cardColor)
 
         Section {
+            routeLink(NativeText("设备", "Devices"), icon: "dot.radiowaves.left.and.right", route: .devices)
+                .accessibilityIdentifier("settings.devices")
             Button { AppBrowserController.shared.openBrowserUI() } label: {
                 SettingsRowLabel(title: NativeText("Agent 浏览器", "Agent Browser"), icon: "safari",
                                  value: builtInBrowserSummary)
             }
             .accessibilityIdentifier("settings.row.builtInBrowser")
-            routeLink(NativeText("设备", "Devices"), icon: "dot.radiowaves.left.and.right", route: .devices)
-                .accessibilityIdentifier("settings.devices")
             routeLink(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
                       value: meetingRecordingValue, route: .meetingRecording)
                 .accessibilityIdentifier("settings.row.meetingRecording")
-        }
-        .listRowBackground(cardColor)
-
-        Section {
             routeLink(NativeText("更多设置", "More settings"), icon: "ellipsis.circle", route: .moreSettings)
                 .accessibilityIdentifier("settings.row.moreSettings")
         }
@@ -515,6 +509,13 @@ private struct MoreSettingsHubPage: View {
 
     var body: some View {
         List {
+            Section {
+                NavigationLink(value: SettingsSubpageRoute.generalDisplay) {
+                    SettingsRowLabel(title: NativeText("通用与显示", "General and display"), icon: "gearshape")
+                }
+                .accessibilityIdentifier("settings.row.generalDisplay")
+            }
+
             Section(NativeText("智能体与工具", "Agents and tools")) {
                 NavigationLink(value: SettingsSubpageRoute.agentPresets) {
                     SettingsRowLabel(title: NativeText("Agent 预设", "Agent presets"), icon: "person.2")

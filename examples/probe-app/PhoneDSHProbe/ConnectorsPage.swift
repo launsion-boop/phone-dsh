@@ -722,14 +722,6 @@ struct DevicesHubPage: View {
             HStack(spacing: 14) {
                 sectionHeader(NativeText("附近设备", "Nearby devices"))
                 Spacer(minLength: 8)
-                Button { pushedDevice = .androidTV } label: {
-                    Image(systemName: "keyboard")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(NativeText("手动输入 IP", "Enter IP"))
-                .accessibilityIdentifier("discover.nearby.manualIP")
                 if discovery.scanning {
                     ProgressView().controlSize(.mini)
                 } else {
@@ -1577,26 +1569,7 @@ private struct DiscoverDeviceGuidePage: View {
     private var scanToolbar: some ToolbarContent {
         if isMultiHardwareCategory {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if device == .metalioEInk || device == .androidTV {
-                    Button {
-                        if device == .metalioEInk {
-                            showMetalioManualSheet = true
-                            DebugTelemetry.action("metalio_lan", "manual_entry_tap", fields: [
-                                "source": "discover_toolbar",
-                                "candidates": metalioLanDiscovery.candidates.count,
-                                "permission_denied": metalioLanDiscovery.permissionDenied,
-                            ])
-                        } else {
-                            openPrimaryDestination = true
-                        }
-                    } label: {
-                        Image(systemName: "keyboard")
-                    }
-                    .accessibilityLabel(device == .metalioEInk ? NativeText("手动输入地址", "Enter address")
-                                                               : NativeText("手动输入 IP", "Enter IP"))
-                    .accessibilityIdentifier(device == .metalioEInk ? "discover.metalio.manualFallback"
-                                                                    : "discover.tv.manualFallback")
-                } else if device == .xiaozhiLink {
+                if device == .xiaozhiLink {
                     Button { openPrimaryDestination = true } label: {
                         Image(systemName: "slider.horizontal.3")
                     }
@@ -2430,15 +2403,10 @@ private struct DiscoverDeviceGuidePage: View {
                 .background(device.accentColor, in: Circle())
                 .padding(.top, 1)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(step.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                Text(step.detail)
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(HomeSpec.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(step.title)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(HomeSpec.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 4)
     }

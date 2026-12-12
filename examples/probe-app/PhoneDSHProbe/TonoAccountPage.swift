@@ -103,7 +103,20 @@ struct TonoAccountPage: View {
                     .foregroundStyle(HomeSpec.textSecondary)
                     .accessibilityIdentifier("wallet.hero.balance")
             } else if let wallet = credits.wallet {
-                balanceLine(wallet)
+                HStack(alignment: .center, spacing: 12) {
+                    balanceLine(wallet)
+                    Spacer(minLength: 8)
+                    Button { showTopup = true } label: {
+                        Text("充值")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(HomeSpec.primaryButtonInk)
+                            .padding(.horizontal, 16)
+                            .frame(height: 32)
+                            .background(HomeSpec.primaryButton, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("wallet.btn.topup")
+                }
             } else if let error = credits.errorText {
                 Text(error)
                     .font(.system(size: 14))
@@ -152,33 +165,24 @@ struct TonoAccountPage: View {
         }
     }
 
+    @ViewBuilder
     private var actionRow: some View {
-        HStack(spacing: 10) {
-            Button { showTopup = true } label: {
+        if credits.wallet?.claimable == true {
+            Button {
+                Task { await credits.claim() }
+            } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
-                    Text("充值")
-                }
-            }
-            .buttonStyle(TonoActionButtonStyle(emphasis: .filled))
-            .accessibilityIdentifier("wallet.btn.topup")
-            if credits.wallet?.claimable == true {
-                Button {
-                    Task { await credits.claim() }
-                } label: {
-                    HStack(spacing: 6) {
-                        if credits.claiming {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold))
-                        }
-                        Text("领取积分")
+                    if credits.claiming {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold))
                     }
+                    Text("领取积分")
                 }
-                .buttonStyle(TonoActionButtonStyle(emphasis: .outlined))
-                .disabled(credits.claiming)
-                .accessibilityIdentifier("wallet.btn.claim")
             }
+            .buttonStyle(TonoActionButtonStyle(emphasis: .outlined))
+            .disabled(credits.claiming)
+            .accessibilityIdentifier("wallet.btn.claim")
         }
     }
 

@@ -9,6 +9,8 @@ import SwiftUI
 struct UIOperationSettingsSections: View {
     /// Bumped by the page's ✓: save what is on screen.
     var saveTick = 0
+    /// Bumped by the page's … › 测试连接.
+    var testTick = 0
     @State private var baseURL = ""
     @State private var key = ""
     @State private var model = "ui-venus-2-9b"
@@ -41,7 +43,8 @@ struct UIOperationSettingsSections: View {
         }
         .onDisappear { task?.cancel() }
         .onChange(of: saveTick) { _, _ in _ = save() }
-        testSection(test: check, testing: busy, notice: status, prefix: "vision")
+        .onChange(of: testTick) { _, _ in check() }
+        noticeSection(testing: busy, notice: status, prefix: "vision")
     }
 
     @discardableResult
