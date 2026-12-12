@@ -1,0 +1,26 @@
+{
+  "project": "ai-passport-c-demo",
+  "target": "esp32c3",
+  "toolchain": "LLVM 23.1.5 riscv32 (wasm32-wasip1, clang + ld.lld, wasm-opt -Oz)",
+  "image": "passport_c3.bin",
+  "sources_root": "/src/main",
+  "max_workers": 1,
+  "files": {
+    "llvm.wasm.gz": {
+      "bytes": 18692599,
+      "sha256": "4ca3ec0cac6bff04f866dfab713bb44367690c4bd2032aa31179bb3a01717f3e"
+    },
+    "sdk.bin.gz": {
+      "bytes": 10397320,
+      "sha256": "45b8a982dd05dd27feb397f84e5e820f819c4c5630750f717b298a6e0d8e1dc8"
+    },
+    "project.bin": {
+      "bytes": 4423371,
+      "sha256": "12c43521b78435c1f0426e231bd4c168f7d0dc4929e6c5f2d55b33c4b56cf9d5"
+    }
+  },
+  "reference": {
+    "elf_sha256": "b19aa902c5e2123cb411b410b06cd70489f3a5563b2563514729c51575c499f7",
+    "image_sha256": "d93fcce2734875470a90801f355f146b3acfe0cb0be744d02c81b4ead6cc0a33"
+  }
+}
