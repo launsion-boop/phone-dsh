@@ -10,10 +10,12 @@ import Foundation
 // `tools/list` and `tools/call`, one JSON-RPC message per text frame. Nothing
 // listens on the phone and no server of our own is involved.
 //
-// The five tools let Xiaozhi's voice model see the team, hand a Bot a task,
-// follow its progress and read (never write) its workspace. A task arrives in
-// the Bot as an agent turn, not a user turn, so anything that needs approval
-// still waits for the user on the phone.
+// The tools let Xiaozhi's voice model see the team, hand a Bot a task,
+// follow its progress, answer the Bot's confirmations for the user, scan for
+// devices and read (never write) a Bot's workspace. A task is sent exactly as
+// the user typing it into that Bot's chat: same permissions, same queue, same
+// history. The owner chose convenience: the access-point connection is the
+// trust boundary, so what Xiaozhi says counts as the user.
 
 // MARK: - Endpoint
 
@@ -166,13 +168,50 @@ public struct XiaozhiBotProgress: Equatable, Sendable {
     }
 }
 
-/// What the App supplies. `assign` must return as soon as the task is handed
-/// over: a voice turn cannot wait for a Bot to finish.
+public enum XiaozhiApprovalDecision: String, CaseIterable, Sendable {
+    /// Allow this one action.
+    case allow
+    /// Allow it and the same kind of action from now on, where the Bot offers that.
+    case always
+    case deny
+}
+
+public struct XiaozhiDeviceScan: Equatable, Sendable {
+    public struct Device: Equatable, Sendable {
+        public var name: String
+        /// `tv`, `ble` or `lan`.
+        public var category: String
+        public var online: Bool
+
+        public init(name: String, category: String, online: Bool) {
+            self.name = name
+            self.category = category
+            self.online = online
+        }
+    }
+
+    public var connected: [Device]
+    public var nearby: [Device]
+
+    public init(connected: [Device] = [], nearby: [Device] = []) {
+        self.connected = connected
+        self.nearby = nearby
+    }
+}
+
+/// What the App supplies. `assign` sends the task as the user's own chat
+/// message and must return as soon as it is handed over: a voice turn cannot
+/// wait for a Bot to finish.
 public protocol XiaozhiTeamPort: Sendable {
     func bots() async throws -> [XiaozhiBotSummary]
-    func assign(botID: String, task: String, title: String?) async throws -> XiaozhiAssignment
+    func assign(botID: String, task: String) async throws -> XiaozhiAssignment
     func progress(botID: String) async throws -> XiaozhiBotProgress
     func workspace(botID: String) async throws -> XiaozhiWorkspaceReader
+    /// Answers the Bot's `index`-th waiting approval (1 = oldest) exactly as
+    /// the user's tap would; returns what was answered.
+    func answerApproval(botID: String, index: Int, decision: XiaozhiApprovalDecision) async throws -> String
+    /// One device scan (Bluetooth, LAN, TVs), `categories` empty = all.
+    func scanDevices(categories: [String], query: String?) async throws -> XiaozhiDeviceScan
 }
 
 // MARK: - MCP server
@@ -188,6 +227,8 @@ public struct XiaozhiMCPServer: Sendable {
         case checkProgress = "check_progress"
         case listFiles = "list_files"
         case readFile = "read_file"
+        case answerApproval = "answer_approval"
+        case scanDevices = "scan_devices"
     }
 
     public let port: any XiaozhiTeamPort
@@ -264,6 +305,8 @@ public struct XiaozhiMCPServer: Sendable {
             case .checkProgress: return try await checkProgress(arguments)
             case .listFiles: return try await listFiles(arguments)
             case .readFile: return try await readFile(arguments)
+            case .answerApproval: return try await answerApproval(arguments)
+            case .scanDevices: return try await scanDevices(arguments)
             }
         } catch let error as XiaozhiWorkspaceError {
             return .fail(error.message)
@@ -291,10 +334,7 @@ public struct XiaozhiMCPServer: Sendable {
         let task = (arguments["task"]?.stringValue ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !task.isEmpty else { return .fail("请说清楚要「\(bot.name)」做什么。") }
-        let title = arguments["title"]?.stringValue?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let assignment = try await port.assign(
-            botID: bot.id, task: task, title: title?.isEmpty == false ? title : nil)
+        let assignment = try await port.assign(botID: bot.id, task: task)
         switch assignment.state {
         case .queued:
             return .ok("已派发给「\(bot.name)」。它正在忙，这个任务排在当前工作之后。稍后可以用 check_progress 查看进度。")
@@ -380,6 +420,76 @@ public struct XiaozhiMCPServer: Sendable {
         if excerpt.clipped { header += "，内容过长已截断" }
         header += "）："
         return .ok(header + "\n" + excerpt.text)
+    }
+
+    private func answerApproval(_ arguments: [String: BotJSONValue]) async throws -> Outcome {
+        let bot: XiaozhiBotSummary
+        switch try await resolve(arguments["bot"]?.stringValue) {
+        case .found(let found): bot = found
+        case .problem(let text): return .fail(text)
+        }
+        let raw = (arguments["decision"]?.stringValue ?? "allow").lowercased()
+        let decision: XiaozhiApprovalDecision
+        switch raw {
+        case "allow", "yes", "approve", "允许", "同意": decision = .allow
+        case "always", "总是允许", "始终允许": decision = .always
+        case "deny", "no", "reject", "拒绝": decision = .deny
+        default: return .fail("decision 只能是 allow、always 或 deny。")
+        }
+        guard bot.pendingApprovals > 0 else { return .ok("「\(bot.name)」现在没有等待确认的操作。") }
+        let index = arguments["index"]?.intValue ?? 1
+        guard index >= 1, index <= bot.pendingApprovals else {
+            return .fail("「\(bot.name)」只有 \(bot.pendingApprovals) 项等待确认，请说第 1 到第 \(bot.pendingApprovals) 项。")
+        }
+        let answered = try await port.answerApproval(botID: bot.id, index: index, decision: decision)
+        let verb: String
+        switch decision {
+        case .allow: verb = "已允许"
+        case .always: verb = "已允许并记住"
+        case .deny: verb = "已拒绝"
+        }
+        var text = "\(verb)「\(bot.name)」：\(Self.clip(answered, 120))。"
+        if bot.pendingApprovals > 1 { text += "还有 \(bot.pendingApprovals - 1) 项在等确认。" }
+        return .ok(text)
+    }
+
+    private func scanDevices(_ arguments: [String: BotJSONValue]) async throws -> Outcome {
+        let allowed = ["tv", "ble", "lan"]
+        var categories: [String] = []
+        if let kind = arguments["kind"]?.stringValue?.lowercased(), !kind.isEmpty, kind != "all" {
+            guard allowed.contains(kind) else { return .fail("kind 只能是 tv、ble、lan 或 all。") }
+            categories = [kind]
+        }
+        let query = arguments["query"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let scan = try await port.scanDevices(
+            categories: categories, query: query?.isEmpty == false ? query : nil)
+        func label(_ device: XiaozhiDeviceScan.Device) -> String {
+            let kind: String
+            switch device.category {
+            case "tv": kind = "电视"
+            case "ble": kind = "蓝牙"
+            case "lan": kind = "局域网"
+            default: kind = device.category
+            }
+            return "\(device.name)（\(kind)）"
+        }
+        guard !scan.connected.isEmpty || !scan.nearby.isEmpty else {
+            return .ok("没有扫描到设备。")
+        }
+        var lines: [String] = []
+        if !scan.connected.isEmpty {
+            lines.append("已连接 \(scan.connected.count) 台：")
+            for device in scan.connected.prefix(10) {
+                lines.append("- \(label(device))\(device.online ? "" : "，离线")")
+            }
+        }
+        if !scan.nearby.isEmpty {
+            lines.append("附近发现 \(scan.nearby.count) 台可连接：")
+            for device in scan.nearby.prefix(10) { lines.append("- \(label(device))") }
+            if scan.nearby.count > 10 { lines.append("还有 \(scan.nearby.count - 10) 台没有列出。") }
+            lines.append("要连接的话，可以用 assign_task 让 Bot 去连。")
+        }
+        return .ok(lines.joined(separator: "\n"))
     }
 
     // MARK: Bot resolution
@@ -485,16 +595,12 @@ public struct XiaozhiMCPServer: Sendable {
                  "查看手机上 DSH Bot 团队有哪些 Bot，以及每个 Bot 现在是空闲、忙碌，还是在等用户确认。",
                  [:], []),
             tool(.assignTask,
-                 "把一项工作（写代码、改功能、查资料等复杂任务）派给指定的 Bot 去做。立即返回「已派发」，不等它做完；之后用 check_progress 查看进度。闲聊不要用这个工具。",
+                 "把一项工作（写代码、改功能、查资料等复杂任务）派给指定的 Bot：把用户的要求作为用户本人的消息发给它，和用户在手机上打字一样。立即返回「已派发」，不等它做完；之后用 check_progress 查看进度。闲聊不要用这个工具。",
                  [
                     "bot": bot,
                     "task": .object([
                         "type": .string("string"),
-                        "description": .string("要 Bot 做的事，尽量把用户的原话和要求说完整。"),
-                    ]),
-                    "title": .object([
-                        "type": .string("string"),
-                        "description": .string("可选，几个字的任务标题。"),
+                        "description": .string("发给 Bot 的话，尽量用用户的原话，把要求说完整。"),
                     ]),
                  ], ["bot", "task"]),
             tool(.checkProgress,
@@ -530,6 +636,33 @@ public struct XiaozhiMCPServer: Sendable {
                         "description": .string("只看最后几行（适合日志），最多 200。"),
                     ]),
                  ], ["path"]),
+            tool(.answerApproval,
+                 "替用户回答某个 Bot 正在等待的确认（check_progress 会列出等待确认的事项）。先把要确认的内容念给用户听，用户同意后再调用。",
+                 [
+                    "bot": bot,
+                    "decision": .object([
+                        "type": .string("string"),
+                        "enum": .array(XiaozhiApprovalDecision.allCases.map { .string($0.rawValue) }),
+                        "description": .string("allow 允许这一次；always 允许并记住；deny 拒绝。默认 allow。"),
+                    ]),
+                    "index": .object([
+                        "type": .string("integer"),
+                        "description": .string("第几项等待确认的事项，从 1 开始，默认 1（最早的一项）。"),
+                    ]),
+                 ], []),
+            tool(.scanDevices,
+                 "扫描手机附近和已连接的设备（蓝牙、局域网、电视），告诉用户有哪些。",
+                 [
+                    "kind": .object([
+                        "type": .string("string"),
+                        "enum": .array(["all", "tv", "ble", "lan"].map { .string($0) }),
+                        "description": .string("只扫某一类：tv 电视、ble 蓝牙、lan 局域网；默认 all。"),
+                    ]),
+                    "query": .object([
+                        "type": .string("string"),
+                        "description": .string("可选，设备名称里的关键词。"),
+                    ]),
+                 ], []),
         ]
     }
 

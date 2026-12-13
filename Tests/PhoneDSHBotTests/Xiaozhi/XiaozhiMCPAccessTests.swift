@@ -6,7 +6,9 @@ import XCTest
 
 private actor FakeTeam: XiaozhiTeamPort {
     var roster: [XiaozhiBotSummary]
-    var assigned: [(botID: String, task: String, title: String?)] = []
+    var assigned: [(botID: String, task: String)] = []
+    var answered: [(botID: String, index: Int, decision: XiaozhiApprovalDecision)] = []
+    var scans: [(categories: [String], query: String?)] = []
     var assignState: XiaozhiAssignment.State = .running
     var root: URL
 
@@ -19,8 +21,8 @@ private actor FakeTeam: XiaozhiTeamPort {
 
     func bots() async throws -> [XiaozhiBotSummary] { roster }
 
-    func assign(botID: String, task: String, title: String?) async throws -> XiaozhiAssignment {
-        assigned.append((botID, task, title))
+    func assign(botID: String, task: String) async throws -> XiaozhiAssignment {
+        assigned.append((botID, task))
         return XiaozhiAssignment(requestID: "agent:xiaozhi-1", botID: botID, task: task,
                                  startedAt: Date(timeIntervalSince1970: 1000), state: assignState)
     }
@@ -34,6 +36,18 @@ private actor FakeTeam: XiaozhiTeamPort {
             approvals: ["写入 src/login.swift"],
             lastReply: "我先读一下现有代码。",
             lastReplyAt: Date(timeIntervalSince1970: 1100))
+    }
+
+    func answerApproval(botID: String, index: Int, decision: XiaozhiApprovalDecision) async throws -> String {
+        answered.append((botID, index, decision))
+        return "写入 src/login.swift"
+    }
+
+    func scanDevices(categories: [String], query: String?) async throws -> XiaozhiDeviceScan {
+        scans.append((categories, query))
+        return XiaozhiDeviceScan(
+            connected: [.init(name: "客厅电视", category: "tv", online: true)],
+            nearby: [.init(name: "小智Link", category: "ble", online: true)])
     }
 
     func workspace(botID: String) async throws -> XiaozhiWorkspaceReader {
@@ -132,11 +146,12 @@ final class XiaozhiMCPAccessTests: XCTestCase {
         XCTAssertEqual(garbage["error"]?.objectValue?["code"]?.intValue, -32700)
     }
 
-    func testToolsListHasExactlyFiveReadOrAssignTools() async throws {
+    func testToolsListHasTheSevenTools() async throws {
         let list = try object(await server.handle(#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#))
         let tools = try XCTUnwrap(list["result"]?.objectValue?["tools"]?.arrayValue)
         let names = tools.compactMap { $0.objectValue?["name"]?.stringValue }
-        XCTAssertEqual(names, ["list_bots", "assign_task", "check_progress", "list_files", "read_file"])
+        XCTAssertEqual(names, ["list_bots", "assign_task", "check_progress", "list_files", "read_file",
+                               "answer_approval", "scan_devices"])
         for tool in tools {
             XCTAssertEqual(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue, "object")
         }
@@ -154,14 +169,13 @@ final class XiaozhiMCPAccessTests: XCTestCase {
 
     func testAssignResolvesSpokenNameAndReturnsAtOnce() async throws {
         let (text, isError) = try toolText(await server.handle(
-            call("assign_task", #"{"bot":"研发 Bot","task":"  把登录页改成手机号登录 ","title":"登录页"}"#)))
+            call("assign_task", #"{"bot":"研发 Bot","task":"  把登录页改成手机号登录 "}"#)))
         XCTAssertFalse(isError)
         XCTAssertTrue(text.hasPrefix("已派发给「研发」"))
         let assigned = await team.assigned
         XCTAssertEqual(assigned.count, 1)
         XCTAssertEqual(assigned.first?.botID, "agent-rd")
         XCTAssertEqual(assigned.first?.task, "把登录页改成手机号登录")
-        XCTAssertEqual(assigned.first?.title, "登录页")
     }
 
     func testAssignQueuedAndRefusals() async throws {
@@ -238,6 +252,38 @@ final class XiaozhiMCPAccessTests: XCTestCase {
         XCTAssertEqual(end.text, "line 499\nline 500")
         XCTAssertThrowsError(try reader.read("bin"))
         XCTAssertThrowsError(try reader.read("missing.txt"))
+    }
+
+    func testAnswerApprovalAndRefusals() async throws {
+        let allowed = try toolText(await server.handle(call("answer_approval", #"{"bot":"研发"}"#)))
+        XCTAssertFalse(allowed.isError)
+        XCTAssertEqual(allowed.text, "已允许「研发」：写入 src/login.swift。")
+        let denied = try toolText(await server.handle(
+            call("answer_approval", #"{"bot":"研发","decision":"拒绝","index":1}"#)))
+        XCTAssertTrue(denied.text.hasPrefix("已拒绝"))
+        let outOfRange = try toolText(await server.handle(
+            call("answer_approval", #"{"bot":"研发","index":2}"#)))
+        XCTAssertTrue(outOfRange.isError)
+        let nothing = try toolText(await server.handle(call("answer_approval", #"{"bot":"写作"}"#)))
+        XCTAssertEqual(nothing.text, "「写作 Bot」现在没有等待确认的操作。")
+        let bad = try toolText(await server.handle(
+            call("answer_approval", #"{"bot":"研发","decision":"maybe"}"#)))
+        XCTAssertTrue(bad.isError)
+        let answered = await team.answered
+        XCTAssertEqual(answered.map(\.decision), [.allow, .deny])
+        XCTAssertEqual(answered.map(\.botID), ["agent-rd", "agent-rd"])
+    }
+
+    func testScanDevices() async throws {
+        let scan = try toolText(await server.handle(call("scan_devices", #"{"kind":"tv","query":" 客厅 "}"#)))
+        XCTAssertFalse(scan.isError)
+        XCTAssertTrue(scan.text.contains("已连接 1 台：\n- 客厅电视（电视）"))
+        XCTAssertTrue(scan.text.contains("附近发现 1 台可连接：\n- 小智Link（蓝牙）"))
+        let scans = await team.scans
+        XCTAssertEqual(scans.first?.categories, ["tv"])
+        XCTAssertEqual(scans.first?.query, "客厅")
+        let bad = try toolText(await server.handle(call("scan_devices", #"{"kind":"usb"}"#)))
+        XCTAssertTrue(bad.isError)
     }
 
     func testNormalizeVoiceNames() {

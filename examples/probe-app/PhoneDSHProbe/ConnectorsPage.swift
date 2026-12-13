@@ -488,7 +488,7 @@ struct ConnectorsPage: View {
         case .mcp:
             return (false, NativeText("配置", "Set up"))
         case .xiaozhiAccess:
-            guard xiaozhiAccess.endpoint != nil, xiaozhiAccess.enabled else {
+            guard xiaozhiAccess.endpoint != nil else {
                 return (false, NativeText("设置", "Set up"))
             }
             if case .online = xiaozhiAccess.status { return (true, NativeText("在线", "Online")) }

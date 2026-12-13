@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // 小智接入: keeps the phone's outbound connection to the Xiaozhi MCP access
 // point. The address carries its own token, so it lives only in this device's
-// Keychain and is never logged or shown whole; the on/off choice is a
-// UserDefaults bool. Contract: docs/protocol-changes/PC-20261213-xiaozhi-mcp-access.md.
+// Keychain and is never logged or shown whole. A saved address is connected;
+// removing it disconnects (there is no separate switch).
+// Contract: docs/protocol-changes/PC-20261213-xiaozhi-mcp-access.md.
 //
 // The connection exists only while the App runs. iOS suspends it in the
 // background and the Xiaozhi console then shows the agent offline; returning
@@ -19,12 +20,12 @@ import UIKit
 final class XiaozhiAccessService {
     static let shared = XiaozhiAccessService()
 
-    static let enabledKey = "phone-dsh.xiaozhi.mcp-access.enabled.v1"
+    /// Retired: the switch is gone. Removed at launch so it never lingers.
+    static let retiredEnabledKey = "phone-dsh.xiaozhi.mcp-access.enabled.v1"
     static let keychainService = "com.tono.phonedsh.xiaozhi-mcp-endpoint.v1"
     private static let keychainAccount = "endpoint"
 
     private(set) var endpoint: XiaozhiMCPEndpoint?
-    private(set) var enabled: Bool
     private(set) var status: XiaozhiConnectionStatus = .off
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -35,7 +36,7 @@ final class XiaozhiAccessService {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        enabled = defaults.bool(forKey: Self.enabledKey)
+        defaults.removeObject(forKey: Self.retiredEnabledKey)
         endpoint = Self.readKeychain().flatMap { try? XiaozhiMCPEndpoint.parse($0) }
         foregroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -59,16 +60,10 @@ final class XiaozhiAccessService {
         reconcile()
     }
 
-    /// Forgets the address and turns the connection off.
+    /// Forgets the address and disconnects.
     func remove() {
         Self.deleteKeychain()
         endpoint = nil
-        setEnabled(false)
-    }
-
-    func setEnabled(_ on: Bool) {
-        enabled = on
-        defaults.set(on, forKey: Self.enabledKey)
         reconcile()
     }
 
@@ -77,7 +72,7 @@ final class XiaozhiAccessService {
     }
 
     private func reconcile() {
-        let wanted = enabled ? endpoint : nil
+        let wanted = endpoint
         guard wanted != connectedEndpoint || (wanted != nil && connection == nil) else { return }
         if let old = connection {
             connection = nil

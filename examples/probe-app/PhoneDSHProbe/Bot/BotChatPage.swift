@@ -1813,7 +1813,10 @@ private struct BotTranscriptRow: View {
     var body: some View {
         let _ = renderProbe?.note(row.id)
         Group {
-            if let sender = BotAgentCommRendering.incomingSender(for: row) {
+            if row.role == "user", XiaozhiTeamBridge.isFromXiaozhi(nonce: row.chatActionNonce) {
+                // The user's own message, said to 小智 instead of typed.
+                BotTextRow(row: row, sentFrom: XiaozhiTeamBridge.agentName)
+            } else if let sender = BotAgentCommRendering.incomingSender(for: row) {
                 // What another agent (a teammate, or 小智 for the user) sent
                 // this Bot: the message itself, signed in the corner.
                 BotTextRow(row: row, sentFrom: sender)
@@ -1928,6 +1931,7 @@ private struct BotTextRow: View {
     var body: some View {
         Group {
             if isUser {
+                VStack(alignment: .trailing, spacing: 4) {
                 BotAdaptiveBubbleLayout(ratio: 0.8, trailing: true) {
                     VStack(alignment: .leading, spacing: 8) {
                         if !text.isEmpty {
@@ -1939,16 +1943,6 @@ private struct BotTextRow: View {
                         }
                         ForEach(attachments) { attachment in
                             BotUserAttachmentCard(attachment: attachment)
-                        }
-                        if let sentFrom {
-                            HStack {
-                                Spacer(minLength: 0)
-                                Text(String(format: NativeText("来自 %@", "From %@"), sentFrom))
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(HomeSpec.textSecondary)
-                                    .lineLimit(1)
-                                    .accessibilityIdentifier("bot.message.sentFrom")
-                            }
                         }
                         if queued {
                             HStack(spacing: 4) {
@@ -1963,6 +1957,16 @@ private struct BotTextRow: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .background(HomeSpec.userBubble, in: HomeSpec.bubbleShape)
+                }
+                    // Who sent it, under the bubble's lower-right corner.
+                    if let sentFrom {
+                        Text(String(format: NativeText("来自 %@", "From %@"), sentFrom))
+                            .font(.system(size: 11))
+                            .foregroundStyle(HomeSpec.textSecondary)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .accessibilityIdentifier("bot.message.sentFrom")
+                    }
                 }
             } else {
                 BotAnswerBubbleContent(text: text, streaming: false)
