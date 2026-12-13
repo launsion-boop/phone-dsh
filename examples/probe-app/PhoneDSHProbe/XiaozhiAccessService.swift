@@ -147,32 +147,74 @@ enum XiaozhiAccessError: Error, LocalizedError {
 }
 
 /// URLSession WebSocket for the access point. `open` resumes the task and
-/// waits for the first pong, so "online" means the handshake really succeeded;
-/// a refused handshake reports its HTTP status (401/403: the address expired
-/// or was regenerated in the console).
-final class URLSessionXiaozhiSocket: XiaozhiWebSocket, @unchecked Sendable {
+/// waits for `didOpenWithProtocol` from `URLSessionWebSocketDelegate`, so
+/// "online" means the HTTP 101 upgrade handshake really succeeded without
+/// blocking on a Ping frame before the receive loop starts; a refused
+/// handshake reports its HTTP status (401/403: the address expired or was
+/// regenerated in the console).
+final class URLSessionXiaozhiSocket: NSObject, XiaozhiWebSocket, URLSessionWebSocketDelegate, @unchecked Sendable {
     private static let handshakeTimeout: TimeInterval = 20
 
-    private let session: URLSession
-    private let task: URLSessionWebSocketTask
+    private var session: URLSession!
+    private var task: URLSessionWebSocketTask!
+    private let openLock = NSLock()
+    private var openContinuation: CheckedContinuation<Void, Error>?
+    private var openResult: Result<Void, Error>?
 
     init(url: URL) {
+        super.init()
         let configuration = URLSessionConfiguration.default
         configuration.waitsForConnectivity = false
         configuration.timeoutIntervalForRequest = Self.handshakeTimeout
-        session = URLSession(configuration: configuration)
+        session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         task = session.webSocketTask(with: url)
         task.maximumMessageSize = 4 * 1024 * 1024
     }
 
     deinit { close() }
 
+    private func finishOpen(_ result: Result<Void, Error>) {
+        openLock.lock()
+        let cont = openContinuation
+        openContinuation = nil
+        if openResult == nil { openResult = result }
+        openLock.unlock()
+        cont?.resume(with: result)
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
+        finishOpen(.success(()))
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let err = error ?? XiaozhiWebSocketError.closed
+        finishOpen(.failure(mapped(err)))
+    }
+
     func open() async throws {
         task.resume()
-        do {
-            try await ping()
-        } catch {
-            throw mapped(error)
+        let task = self.task!
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    self.openLock.lock()
+                    if let existing = self.openResult {
+                        self.openLock.unlock()
+                        continuation.resume(with: existing)
+                    } else {
+                        self.openContinuation = continuation
+                        self.openLock.unlock()
+                    }
+                }
+            }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(Self.handshakeTimeout * 1_000_000_000))
+                task.cancel(with: .abnormalClosure, reason: nil)
+                self.finishOpen(.failure(URLError(.timedOut)))
+                throw URLError(.timedOut)
+            }
+            defer { group.cancelAll() }
+            _ = try await group.next()
         }
     }
 
@@ -195,7 +237,7 @@ final class URLSessionXiaozhiSocket: XiaozhiWebSocket, @unchecked Sendable {
     /// A ping that gets no pong within ``handshakeTimeout`` cancels the task,
     /// so a half-dead connection fails `receive` and the loop dials again.
     func ping() async throws {
-        let task = self.task
+        let task = self.task!
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
