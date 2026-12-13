@@ -2793,3 +2793,88 @@ struct BotRecordPhoneAdapter: PhoneRecordQuerying {
                                         exitCode: output.exitCode)
     }
 }
+
+// MARK: - Xiaozhi access
+
+/// What the Xiaozhi access tools read about one Bot in a single pass over the
+/// event log (`docs/protocol-changes/PC-20261213-xiaozhi-mcp-access.md`).
+struct BotXiaozhiSnapshot {
+    var busy: Bool
+    /// Short "action detail" text for each approval still waiting for the user.
+    var pendingApprovals: [String]
+    var lastReply: String?
+    var lastReplyAt: Int64?
+}
+
+extension BotRuntimeComposition {
+    /// The native directory that mirrors the Bot's VFS root.
+    func xiaozhiWorkspaceDirectory(for botID: String) -> URL {
+        workspaceRoot
+            .appendingPathComponent("materialized/workspace/.dshbot/agents", isDirectory: true)
+            .appendingPathComponent(BotWorkspaceLayout.safePathComponent(botID), isDirectory: true)
+    }
+
+    /// Busy state for every listed Bot plus, when `detailFor` is set, that
+    /// Bot's approvals and last reply. A Bot without a started unit is idle.
+    func xiaozhiSnapshots(_ botIDs: [String], detailFor: String? = nil) async -> [String: BotXiaozhiSnapshot] {
+        let wanted = Set(botIDs)
+        var requested: [String: [(id: String, text: String)]] = [:]
+        var decided = Set<String>()
+        var lastReply: [String: (text: String, at: Int64)] = [:]
+        let now = botProductionNowMilliseconds()
+        for event in (try? await BotProductionEventReader.all(domain: domain)) ?? [] {
+            guard let botID = event.principal.botId, wanted.contains(botID) else { continue }
+            switch event.type {
+            case "approval.requested":
+                guard let id = event.data["approvalID"]?.stringValue else { continue }
+                if let expires = event.data["expiresAt"]?.intValue, expires > 0, Int64(expires) < now {
+                    continue
+                }
+                let text = [event.data["action"]?.stringValue, event.data["detail"]?.stringValue]
+                    .compactMap { $0?.isEmpty == false ? $0 : nil }
+                    .joined(separator: " ")
+                if !(requested[botID] ?? []).contains(where: { $0.id == id }) {
+                    requested[botID, default: []].append((id, text.isEmpty ? "一项操作" : text))
+                }
+            case "approval.decided":
+                if let id = event.data["approvalID"]?.stringValue { decided.insert(id) }
+            case "conversation.assistant_message" where botID == detailFor:
+                if let text = event.data["text"]?.stringValue, !text.isEmpty {
+                    lastReply[botID] = (text, event.time)
+                }
+            default:
+                break
+            }
+        }
+        var result: [String: BotXiaozhiSnapshot] = [:]
+        for botID in botIDs {
+            var busy = false
+            if let unit = units[botID], unit.started {
+                busy = await unit.remote.isMainTurnBusy()
+            }
+            let approvals = (requested[botID] ?? []).filter { !decided.contains($0.id) }.map(\.text)
+            result[botID] = BotXiaozhiSnapshot(
+                busy: busy, pendingApprovals: approvals,
+                lastReply: lastReply[botID]?.text, lastReplyAt: lastReply[botID]?.at)
+        }
+        return result
+    }
+
+    /// Hands a task from Xiaozhi to a Bot as an agent turn (never a user
+    /// turn, so approvals still wait for the user). Resolves when the Bot's
+    /// turn ends; the caller does not wait for it.
+    func xiaozhiDeliver(botID: String, botName: String, task: String, title: String?,
+                        requestID: String, threadID: String) async throws -> BotAgentDeliveryReply {
+        let sender = BotAgentRef(id: XiaozhiTeamBridge.agentID, name: XiaozhiTeamBridge.agentName,
+                                 kind: "agent")
+        let titleSuffix = title.map { " — \($0)" } ?? ""
+        let prompt = "[agent] \(sender.name) (id: \(sender.id))\(titleSuffix): \(task)\n\n"
+            + "（这是用户对小智语音助手说的话，由小智转交给你。直接开始做；做完在这里说明结果，"
+            + "小智会来查看。小智不是队友，不要用 SendToAgent 回复它。）"
+        let request = BotAgentDeliveryRequest(
+            sender: sender, target: BotAgentRef(id: botID, name: botName, kind: "agent"),
+            promptText: prompt, message: task, title: title, threadId: threadID,
+            requestId: requestID, delivery: "now", hop: 1, chain: [sender.id, botID])
+        return try await deliverToAgent(request)
+    }
+}

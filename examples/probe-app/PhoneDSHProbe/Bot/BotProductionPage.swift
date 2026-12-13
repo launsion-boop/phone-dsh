@@ -77,6 +77,8 @@ final class BotProductionHub {
         let roster = composition.rosterModel
         self.composition = composition
         self.roster = roster
+        // A saved, switched-on Xiaozhi access point reconnects at launch.
+        XiaozhiAccessService.shared.activate()
         composition.onBotDeleted = { [weak self] botID in
             self?.dropCaches(botID)
             ChatModel.shared.withdrawExternalAdmissions(forDeletedBot: botID)

@@ -291,11 +291,11 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
 }
 
 enum DiscoverConnector: String, CaseIterable, Identifiable, Hashable {
-    case gmail, qqMail, neteaseMail, github, tencentDocs, devices, webSearch, mcp
+    case gmail, qqMail, neteaseMail, github, tencentDocs, devices, webSearch, mcp, xiaozhiAccess
 
     /// Software / account / service connectors shown in the right-hand「连接器」tab.
     static let connectorTabCases: [DiscoverConnector] = [
-        .gmail, .qqMail, .neteaseMail, .github, .tencentDocs, .webSearch, .mcp,
+        .gmail, .qqMail, .neteaseMail, .github, .tencentDocs, .webSearch, .mcp, .xiaozhiAccess,
     ]
 
     var id: String { rawValue }
@@ -305,6 +305,7 @@ enum DiscoverConnector: String, CaseIterable, Identifiable, Hashable {
         case .devices: return "dot.radiowaves.left.and.right"
         case .webSearch: return "globe"
         case .mcp: return "MCPMark"
+        case .xiaozhiAccess: return "waveform.circle"
         case .gmail: return "GmailMark"
         case .github: return "GitHubMark"
         case .tencentDocs: return "TencentDocsMark"
@@ -318,6 +319,7 @@ enum DiscoverConnector: String, CaseIterable, Identifiable, Hashable {
         case .devices: return NativeText("设备", "Devices")
         case .webSearch: return NativeText("网页搜索", "Web search")
         case .mcp: return NativeText("自定义 MCP 服务", "Custom MCP server")
+        case .xiaozhiAccess: return NativeText("小智接入", "Xiaozhi Access")
         case .gmail: return "Gmail"
         case .github: return "GitHub"
         case .tencentDocs: return NativeText("腾讯文档", "Tencent Docs")
@@ -331,6 +333,7 @@ enum DiscoverConnector: String, CaseIterable, Identifiable, Hashable {
         case .devices: return NativeText("蓝牙外设与硬件", "Bluetooth peripherals")
         case .webSearch: return NativeText("网页搜索与读取", "Web search and reading")
         case .mcp: return NativeText("连接自定义工具服务", "Custom tool servers")
+        case .xiaozhiAccess: return NativeText("让小智给 Bot 派活、查进度", "Let Xiaozhi hand Bots work and check on it")
         case .gmail: return NativeText("搜索与阅读邮件", "Search and read mail")
         case .github: return NativeText("浏览已授权仓库", "Browse repositories")
         case .tencentDocs: return NativeText("查找、阅读和编辑文档", "Find, read and edit documents")
@@ -371,6 +374,7 @@ struct ConnectorsPage: View {
     @State private var adbConfig = ADBSettings.shared.load()
     @State private var connectorService = MCPConnectorService.shared
     @State private var mailModel = MailConnectorModel.shared
+    @State private var xiaozhiAccess = XiaozhiAccessService.shared
 
     init(initialTab: DiscoverTab = .devices, onCloseSheet: (() -> Void)? = nil) {
         _selectedTab = State(initialValue: initialTab)
@@ -447,6 +451,7 @@ struct ConnectorsPage: View {
         case .devices: BluetoothDevicesPage()
         case .webSearch: WebSearchSettingsPage()
         case .mcp: MCPSettingsPage()
+        case .xiaozhiAccess: XiaozhiAccessPage()
         case .gmail: GmailConnectorPage()
         case .github: GitHubConnectorPage()
         case .tencentDocs:
@@ -482,6 +487,12 @@ struct ConnectorsPage: View {
             return (true, NativeText("已启用", "Active"))
         case .mcp:
             return (false, NativeText("配置", "Set up"))
+        case .xiaozhiAccess:
+            guard xiaozhiAccess.endpoint != nil, xiaozhiAccess.enabled else {
+                return (false, NativeText("设置", "Set up"))
+            }
+            if case .online = xiaozhiAccess.status { return (true, NativeText("在线", "Online")) }
+            return (false, NativeText("离线", "Offline"))
         case .gmail, .github, .qqMail, .neteaseMail, .tencentDocs:
             return (false, NativeText("打开", "Open"))
         }
@@ -2595,7 +2606,7 @@ private struct ConnectorIcon: View {
                     .scaledToFit()
                     .frame(width: 24, height: 24)
                     .clipShape(RoundedRectangle(cornerRadius: 24 * 0.225, style: .continuous))
-            case .devices, .webSearch:
+            case .devices, .webSearch, .xiaozhiAccess:
                 Image(systemName: connector.icon)
                     .font(.system(size: 18, weight: .regular))
             }
