@@ -2425,6 +2425,11 @@ extension BotRuntimeComposition: BotTeamHost {
         let busy = await unit.remote.isMainTurnBusy()
         let decision = BotTeamDeliveryPolicy.decide(
             delivery: request.delivery, targetBusy: busy)
+        // The target's history shows what it was sent, with who sent it.
+        await recordIncomingAgentMessage(
+            botID: request.target.id, from: request.sender, text: request.message,
+            title: request.title, threadID: request.threadId,
+            requestID: request.requestId, delivery: request.delivery, hop: request.hop)
         switch decision {
         case .openVisibleTurn:
             agentCommTracker.setActive(
@@ -2493,6 +2498,18 @@ extension BotRuntimeComposition: BotTeamHost {
                 for: request.botID)
         }
         let enqueued = try await unit.wakeInbox.enqueue(request.item)
+        // A queued hand-off is a new message for this Bot: show it in its
+        // history now. Replies and notifications are not.
+        if request.handOff != nil, !enqueued.duplicate,
+           let fromID = request.item.fromAgentId, !fromID.isEmpty {
+            await recordIncomingAgentMessage(
+                botID: request.botID,
+                from: BotAgentRef(id: fromID, name: request.item.fromAgentName, kind: "agent"),
+                text: request.item.text, title: request.item.title,
+                threadID: request.item.threadId ?? request.item.id,
+                requestID: request.item.requestId ?? request.item.id,
+                delivery: "queued", hop: request.handOff?.depth)
+        }
         // The explicit reply to a `now` hand-off wakes the sender once,
         // best-effort. A duplicate enqueue never wakes, and a busy sender
         // simply folds the durable item into its next turn.
@@ -2596,6 +2613,27 @@ extension BotRuntimeComposition: BotTeamHost {
                 bumpUnread: BotUnreadRules.shouldIncrement(
                     recipient: recipient, selectedBotID: selected),
                 at: botProductionNowMilliseconds())
+        }
+    }
+
+    /// The target-side `incoming` row (`BotTeamAgentCommRecord`, as the team
+    /// host contract allows). One row per request: a replay of the same
+    /// request id is not shown twice.
+    private func recordIncomingAgentMessage(
+        botID: String, from sender: BotAgentRef, text: String, title: String?,
+        threadID: String, requestID: String, delivery: String, hop: Int?
+    ) async {
+        let rowID = "agent-incoming-\(requestID)"
+        guard !agentCommTracker.existingRowIDs(for: botID).contains(rowID),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let record = BotTeamAgentCommRecord(
+            rowID: rowID, botID: botID, direction: .incoming, role: "user", text: text,
+            fromAgent: sender, threadID: threadID, requestID: requestID,
+            delivery: delivery, title: title, hop: hop)
+        do {
+            try await recordAgentComm(record)
+        } catch {
+            print("[BotRuntimeComposition] incoming agent row failed for \(botID): \(error)")
         }
     }
 
@@ -2865,8 +2903,10 @@ extension BotRuntimeComposition {
     /// turn ends; the caller does not wait for it.
     func xiaozhiDeliver(botID: String, botName: String, task: String, title: String?,
                         requestID: String, threadID: String) async throws -> BotAgentDeliveryReply {
+        // `device`: the message comes from the user through a voice device,
+        // not from a teammate Bot.
         let sender = BotAgentRef(id: XiaozhiTeamBridge.agentID, name: XiaozhiTeamBridge.agentName,
-                                 kind: "agent")
+                                 kind: "device")
         let titleSuffix = title.map { " — \($0)" } ?? ""
         let prompt = "[agent] \(sender.name) (id: \(sender.id))\(titleSuffix): \(task)\n\n"
             + "（这是用户对小智语音助手说的话，由小智转交给你。直接开始做；做完在这里说明结果，"

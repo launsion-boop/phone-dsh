@@ -12,7 +12,8 @@ contract_revision: this record (no spec/ file yet; the P07 owner registers it)
 Protocol impact: P07 (a new outbound connector to the Xiaozhi cloud, §2–§4); P18 (one Keychain
 item and one UserDefaults key, §5); P09 (a new 发现 › 连接器 row and page, §6); P26: none — the
 five tools are served to Xiaozhi only and are not in any Bot's tool catalog; P25: none — no new
-event type (a task reaches the Bot through the existing agent-delivery path).
+event type (a task reaches the Bot through the existing agent-delivery path); P27: the target-side
+`incoming` agent-comm row is now written (existing direction and record shape, §4).
 
 ## 1. Identification and roles
 
@@ -73,8 +74,14 @@ omitted. A miss or an ambiguous match returns `isError` with the names to choose
 | `list_files` | `bot`, `path` | read-only listing of the Bot's workspace: folders first, 60 entries, dot-files counted, not listed |
 | `read_file` | `bot`, `path` (required), `start_line`, `max_lines` (default 80, cap 200), `tail_lines` (cap 200) | read-only excerpt, 6000 characters at most; binary refused; files over 2 MiB only through `tail_lines` (last 256 KiB) |
 
+- **History:** the receiving Bot's history shows the message. The host appends one `agent.comm`
+  row with direction `incoming` (row id `agent-incoming-<requestId>`, role `user`,
+  `fromAgent` = the sender), as the `BotTeamHost` contract allows for the target side.
+  It is drawn as a message bubble with 「来自 <sender name>」 in its lower-right corner.
+  The same row is now written for teammate hand-offs (immediate, or a queued `handOff`), which
+  before showed only on the sender's side. Replies and notifications get no row.
 - **Delivery:** `assign_task` goes through the existing agent delivery
-  (`BotTeamHost.deliverToAgent`). Sender `{id:"xiaozhi",name:"小智",kind:"agent"}`. Request id
+  (`BotTeamHost.deliverToAgent`). Sender `{id:"xiaozhi",name:"小智",kind:"device"}`. Request id
   `agent:xiaozhi-<uuid>`, thread `xiaozhi-<uuid>`, hop 1, chain `[xiaozhi, <bot>]`.
   The prompt is `[agent] 小智 (id: xiaozhi)[ — <title>]: <task>` plus one line telling the Bot this
   came from the user through Xiaozhi. It is an **agent** turn, not a user turn, so every action

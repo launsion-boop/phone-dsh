@@ -1813,7 +1813,11 @@ private struct BotTranscriptRow: View {
     var body: some View {
         let _ = renderProbe?.note(row.id)
         Group {
-            if let comm = BotAgentCommRendering.presentation(for: row) {
+            if let sender = BotAgentCommRendering.incomingSender(for: row) {
+                // What another agent (a teammate, or 小智 for the user) sent
+                // this Bot: the message itself, signed in the corner.
+                BotTextRow(row: row, sentFrom: sender)
+            } else if let comm = BotAgentCommRendering.presentation(for: row) {
                 BotAgentCommRow(presentation: comm,
                                 appearance: comm.peerID.flatMap(peerAppearance),
                                 crowned: comm.peerID.map(peerIsMainBot) ?? false,
@@ -1908,7 +1912,10 @@ private struct BotTextRow: View {
     /// yet; the local echo stays visible with this label until unit-start
     /// replay turns it into the durable user row.
     var queued: Bool = false
-    private var isUser: Bool { row.role == "user" }
+    /// Set for a message another agent sent: shown as "来自 <name>" in the
+    /// bubble's lower-right corner.
+    var sentFrom: String? = nil
+    private var isUser: Bool { row.role == "user" || sentFrom != nil }
     private var text: String { row.body["text"]?.string ?? "" }
     private var attachments: [BotUIAttachment] {
         isUser ? BotUIAttachment.parseList(row.body["attachments"]) : []
@@ -1932,6 +1939,16 @@ private struct BotTextRow: View {
                         }
                         ForEach(attachments) { attachment in
                             BotUserAttachmentCard(attachment: attachment)
+                        }
+                        if let sentFrom {
+                            HStack {
+                                Spacer(minLength: 0)
+                                Text(String(format: NativeText("来自 %@", "From %@"), sentFrom))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(HomeSpec.textSecondary)
+                                    .lineLimit(1)
+                                    .accessibilityIdentifier("bot.message.sentFrom")
+                            }
                         }
                         if queued {
                             HStack(spacing: 4) {
