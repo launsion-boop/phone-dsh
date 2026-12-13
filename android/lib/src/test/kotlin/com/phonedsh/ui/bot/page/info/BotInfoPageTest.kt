@@ -25,6 +25,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.phonedsh.bot.profile.BotFishHairstyle
@@ -111,12 +112,14 @@ class BotInfoPageTest {
     fun `loaded fixture renders the header, the data counts, presence and disturbance`() {
         show(BotPageFixtures.infoModel())
 
-        // The name also sits in the rename field, so target the header's copy.
         compose.onNode(
             hasText("大肥鱼") and hasAnyAncestor(hasTestTag(BotInfoTags.HEADER)),
             useUnmergedTree = true,
         ).assertExists()
-        compose.onNodeWithText(BotInfoCopy.DEFAULT_DESCRIPTION).assertIsDisplayed()
+        // No fixed description line; the name is edited in place from the pencil.
+        assertTrue(!textShown(BotInfoCopy.DEFAULT_DESCRIPTION))
+        compose.onNodeWithTag(BotInfoTags.NAME_EDIT).assertIsDisplayed()
+        compose.onNodeWithTag(BotInfoTags.NAME).assertDoesNotExist()
         // The header fish itself is covered by the picker/preview tests; this
         // page test asserts the data sections below.
 
@@ -134,22 +137,25 @@ class BotInfoPageTest {
 
         scrollRootTo(BotInfoTags.DATA_MEMORY)
         compose.onNodeWithContentDescription("记忆，2 个").assertIsDisplayed()
+        scrollRootTo(BotInfoTags.DATA_ROUTINES)
         compose.onNodeWithContentDescription("例行任务，2 个").assertIsDisplayed()
+        scrollRootTo(BotInfoTags.DATA_APPROVALS)
         compose.onNodeWithContentDescription("审批记录，7 个").assertIsDisplayed()
+        scrollRootTo(BotInfoTags.DATA_GRANTS)
         compose.onNodeWithContentDescription("常设授权，3 个").assertIsDisplayed()
     }
 
     @Test
-    fun `loading state marks every data entry and the memory sub-page`() {
+    fun `while loading the root hides the records and the memory page shows loading`() {
         show(BotInfoModelState.initial(hasDriver = true))
+        compose.waitForIdle()
+        compose.onNodeWithTag(BotInfoTags.DATA_MEMORY).assertDoesNotExist()
+        compose.onNodeWithTag(BotInfoTags.DATA_ROUTINES).assertDoesNotExist()
+    }
 
-        scrollRootTo(BotInfoTags.DATA_MEMORY)
-        compose.onNodeWithTag(
-            BotInfoTags.entryState("memory", "loading"),
-            useUnmergedTree = true,
-        ).assertExists()
-        compose.onNodeWithTag(BotInfoTags.DATA_MEMORY).performClick()
-
+    @Test
+    fun `the memory page opened directly shows its loading state`() {
+        show(BotInfoModelState.initial(hasDriver = true), initialSection = BotInfoSection.MEMORY)
         compose.onNodeWithTag(BotInfoTags.MEMORY_LOADING).assertExists()
     }
 
@@ -174,23 +180,88 @@ class BotInfoPageTest {
     }
 
     @Test
-    fun `an empty loaded snapshot shows empty sections, not read failures`() {
+    fun `an empty loaded snapshot shows no record rows and no reminders line`() {
         show(BotPageFixtures.infoModel("infoEmpty"))
+        compose.waitForIdle()
+        compose.onNodeWithTag(BotInfoTags.DATA_MEMORY).assertDoesNotExist()
+        compose.onNodeWithTag(BotInfoTags.DATA_ROUTINES).assertDoesNotExist()
+        compose.onNodeWithTag(BotInfoTags.DATA_APPROVALS).assertDoesNotExist()
+        compose.onNodeWithTag(BotInfoTags.DATA_GRANTS).assertDoesNotExist()
+        assertTrue(!textShown(BotInfoCopy.PRESENCE_NOTIFICATIONS))
+    }
 
-        openRootSection(BotInfoTags.DATA_MEMORY)
+    @Test
+    fun `empty sub-pages opened directly say they are empty`() {
+        show(BotPageFixtures.infoModel("infoEmpty"), initialSection = BotInfoSection.MEMORY)
         compose.onNodeWithText(BotInfoCopy.MEMORY_EMPTY).assertIsDisplayed()
-        compose.onNodeWithContentDescription(UiStrings.BACK).performClick()
+    }
 
-        openRootSection(BotInfoTags.DATA_ROUTINES)
+    @Test
+    fun `empty routines page says so`() {
+        show(BotPageFixtures.infoModel("infoEmpty"), initialSection = BotInfoSection.ROUTINES)
         compose.onNodeWithText(BotInfoCopy.ROUTINES_EMPTY).assertIsDisplayed()
-        compose.onNodeWithContentDescription(UiStrings.BACK).performClick()
+    }
 
-        openRootSection(BotInfoTags.DATA_APPROVALS)
+    @Test
+    fun `empty approvals page says so`() {
+        show(BotPageFixtures.infoModel("infoEmpty"), initialSection = BotInfoSection.APPROVALS)
         compose.onNodeWithText(BotInfoCopy.APPROVALS_EMPTY).assertIsDisplayed()
-        compose.onNodeWithContentDescription(UiStrings.BACK).performClick()
+    }
 
-        openRootSection(BotInfoTags.DATA_GRANTS)
+    @Test
+    fun `empty grants page says so`() {
+        show(BotPageFixtures.infoModel("infoEmpty"), initialSection = BotInfoSection.GRANTS)
         compose.onNodeWithText(BotInfoCopy.GRANTS_EMPTY).assertIsDisplayed()
+    }
+
+    // ---------------------------------------------------------------- inline
+
+    @Test
+    fun `the pencil edits the name in place and the check saves it`() {
+        show(BotPageFixtures.infoModel())
+        compose.onNodeWithTag(BotInfoTags.NAME_EDIT).performClick()
+        compose.onNodeWithTag(BotInfoTags.NAME).performTextReplacement("小胖鱼")
+        compose.onNodeWithTag(BotInfoTags.RENAME).performClick()
+        assertEquals(
+            BotInfoIntent.Rename("小胖鱼"),
+            intents.filterIsInstance<BotInfoIntent.Rename>().single(),
+        )
+        compose.onNodeWithTag(BotInfoTags.NAME).assertDoesNotExist()
+    }
+
+    @Test
+    fun `routines open in place and the switch emits its intent`() {
+        show(BotPageFixtures.infoModel())
+        openRootSection(BotInfoTags.DATA_ROUTINES)
+        scrollRootTo(BotInfoTags.inlineRoutine("routine-1"))
+        assertTrue(textShown("晨间简报"))
+        // routine-2 needs a decision: it links to the full list instead of a switch.
+        scrollRootTo(BotInfoTags.inlineRoutineResolve("routine-2"))
+        compose.onNodeWithTag(BotInfoTags.inlineRoutineResolve("routine-2")).performClick()
+        compose.onNodeWithTag(BotInfoTags.ROUTINES_LIST).assertExists()
+    }
+
+    @Test
+    fun `approvals open in place with the latest five and show all`() {
+        show(BotPageFixtures.infoModel())
+        openRootSection(BotInfoTags.DATA_APPROVALS)
+        scrollRootTo(BotInfoTags.INLINE_APPROVALS_ALL)
+        compose.onNodeWithTag(BotInfoTags.inlineApproval("record-7")).assertDoesNotExist()
+        compose.onNodeWithTag(BotInfoTags.INLINE_APPROVALS_ALL).performClick()
+        scrollRootTo(BotInfoTags.inlineApproval("record-7"))
+        compose.onNodeWithTag(BotInfoTags.INLINE_APPROVALS_ALL).assertDoesNotExist()
+    }
+
+    @Test
+    fun `grants open in place and revoke emits its intent`() {
+        show(BotPageFixtures.infoModel())
+        openRootSection(BotInfoTags.DATA_GRANTS)
+        scrollRootTo(BotInfoTags.inlineGrantRevoke("grant-1"))
+        compose.onNodeWithTag(BotInfoTags.inlineGrantRevoke("grant-1")).performClick()
+        assertEquals(
+            BotInfoIntent.RevokeGrant("grant-1"),
+            intents.filterIsInstance<BotInfoIntent.RevokeGrant>().single(),
+        )
     }
 
     // ---------------------------------------------------------------- memory
@@ -258,8 +329,7 @@ class BotInfoPageTest {
 
     @Test
     fun `routines sub-page renders human fields and both reconciliation actions`() {
-        show(BotPageFixtures.infoModel())
-        openRootSection(BotInfoTags.DATA_ROUTINES)
+        show(BotPageFixtures.infoModel(), initialSection = BotInfoSection.ROUTINES)
 
         scrollIn(BotInfoTags.ROUTINES_LIST, BotInfoTags.routineRow("routine-1"))
         assertTrue(textShown("晨间简报"))
@@ -292,8 +362,7 @@ class BotInfoPageTest {
 
     @Test
     fun `routine toggle and cancel emit the frozen intents`() {
-        show(BotPageFixtures.infoModel())
-        openRootSection(BotInfoTags.DATA_ROUTINES)
+        show(BotPageFixtures.infoModel(), initialSection = BotInfoSection.ROUTINES)
 
         scrollIn(BotInfoTags.ROUTINES_LIST, BotInfoTags.routineToggle("routine-2"))
         compose.onNodeWithTag(BotInfoTags.routineToggle("routine-2")).performClick()
@@ -314,8 +383,7 @@ class BotInfoPageTest {
 
     @Test
     fun `routine detail keeps the raw ids out of the main row`() {
-        show(BotPageFixtures.infoModel())
-        openRootSection(BotInfoTags.DATA_ROUTINES)
+        show(BotPageFixtures.infoModel(), initialSection = BotInfoSection.ROUTINES)
 
         assertTrue("the raw run id must not appear before 详情", !textShown("run-fixture-1"))
         scrollIn(BotInfoTags.ROUTINES_LIST, BotInfoTags.routineDetail("routine-1"))
@@ -341,8 +409,7 @@ class BotInfoPageTest {
 
     @Test
     fun `approvals sub-page renders every fixture summary and decision`() {
-        show(BotPageFixtures.infoModel())
-        openRootSection(BotInfoTags.DATA_APPROVALS)
+        show(BotPageFixtures.infoModel(), initialSection = BotInfoSection.APPROVALS)
 
         assertTrue(textShown("删除文件 · 旧验收报告"))
         assertTrue(textShown("写入文件 · 本周发布报告"))
@@ -354,8 +421,7 @@ class BotInfoPageTest {
 
     @Test
     fun `grants sub-page renders standing grants and revoke emits its intent`() {
-        show(BotPageFixtures.infoModel())
-        openRootSection(BotInfoTags.DATA_GRANTS)
+        show(BotPageFixtures.infoModel(), initialSection = BotInfoSection.GRANTS)
 
         scrollIn(BotInfoTags.GRANTS_LIST, "bot.grant.row.grant-1")
         assertTrue(textShown("写入文件"))
