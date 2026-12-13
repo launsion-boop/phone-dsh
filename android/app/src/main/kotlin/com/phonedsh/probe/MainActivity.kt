@@ -329,47 +329,52 @@ class MainActivity : ComponentActivity() {
             val ubuntuApproval by pendingUbuntuApproval.asStateFlow().collectAsState()
             val preferences by engine.preferenceState.collectAsState()
             val systemDark = isSystemInDarkTheme()
-            HostShell(
-                engine = engine,
-                state = state,
-                hostState = hostState,
-                handshake = handshake,
-                turn = turn,
-                recoveryNotice = recoveryNotice,
-                backgroundRevision = backgroundRevision,
-                permissionRevision = permissionRevision,
-                filesImportReceipt = workspaceImport,
-                onSpeakText = if (speechReady) { text ->
-                    textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pdsh-${System.nanoTime()}") == TextToSpeech.SUCCESS
-                } else null,
-                onStart = engine::start,
-                // Stopping the local engine ends every DSH session it hosts, so
-                // the session-scoped `ubuntu` approval must go with it. Starting
-                // again requires a fresh confirmation, which is the design's
-                // "session end invalidates the grant" made observable.
-                onStop = {
-                    engine.stop()
-                    UbuntuApproval.endSession()
-                },
-                onRunTurn = ::runTurnOrAskForNotifications,
-                onPhonePermissionRequest = ::requestPhonePermission,
-                onPhonePermissionSettings = ::openPhonePermissionSettings,
-                // L69: the chat composer's two pickers. Their bytes go into the
-                // workspace (WAL mutation), not into a private copy beside the stores.
-                onPickFiles = {
-                    pendingChatFileSessionId = engine.currentChatId
-                    openChatFile.launch(arrayOf("*/*"))
-                },
-                onPickImages = {
-                    pendingChatImageSessionId = engine.currentChatId
-                    openChatImage.launch(arrayOf("image/*"))
-                },
-                onPickWorkspaceFile = { requestId ->
-                    pendingWorkspaceImportRequestId = requestId
-                    filesImportReceipt.value = null
-                    openWorkspaceFile.launch(arrayOf("*/*"))
-                },
-            )
+            // Bot 信息 shows developer-only sections (小智 Link console) in Debug builds.
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.phonedsh.ui.bot.page.info.LocalBotInfoDebugTools provides BuildConfig.DEBUG,
+            ) {
+                HostShell(
+                    engine = engine,
+                    state = state,
+                    hostState = hostState,
+                    handshake = handshake,
+                    turn = turn,
+                    recoveryNotice = recoveryNotice,
+                    backgroundRevision = backgroundRevision,
+                    permissionRevision = permissionRevision,
+                    filesImportReceipt = workspaceImport,
+                    onSpeakText = if (speechReady) { text ->
+                        textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pdsh-${System.nanoTime()}") == TextToSpeech.SUCCESS
+                    } else null,
+                    onStart = engine::start,
+                    // Stopping the local engine ends every DSH session it hosts, so
+                    // the session-scoped `ubuntu` approval must go with it. Starting
+                    // again requires a fresh confirmation, which is the design's
+                    // "session end invalidates the grant" made observable.
+                    onStop = {
+                        engine.stop()
+                        UbuntuApproval.endSession()
+                    },
+                    onRunTurn = ::runTurnOrAskForNotifications,
+                    onPhonePermissionRequest = ::requestPhonePermission,
+                    onPhonePermissionSettings = ::openPhonePermissionSettings,
+                    // L69: the chat composer's two pickers. Their bytes go into the
+                    // workspace (WAL mutation), not into a private copy beside the stores.
+                    onPickFiles = {
+                        pendingChatFileSessionId = engine.currentChatId
+                        openChatFile.launch(arrayOf("*/*"))
+                    },
+                    onPickImages = {
+                        pendingChatImageSessionId = engine.currentChatId
+                        openChatImage.launch(arrayOf("image/*"))
+                    },
+                    onPickWorkspaceFile = { requestId ->
+                        pendingWorkspaceImportRequestId = requestId
+                        filesImportReceipt.value = null
+                        openWorkspaceFile.launch(arrayOf("*/*"))
+                    },
+                )
+            }
             if (ubuntuApproval != null) {
                 PdshTheme(
                     darkTheme = preferences.darkTheme(systemDark),

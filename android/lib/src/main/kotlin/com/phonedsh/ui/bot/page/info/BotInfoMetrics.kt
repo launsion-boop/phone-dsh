@@ -26,6 +26,58 @@ public object BotInfoMetrics {
     public val HEADER_PADDING_V: Dp = 8.dp
     public val HEADER_GAP: Dp = 12.dp
 
+    // Compact page (iOS #305 `BotInfoPage.swift` nameHeader / BotDeviceRow / BotInlineRoutineRow).
+    /** Inline name field font. Source: nameHeader `.system(size: 20, weight: .semibold)`. Confidence: exact. */
+    public val NAME_EDIT_SIZE: TextUnit = 20.sp
+    /** Inline name field height. Source: nameHeader `.frame(height: 40)`. Confidence: exact. */
+    public val NAME_EDIT_HEIGHT: Dp = 40.dp
+    /** Inline name field corner. Source: nameHeader `cornerRadius: 10`. Confidence: exact. */
+    public val NAME_EDIT_RADIUS: Dp = 10.dp
+    /** Inline name field inner inset. Source: nameHeader `.padding(.horizontal, 12)`. Confidence: exact. */
+    public val NAME_EDIT_INNER_H: Dp = 12.dp
+    /** Inline name row side inset. Source: nameHeader `.padding(.horizontal, 24)`. Confidence: exact. */
+    public val NAME_EDIT_PADDING_H: Dp = 24.dp
+    /** Field to ✓ gap. Source: nameHeader `HStack(spacing: 8)`. Confidence: exact. */
+    public val NAME_EDIT_GAP: Dp = 8.dp
+    /** ✓ button. Source: nameHeader `.frame(width: 34, height: 34)`. Confidence: exact. */
+    public val NAME_SAVE_SIZE: Dp = 34.dp
+    /** Pencil / ✓ glyph. Source: nameHeader `.system(size: 15)`. Confidence: exact. */
+    public val NAME_ICON_SIZE: Dp = 15.dp
+    /** Pencil target. Source: nameHeader `.frame(width: 30, height: 30)`. Confidence: exact. */
+    public val NAME_PENCIL_TARGET: Dp = 30.dp
+    /** Name to pencil gap. Source: nameHeader `HStack(spacing: 6)`. Confidence: exact. */
+    public val NAME_PENCIL_GAP: Dp = 6.dp
+    /** Room left for the name beside the pencil. Source: Android layout. Confidence: inferred. */
+    public val NAME_MAX_WIDTH: Dp = 260.dp
+    /** Device status dot. Source: BotDeviceStatusLine `.frame(width: 7, height: 7)`. Confidence: exact. */
+    public val STATUS_DOT: Dp = 7.dp
+    /** Dot to text. Source: BotDeviceStatusLine `HStack(spacing: 6)`. Confidence: exact. */
+    public val STATUS_DOT_GAP: Dp = 6.dp
+    /** Offline dot / 需要处理 ink (iOS `.orange`). Source: matches the old hardware card amber. Confidence: inferred. */
+    public val OFFLINE_DOT: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFFD97706)
+    /** Device row min height. Source: Android touch target. Confidence: inferred. */
+    public val DEVICE_ROW_MIN_HEIGHT: Dp = 52.dp
+    /** Device row vertical inset. Source: Android layout. Confidence: inferred. */
+    public val DEVICE_ROW_PADDING_V: Dp = 10.dp
+    /** Device action height. Source: BotDeviceRowButton `.frame(height: 32)`. Confidence: exact. */
+    public val DEVICE_BUTTON_HEIGHT: Dp = 32.dp
+    /** Device action side inset. Source: BotDeviceRowButton `.padding(.horizontal, 14)`. Confidence: exact. */
+    public val DEVICE_BUTTON_PADDING_H: Dp = 14.dp
+    /** Spinner to label. Source: BotDeviceRowButton `HStack(spacing: 5)`. Confidence: exact. */
+    public val DEVICE_BUTTON_GAP: Dp = 5.dp
+    /** Device action label. Source: BotDeviceRowButton `.system(size: 13.5)`. Confidence: exact. */
+    public val DEVICE_BUTTON_TEXT_SIZE: TextUnit = 13.5.sp
+    /** Plain action fill. Source: BotDeviceRowButton `textPrimary.opacity(0.07)`. Confidence: exact. */
+    public const val DEVICE_BUTTON_FILL_ALPHA: Float = 0.07f
+    /** Inline record title. Source: BotInlineRoutineRow `.system(size: 14.5)`. Confidence: exact. */
+    public val INLINE_TITLE_SIZE: TextUnit = 14.5.sp
+    /** Inline record title to detail. Source: BotInlineRoutineRow `VStack(spacing: 3)`. Confidence: exact. */
+    public val INLINE_LINE_GAP: Dp = 3.dp
+    /** Inline record vertical inset. Source: Android layout. Confidence: inferred. */
+    public val INLINE_ROW_PADDING_V: Dp = 6.dp
+    /** Approvals shown before 显示全部. Source: recordRows `prefix(5)`. Confidence: exact. */
+    public const val INLINE_APPROVALS: Int = 5
+
     /** Appearance section row padding (`BotInfoPage.swift:612`). */
     public val APPEARANCE_PADDING_V: Dp = 12.dp
 
@@ -301,6 +353,17 @@ public object BotInfoTags {
     public const val HARDWARE_CARD: String = "bot.info.hardware"
     public const val HARDWARE_RECONNECT: String = "bot.info.hardware.reconnect"
     public const val HARDWARE_ERROR: String = "bot.info.hardware.error"
+    public const val HARDWARE_ROW: String = "bot.info.hardware.row"
+    public const val TV_ROW: String = "bot.info.tv"
+    public const val NAME_EDIT: String = "bot.info.name.edit"
+    public const val DEVICE_STATUS: String = "bot.info.deviceStatus"
+    public const val INLINE_APPROVALS_ALL: String = "bot.info.approvals.all"
+    public fun inlineRoutine(id: String): String = "bot.info.routine.$id"
+    public fun inlineRoutineToggle(id: String): String = "bot.info.routine.toggle.$id"
+    public fun inlineRoutineResolve(id: String): String = "bot.info.routine.resolve.$id"
+    public fun inlineApproval(id: String): String = "bot.info.approval.$id"
+    public fun inlineGrant(id: String): String = "bot.info.grant.$id"
+    public fun inlineGrantRevoke(id: String): String = "bot.info.grant.revoke.$id"
     public const val DELETE_MESSAGE: String = "bot.info.delete.message"
 
     public const val MEMORY_LIST: String = "bot.memory.list"
