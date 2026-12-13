@@ -529,6 +529,7 @@ public object ConnectorsPageTags {
     public const val SHEET_ACTION: String = "pdsh.connectors.sheet.action"
     public const val NEARBY_SECTION: String = "pdsh.connectors.nearby.section"
     public const val NEARBY_RESCAN: String = "pdsh.connectors.nearby.rescan"
+    public const val NEARBY_SCANNING_ROW: String = "pdsh.connectors.nearby.scanning"
     public const val NEARBY_ROW_PREFIX: String = "pdsh.connectors.nearby.row."
     public const val NEARBY_CONNECT_PREFIX: String = "pdsh.connectors.nearby.connect."
     public const val NEARBY_MANUAL_IP: String = "pdsh.connectors.nearby.manualIp"
@@ -2090,17 +2091,15 @@ private fun DiscoverNearbyDevicesSection(
                     .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
                 contentAlignment = Alignment.Center,
             ) {
-                if (scanning) {
-                    BasicText(
-                        text = UiStrings.settingsNativeText(languageId, "扫描中", "Scanning"),
-                        style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, color = tokens.colors.textPlaceholder),
-                    )
-                } else {
-                    BasicText(
-                        text = UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan"),
-                        style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, fontWeight = FontWeight.Medium, color = tokens.colors.accent),
-                    )
-                }
+                // The label never changes (iOS #304); scanning shows as the list's last row.
+                BasicText(
+                    text = UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan"),
+                    style = type.caption.copy(
+                        fontSize = DiscoverMetrics.captionTextSize,
+                        fontWeight = FontWeight.Medium,
+                        color = if (scanning) tokens.colors.textPlaceholder else tokens.colors.accent,
+                    ),
+                )
             }
         }
         SettingsGroupCard {
@@ -2182,6 +2181,12 @@ private fun DiscoverNearbyDevicesSection(
                             !candidate.name.contains(ep, ignoreCase = true) &&
                                 !(candidate.address != null && candidate.name.contains(candidate.address, ignoreCase = true))
                         }
+                    if (scanning) {
+                        SettingsHairline(modifier = Modifier.padding(horizontal = inset))
+                        DiscoverScanningRow(
+                            text = UiStrings.settingsNativeText(languageId, "正在扫描附近设备…", "Scanning nearby devices…"),
+                        )
+                    }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2480,12 +2485,9 @@ private fun DiscoverInlineAndroidAdbSection(
                     .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
                 contentAlignment = Alignment.Center,
             ) {
+                // The label never changes (iOS #304); scanning shows as the list's last row.
                 BasicText(
-                    text = if (facts.scanning) {
-                        UiStrings.settingsNativeText(languageId, "扫描中", "Scanning")
-                    } else {
-                        UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan")
-                    },
+                    text = UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan"),
                     style = type.caption.copy(
                         fontSize = DiscoverMetrics.captionTextSize,
                         fontWeight = FontWeight.Medium,
@@ -2538,8 +2540,41 @@ private fun DiscoverInlineAndroidAdbSection(
                         onCancelConnection = onCancelConnection,
                     )
                 }
+                if (facts.scanning && primary.isNotEmpty()) {
+                    SettingsHairline(modifier = Modifier.padding(horizontal = inset))
+                    DiscoverScanningRow(
+                        text = UiStrings.settingsNativeText(languageId, "正在搜索同一局域网设备…", "Searching devices on LAN…"),
+                    )
+                }
             }
         }
+    }
+}
+
+/** A device list's last row while a scan runs: spinner and caption (iOS #304). */
+@Composable
+private fun DiscoverScanningRow(text: String) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(ConnectorsPageTags.NEARBY_SCANNING_ROW)
+            .padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(DiscoverMetrics.spinnerSize),
+            strokeWidth = DiscoverMetrics.spinnerStroke,
+            color = tokens.colors.accent,
+        )
+        BasicText(
+            text = text,
+            style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, color = tokens.colors.textSecondary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
