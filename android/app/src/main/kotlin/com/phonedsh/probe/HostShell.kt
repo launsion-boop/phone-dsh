@@ -878,6 +878,7 @@ internal fun HostShell(
             bleDevicesProvider = { bleDevices },
             lanDiscoveryProvider = { lanDiscovery },
             metalioActiveHostProvider = { engine.metalioController?.state?.value?.activeHost },
+            metalioControllerProvider = { engine.metalioController },
         )
     }
     val lanFacts by lanDiscovery.facts.collectAsState()
@@ -955,6 +956,9 @@ internal fun HostShell(
     val nav: PdshNavState = hostBack.nav
     val discoverNearbyCandidates by deviceDiscoveryWiring.nearbyCandidates.collectAsState()
     val discoverNearbyScanning by deviceDiscoveryWiring.nearbyScanning.collectAsState()
+    // Live native pairing phases keyed by candidate id; they feed the in-chat
+    // `device_connect` card (iOS `DeviceDiscoveryCoordinator.connectStates`).
+    val deviceConnectPhases by deviceDiscoveryWiring.connectPhases.collectAsState()
     // Read so a reconnect/delete or a Metalio session change re-projects the bound rows.
     val discoverBoundUnitState by deviceDiscoveryWiring.boundUnitState.collectAsState()
     val idleMetalioState = remember {
@@ -1082,6 +1086,22 @@ internal fun HostShell(
 
     fun navigateFromDrawer(route: PdshRoute) {
         hostBack = hostBack.navigateFromDrawer(route)
+    }
+
+    /**
+     * Lands on the Bot chat floor, dropping 发现 / a connection page above it. iOS
+     * closes the Discover sheet the same way (`onCloseSheet` / `onConnectedToBot`);
+     * `selectHomeTab(BOT)` alone is a no-op while BOT is already the workspace.
+     */
+    fun showBotChat() {
+        activeDrawerKind = HostDrawerKind.BOT
+        hostBack = hostBack.resetTo(PdshRoute.Chat, HomeTab.BOT)
+    }
+
+    /** A connected or bound device's 去对话: select its Bot, then show its chat. */
+    fun openDeviceBotChat(botId: String) {
+        engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(botId))
+        showBotChat()
     }
 
     fun applyPushState(next: PushBackState) {
@@ -2295,7 +2315,14 @@ internal fun HostShell(
                             deviceDiscoveryWiring.connectNearby(
                                 candidate = candidate,
                                 onConnectedBot = { botId ->
-                                    engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(botId))
+                                    // 去对话, or a pairing that just finished: open the device's
+                                    // Bot chat. If the user already left 发现 while pairing ran,
+                                    // only select the Bot and leave their current page alone.
+                                    if (hostBack.nav.current == PdshRoute.Discover) {
+                                        openDeviceBotChat(botId)
+                                    } else {
+                                        engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(botId))
+                                    }
                                 },
                                 onHandoff = { handoff ->
                                     when (handoff) {
@@ -2308,8 +2335,23 @@ internal fun HostShell(
                             )
                         },
                         discoverBoundUnits = discoverBoundUnits,
-                        onOpenBoundDiscoverBot = { unit ->
-                            engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(unit.botId))
+                        onOpenBoundDiscoverBot = { unit -> openDeviceBotChat(unit.botId) },
+                        botDeviceConnectPhases = deviceConnectPhases,
+                        onBotConnectCandidate = { _, candidate ->
+                            // The in-chat `device_connect` card: native pairing with live
+                            // phases; on success the card turns into 去对话 (iOS `BotCardView`
+                            // + `DeviceDiscoveryCoordinator.connect`).
+                            deviceDiscoveryWiring.connectCandidate(
+                                candidate = candidate,
+                                onHandoff = { handoff ->
+                                    when (handoff) {
+                                        is com.phonedsh.probe.bot.AndroidDeviceDiscoveryWiring.DeviceConnectHandoff.OpenMetalioLanConnect ->
+                                            metalioConnectOpen = true
+                                        is com.phonedsh.probe.bot.AndroidDeviceDiscoveryWiring.DeviceConnectHandoff.OpenConnectionPage ->
+                                            navigateFromDrawer(discoverHandoffRoute(handoff.candidate.category))
+                                    }
+                                },
+                            )
                         },
                         onReconnectBoundDiscoverDevice = { unit ->
                             deviceDiscoveryWiring.reconnectBoundUnit(unit) { target ->
@@ -2348,7 +2390,7 @@ internal fun HostShell(
                                             discoverMetalioPairingHost = null
                                             val title = controller.state.value.deviceTitle.ifBlank { candidate.name }
                                             if (engine.ensureAndSelectMetalioBot(host = snap.host, label = title)) {
-                                                selectHomeTab(HomeTab.BOT)
+                                                showBotChat()
                                             }
                                         }
                                     },
@@ -3178,7 +3220,7 @@ internal fun HostShell(
                         val opened = engine.ensureAndSelectMetalioBot(host = host, label = title)
                         if (opened) {
                             metalioConnectOpen = false
-                            selectHomeTab(HomeTab.BOT)
+                            showBotChat()
                         }
                         opened
                     },

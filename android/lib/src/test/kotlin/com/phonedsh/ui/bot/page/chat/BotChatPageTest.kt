@@ -14,6 +14,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
@@ -76,6 +79,7 @@ class BotChatPageTest {
         scenario: String,
         results: List<BotActionResult> = emptyList(),
         approvalScope: String? = null,
+        botName: String = "主 Bot",
     ): Harness {
         val driver = FixtureBotChatDriver.fromJson(
             fixtures = approvalScope?.let(::fixturesWithApprovalScope) ?: fixtures,
@@ -83,7 +87,7 @@ class BotChatPageTest {
             actionResults = results,
         )
         val model = BotChatModel(
-            context = BotUiContext(botID = "main", botName = "主 Bot"),
+            context = BotUiContext(botID = "main", botName = botName),
             driver = driver,
             clock = { now },
             scope = CoroutineScope(Dispatchers.Unconfined),
@@ -995,5 +999,25 @@ class BotChatPageTest {
         assertEquals(listOf("card-dev-ui-1"), rescannedRowIds)
         assertEquals(0, manualIpClicks)
         assertTrue("Client-local actions must NEVER send an LLM chat turn", driver.performed.isEmpty())
+    }
+
+    @Test
+    fun `a long Bot name keeps the composer placeholder on one line with a tail ellipsis`() {
+        val longName = "Metalio 墨水屏-Metalio E-Ink 4 Plus 客厅书桌上的那一台"
+        show(harness("question", botName = longName))
+
+        val node = compose.onNodeWithTag(BotChatTags.COMPOSER_PLACEHOLDER, useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+
+        // Robolectric's stand-in fonts do not measure real glyph widths, so the
+        // ellipsis itself is a device check; this pins the layout contract that
+        // produces it: one line, tail ellipsis, inside a bounded field width.
+        assertEquals("the placeholder never wraps", 1, layout.lineCount)
+        assertEquals(1, layout.layoutInput.maxLines)
+        assertEquals(TextOverflow.Ellipsis, layout.layoutInput.overflow)
+        assertTrue("the field bounds the width", layout.layoutInput.constraints.hasBoundedWidth)
     }
 }

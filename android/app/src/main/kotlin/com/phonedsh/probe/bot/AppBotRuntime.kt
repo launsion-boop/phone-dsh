@@ -612,13 +612,19 @@ class AppBotRuntime internal constructor(
                 now = clock,
             )
             val tokenPort = AppBotTokenPrincipalPort(tokens)
+            // A claimed call leaves the identity registry, so the structural approval
+            // port (Metalio install/remove, RequestApproval) resolves it from here.
+            val claimedCalls = ConcurrentHashMap<String, com.phonedsh.bot.authz.BotResolvedToolCall>()
             val attributionPort = object : BotAttributionPort {
                 override suspend fun claim(
                     runtimeId: String,
                     name: String,
                     arguments: JsonValue,
                 ): McpResolvedToolCall? {
+                    val nowMs = clock()
+                    claimedCalls.entries.removeIf { it.value.attribution.expiresAt <= nowMs }
                     val call = identity.claim(runtimeId, name, arguments) ?: return null
+                    claimedCalls[call.attribution.id] = call
                     return McpResolvedToolCall(
                         principal = call.principal.toMcp(),
                         callId = call.callId,
@@ -689,9 +695,18 @@ class AppBotRuntime internal constructor(
                 ),
             )
             val catalog = loadCatalog(context, logger)
+            val resolveClaimedCall: (com.phonedsh.bot.mcp.BotToolCallContext) -> com.phonedsh.bot.authz.BotResolvedToolCall? =
+                { callCtx ->
+                    callCtx.call.attributionId?.let { claimedCalls[it] }
+                        ?: identity.resolve(callCtx.runtimeId, callCtx.sessionId, callCtx.callId)
+                }
             val toolRuntime = BotMCPToolRuntime(
                 catalogProvider = catalog,
                 attribution = attributionPort,
+                // The in-app confirmation card for structural approvals (Metalio
+                // install/remove, RequestApproval). Without it the runtime falls back to
+                // UnavailableBotApprovalPort and every such call fails with 「审批服务尚未接入」.
+                approvals = AppBotApprovalPort(approvals, identity, BotMCPProtocolRuntimeId, resolveClaimedCall),
                 volatileContext = volatile,
                 memory = memoryLookup,
                 routines = routineLookup,
@@ -710,14 +725,14 @@ class AppBotRuntime internal constructor(
                 context = context,
                 firmwareBuilder = com.phonedsh.probe.metalio.AndroidFirmwareBuilder(context),
             ).also { controller ->
-                if (com.phonedsh.probe.BuildConfig.DEBUG) {
-                    toolRuntime.setMetalioAppTools(
-                        com.phonedsh.probe.metalio.MetalioAppWiring.makeHost(
-                            deviceBotRegistry = deviceBotRegistry,
-                            controller = controller,
-                        ),
-                    )
-                }
+                // metalio-elf-app-v1 §4 (PC-20261214-metalio-release-builds): every build
+                // installs the host; a `metalio:`-bound Bot is the only caller that sees it.
+                toolRuntime.setMetalioAppTools(
+                    com.phonedsh.probe.metalio.MetalioAppWiring.makeHost(
+                        deviceBotRegistry = deviceBotRegistry,
+                        controller = controller,
+                    ),
+                )
             }
             val mcpHandler = BotMCPHandler(
                 catalog = catalog,

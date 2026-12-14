@@ -21,6 +21,7 @@ public object BotChatTags {
     public const val STREAMING_TEXT: String = "bot.streaming.text"
 
     public const val COMPOSER_INPUT: String = "bot.composer.input"
+    public const val COMPOSER_PLACEHOLDER: String = "bot.composer.placeholder"
     public const val COMPOSER_ATTACH: String = "bot.composer.attach"
     public const val COMPOSER_SEND: String = "bot.composer.send"
     public const val COMPOSER_STOP: String = "bot.composer.stop"

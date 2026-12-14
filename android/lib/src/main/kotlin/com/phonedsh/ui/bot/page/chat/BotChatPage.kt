@@ -1036,12 +1036,17 @@ private fun BotComposer(
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (state.draft.isEmpty()) {
+                            // bot-chat.md 输入区: the placeholder stays on one line and
+                            // a long Bot name is cut at the tail, never wrapping.
                             BasicText(
                                 text = placeholderText,
                                 style = LocalUiType.current.body.copy(
                                     fontSize = HomeMetrics.BODY_SIZE_PT.sp,
                                     color = tokens.colors.inputPlaceholder,
                                 ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag(BotChatTags.COMPOSER_PLACEHOLDER),
                             )
                         }
                         inner()

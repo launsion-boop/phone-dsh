@@ -58,6 +58,8 @@ internal class AndroidDeviceDiscoveryWiring(
     private val tvScannerOverride: (suspend () -> List<BotCandidateDeviceItem>)? = null,
     /** The live Metalio session's host, if any (iOS `MetalioTransferModel.activeHost`). */
     private val metalioActiveHostProvider: () -> String? = { null },
+    /** The Metalio transfer controller, for reconnecting an already-paired e-ink candidate in place. */
+    private val metalioControllerProvider: () -> com.phonedsh.probe.metalio.MetalioTransferController? = { null },
     private val pollIntervalMs: Long = 250L,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -201,8 +203,24 @@ internal class AndroidDeviceDiscoveryWiring(
         connectJobs[candidate.id]?.cancel()
         val category = candidate.category.lowercase(Locale.ROOT)
         if (category == "metalio" || isMetalioLanCandidate(candidate.name, candidate.address, candidate.id)) {
-            clearPhase(candidate.id)
-            onHandoff(DeviceConnectHandoff.OpenMetalioLanConnect(candidate))
+            // iOS `DeviceDiscoveryCoordinator.connect`: an e-ink unit this phone already
+            // paired reconnects in place (row shows 正在重连… → 去对话); only an unpaired
+            // one, or one that rejects the saved pairing, opens the pairing page.
+            val bound = enrolledMetalioDevice(candidate)
+            val controller = metalioControllerProvider()
+            if (bound == null || controller == null) {
+                clearPhase(candidate.id)
+                onHandoff(DeviceConnectHandoff.OpenMetalioLanConnect(candidate))
+                return
+            }
+            setPhase(candidate.id, BotDeviceConnectPhase.Connecting)
+            connectJobs[candidate.id] = scope.launch {
+                try {
+                    reconnectEnrolledMetalio(candidate, bound, controller, onConnectedBot, onHandoff)
+                } finally {
+                    connectJobs.remove(candidate.id)
+                }
+            }
             return
         }
         if (category !in setOf("tv", "board", "ble")) {
@@ -229,6 +247,50 @@ internal class AndroidDeviceDiscoveryWiring(
                 connectJobs.remove(candidate.id)
             }
         }
+    }
+
+    /** The saved open-device pairing for [candidate]'s host, if this phone has one. */
+    private fun enrolledMetalioDevice(candidate: BotUICandidateDevice): com.phonedsh.probe.metalio.BoundMetalioDevice? {
+        val host = candidate.address?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+        val devices = metalioControllerProvider()?.state?.value?.boundDevices.orEmpty()
+        return devices.firstOrNull { device ->
+            !device.isStock && !device.url.isNullOrBlank() && (
+                device.host.trim().lowercase(Locale.ROOT) == host ||
+                    device.url.lowercase(Locale.ROOT).contains("//$host")
+                )
+        }
+    }
+
+    private suspend fun reconnectEnrolledMetalio(
+        candidate: BotUICandidateDevice,
+        bound: com.phonedsh.probe.metalio.BoundMetalioDevice,
+        controller: com.phonedsh.probe.metalio.MetalioTransferController,
+        onConnectedBot: (String) -> Unit,
+        onHandoff: (DeviceConnectHandoff) -> Unit,
+    ) {
+        val result = controller.connect(bound.url ?: bound.host)
+        val snapshot = result.getOrNull()
+        if (snapshot == null) {
+            val error = result.exceptionOrNull()
+            if (metalioNeedsPairing(error)) {
+                // The unit was reset or rejects the saved pin/token: pair again.
+                clearPhase(candidate.id)
+                withContext(Dispatchers.Main.immediate) {
+                    onHandoff(DeviceConnectHandoff.OpenMetalioLanConnect(candidate))
+                }
+            } else {
+                setPhase(candidate.id, BotDeviceConnectPhase.Failed(error?.message?.take(80) ?: "连接墨水屏失败"))
+            }
+            return
+        }
+        val label = controller.state.value.deviceTitle.ifBlank { candidate.name }
+        val botId = deviceBotRegistryProvider()?.ensureMetalioBot(host = snapshot.host, label = label)
+        if (botId.isNullOrBlank()) {
+            setPhase(candidate.id, BotDeviceConnectPhase.Failed("已连接墨水屏，但创建设备 Bot 失败"))
+            return
+        }
+        setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
+        withContext(Dispatchers.Main.immediate) { onConnectedBot(botId) }
     }
 
     fun removeMetalioNearbyForHost(host: String) {
@@ -281,7 +343,7 @@ internal class AndroidDeviceDiscoveryWiring(
                     val botId = deviceBotRegistryProvider()?.ensureAndroidTvBot(deviceId, label)
                     if (!botId.isNullOrBlank()) {
                         setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
-                        onConnectedBot(botId)
+                        withContext(Dispatchers.Main.immediate) { onConnectedBot(botId) }
                     } else {
                         setPhase(
                             candidate.id,
@@ -333,7 +395,7 @@ internal class AndroidDeviceDiscoveryWiring(
         if (!botId.isNullOrBlank()) {
             registry.markBoardConnected(candidate.name)
             setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
-            onConnectedBot(botId)
+            withContext(Dispatchers.Main.immediate) { onConnectedBot(botId) }
         } else {
             setPhase(candidate.id, BotDeviceConnectPhase.Failed("连接小智Link 失败"))
         }
@@ -381,7 +443,7 @@ internal class AndroidDeviceDiscoveryWiring(
         }
         if (!botId.isNullOrBlank()) {
             setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
-            onConnectedBot(botId)
+            withContext(Dispatchers.Main.immediate) { onConnectedBot(botId) }
         } else {
             clearPhase(candidate.id)
             withContext(Dispatchers.Main.immediate) {
@@ -649,6 +711,22 @@ internal class AndroidDeviceDiscoveryWiring(
     companion object {
         /** iOS `ConnectorsPage.startAutoRescan`: 18 s between scans while 发现 is open. */
         private const val NEARBY_RESCAN_MS: Long = 18_000
+        /** 401/403 or a pin/token problem: the saved pairing is no longer valid. */
+        internal fun metalioNeedsPairing(error: Throwable?): Boolean {
+            var current = error
+            while (current != null) {
+                if (current is com.phonedsh.probe.opendevice.OpenDeviceLanException) {
+                    if (current.errorCode == "unauthorized" || current.errorCode == "forbidden") return true
+                    val tls = current.tlsDiagnosticCode?.lowercase(Locale.ROOT).orEmpty()
+                    if ("pin" in tls || "spki" in tls) return true
+                }
+                val message = current.message.orEmpty()
+                if ("注册包" in message || "SPKI" in message) return true
+                current = current.cause
+            }
+            return false
+        }
+
         internal fun isMetalioLanCandidate(name: String, host: String?, urlOrId: String): Boolean {
             val lowerName = name.trim().lowercase(Locale.ROOT)
             val lowerHost = host?.trim()?.lowercase(Locale.ROOT).orEmpty()

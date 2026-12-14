@@ -1359,12 +1359,27 @@ private struct BotComposerDock: View {
                     if !isExpanded {
                         attachMenu
                     }
-                    TextField("向 \(model.botName) 提问", text: $draft, axis: .vertical)
+                    // bot-chat.md 输入区: the placeholder stays on one line with a tail
+                    // ellipsis. A vertical-axis TextField wraps its own placeholder, so it
+                    // is drawn as an overlay; the full text stays the field's label.
+                    TextField("", text: $draft, axis: .vertical)
                         .font(.system(size: HomeSpec.bodySize))
                         .textFieldStyle(.plain)
                         .lineLimit(1...5)
                         .focused(focus)
                         .id(composerResetID)
+                        .overlay(alignment: .leading) {
+                            if draft.isEmpty {
+                                Text("向 \(model.botName) 提问")
+                                    .font(.system(size: HomeSpec.bodySize))
+                                    .foregroundStyle(HomeSpec.inputPlaceholder)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityLabel(Text("向 \(model.botName) 提问"))
                         .padding(.vertical, isExpanded ? 12 : 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("bot.composer.input")
