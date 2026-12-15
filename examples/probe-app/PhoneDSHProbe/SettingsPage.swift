@@ -560,7 +560,7 @@ private struct MoreSettingsHubPage: View {
                 }
                 .accessibilityIdentifier("settings.row.replayOnboarding")
                 NavigationLink(value: SettingsSubpageRoute.about) {
-                    SettingsRowLabel(title: NativeText("关于 DSH Bot", "About DSH Bot"), icon: "info.circle",
+                    SettingsRowLabel(title: NativeText("关于 XiaoZhi Bot", "About XiaoZhi Bot"), icon: "info.circle",
                                      value: appVersionText)
                 }
                 .accessibilityIdentifier("settings.row.about")
@@ -704,9 +704,9 @@ private struct EngineRuntimeSettingsPage: View {
     }
 }
 
-/// 关于 DSH Bot: About details, version number, and open-source licenses.
+/// 关于 XiaoZhi Bot: About details, version number, and open-source licenses.
 private struct AboutHubSettingsPage: View {
-    /// Replays the first-run onboarding from 通用与关于 › 关于 DSH Bot.
+    /// Replays the first-run onboarding from 通用与关于 › 关于 XiaoZhi Bot.
     var onReplayOnboarding: (() -> Void)?
 
     private var versionString: String {
@@ -717,7 +717,7 @@ private struct AboutHubSettingsPage: View {
         List {
             Section(NativeText("应用信息", "App information")) {
                 NavigationLink { SettingsAboutPage() } label: {
-                    SettingsRowLabel(title: NativeText("关于 DSH Bot", "About DSH Bot"),
+                    SettingsRowLabel(title: NativeText("关于 XiaoZhi Bot", "About XiaoZhi Bot"),
                                      icon: "info.circle")
                 }
                 SettingsRowLabel(title: NativeText("版本", "Version"),
@@ -737,7 +737,7 @@ private struct AboutHubSettingsPage: View {
             }
         }
         .homeGroupedList()
-        .navigationTitle(NativeText("关于 DSH Bot", "About DSH Bot"))
+        .navigationTitle(NativeText("关于 XiaoZhi Bot", "About XiaoZhi Bot"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .trackDebugPage("settings_about_page")

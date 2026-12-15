@@ -216,7 +216,7 @@ public class ProactiveEngine(
         val body: String
         when (candidate.kind) {
             ProactiveKind.TASK_DONE -> {
-                title = explicitTitle.ifEmpty { "DSH Bot · 后台任务" }
+                title = explicitTitle.ifEmpty { "XiaoZhi Bot · 后台任务" }
                 body = explicitBody.ifEmpty {
                     candidate.summary
                         ?: candidate.taskTitle
@@ -224,7 +224,7 @@ public class ProactiveEngine(
                 }
             }
             ProactiveKind.ROUTINE_RESULT -> {
-                title = explicitTitle.ifEmpty { "DSH Bot · 定时执行" }
+                title = explicitTitle.ifEmpty { "XiaoZhi Bot · 定时执行" }
                 body = explicitBody.ifEmpty {
                     candidate.resultExcerpt?.let { RoutineScheduleMath.summarize(it) }
                         ?: "例行任务 ${candidate.routineId ?: ""} " +
@@ -232,7 +232,7 @@ public class ProactiveEngine(
                 }
             }
             ProactiveKind.REMINDER -> {
-                title = explicitTitle.ifEmpty { "DSH Bot · 提醒" }
+                title = explicitTitle.ifEmpty { "XiaoZhi Bot · 提醒" }
                 body = explicitBody.ifEmpty { "提醒时间到了" }
             }
             ProactiveKind.CONNECTOR_UPDATE -> {

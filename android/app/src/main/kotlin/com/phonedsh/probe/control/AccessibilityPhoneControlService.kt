@@ -810,7 +810,7 @@ public class ServiceAccessibilityControlBridge(
 
     override suspend fun captureScreenshot(taskToken: String): PhoneFrame {
         val service = serviceProvider()
-            ?: throw PhoneAgentError("无障碍控屏服务未连接，请在系统设置中开启 DSH Bot 视觉控屏服务")
+            ?: throw PhoneAgentError("无障碍控屏服务未连接，请在系统设置中开启 XiaoZhi Bot 视觉控屏服务")
         return service.captureScreenshot(taskToken)
     }
 

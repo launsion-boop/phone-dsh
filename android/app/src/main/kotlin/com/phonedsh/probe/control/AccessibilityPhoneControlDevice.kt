@@ -26,7 +26,7 @@ public class AccessibilityPhoneControlDevice(
 
     override suspend fun prepare() {
         if (!bridge.isServiceConnected) {
-            throw PhoneAgentError("请先在「系统设置 → 无障碍」中开启 DSH Bot 视觉控屏服务")
+            throw PhoneAgentError("请先在「系统设置 → 无障碍」中开启 XiaoZhi Bot 视觉控屏服务")
         }
         val existing = activeToken.get()
         if (existing != null) return

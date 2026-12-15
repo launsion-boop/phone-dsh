@@ -6,9 +6,9 @@
   "sectionModel": "section",
   "sectionNote": "flat List: one version row + one sentence; no group header",
   "title": {
-    "text": "关于 DSH Bot",
+    "text": "关于 XiaoZhi Bot",
     "provenance": "NativeShell.swift:1633",
-    "anchor": ".navigationTitle(NativeText(\"关于 DSH Bot\", \"About DSH Bot\"))"
+    "anchor": ".navigationTitle(NativeText(\"关于 XiaoZhi Bot\", \"About XiaoZhi Bot\"))"
   },
   "source": {
     "file": "NativeShell.swift",
@@ -37,8 +37,8 @@
       "collection": null,
       "rows": [
         {
-          "id": "dsh-bot",
-          "label": "DSH Bot",
+          "id": "xiaozhi-bot",
+          "label": "XiaoZhi Bot",
           "labelExpr": null,
           "kind": "text",
           "value": null,
@@ -48,7 +48,7 @@
           "writes": false,
           "condition": null,
           "provenance": "NativeShell.swift:1617",
-          "anchor": "Text(\"DSH Bot\")",
+          "anchor": "Text(\"XiaoZhi Bot\")",
           "extraction": "syntax"
         },
         {
@@ -72,7 +72,7 @@
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
-        "label": "DSH Bot",
+        "label": "XiaoZhi Bot",
         "provenance": "NativeShell.swift:1617"
       }
     },

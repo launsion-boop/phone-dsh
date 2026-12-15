@@ -431,8 +431,8 @@
           "extraction": "syntax"
         },
         {
-          "id": "关于-dsh-bot",
-          "label": "关于 DSH Bot",
+          "id": "关于-xiaozhi-bot",
+          "label": "关于 XiaoZhi Bot",
           "labelExpr": null,
           "kind": "navigation",
           "value": null,
@@ -442,7 +442,7 @@
           "writes": false,
           "condition": null,
           "provenance": "SettingsPage.swift:332",
-          "anchor": "routeLink(NativeText(\"关于 DSH Bot\", \"About DSH Bot\"), icon: \"info.circle\",",
+          "anchor": "routeLink(NativeText(\"关于 XiaoZhi Bot\", \"About XiaoZhi Bot\"), icon: \"info.circle\",",
           "extraction": "syntax"
         },
         {
@@ -768,8 +768,8 @@
       "extraction": "syntax"
     },
     {
-      "id": "关于-dsh-bot",
-      "label": "关于 DSH Bot",
+      "id": "关于-xiaozhi-bot",
+      "label": "关于 XiaoZhi Bot",
       "labelExpr": null,
       "kind": "navigation",
       "trigger": "tap",
@@ -778,7 +778,7 @@
       "destination": "NavigationLink",
       "condition": null,
       "provenance": "SettingsPage.swift:332",
-      "anchor": "routeLink(NativeText(\"关于 DSH Bot\", \"About DSH Bot\"), icon: \"info.circle\",",
+      "anchor": "routeLink(NativeText(\"关于 XiaoZhi Bot\", \"About XiaoZhi Bot\"), icon: \"info.circle\",",
       "extraction": "syntax"
     },
     {

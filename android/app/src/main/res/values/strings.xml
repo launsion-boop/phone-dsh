@@ -4,10 +4,10 @@
   English default string resources for :app (paired with values-zh-rCN/strings.xml).
 -->
 <resources>
-    <string name="app_name">DSH Bot</string>
+    <string name="app_name">XiaoZhi Bot</string>
     <string name="pdsh_signing_notice_debug">Debug signing, not for release</string>
     <string name="pdsh_signing_notice_release">Release signing, releasable</string>
-    <string name="pdsh_accessibility_service_label">DSH Bot Screen Control</string>
+    <string name="pdsh_accessibility_service_label">XiaoZhi Bot Screen Control</string>
     <string name="pdsh_accessibility_service_description">Executes visual screen-control tasks (tap, swipe, text input, and screenshot capture) only while an explicit user-initiated task is running. Stop any task immediately from the app.</string>
     <string name="pdsh_ubuntu_approval_title_real">Allow local Ubuntu environment?</string>
     <string name="pdsh_ubuntu_approval_title_mock">Allow local Ubuntu environment (MOCK)?</string>

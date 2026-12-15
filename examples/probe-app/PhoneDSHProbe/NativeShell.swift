@@ -1689,7 +1689,7 @@ struct SettingsAboutPage: View {
                         .scaledToFit()
                         .frame(width: 64, height: 64)
                         .accessibilityHidden(true)
-                    Text("DSH Bot")
+                    Text("XiaoZhi Bot")
                         .font(.system(size: HomeSpec.navTitleSize, weight: .semibold))
                     Text(NativeText("运行在手机上的 DeepSeek Harness", "DeepSeek Harness on your phone"))
                         .font(.system(size: 14))
@@ -1705,7 +1705,7 @@ struct SettingsAboutPage: View {
             }
         }
         .homeGroupedList()
-        .navigationTitle(NativeText("关于 DSH Bot", "About DSH Bot"))
+        .navigationTitle(NativeText("关于 XiaoZhi Bot", "About XiaoZhi Bot"))
         .navigationBarTitleDisplayMode(.inline)
         .trackDebugPage("native_settings_about_page")
     }

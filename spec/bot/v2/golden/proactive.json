@@ -380,7 +380,7 @@
               "mode": "off",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 后台任务",
+                "title": "XiaoZhi Bot · 后台任务",
                 "body": "Backup finished.",
                 "kind": "task-done",
                 "botId": "bot-a",
@@ -790,7 +790,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 后台任务",
+                "title": "XiaoZhi Bot · 后台任务",
                 "body": "Backup finished.",
                 "kind": "task-done",
                 "botId": "bot-a",
@@ -823,7 +823,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 提醒",
+                "title": "XiaoZhi Bot · 提醒",
                 "body": "Stand up",
                 "kind": "reminder",
                 "botId": "bot-a",
@@ -857,7 +857,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 提醒",
+                "title": "XiaoZhi Bot · 提醒",
                 "body": "Stand up",
                 "kind": "reminder",
                 "botId": "bot-a",
@@ -892,7 +892,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 提醒",
+                "title": "XiaoZhi Bot · 提醒",
                 "body": "Stand up",
                 "kind": "reminder",
                 "botId": "bot-a",
@@ -951,7 +951,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 后台任务",
+                "title": "XiaoZhi Bot · 后台任务",
                 "body": "Backup finished.",
                 "kind": "task-done",
                 "botId": "bot-a",
@@ -984,7 +984,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 提醒",
+                "title": "XiaoZhi Bot · 提醒",
                 "body": "Stand up",
                 "kind": "reminder",
                 "botId": "bot-a",
@@ -1042,7 +1042,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 后台任务",
+                "title": "XiaoZhi Bot · 后台任务",
                 "body": "Backup finished.",
                 "kind": "task-done",
                 "botId": "bot-a",
@@ -1656,7 +1656,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 后台任务",
+                "title": "XiaoZhi Bot · 后台任务",
                 "body": "Backup finished.",
                 "kind": "task-done",
                 "botId": "bot-a",
@@ -1690,7 +1690,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 后台任务",
+                "title": "XiaoZhi Bot · 后台任务",
                 "body": "Backup finished.",
                 "kind": "task-done",
                 "botId": "bot-a",
@@ -1724,7 +1724,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 后台任务",
+                "title": "XiaoZhi Bot · 后台任务",
                 "body": "Backup finished.",
                 "kind": "task-done",
                 "botId": "bot-a",
@@ -2080,7 +2080,7 @@
               "mode": "on",
               "channel": "system-notification",
               "notification": {
-                "title": "DSH Bot · 后台任务",
+                "title": "XiaoZhi Bot · 后台任务",
                 "body": "Backup finished.",
                 "kind": "task-done",
                 "botId": "  ",

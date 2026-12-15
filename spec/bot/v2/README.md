@@ -434,9 +434,9 @@ routine、cron、run-attempt、安静时段、silent/held/interrupt、held inbox
 
 | kind | 缺省 title | 缺省 body |
 | --- | --- | --- |
-| `task-done` | `DSH Bot · 后台任务` | `summary`，否则 `taskTitle`，否则 `任务 <taskId> <status>` |
-| `routine-result` | `DSH Bot · 定时执行` | `resultExcerpt` 的首句摘要，否则 `例行任务 <routineId> <status>` |
-| `reminder` | `DSH Bot · 提醒` | `提醒时间到了` |
+| `task-done` | `XiaoZhi Bot · 后台任务` | `summary`，否则 `taskTitle`，否则 `任务 <taskId> <status>` |
+| `routine-result` | `XiaoZhi Bot · 定时执行` | `resultExcerpt` 的首句摘要，否则 `例行任务 <routineId> <status>` |
+| `reminder` | `XiaoZhi Bot · 提醒` | `提醒时间到了` |
 | `connector-update` | **必须显式提供**（无缺省文案） | **必须显式提供**（无缺省文案；可直接用 held 项的 `text`） |
 
 `connector-update` 是 CCR 新增的类别：它没有冻结的缺省文案，候选必须自带非空的 `title` 与
