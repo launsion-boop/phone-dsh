@@ -9,14 +9,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.phonedsh.ui.theme.PdshTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.math.BigInteger
+import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
@@ -88,8 +92,12 @@ class TonoAccountPageTest {
             onSetCloudTasks = { asked += it },
         )
 
-        // The balance and 明细 head the list; 云端任务 is a plain switch.
-        compose.onNodeWithText("明细").assertExists()
+        // The hero card, 已用用量 donut and 充值记录 head the list; 云端任务 is a plain switch.
+        compose.onNodeWithText("Tono 账户").assertExists()
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_IDENTITY_PHONE).assertTextEquals("+86 •••• 1234")
+        compose.onNodeWithText("已用用量").assertExists()
+        compose.onNodeWithText("明细").assertDoesNotExist()
+        compose.onNodeWithTag(TonoUsageTags.ORDERS_ROW).assertExists()
         scrollTo("云端任务")
         compose.onNodeWithText("已开启").assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_CLOUD_TASKS_TOGGLE).assertIsOn().performClick()
@@ -134,10 +142,149 @@ class TonoAccountPageTest {
             ),
             languageId = "en",
         )
-        compose.onNodeWithText("Activity").assertExists()
+        compose.onNodeWithText("Tono account").assertExists()
+        compose.onNodeWithText("Usage").assertExists()
+        compose.onNodeWithText("Top-up history").assertExists()
         compose.onNodeWithText("Claim Credits").assertExists()
         scrollTo("Sign Out")
         compose.onNodeWithText("Sign Out").assertExists()
+    }
+
+    @Test
+    fun `usage breakdown filters today, 7d and 30d windows and classifies routes`() {
+        val today = LocalDate.of(2026, 12, 14)
+        val items = listOf(
+            TonoActivityItem(
+                id = "usage:today",
+                day = "2026-12-14",
+                usage = true,
+                microCredits = "3000000",
+                routes = listOf(
+                    TonoActivityRoute("llm.anthropic", "2000000"),
+                    TonoActivityRoute("tts.cloud", "1000000"),
+                ),
+            ),
+            TonoActivityItem(
+                id = "usage:d5",
+                day = "2026-12-10",
+                usage = true,
+                microCredits = "5000000",
+                routes = listOf(
+                    TonoActivityRoute("chat", "3000000"),
+                    TonoActivityRoute("web_search", "2000000"),
+                ),
+            ),
+            TonoActivityItem(
+                id = "usage:d20",
+                day = "2026-11-24",
+                usage = true,
+                microCredits = "4000000",
+                routes = listOf(
+                    TonoActivityRoute("call.pstn", "4000000"),
+                ),
+            ),
+            TonoActivityItem(
+                id = "usage:d40",
+                day = "2026-11-01",
+                usage = true,
+                microCredits = "9000000",
+                routes = listOf(
+                    TonoActivityRoute("llm.openai", "9000000"),
+                ),
+            ),
+            TonoActivityItem(
+                id = "ledger:topup",
+                day = "2026-12-14",
+                usage = false,
+                title = "充值",
+                microCredits = "+30000000",
+            ),
+        )
+
+        // Empty usage still shows all four standard legend rows with 0 / 0%.
+        val emptyRes = TonoUsageBreakdown.compute(emptyList(), TonoUsageSpan.TODAY, today)
+        assertTrue(emptyRes.isEmpty)
+        assertEquals(
+            listOf(TonoUsageCategory.CHAT, TonoUsageCategory.VOICE, TonoUsageCategory.SEARCH, TonoUsageCategory.CALL),
+            emptyRes.slices.map { it.category },
+        )
+        assertTrue(emptyRes.slices.all { it.microCredits == BigInteger.ZERO && it.percent == 0 })
+
+        val todayRes = TonoUsageBreakdown.compute(items, TonoUsageSpan.TODAY, today)
+        assertEquals(BigInteger.valueOf(3_000_000L), todayRes.totalMicroCredits)
+        assertEquals(4, todayRes.slices.size)
+        assertEquals(BigInteger.valueOf(2_000_000L), todayRes.slices.first { it.category == TonoUsageCategory.CHAT }.microCredits)
+        assertEquals(BigInteger.valueOf(1_000_000L), todayRes.slices.first { it.category == TonoUsageCategory.VOICE }.microCredits)
+        assertEquals(BigInteger.ZERO, todayRes.slices.first { it.category == TonoUsageCategory.SEARCH }.microCredits)
+
+        val weekRes = TonoUsageBreakdown.compute(items, TonoUsageSpan.SEVEN_DAYS, today)
+        assertEquals(BigInteger.valueOf(8_000_000L), weekRes.totalMicroCredits)
+        assertEquals(BigInteger.valueOf(5_000_000L), weekRes.slices.first { it.category == TonoUsageCategory.CHAT }.microCredits)
+        assertEquals(BigInteger.valueOf(2_000_000L), weekRes.slices.first { it.category == TonoUsageCategory.SEARCH }.microCredits)
+
+        val monthRes = TonoUsageBreakdown.compute(items, TonoUsageSpan.THIRTY_DAYS, today)
+        assertEquals(BigInteger.valueOf(12_000_000L), monthRes.totalMicroCredits)
+        assertEquals(4, monthRes.slices.size)
+        assertTrue(monthRes.slices.all { it.percent in 1..100 })
+    }
+
+    @Test
+    fun `donut card switches spans, focuses a category slice and opens top-up history sheet`() {
+        val today = TonoUsageBreakdown.today()
+        val older = today.minusDays(12)
+        val activity = TonoActivityFacts(
+            loaded = true,
+            items = listOf(
+                TonoActivityItem(
+                    id = "u1",
+                    day = today.toString(),
+                    usage = true,
+                    microCredits = "2000000",
+                    routes = listOf(TonoActivityRoute("llm.anthropic", "2000000")),
+                ),
+                TonoActivityItem(
+                    id = "u2",
+                    day = older.toString(),
+                    usage = true,
+                    microCredits = "6000000",
+                    routes = listOf(TonoActivityRoute("tts", "6000000")),
+                ),
+                TonoActivityItem(
+                    id = "l1",
+                    day = today.toString(),
+                    usage = false,
+                    title = "充值",
+                    microCredits = "+30000000",
+                ),
+            ),
+        )
+        show(
+            TonoAccountFacts(
+                available = true,
+                signedIn = true,
+                phoneHint = "3912",
+                creditsShown = true,
+                creditsAvailable = "1,284.5",
+                activity = activity,
+            ),
+        )
+
+        // Default span is 30d -> total 8 credits (6 voice + 2 chat).
+        compose.onNodeWithTag(TonoUsageTags.TOTAL, useUnmergedTree = true).assertTextEquals("8")
+        // Tapping a legend row focuses that category in the center; tapping again clears it.
+        compose.onNodeWithTag(TonoUsageTags.CATEGORY_PREFIX + "chat").performClick()
+        compose.onNodeWithTag(TonoUsageTags.TOTAL, useUnmergedTree = true).assertTextEquals("2")
+        compose.onNodeWithTag(TonoUsageTags.CATEGORY_PREFIX + "chat").performClick()
+        compose.onNodeWithTag(TonoUsageTags.TOTAL, useUnmergedTree = true).assertTextEquals("8")
+
+        // Switching to 今天 narrows to today's 2 credits only.
+        compose.onNodeWithTag(TonoUsageTags.SPAN_PREFIX + "today").performClick()
+        compose.onNodeWithTag(TonoUsageTags.TOTAL, useUnmergedTree = true).assertTextEquals("2")
+
+        // Tapping 充值记录 opens the history sheet with the ledger record.
+        compose.onNodeWithTag(TonoUsageTags.ORDERS_ROW).performClick()
+        compose.onNodeWithTag(TonoUsageTags.ORDERS_SHEET).assertExists()
+        compose.onNodeWithText("+30").assertExists()
     }
 
     @Test

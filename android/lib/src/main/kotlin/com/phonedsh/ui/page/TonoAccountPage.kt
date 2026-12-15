@@ -174,7 +174,7 @@ public fun TonoAccountPage(
     val topupState = rememberWalletTopupState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var topupOpen by remember { mutableStateOf(false) }
-    var activityFilter by remember { mutableStateOf(TonoActivityFilter.ALL) }
+    var ordersOpen by remember { mutableStateOf(false) }
     LaunchedEffect(focusTopup, facts.signedIn, facts.creditsShown) {
         if (focusTopup && facts.signedIn && facts.creditsShown && showTopup) topupOpen = true
     }
@@ -191,6 +191,14 @@ public fun TonoAccountPage(
             }
         }
     }
+    if (ordersOpen) {
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { ordersOpen = false },
+            containerColor = tokens.colors.surface,
+        ) {
+            TonoTopupHistorySheetContent(facts.activity.items, ::native)
+        }
+    }
     SettingsSubPageFrame(
         title = native("账户与用量", "Account & usage"),
         onBack = onBack,
@@ -204,106 +212,152 @@ public fun TonoAccountPage(
             verticalArrangement = Arrangement.Top,
         ) {
             if (facts.signedIn) {
-                // One card on top (iOS walletHero): who is signed in, then the balance.
-                item(key = "account.identity") {
+                // One hero card on top (iOS walletHero): bold Tono 账户 on left, phone on right, balance + 充值 below.
+                item(key = "account.hero") {
                     val type = LocalUiType.current
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = tokens.geometry.pageOuterMarginH)
                             .padding(top = TonoAccountMetrics.nativePaddingV),
-                        verticalArrangement = Arrangement.spacedBy(TonoAccountMetrics.nativeSpacing),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(TonoAccountMetrics.identityGap),
-                        ) {
-                            PdshIconView(
-                                icon = PdshIcon.PERSON_CIRCLE,
-                                size = TonoAccountMetrics.identityAvatarSize,
-                                tint = tokens.colors.iconMuted,
-                                contentDescription = null,
-                            )
-                            Column {
-                                BasicText(
-                                    text = facts.phoneHint?.let { "+86 •••• $it" } ?: native("已登录", "Signed in"),
-                                    modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_IDENTITY_PHONE),
-                                    style = type.body.copy(fontSize = TonoAccountMetrics.identityNameTextSize, fontWeight = FontWeight.SemiBold, color = tokens.colors.textPrimary),
-                                    maxLines = 1,
-                                )
-                                BasicText(
-                                    text = native("Tono 账户", "Tono account"),
-                                    style = type.caption.copy(fontSize = TonoAccountMetrics.identityCaptionTextSize, color = tokens.colors.textSecondary),
-                                )
+                        SettingsGroupCard {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(TonoAccountMetrics.usageCardPadding),
+                                verticalArrangement = Arrangement.spacedBy(TonoAccountMetrics.nativeSpacing),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    BasicText(
+                                        text = native("Tono 账户", "Tono account"),
+                                        style = type.body.copy(
+                                            fontSize = TonoAccountMetrics.accountHeaderTitleSize,
+                                            fontWeight = FontWeight.Bold,
+                                            color = tokens.colors.textPrimary,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                    BasicText(
+                                        text = facts.phoneHint?.let { "+86 •••• $it" } ?: native("已登录", "Signed in"),
+                                        modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_IDENTITY_PHONE),
+                                        style = type.body.copy(
+                                            fontSize = TonoAccountMetrics.accountHeaderPhoneSize,
+                                            color = tokens.colors.textSecondary,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
+                                if (facts.creditsShown) {
+                                    SettingsHairline()
+                                    BasicText(
+                                        text = native("可用积分", "Available credits"),
+                                        style = type.caption.copy(
+                                            fontSize = TonoAccountMetrics.balanceLabelTextSize,
+                                            fontWeight = FontWeight.Medium,
+                                            color = tokens.colors.textSecondary,
+                                        ),
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        BasicText(
+                                            text = facts.creditsAvailable,
+                                            modifier = Modifier.weight(1f).testTag(UiPageTags.TONO_ACCOUNT_CREDITS_AVAILABLE),
+                                            style = type.body.copy(
+                                                fontSize = TonoAccountMetrics.heroBalanceTextSize,
+                                                fontWeight = FontWeight.Bold,
+                                                color = tokens.colors.textPrimary,
+                                            ),
+                                            maxLines = 1,
+                                        )
+                                        if (showTopup) {
+                                            val pill = RoundedCornerShape(percent = 50)
+                                            Box(
+                                                modifier = Modifier
+                                                    .heightIn(min = TonoAccountMetrics.heroTopupHeight)
+                                                    .clip(pill)
+                                                    .background(tokens.colors.primaryButton, pill)
+                                                    .clickable(role = Role.Button) { topupOpen = true }
+                                                    .padding(horizontal = TonoAccountMetrics.heroTopupPaddingH)
+                                                    .testTag(UiPageTags.TONO_ACCOUNT_TOPUP_OPEN),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                BasicText(
+                                                    text = native("充值", "Top up"),
+                                                    style = type.body.copy(
+                                                        fontSize = TonoAccountMetrics.smallTextSize,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = tokens.colors.primaryButtonInk,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (facts.creditsClaimable) {
+                                        Button(
+                                            onClick = onClaimCredits,
+                                            enabled = !busy && !facts.creditsClaiming,
+                                            shape = ctaShape,
+                                            colors = ctaColors,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = TonoAccountMetrics.nativeMinHeight)
+                                                .testTag(UiPageTags.TONO_ACCOUNT_CREDITS_CLAIM),
+                                        ) {
+                                            Text(text = native("领取积分", "Claim Credits"), fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                    facts.creditsError?.let { SettingsFootnoteRow(text = it) }
+                                }
                             }
-                        }
-                        if (facts.creditsShown) {
-                            SettingsHairline()
-                            BasicText(
-                                text = native("可用积分", "Available credits"),
-                                style = type.caption.copy(fontSize = TonoAccountMetrics.balanceLabelTextSize, fontWeight = FontWeight.Medium, color = tokens.colors.textSecondary),
-                            )
                         }
                     }
                 }
                 if (facts.creditsShown) {
-                    // The balance, with a small 充值 on the same line (iOS hero).
-                    item(key = "credits.hero") {
+                    item(key = "usage.card") {
+                        TonoUsedUsageCard(
+                            facts = facts.activity,
+                            onRetry = { onLoadActivity(false) },
+                            native = ::native,
+                            modifier = Modifier.padding(top = TonoAccountMetrics.cardGap),
+                        )
+                    }
+                    item(key = "orders.entry") {
                         val type = LocalUiType.current
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = TonoAccountMetrics.nativePaddingV),
-                            verticalArrangement = Arrangement.spacedBy(TonoAccountMetrics.nativeSpacing),
+                                .padding(top = TonoAccountMetrics.cardGap),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                BasicText(
-                                    text = facts.creditsAvailable,
-                                    modifier = Modifier.weight(1f).testTag(UiPageTags.TONO_ACCOUNT_CREDITS_AVAILABLE),
-                                    style = type.body.copy(fontSize = TonoAccountMetrics.heroBalanceTextSize, fontWeight = FontWeight.Bold, color = tokens.colors.textPrimary),
-                                    maxLines = 1,
-                                )
-                                if (showTopup) {
-                                    val pill = RoundedCornerShape(percent = 50)
-                                    Box(
-                                        modifier = Modifier
-                                            .heightIn(min = TonoAccountMetrics.heroTopupHeight)
-                                            .clip(pill)
-                                            .background(tokens.colors.primaryButton, pill)
-                                            .clickable(role = Role.Button) { topupOpen = true }
-                                            .padding(horizontal = TonoAccountMetrics.heroTopupPaddingH)
-                                            .testTag(UiPageTags.TONO_ACCOUNT_TOPUP_OPEN),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        BasicText(
-                                            text = native("充值", "Top up"),
-                                            style = type.body.copy(fontSize = TonoAccountMetrics.smallTextSize, fontWeight = FontWeight.SemiBold, color = tokens.colors.primaryButtonInk),
-                                        )
-                                    }
-                                }
-                            }
-                            if (facts.creditsClaimable) {
-                                Button(
-                                    onClick = onClaimCredits,
-                                    enabled = !busy && !facts.creditsClaiming,
-                                    shape = ctaShape,
-                                    colors = ctaColors,
+                            SettingsGroupCard {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = TonoAccountMetrics.nativeMinHeight)
-                                        .testTag(UiPageTags.TONO_ACCOUNT_CREDITS_CLAIM),
+                                        .clickable(role = Role.Button) { ordersOpen = true }
+                                        .padding(horizontal = TonoAccountMetrics.nativePaddingH)
+                                        .testTag(TonoUsageTags.ORDERS_ROW),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text(text = native("领取积分", "Claim Credits"), fontWeight = FontWeight.Medium)
+                                    BasicText(
+                                        text = native("充值记录", "Top-up history"),
+                                        style = type.body.copy(
+                                            fontSize = TonoAccountMetrics.rowTitleTextSize,
+                                            color = tokens.colors.textPrimary,
+                                        ),
+                                    )
+                                    PdshIconView(
+                                        icon = PdshIcon.CHEVRON_RIGHT,
+                                        size = TonoAccountMetrics.chevronSize,
+                                        tint = tokens.colors.textPlaceholder,
+                                        contentDescription = null,
+                                    )
                                 }
                             }
-                            facts.creditsError?.let { SettingsFootnoteRow(text = it) }
                         }
-                    }
-                    item(key = "activity.header") {
-                        TonoActivityHeader(activityFilter, { activityFilter = it }, ::native)
-                    }
-                    item(key = "activity.list") {
-                        TonoActivityList(facts.activity, activityFilter, onConfigureModel, onLoadActivity, ::native)
                     }
                 }
             } else {

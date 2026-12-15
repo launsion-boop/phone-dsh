@@ -8,7 +8,8 @@
 // 充值或第三方支付入口（审核指南 3.1.1）。
 //
 // 视觉：分组卡片（Hairline 0.5pt、16pt 圆角、16pt 横向留白）+ 顶部钱包主卡
-// （36pt 等宽字数余额）+ 一张统一的「明细」卡。整页可下拉刷新。
+// （左侧加粗 Tono 账户、右侧手机号，下方 36pt 等宽字数余额）+ 「已用用量」环形图卡
+// （内嵌 今天/7天/30天 切换）+ 「充值记录」紧凑入口。整页可下拉刷新。
 
 import PhoneDSH
 import SwiftUI
@@ -30,7 +31,7 @@ struct TonoAccountPage: View {
     /// §12: a deployment switch drops the other side's session, so it asks first.
     @State private var pendingEnvironment: TonoEnvironment?
     @State private var showTopup = false
-    @State private var activityFilter: TonoActivityFilter = .all
+    @State private var usageRefreshNonce = 0
 
     private let session = TonoAccountSession.shared
     @State private var cloudTasks = CloudTaskCenter.shared
@@ -41,7 +42,8 @@ struct TonoAccountPage: View {
                        scrollTarget: focus == Self.usageSection ? focus : nil) {
             if case .signedIn(let summary) = state {
                 walletHero(summary)
-                activitySection
+                usedUsageSection
+                topupOrdersEntry
                 cloudTaskCard
                 environmentCard
                 signOutButton
@@ -88,23 +90,20 @@ struct TonoAccountPage: View {
     /// number is the account; re-verify dates and the cloud ID are not shown.
     private func walletHero(_ summary: TonoAccountSummary) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(HomeSpec.iconMuted)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(summary.phoneHint.map { "+86 •••• \($0)" } ?? "已登录")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                        .accessibilityIdentifier("wallet.account.phone")
-                    Text("Tono 账户")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(HomeSpec.textSecondary)
-                }
-                Spacer(minLength: 8)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Tono 账户")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(HomeSpec.textPrimary)
                 if environment.isDevelopment {
                     TonoPill(text: "测试环境", tint: TonoWalletChrome.warning, symbol: "hammer.fill")
                 }
+                Spacer(minLength: 8)
+                Text(summary.phoneHint.map { "+86 •••• \($0)" } ?? "已登录")
+                    .font(.system(size: 13.5, weight: .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("wallet.account.phone")
             }
 
             Rectangle()
@@ -204,34 +203,32 @@ struct TonoAccountPage: View {
         }
     }
 
-    // MARK: - One timeline
+    // MARK: - Used usage donut & top-up history entry
 
-    private var activitySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                TonoSectionLabel(text: "明细")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(TonoActivityFilter.allCases) { item in
-                            let on = item == activityFilter
-                            Button { activityFilter = item } label: {
-                                Text(item.title)
-                                    .font(.system(size: 13, weight: on ? .semibold : .regular))
-                                    .foregroundStyle(on ? HomeSpec.primaryButtonInk : HomeSpec.textSecondary)
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 28)
-                                    .background(on ? AnyShapeStyle(HomeSpec.primaryButton)
-                                                   : AnyShapeStyle(HomeSpec.textPrimary.opacity(0.06)), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("activity.filter.\(item.rawValue)")
-                        }
-                    }
+    private var usedUsageSection: some View {
+        TonoUsedUsageCard(refreshNonce: usageRefreshNonce)
+            .id(Self.usageSection)
+    }
+
+    private var topupOrdersEntry: some View {
+        TonoRowCard {
+            NavigationLink { TonoTopupOrdersPage() } label: {
+                HStack(spacing: 12) {
+                    Text("充值记录")
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPlaceholder.opacity(0.7))
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                .contentShape(Rectangle())
             }
-            TonoActivityTimeline(filter: activityFilter)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("wallet.row.orders")
         }
-        .id(Self.usageSection)
     }
 
     private var signOutButton: some View {
@@ -424,6 +421,7 @@ struct TonoAccountPage: View {
         if case .signedIn = state {
             await credits.refresh()
             await TonoAppleIAPManager.shared.sweepUnfinished()
+            usageRefreshNonce &+= 1
         }
     }
 
@@ -522,6 +520,7 @@ struct TonoAccountPage: View {
             await session.switchEnvironment(to: value)
             credits.environmentDidChange()
             await credits.refresh()
+            usageRefreshNonce &+= 1
             DebugTelemetry.action("account", "environment_switch_done", fields: [
                 "from": from.rawValue,
                 "to": value.rawValue,
