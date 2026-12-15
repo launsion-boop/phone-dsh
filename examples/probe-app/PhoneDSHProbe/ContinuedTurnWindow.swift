@@ -48,9 +48,12 @@ final class ContinuedTurnWindow {
     /// Tick period. iOS expires a continued-processing task whose progress has
     /// not moved for about a minute; 20 s leaves two missed beats of margin.
     static let tickSeconds: UInt64 = 20
-    /// Headroom units: the bar reads `ticks / (ticks + headroom)`, an elapsed
-    /// work indicator that never claims completion before the turn ends.
-    static let headroomUnits: Int64 = 30
+    /// Fixed total: the bar is a liveness counter, not a completion
+    /// estimate, so it stays near 0% and never claims to be nearly done.
+    /// Device lab (2026-12-15, iPhone19,4, `fixed` variant): ran 1 h 53 min
+    /// with no suspension; iOS asked "continue?" once on the lock screen
+    /// ~4–5 min in, never again after "Continue".
+    static let totalUnits: Int64 = 100_000
 
     /// Continued-processing tasks use dynamic registration: each submission
     /// registers its own concrete identifier (prefix + unique suffix) right
@@ -137,7 +140,7 @@ final class ContinuedTurnWindow {
 
     private func attach(_ launched: BGContinuedProcessingTask) {
         task = launched
-        launched.progress.totalUnitCount = Self.headroomUnits
+        launched.progress.totalUnitCount = Self.totalUnits
         launched.progress.completedUnitCount = 0
         launched.expirationHandler = { [weak self] in
             Task { @MainActor in self?.expire() }
@@ -162,8 +165,7 @@ final class ContinuedTurnWindow {
         task.updateTitle(state.title, subtitle: state.subtitle)
         guard state.advanced else { return }
         ticks += 1
-        task.progress.totalUnitCount = ticks + Self.headroomUnits
-        task.progress.completedUnitCount = ticks
+        task.progress.completedUnitCount = min(ticks, Self.totalUnits - 1)
     }
 
     /// The turn ended (or the caller gave up): fill the bar and release.
