@@ -41,6 +41,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,12 +56,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -371,7 +373,7 @@ private fun TaskScreenCover(statusLine: String, onClose: () -> Unit) {
             .fillMaxSize()
             .testTag(UiPageTags.TASK_SCREEN_ROOT + ".presented")
             .background(tokens.colors.taskScreen)
-            .semantics { contentDescription = UiStrings.TASK_SCREEN_PRESENTED },
+            .localizedDescription(UiStrings.TASK_SCREEN_PRESENTED),
     ) {
         Column(
             modifier = Modifier
@@ -411,7 +413,7 @@ private fun TaskScreenCover(statusLine: String, onClose: () -> Unit) {
                 .padding(TASK_SCREEN_CLOSE_INSET.dp)
                 .sizeIn(minWidth = TASK_SCREEN_CLOSE_TARGET.dp, minHeight = TASK_SCREEN_CLOSE_TARGET.dp)
                 .clickable(role = Role.Button, onClick = onClose)
-                .semantics { contentDescription = UiStrings.TASK_SCREEN_CLOSE },
+                .localizedDescription(UiStrings.TASK_SCREEN_CLOSE),
             contentAlignment = Alignment.Center,
         ) {
             TaskScreenCloseGlyph()
@@ -465,13 +467,13 @@ private fun LazyListScope.formBlock(
 ) {
     item(key = "task.section") {
         SessionSectionLabel(
-            text = UiStrings.TASK_SCREEN_SECTION_EN,
+            text = pdshLocalize(UiStrings.TASK_SCREEN_SECTION_EN),
             modifier = Modifier.testTag(UiPageTags.TASK_SCREEN_DESCRIPTION),
         )
     }
     item(key = "task.description") {
         ProbeNote(
-            text = UiStrings.TASK_SCREEN_DESCRIPTION,
+            text = pdshLocalize(UiStrings.TASK_SCREEN_DESCRIPTION),
             ink = ProbeInk.SECONDARY,
             modifier = Modifier.padding(
                 horizontal = LocalUiTokens.current.geometry.pageOuterMarginH,
@@ -491,7 +493,7 @@ private fun LazyListScope.formBlock(
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
         ) {
             Text(
-                text = UiStrings.TASK_SCREEN_BRIGHTNESS_LABEL.format(
+                text = pdshLocalize(UiStrings.TASK_SCREEN_BRIGHTNESS_LABEL).format(
                     brightnessText(state.brightness),
                 ),
                 style = type.caption.copy(color = tokens.colors.primary),
@@ -521,7 +523,7 @@ private fun LazyListScope.formBlock(
                 .testTag(UiPageTags.TASK_SCREEN_SHOW),
         ) {
             Text(
-                text = UiStrings.TASK_SCREEN_ACTION_SHOW_EN,
+                text = pdshLocalize(UiStrings.TASK_SCREEN_ACTION_SHOW_EN),
                 style = LocalUiType.current.secondary,
             )
         }
@@ -532,7 +534,7 @@ private fun LazyListScope.formBlock(
 private fun LazyListScope.reportBlock(state: TaskScreenScreenState) {
     item(key = "task.report.label") {
         SessionSectionLabel(
-            text = UiStrings.TASK_SCREEN_SECTION_REPORT_EN,
+            text = pdshLocalize(UiStrings.TASK_SCREEN_SECTION_REPORT_EN),
             modifier = Modifier.testTag(UiPageTags.TASK_SCREEN_REPORT),
         )
     }
@@ -595,11 +597,11 @@ private fun StatusLineField(value: String, onValueChange: (String) -> Unit) {
             )
             .heightIn(min = tokens.geometry.pageRowMinHeight)
             .testTag(UiPageTags.TASK_SCREEN_STATUS_FIELD)
-            .semantics { contentDescription = UiStrings.TASK_SCREEN_STATUS_LINE },
+            .localizedDescription(UiStrings.TASK_SCREEN_STATUS_LINE),
         decorationBox = { inner ->
             if (value.isEmpty()) {
                 BasicText(
-                    text = UiStrings.TASK_SCREEN_STATUS_PLACEHOLDER,
+                    text = pdshLocalize(UiStrings.TASK_SCREEN_STATUS_PLACEHOLDER),
                     style = type.body.copy(color = tokens.colors.tertiary),
                 )
             }

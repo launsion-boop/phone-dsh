@@ -23,6 +23,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -639,7 +640,7 @@ private fun ReadOnlyHint(tag: String) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     BasicText(
-        text = UiStrings.HOST_READ_ONLY_HINT,
+        text = pdshLocalize(UiStrings.HOST_READ_ONLY_HINT),
         style = type.listItem.copy(color = tokens.colors.textTertiary),
         modifier = Modifier
             .fillMaxWidth()
@@ -694,7 +695,7 @@ private fun FileRow(
             )
         }
         BasicText(
-            text = UiStrings.WORKBENCH_WRITTEN_BY.format(file.toolName ?: UiStrings.UNKNOWN),
+            text = pdshLocalize(UiStrings.WORKBENCH_WRITTEN_BY).format(file.toolName ?: UiStrings.UNKNOWN),
             style = type.listItem.copy(color = tokens.colors.textTertiary),
         )
     }
@@ -734,7 +735,7 @@ private fun CommandRow(command: WorkbenchCommandView) {
                 .padding(tokens.geometry.toolCardInset),
         )
         BasicText(
-            text = UiStrings.WORKBENCH_EXIT_CODE.format(
+            text = pdshLocalize(UiStrings.WORKBENCH_EXIT_CODE).format(
                 command.exitCode?.toString() ?: UiStrings.UNKNOWN,
             ),
             style = type.listItem.copy(color = command.exitCode.ink(tokens)),
@@ -748,7 +749,7 @@ private fun UnmeasuredHint() {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     BasicText(
-        text = UiStrings.WORKBENCH_UNMEASURED_HINT,
+        text = pdshLocalize(UiStrings.WORKBENCH_UNMEASURED_HINT),
         style = type.listItem.copy(color = tokens.colors.textTertiary),
         modifier = Modifier
             .fillMaxWidth()
@@ -781,11 +782,11 @@ private fun PreviewBody(preview: WorkbenchPreview, onRefreshPending: (() -> Unit
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText, Alignment.CenterVertically),
         ) {
             BasicText(
-                text = UiStrings.WORKBENCH_PREVIEW_PENDING,
+                text = pdshLocalize(UiStrings.WORKBENCH_PREVIEW_PENDING),
                 style = type.body.copy(color = tokens.colors.textPrimary),
             )
             BasicText(
-                text = UiStrings.WORKBENCH_PREVIEW_PENDING_HINT,
+                text = pdshLocalize(UiStrings.WORKBENCH_PREVIEW_PENDING_HINT),
                 style = type.listItem.copy(color = tokens.colors.textSecondary, textAlign = TextAlign.Center),
             )
         }
@@ -829,7 +830,7 @@ private fun PreviewBody(preview: WorkbenchPreview, onRefreshPending: (() -> Unit
             }
             if (preview.truncated) {
                 BasicText(
-                    text = UiStrings.FILES_PREVIEW_TRUNCATED,
+                    text = pdshLocalize(UiStrings.FILES_PREVIEW_TRUNCATED),
                     style = type.listItem.copy(color = tokens.colors.textTertiary),
                 )
             }

@@ -16,6 +16,7 @@
 package com.phonedsh.probe
 
 import android.util.Log
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -422,12 +423,12 @@ private fun ProviderSetupCard(onOpenModelProvider: () -> Unit) {
                 .padding(tokens.geometry.cardPadding),
         ) {
             BasicText(
-                text = UiStrings.PROVIDER_SETUP_TITLE,
+                text = pdshLocalize(UiStrings.PROVIDER_SETUP_TITLE),
                 style = type.secondary.copy(color = tokens.colors.primary),
             )
             Spacer(Modifier.height(tokens.spacing.jsonStack))
             BasicText(
-                text = UiStrings.PROVIDER_SETUP_HINT,
+                text = pdshLocalize(UiStrings.PROVIDER_SETUP_HINT),
                 style = type.caption.copy(color = tokens.colors.secondary),
             )
             Spacer(Modifier.height(tokens.spacing.cardInset))

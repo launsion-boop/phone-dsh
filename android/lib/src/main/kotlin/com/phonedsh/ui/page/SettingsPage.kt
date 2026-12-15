@@ -21,6 +21,9 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.resolve
+import com.phonedsh.ui.i18n.PdshText
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -47,7 +50,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -297,7 +300,7 @@ public enum class SettingsDestination {
     /** Plan A Level-2 aggregator: 引擎与运行状态 (引擎状态 / 运行状态 / 异常重启). */
     ENGINE_RUNTIME,
 
-    /** Plan A Level-2 aggregator: 关于 DSH Bot (关于 / 版本 / 开源许可). */
+    /** Plan A Level-2 aggregator: 关于 XiaoZhi Bot (关于 / 版本 / 开源许可). */
     ABOUT_HUB,
 }
 
@@ -335,6 +338,10 @@ public data class SettingsPreferenceChoice(
 // ---------------------------------------------------------------------------
 // Facts
 // ---------------------------------------------------------------------------
+
+/** The 手机权限 row's value: "granted / available allowed", as a message the page resolves in the active language. */
+public fun phonePermissionSummaryText(granted: Int, available: Int): PdshText =
+    PdshText.Res(com.phonedsh.lib.R.string.pdsh_settings_phone_permission_summary, listOf(granted, available))
 
 /**
  * The Android-only platform facts the appendix card reports.
@@ -455,7 +462,7 @@ public data class SettingsFacts(
     public val folderCount: Int? = null,
     public val archivedSessionCount: Int? = null,
     /** Permission grant summary read from the host; null means unread. */
-    public val phonePermissionSummary: String? = null,
+    public val phonePermissionSummary: PdshText? = null,
     /** Android package `versionCode`; null means the host did not report the build value. */
     public val buildNumber: String? = null,
     /** Raw package version for About; the index may use a separate signing-qualified label. */
@@ -530,7 +537,7 @@ public data class SettingsScreenState(
     public val providerSetupRequired: Boolean? = null,
     public val folderCount: Int? = null,
     public val archivedSessionCount: Int? = null,
-    public val phonePermissionSummary: String? = null,
+    public val phonePermissionSummary: PdshText? = null,
     public val versionName: String? = null,
     public val preferences: SettingsPreferences = SettingsPreferences(),
     public val defaultPermissionTier: PermissionTier? = null,
@@ -1281,9 +1288,8 @@ public fun SettingsPage(
         0 -> null
         else -> count.toString()
     }
-    val permissionSummary = state.phonePermissionSummary?.let {
-        com.phonedsh.ui.i18n.PdshStrings.localize(it, isEnglish)
-    } ?: com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_unknown)
+    val permissionSummary = state.phonePermissionSummary?.resolve()
+        ?: com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_common_unknown)
 
     val ownsSubpageNavBar = page in setOf(
         SettingsIndexPage.REMOTE_CONNECTIONS,
@@ -1534,7 +1540,7 @@ private enum class SettingsIndexPage(val titleZh: String, val titleEn: String) {
     REMOTE_CONNECTIONS("远程与扩展连接", "Remote and extensions"),
     GENERAL_DISPLAY("通用与显示", "General and display"),
     ENGINE_RUNTIME("引擎与运行状态", "Engine and runtime"),
-    ABOUT_HUB("关于 DSH Bot", "About DSH Bot"),
+    ABOUT_HUB("关于 XiaoZhi Bot", "About XiaoZhi Bot"),
     DEVELOPER_FIRMWARE("板子与固件工具", "Board and firmware tools"),
     FONT_SIZE("字号", UiStrings.SETTINGS_ROW_FONT_SIZE_EN),
     CONVERSATION(UiStrings.SETTINGS_ROW_WORK_DETAILS, UiStrings.SETTINGS_ROW_WORK_DETAILS_EN),
@@ -1703,7 +1709,7 @@ private fun SettingsIndexList(
                 callback = onRestartEngine,
             ),
         ) else emptyList(), footer = native(UiStrings.SETTINGS_ENGINE_RESET_FOOTER, UiStrings.SETTINGS_ENGINE_RESET_FOOTER_EN)),
-        // First group: Tono account (no duplicate top DSH Bot engine profile card).
+        // First group: Tono account (no duplicate top XiaoZhi Bot engine profile card).
         SettingsIndexSection("me.account", "", listOf(
             SettingsIndexEntry(
                 id = "me.tonoAccount",
@@ -1760,7 +1766,7 @@ private fun SettingsIndexList(
         SettingsIndexSection("me.moreAbout", native("更多与关于", "More & about"), listOf(
             SettingsIndexEntry(
                 id = "me.about",
-                title = native("关于 DSH Bot", "About DSH Bot"),
+                title = native("关于 XiaoZhi Bot", "About XiaoZhi Bot"),
                 icon = com.phonedsh.ui.icon.PdshIcon.INFO,
                 value = compactVersionValue,
                 callback = { onNavigate(SettingsDestination.ABOUT_HUB) },
@@ -1974,6 +1980,7 @@ private fun platformFactEntry(
     value = row.value ?: UiStrings.UNKNOWN,
     subtitle = row.subtitle,
     enabled = false,
+    informational = true,
 )
 
 internal data class SettingsIndexSection(
@@ -1993,7 +2000,7 @@ private val LIST_MODES: Set<SettingsPageMode> = setOf(SettingsPageMode.TAB, Sett
 
 /**
  * The groups and rows one placement draws (`switch mode`, `SettingsPage.swift:79-98`):
- * `.more` drops 模型服务, 手机权限, 已归档会话 and 关于 DSH Bot, which the 我的 tab
+ * `.more` drops 模型服务, 手机权限, 已归档会话 and 关于 XiaoZhi Bot, which the 我的 tab
  * already shows; a group left without rows is not drawn.
  */
 private fun List<SettingsIndexSection>.visibleIn(mode: SettingsPageMode): List<SettingsIndexSection> =
@@ -2008,6 +2015,8 @@ internal data class SettingsIndexEntry(
     val icon: com.phonedsh.ui.icon.PdshIcon,
     val value: String? = null,
     val enabled: Boolean = true,
+    /** A read-only fact row: not clickable, but not drawn as disabled. */
+    val informational: Boolean = false,
     val callback: (() -> Unit)? = null,
     val options: List<SettingsMenuOption> = emptyList(),
     val rowId: String? = null,
@@ -2108,19 +2117,38 @@ internal fun SettingsIndexRow(
                     }
                 }
                 val zeroDp = com.phonedsh.ui.HomeMetrics.BUBBLE_TOP_TRAILING_RADIUS_PT.dp
+                // A plain titled row with a value keeps its title whole: the title is
+                // measured first and the value takes what is left (ellipsised), the way
+                // iOS `LabeledContent` lays out (「手机权限」 must not become 「手机权…」).
+                // A value that does not fit beside the title ("Wor…", "1 / 7 a…") moves
+                // under it whole, as iOS `LabeledContent` wraps, instead of being cut.
+                val titleFirst = entry.value != null && entry.subtitle == null && entry.secondarySubtitle == null
+                var valueBelow by androidx.compose.runtime.saveable.rememberSaveable(entry.id, entry.value) {
+                    androidx.compose.runtime.mutableStateOf(false)
+                }
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .then(if (titleFirst && !valueBelow) Modifier else Modifier.weight(1f))
                         .padding(
                             start = if (entry.id == "me.profile") com.phonedsh.ui.HomeMetrics.LIST_ITEM_SIZE_PT.dp else tokens.spacing.iconText,
                             end = tokens.spacing.cardInset,
-                            top = if (entry.id == "me.profile") com.phonedsh.ui.HomeMetrics.navTop else zeroDp,
-                            bottom = if (entry.id == "me.profile") com.phonedsh.ui.HomeMetrics.navTop else zeroDp,
+                            // A row with an explanation line gets the card inset above and below so
+                            // its wrapped text never touches the separators.
+                            top = when {
+                                entry.id == "me.profile" -> com.phonedsh.ui.HomeMetrics.navTop
+                                entry.subtitle != null && entry.statusDotTone == null -> tokens.spacing.cardInset
+                                else -> zeroDp
+                            },
+                            bottom = when {
+                                entry.id == "me.profile" -> com.phonedsh.ui.HomeMetrics.navTop
+                                entry.subtitle != null && entry.statusDotTone == null -> tokens.spacing.cardInset
+                                else -> zeroDp
+                            },
                         ),
                     verticalArrangement = Arrangement.spacedBy(if (entry.id == "me.profile") tokens.spacing.jsonChevronGap else zeroDp),
                 ) {
                     androidx.compose.foundation.text.BasicText(
-                        text = entry.title,
+                        text = com.phonedsh.ui.i18n.pdshLocalize(entry.title),
                         style = if (entry.id == "me.profile") {
                             settingsLabelStyle().copy(
                                 fontSize = com.phonedsh.ui.HomeMetrics.NAV_TITLE_SIZE_PT.sp,
@@ -2128,7 +2156,11 @@ internal fun SettingsIndexRow(
                                 color = tokens.colors.textPrimary,
                             )
                         } else {
-                            settingsLabelStyle().copy(color = if (entry.enabled) tokens.colors.textPrimary else tokens.colors.textTertiary)
+                            // A read-only fact (通知权限, 电池优化) is not a disabled control: its
+                            // title keeps primary ink; only an unavailable action greys out.
+                            settingsLabelStyle().copy(
+                                color = if (entry.enabled || entry.informational) tokens.colors.textPrimary else tokens.colors.textTertiary,
+                            )
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -2161,10 +2193,13 @@ internal fun SettingsIndexRow(
                                 )
                             }
                         } else {
+                            // Explanatory second line: the smaller secondary style, so the title
+                            // stays the strongest text in the row.
                             androidx.compose.foundation.text.BasicText(
-                                text = subtitle,
-                                style = settingsLabelStyle().copy(color = tokens.colors.textSecondary),
-                                maxLines = 2,
+                                text = com.phonedsh.ui.i18n.pdshLocalize(subtitle),
+                                style = com.phonedsh.ui.ds.PdshDs.type.secondary.copy(color = tokens.colors.textSecondary),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -2179,20 +2214,40 @@ internal fun SettingsIndexRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (valueBelow) {
+                        androidx.compose.foundation.text.BasicText(
+                            text = entry.value.orEmpty(),
+                            style = settingsLabelStyle().copy(
+                                fontSize = LocalUiType.current.listItem.fontSize,
+                                color = tokens.colors.textSecondary,
+                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag(UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + entry.id),
+                        )
+                    }
                 }
-                entry.value?.let { value ->
+                entry.value?.takeIf { !valueBelow }?.let { value ->
+                    Box(
+                        modifier = if (titleFirst) Modifier.weight(1f) else Modifier,
+                        contentAlignment = androidx.compose.ui.Alignment.CenterEnd,
+                    ) {
                     androidx.compose.foundation.text.BasicText(
-                        text = value,
+                        text = com.phonedsh.ui.i18n.pdshLocalize(value),
                         style = settingsLabelStyle().copy(
                             fontSize = if (compactTab) LocalUiType.current.listItem.fontSize else settingsLabelStyle().fontSize,
                             color = tokens.colors.textSecondary,
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { layout ->
+                            if (titleFirst && layout.hasVisualOverflow) valueBelow = true
+                        },
                         modifier = Modifier
                             .widthIn(max = if (compactTab) com.phonedsh.ui.HomeMetrics.tabIcon * 4 else com.phonedsh.ui.HomeMetrics.contentInset * 8)
                             .testTag(UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + entry.id),
                     )
+                    }
                 }
                 if (entry.onToggle != null) {
                     SettingsSwitch(
@@ -2225,8 +2280,15 @@ internal fun SettingsIndexRow(
                 }
             }
             if (dividerBelow) {
+                // iOS grouped List: the separator starts under the title, not at the card edge.
                 SettingsHairline(
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                    modifier = Modifier
+                        .align(androidx.compose.ui.Alignment.BottomCenter)
+                        .padding(
+                            start = tokens.geometry.pageOuterMarginH +
+                                com.phonedsh.ui.HomeMetrics.composerIcon +
+                                tokens.spacing.iconText,
+                        ),
                 )
             }
         }
@@ -2597,7 +2659,7 @@ private fun SettingsTabUnavailable(tab: SettingsTab) {
             ),
         )
         BasicText(
-            text = UiStrings.UNAVAILABLE,
+            text = pdshLocalize(UiStrings.UNAVAILABLE),
             style = LocalUiType.current.secondary.copy(color = tokens.colors.tertiary),
             modifier = Modifier.padding(
                 start = tokens.geometry.pageOuterMarginH,

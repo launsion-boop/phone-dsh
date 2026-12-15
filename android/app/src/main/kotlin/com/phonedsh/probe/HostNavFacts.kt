@@ -275,11 +275,7 @@ internal fun buildNavFacts(
     val phonePermissionSummary = visibleStatuses?.takeIf { it.isNotEmpty() }?.let { statuses ->
         val granted = statuses.values.count { it == PhoneCapabilityStatus.Authorized || it is PhoneCapabilityStatus.Limited }
         val available = statuses.values.count { it != PhoneCapabilityStatus.Unavailable }
-        com.phonedsh.ui.UiStrings.settingsNativeText(
-            preferences.language?.id,
-            "$granted / $available 已允许",
-            "$granted / $available allowed",
-        )
+        com.phonedsh.ui.page.phonePermissionSummaryText(granted, available)
     }
 
     return PdshNavFacts(

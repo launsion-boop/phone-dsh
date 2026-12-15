@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.nav
 
+import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -13,6 +15,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import com.phonedsh.ui.ds.pdshDrawerRowSelected
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -21,12 +24,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.window.PopupProperties
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.*
@@ -297,7 +300,7 @@ public fun HomeDrawer(
             Text(
                 pdshText("已归档，可在 我的 › 已归档会话 里找回", "Archived. Find it in Me › Archived sessions"),
                 Modifier.align(Alignment.TopCenter)
-                    .padding(top = 16.dp).background(tokens.colors.surface, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(top = DsSpace.s16).background(tokens.colors.surface, CircleShape).padding(horizontal = DsSpace.s12, vertical = 6.dp),
                 style = type.caption.copy(color = tokens.colors.textSecondary),
             )
         }
@@ -331,7 +334,7 @@ public fun HomeDrawer(
                                 onClick = {},
                             )
                             .padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(DsSpace.s16),
                     ) {
                         Text(editorTitle, style = type.headline.copy(color = tokens.colors.textPrimary))
                         if (dialog == "delete-folder") {
@@ -415,7 +418,7 @@ public fun HomeDrawer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+                    .padding(start = DsSpace.s16, end = DsSpace.s16, top = DsSpace.s12, bottom = DsSpace.s12)
                     .heightIn(min = 36.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -481,7 +484,7 @@ public fun HomeDrawer(
                     .verticalScroll(state.scrollState)
                     .testTag(HomeDrawerTags.SCROLL)
                     .padding(
-                        top = 4.dp,
+                        top = DsSpace.s4,
                         bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
                     ),
             ) {
@@ -491,7 +494,7 @@ public fun HomeDrawer(
                     drawerNewSessionBlockedReason(effectiveLanguageId, facts.newSessionBlockedReason)
                 }
                 Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(DRAWER_NEW_SESSION_REASON_HEIGHT),
+                    Modifier.fillMaxWidth().padding(horizontal = DsSpace.s16).height(DRAWER_NEW_SESSION_REASON_HEIGHT),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     NewSessionReasonLine(
@@ -584,7 +587,7 @@ public fun HomeDrawer(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     BasicText(
-                                        text = UiStrings.PC_BACKEND_PC,
+                                        text = pdshLocalize(UiStrings.PC_BACKEND_PC),
                                         style = type.homeBody.copy(
                                             fontSize = 15.sp,
                                             fontWeight = if (pcSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -596,8 +599,8 @@ public fun HomeDrawer(
                         }
                     },
                 )
-                Spacer(Modifier.height(16.dp))
-                if (DRAWER_FOLDERS_ENABLED) Row(Modifier.fillMaxWidth().height(36.dp).padding(start = HomeMetrics.CONTENT_INSET_PT.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(DsSpace.s16))
+                if (DRAWER_FOLDERS_ENABLED) Row(Modifier.fillMaxWidth().height(36.dp).padding(start = HomeMetrics.CONTENT_INSET_PT.dp, end = DsSpace.s12), verticalAlignment = Alignment.CenterVertically) {
                     Text(pdshText("文件夹", "Folders"), style = type.secondary.copy(color = tokens.colors.textSecondary))
                     Spacer(Modifier.weight(1f))
                     Box {
@@ -614,7 +617,7 @@ public fun HomeDrawer(
                 val drawerFailure = operationFailure ?: facts.failure
                 if (drawerFailure != null) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = SessionsMetrics.rowInset, vertical = 8.dp)
+                        Modifier.fillMaxWidth().padding(horizontal = SessionsMetrics.rowInset, vertical = DsSpace.s8)
                             .testTag(HomeDrawerTags.FAILURE),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -626,12 +629,12 @@ public fun HomeDrawer(
                         ) { Text(UiStrings.settingsNativeText(effectiveLanguageId, "重试", "Retry")) }
                     }
                 }
-                Column(Modifier.padding(horizontal = SessionsMetrics.rowInset), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(horizontal = SessionsMetrics.rowInset), verticalArrangement = Arrangement.spacedBy(com.phonedsh.ui.ds.DsDrawerRow.rowGap)) {
                     val folders = stableFolders
                     if (folders == null) {
-                        Text(pdshText("文件夹列表未知", "Folder list unknown"), Modifier.padding(horizontal = HomeMetrics.CONTENT_INSET_PT.dp, vertical = 8.dp), style = type.secondary.copy(color = tokens.colors.textSecondary))
+                        Text(pdshText("文件夹列表未知", "Folder list unknown"), Modifier.padding(horizontal = HomeMetrics.CONTENT_INSET_PT.dp, vertical = DsSpace.s8), style = type.secondary.copy(color = tokens.colors.textSecondary))
                     } else if (DRAWER_FOLDERS_ENABLED && folders.isEmpty() && stableLoose.isNullOrEmpty()) {
-                        Text(pdshText("还没有文件夹。点右上角的 + 新建一个，文件夹用于整理会话；文件仍使用工作区。", "No folders yet."), Modifier.padding(horizontal = HomeMetrics.CONTENT_INSET_PT.dp, vertical = 8.dp), style = type.secondary.copy(color = tokens.colors.textSubtle))
+                        Text(pdshText("还没有文件夹。点右上角的 + 新建一个，文件夹用于整理会话；文件仍使用工作区。", "No folders yet."), Modifier.padding(horizontal = HomeMetrics.CONTENT_INSET_PT.dp, vertical = DsSpace.s8), style = type.secondary.copy(color = tokens.colors.textSubtle))
                     }
                     val defaultFolder = folders?.firstOrNull { it.isDefault }
                     val loose = stableLoose
@@ -870,20 +873,20 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                     onClick = toggle,
                 ) {
                     Row(
-                        Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                        Modifier.fillMaxSize().padding(horizontal = DsSpace.s12),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PdshChevron(
                             expanded = expanded,
-                            size = 12.dp,
+                            size = DsSpace.s12,
                             tint = tokens.colors.textPlaceholder,
                             tag = PdshDisclosureTags.chevron(rowTag),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(DsSpace.s8))
                         PdshIconView(PdshIcon.FOLDER, 20.dp, tokens.colors.textSecondary, null)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(DsSpace.s8))
                         Text(title, style = type.body.copy(color = tokens.colors.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(DsSpace.s8))
                         if (sessions.isNotEmpty()) Text(sessions.size.toString(), style = type.caption.copy(color = tokens.colors.textPlaceholder))
                     }
                 }
@@ -892,8 +895,8 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                 // The outer list spaces every row 4dp apart; the disclosure
                 // body is one unit, so that spacing lives here instead.
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier.fillMaxWidth().padding(top = DsSpace.s4),
+                    verticalArrangement = Arrangement.spacedBy(com.phonedsh.ui.ds.DsDrawerRow.rowGap),
                 ) {
                     if (sessions.isEmpty()) {
                         Text(
@@ -907,7 +910,7 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                             val pendingArchive = session.id in pendingArchiveIds
                             val sessionInteraction = remember(session.id) { MutableInteractionSource() }
                             val sessionTag = HomeDrawerTags.SESSION_PREFIX + session.id
-                            val sessionShape = RoundedCornerShape(SessionsMetrics.DRAWER_CARD_RADIUS_PT.dp)
+                            val sessionShape = com.phonedsh.ui.ds.DsDrawerRow.shape
                             PdshContextMenu(
                                 surfaceId = DRAWER_SESSION_SURFACE,
                                 state = ContextMenuRowState.unconditional,
@@ -922,10 +925,7 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                                 },
                                 interactionSource = sessionInteraction,
                                 modifier = Modifier.fillMaxWidth().height(SessionsMetrics.SESSION_ROW_HEIGHT_PT.dp)
-                                    .background(
-                                        if (session.id == activeSessionId) tokens.colors.userBubble else Color.Transparent,
-                                        sessionShape,
-                                    )
+                                    .pdshDrawerRowSelected(session.id == activeSessionId)
                                     .rowPressed(sessionInteraction, enabled = onOpen != null, shape = sessionShape)
                                     .semantics {
                                         contentDescription = session.title?.takeIf { it.isNotBlank() }?.let { PdshStrings.localize(it, isEnglish) }
@@ -940,7 +940,7 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                                 onClick = onOpen?.let { open -> { open(session.id) } },
                             ) {
                                 Row(
-                                    Modifier.fillMaxSize().padding(start = 42.dp, end = 12.dp),
+                                    Modifier.fillMaxSize().padding(start = 42.dp, end = DsSpace.s12),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     val displaySessionTitle = session.title?.takeIf { it.isNotBlank() }?.let { PdshStrings.localize(it, isEnglish) }
@@ -957,7 +957,7 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                                 }
                             }
                             archiveFailureById[session.id]?.let { reason ->
-                                Text(PdshStrings.localize(reason, isEnglish), Modifier.padding(start = 42.dp, end = 12.dp, bottom = 4.dp)
+                                Text(PdshStrings.localize(reason, isEnglish), Modifier.padding(start = 42.dp, end = DsSpace.s12, bottom = DsSpace.s4)
                                     .testTag(HomeDrawerTags.ARCHIVE_FAILURE_PREFIX + session.id),
                                     style = type.caption.copy(color = tokens.colors.danger))
                             }

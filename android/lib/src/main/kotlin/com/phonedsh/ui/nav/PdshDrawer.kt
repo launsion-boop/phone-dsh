@@ -39,6 +39,8 @@
 package com.phonedsh.ui.nav
 
 import androidx.compose.foundation.Canvas
+import com.phonedsh.ui.i18n.DRAWER_DISMISS_LABEL
+import com.phonedsh.ui.i18n.localizedDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +60,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -229,7 +231,7 @@ public fun PdshDrawer(
                     // the token table has (the same choice the sheet frame makes).
                     .background(tokens.colors.primary.copy(alpha = SCRIM_ALPHA))
                     .clickable(role = Role.Button, onClick = onDismiss)
-                    .semantics { contentDescription = DISMISS_LABEL }
+                    .localizedDescription(DRAWER_DISMISS_LABEL)
                     .testTag(PdshDrawerTags.SCRIM),
             )
         }
@@ -338,7 +340,6 @@ private val PANEL_BOTTOM_INSET: Dp = 16.dp
 private const val SCRIM_ALPHA: Float = 0.32f
 
 /** The scrim strip's spoken name. */
-private const val DISMISS_LABEL: String = "关闭抽屉"
 
 /**
  * Frozen geometry of the public pre-PR22 app-map drawer (PR14 8c2eeab7).

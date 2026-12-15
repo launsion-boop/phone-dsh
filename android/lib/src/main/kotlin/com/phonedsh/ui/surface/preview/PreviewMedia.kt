@@ -20,6 +20,7 @@
 package com.phonedsh.ui.surface.preview
 
 import com.phonedsh.ui.HomeMetrics
+import com.phonedsh.ui.i18n.pdshLocalize
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
@@ -40,7 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -157,14 +158,14 @@ internal fun ImageBody(file: Path?) {
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             BasicText(
-                text = UiStrings.PREVIEW_IMAGE_FAILED,
+                text = pdshLocalize(UiStrings.PREVIEW_IMAGE_FAILED),
                 style = type.pageTitle.copy(
                     color = tokens.colors.textPrimary,
                     textAlign = TextAlign.Center,
                 ),
             )
             BasicText(
-                text = UiStrings.PREVIEW_IMAGE_FAILED_HINT,
+                text = pdshLocalize(UiStrings.PREVIEW_IMAGE_FAILED_HINT),
                 style = type.listItem.copy(
                     color = tokens.colors.textSecondary,
                     textAlign = TextAlign.Center,
@@ -224,14 +225,14 @@ internal fun PdfBody(
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             BasicText(
-                text = UiStrings.PREVIEW_PDF_FAILED,
+                text = pdshLocalize(UiStrings.PREVIEW_PDF_FAILED),
                 style = LocalUiType.current.pageTitle.copy(
                     color = tokens.colors.textPrimary,
                     textAlign = TextAlign.Center,
                 ),
             )
             BasicText(
-                text = UiStrings.PREVIEW_PDF_FAILED_HINT,
+                text = pdshLocalize(UiStrings.PREVIEW_PDF_FAILED_HINT),
                 style = LocalUiType.current.listItem.copy(
                     color = tokens.colors.textSecondary,
                     textAlign = TextAlign.Center,
@@ -359,7 +360,7 @@ internal fun PdfPager(
         }
         if (totalPages > pageCount) {
             BasicText(
-                text = UiStrings.PREVIEW_NOTICE_PDF_CAPPED.format(pageCount, totalPages),
+                text = pdshLocalize(UiStrings.PREVIEW_NOTICE_PDF_CAPPED).format(pageCount, totalPages),
                 style = type.listItem.copy(color = tokens.colors.textSecondary),
                 modifier = Modifier
                     .fillMaxWidth()

@@ -10,6 +10,8 @@
 package com.phonedsh.ui.nav
 
 import androidx.activity.compose.BackHandler
+import com.phonedsh.ui.i18n.DRAWER_DISMISS_LABEL
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -261,6 +263,7 @@ private fun PdshSlideDrawerOverlayContent(
         }
     }
 
+    val dismissLabel = pdshLocalize(DRAWER_DISMISS_LABEL)
     val visiblePanelRight = (panelWidth + panelOffset.dp).coerceIn(0.dp, maxWidth)
     val scrimHitWidth = (maxWidth - visiblePanelRight).coerceAtLeast(0.dp)
     val scrimAlpha = if (fullWidth) {
@@ -305,9 +308,9 @@ private fun PdshSlideDrawerOverlayContent(
                     )
                 }
                 .semantics {
-                    contentDescription = "关闭抽屉"
+                    contentDescription = dismissLabel
                     role = Role.Button
-                    onClick(label = "关闭抽屉") { requestClose(); true }
+                    onClick(label = dismissLabel) { requestClose(); true }
                 }
                 .testTag(scrimTag),
         )

@@ -9,6 +9,8 @@
 package com.phonedsh.ui.bot.page.info
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,7 +90,7 @@ internal fun BotInfoRoutinesPage(
                 style = type.secondary.copy(color = tokens.colors.primaryButton),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = { onIntent(BotInfoIntent.Load) })
-                    .semantics { contentDescription = BotInfoCopy.REFRESH }
+                    .localizedDescription(BotInfoCopy.REFRESH)
                     .padding(horizontal = BotInfoMetrics.ENTRY_GAP),
             )
         },
@@ -428,7 +430,7 @@ private fun BotRoutineActions(
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (canCancel) {
                 BasicText(
-                    text = BotUiStrings.INFO_ROUTINE_CANCEL,
+                    text = pdshLocalize(BotUiStrings.INFO_ROUTINE_CANCEL),
                     style = type.secondary.copy(color = tokens.colors.danger),
                     modifier = Modifier
                         .clickable(role = Role.Button, onClick = onCancel)

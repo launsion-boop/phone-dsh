@@ -8,7 +8,10 @@
 //   * HomeSpec page geometry owned by `HomeMetrics` (its explicit CGFloat table
 //     plus the three source-anchored structural/action values);
 //   * geometry referenced by a contract table such as `interaction.drawer`
-//     (the drawer width is owned by the interaction, not by a page or surface).
+//     (the drawer width is owned by the interaction, not by a page or surface);
+//   * design-system component metrics (`geometry.ds*`, design-system v1 L2): owned
+//     by the `com.phonedsh.ui.ds` components, and still an orphan unless a ds
+//     source file reads the generated accessor.
 //
 // A geometry token with none of those owners is an orphan: a page-private length
 // that leaked into the spec, or a surface token whose surface forgot it.
@@ -64,13 +67,14 @@ class PageGeometryTokenTest {
                 }
             }.keys.sorted()
             val homeLength = token.removePrefix("geometry.") in homeOwned
+            val dsOwned = token in dsOwnedGeometry(geometryNames)
             assertTrue(
                 "$token is an orphan geometry token: no signature/compatibility surface owns it and " +
                     "only ${users.size} page(s) $users read it. Every geometry token must be " +
                     "surface-owned, contract-owned, used by at least 2 pages, or a PR22 HomeSpec length owned by " +
                     "`HomeMetrics`; a one-page length keeps reusing a declared token with the " +
                     "`unverified geometry` marker instead of entering the spec.",
-                token in surfaceGeometry || token in interactionGeometry || users.size >= 2 || homeLength,
+                token in surfaceGeometry || token in interactionGeometry || users.size >= 2 || homeLength || dsOwned,
             )
         }
         // Every page-level length is a fixed point value; only a signature
@@ -83,6 +87,24 @@ class PageGeometryTokenTest {
                 entry["scalesWith"] is JsonNull,
             )
         }
+    }
+
+    /**
+     * Design-system component metrics: a `geometry.ds*` token is owned by the ds
+     * package only while a file under `ui/ds/` reads its generated accessor
+     * (`UiTokenData.geometryDs...`); an unread one is still an orphan.
+     */
+    private fun dsOwnedGeometry(geometryNames: Set<String>): Set<String> {
+        val dir = SpecFixtures.repoRoot.resolve("android/lib/src/main/kotlin/com/phonedsh/ui/ds")
+        val sources = Files.list(dir).use { stream ->
+            stream.filter { it.fileName.toString().endsWith(".kt") }
+                .toList()
+                .joinToString("\n") { String(Files.readAllBytes(it), Charsets.UTF_8) }
+        }
+        return geometryNames.filter { name ->
+            val leaf = name.removePrefix("geometry.")
+            leaf.startsWith("ds") && sources.contains("UiTokenData.geometry" + leaf.replaceFirstChar { it.uppercase() })
+        }.toSet()
     }
 
     /** Geometry referenced by `interaction.drawer`, the contract that owns it. */

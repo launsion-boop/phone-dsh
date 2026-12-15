@@ -2,6 +2,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.Canvas
+import com.phonedsh.ui.i18n.localizedDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -37,7 +38,7 @@ internal fun ProductNavigationBar(
         Box(Modifier.padding(start = leadingInset).size(com.phonedsh.ui.HomeMetrics.navButton).clip(CircleShape)
             .background(LocalUiTokens.current.colors.surface)
             .clickable(role = Role.Button, onClick = onBack)
-            .semantics { contentDescription = UiStrings.BACK }, contentAlignment = Alignment.Center) {
+            .localizedDescription(UiStrings.BACK), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(com.phonedsh.ui.HomeMetrics.contentInset)) {
                 val path = Path().apply {
                     moveTo(size.width * .64f, size.height * .15f)

@@ -40,6 +40,8 @@
 package com.phonedsh.ui.surface.preview
 
 import com.phonedsh.ui.HomeMetrics
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +57,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -203,7 +205,7 @@ public fun PreviewPage(
             val paging = state.isPaged && state.status == PreviewStatus.READY
             when {
                 paging && state.readingMore -> FooterLine(
-                    text = UiStrings.PREVIEW_LOADING_MORE,
+                    text = pdshLocalize(UiStrings.PREVIEW_LOADING_MORE),
                     tag = UiPageTags.PREVIEW_LOADING_MORE,
                 )
 
@@ -228,7 +230,7 @@ public fun PreviewPage(
                 )
 
                 shareFailed -> FooterLine(
-                    text = UiStrings.PREVIEW_SHARE_FAILED,
+                    text = pdshLocalize(UiStrings.PREVIEW_SHARE_FAILED),
                     tag = UiPageTags.PREVIEW_NOTICE,
                 )
 
@@ -323,7 +325,7 @@ private fun ReadingBody() {
             modifier = Modifier.size(tokens.geometry.composerControlSize),
         )
         BasicText(
-            text = UiStrings.FILES_PREVIEW_LOADING,
+            text = pdshLocalize(UiStrings.FILES_PREVIEW_LOADING),
             style = type.listItem.copy(color = tokens.colors.textSecondary),
         )
     }
@@ -353,7 +355,7 @@ private fun FailureBody(reason: String, onRetry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
         BasicText(
-            text = UiStrings.PREVIEW_UNAVAILABLE,
+            text = pdshLocalize(UiStrings.PREVIEW_UNAVAILABLE),
             style = type.pageTitle.copy(color = tokens.colors.textPrimary, textAlign = TextAlign.Center),
         )
         BasicText(
@@ -361,7 +363,7 @@ private fun FailureBody(reason: String, onRetry: () -> Unit) {
             style = type.listItem.copy(color = tokens.colors.textSecondary, textAlign = TextAlign.Center),
         )
         BasicText(
-            text = UiStrings.RETRY,
+            text = pdshLocalize(UiStrings.RETRY),
             style = type.listItem.copy(color = tokens.colors.pageAccent),
             modifier = Modifier
                 .testTag(UiPageTags.PREVIEW_RETRY)
@@ -373,7 +375,7 @@ private fun FailureBody(reason: String, onRetry: () -> Unit) {
                     horizontal = tokens.spacing.cardInset,
                     vertical = tokens.spacing.badgeInsetV,
                 )
-                .semantics { contentDescription = UiStrings.RETRY },
+                .localizedDescription(UiStrings.RETRY),
         )
     }
 }
@@ -404,11 +406,11 @@ private fun UnsupportedBody(state: PreviewState, onShareFile: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
         BasicText(
-            text = UiStrings.PREVIEW_UNSUPPORTED_TITLE,
+            text = pdshLocalize(UiStrings.PREVIEW_UNSUPPORTED_TITLE),
             style = type.pageTitle.copy(color = tokens.colors.textPrimary, textAlign = TextAlign.Center),
         )
         BasicText(
-            text = UiStrings.PREVIEW_UNSUPPORTED_HINT,
+            text = pdshLocalize(UiStrings.PREVIEW_UNSUPPORTED_HINT),
             style = type.listItem.copy(color = tokens.colors.textSecondary, textAlign = TextAlign.Center),
         )
         state.unsupportedReason?.let { reason ->
@@ -429,7 +431,7 @@ private fun UnsupportedBody(state: PreviewState, onShareFile: () -> Unit) {
         }
         if (state.canShare) {
             BasicText(
-                text = UiStrings.PREVIEW_SHARE_FILE,
+                text = pdshLocalize(UiStrings.PREVIEW_SHARE_FILE),
                 style = type.listItem.copy(color = tokens.colors.primaryButtonInk),
                 modifier = Modifier
                     .testTag(UiPageTags.PREVIEW_SHARE_FILE)
@@ -441,7 +443,7 @@ private fun UnsupportedBody(state: PreviewState, onShareFile: () -> Unit) {
                         horizontal = tokens.spacing.cardInset,
                         vertical = tokens.spacing.badgeInsetV,
                     )
-                    .semantics { contentDescription = UiStrings.PREVIEW_SHARE_FILE },
+                    .localizedDescription(UiStrings.PREVIEW_SHARE_FILE),
             )
         }
     }

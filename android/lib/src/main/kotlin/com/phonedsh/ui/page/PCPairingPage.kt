@@ -10,6 +10,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,7 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -229,7 +231,7 @@ public fun PCPairingPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BasicText(
-                        text = UiStrings.PC_PAIRING_SCAN,
+                        text = pdshLocalize(UiStrings.PC_PAIRING_SCAN),
                         style = LocalUiType.current.headline.copy(color = LocalUiTokens.current.colors.textPrimary),
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
@@ -259,7 +261,7 @@ private fun PcPairingInstallSection(
     val type = LocalUiType.current
     Column(Modifier.fillMaxWidth().padding(horizontal = PcMetrics.PAGE_INSET, vertical = PcMetrics.SECTION_GAP)) {
         BasicText(
-            text = UiStrings.PC_PAIRING_INSTALL_LEAD,
+            text = pdshLocalize(UiStrings.PC_PAIRING_INSTALL_LEAD),
             style = type.homeBody.copy(color = tokens.colors.textPrimary),
         )
         Spacer(Modifier.height(PcMetrics.LABEL_GAP))
@@ -343,7 +345,7 @@ private fun PcPairingOtherSection(
         if (state.otherWaysExpanded) {
             Spacer(Modifier.height(PcMetrics.TIGHT_GAP))
             BasicText(
-                text = UiStrings.PC_PAIRING_LINK,
+                text = pdshLocalize(UiStrings.PC_PAIRING_LINK),
                 style = type.secondary.copy(color = tokens.colors.textSecondary),
             )
             BasicTextField(
@@ -357,11 +359,11 @@ private fun PcPairingOtherSection(
                     .border(PcMetrics.HAIRLINE, tokens.colors.borderList, RoundedCornerShape(PcMetrics.FIELD_RADIUS))
                     .padding(horizontal = PcMetrics.FIELD_INSET, vertical = PcMetrics.FIELD_INSET)
                     .testTag(PCPairingPageTags.LINK_FIELD)
-                    .semantics { contentDescription = UiStrings.PC_PAIRING_LINK },
+                    .localizedDescription(UiStrings.PC_PAIRING_LINK),
                 decorationBox = { inner ->
                     if (state.pairingLink.isEmpty()) {
                         BasicText(
-                            text = PcLinkText.PAIRING_LINK_PLACEHOLDER,
+                            text = pdshLocalize(PcLinkText.PAIRING_LINK_PLACEHOLDER),
                             style = type.homeBody.copy(color = tokens.colors.textTertiary, fontFamily = FontFamily.Monospace),
                         )
                     }
@@ -378,7 +380,7 @@ private fun PcPairingOtherSection(
             )
             Spacer(Modifier.height(PcMetrics.SECTION_GAP))
             BasicText(
-                text = UiStrings.PC_PAIRING_CODE,
+                text = pdshLocalize(UiStrings.PC_PAIRING_CODE),
                 style = type.secondary.copy(color = tokens.colors.textSecondary),
             )
             BasicTextField(
@@ -392,11 +394,11 @@ private fun PcPairingOtherSection(
                     .border(PcMetrics.HAIRLINE, tokens.colors.borderList, RoundedCornerShape(PcMetrics.FIELD_RADIUS))
                     .padding(horizontal = PcMetrics.FIELD_INSET, vertical = PcMetrics.FIELD_INSET)
                     .testTag(PCPairingPageTags.CODE_FIELD)
-                    .semantics { contentDescription = UiStrings.PC_PAIRING_CODE },
+                    .localizedDescription(UiStrings.PC_PAIRING_CODE),
                 decorationBox = { inner ->
                     if (state.pairingCode.isEmpty()) {
                         BasicText(
-                            text = PcLinkText.PAIRING_CODE_PLACEHOLDER,
+                            text = pdshLocalize(PcLinkText.PAIRING_CODE_PLACEHOLDER),
                             style = type.homeBody.copy(color = tokens.colors.textTertiary, fontFamily = FontFamily.Monospace),
                         )
                     }
@@ -425,7 +427,7 @@ private fun PcPairingJoiningSection(onCancel: () -> Unit) {
             CircularProgressIndicator(Modifier.width(PcMetrics.PROGRESS_SIZE).height(PcMetrics.PROGRESS_SIZE), strokeWidth = PcMetrics.PROGRESS_STROKE)
             Spacer(Modifier.width(PcMetrics.FIELD_INSET))
             BasicText(
-                text = UiStrings.PC_PAIRING_JOINING,
+                text = pdshLocalize(UiStrings.PC_PAIRING_JOINING),
                 style = LocalUiType.current.secondary.copy(color = LocalUiTokens.current.colors.textSecondary),
             )
         }

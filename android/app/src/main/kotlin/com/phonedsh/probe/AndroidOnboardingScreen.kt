@@ -55,7 +55,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -109,6 +109,7 @@ import com.phonedsh.ui.bot.fish.BotFishView
 import com.phonedsh.ui.i18n.pdshText
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
+import com.phonedsh.ui.i18n.resolve
 import com.phonedsh.ui.page.TonoAccountFacts
 import com.phonedsh.ui.theme.UiTokens
 import kotlinx.coroutines.delay
@@ -978,9 +979,10 @@ private fun Step1ConnectService(
                         }
                     }
 
-                    if (tonoAccount.status.isNotBlank()) {
+                    val tonoStatusText = tonoAccount.status?.toText()?.resolve().orEmpty()
+                    if (tonoStatusText.isNotBlank()) {
                         Text(
-                            text = tonoAccount.status,
+                            text = tonoStatusText,
                             color = if (tonoAccount.failed) statusColors.danger else inkSecondary,
                             fontSize = 12.sp,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -1703,8 +1705,8 @@ private fun OnboardingPrimaryCta(
 internal object OnboardingCopy {
     @Composable @ReadOnlyComposable
     fun pokeHints(): List<String> = listOf(
-        pdshText("✦ 轻点大肥鱼互动", "✦ Tap your bot to say hi"),
-        pdshText("✦ 大肥鱼对你眨了眨眼", "✦ Your bot just winked at you"),
+        pdshText("✦ 轻点小智互动", "✦ Tap your bot to say hi"),
+        pdshText("✦ 小智对你眨了眨眼", "✦ Your bot just winked at you"),
         pdshText("✦ 哇，好痒！再点一下试试", "✦ Hey, that tickles! Tap again"),
         pdshText("✦ 已感受到你的指尖温度", "✦ It can feel your fingertip"),
         pdshText("✦ 随时准备好陪你出发", "✦ Ready to go whenever you are"),
@@ -1719,7 +1721,7 @@ internal object OnboardingCopy {
     @Composable @ReadOnlyComposable fun skipOnboarding(): String = pdshText("跳过引导", "Skip onboarding")
 
     // Step 0
-    @Composable @ReadOnlyComposable fun welcomeTitle(): String = pdshText("认识你的\n私人大肥鱼", "Meet Your\nPersonal Bot")
+    @Composable @ReadOnlyComposable fun welcomeTitle(): String = pdshText("认识你的\n私人小智", "Meet Your\nPersonal Bot")
     @Composable @ReadOnlyComposable
     fun welcomeSubtitle(): String =
         pdshText("常驻手机的 AI 伙伴，随时响应你的想法与日常。", "Your on-device AI companion, ready whenever you are.")

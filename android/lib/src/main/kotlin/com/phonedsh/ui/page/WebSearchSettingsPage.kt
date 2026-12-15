@@ -26,6 +26,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,13 +47,13 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -627,7 +628,7 @@ private fun LazyListScope.addressGroup(
         }
     }
     item(key = "address.footer") {
-        WebSearchSectionFooter(text = UiStrings.WEB_SEARCH_ADDRESS_FOOTER, secondary = true)
+        WebSearchSectionFooter(text = pdshLocalize(UiStrings.WEB_SEARCH_ADDRESS_FOOTER), secondary = true)
     }
 }
 
@@ -665,7 +666,7 @@ private fun LazyListScope.keyGroup(
     }
     item(key = "key.commit") {
         WebSearchSaveKeyButton(
-            text = UiStrings.WEB_SEARCH_SAVE_KEY,
+            text = pdshLocalize(UiStrings.WEB_SEARCH_SAVE_KEY),
             enabled = enabled && apiKey.isNotBlank(),
             onClick = onCommit,
         )
@@ -684,7 +685,7 @@ private fun LazyListScope.keyGroup(
         }
     }
     item(key = "key.footer") {
-        WebSearchSectionFooter(text = UiStrings.WEB_SEARCH_KEY_FOOTER)
+        WebSearchSectionFooter(text = pdshLocalize(UiStrings.WEB_SEARCH_KEY_FOOTER))
     }
 }
 
@@ -703,7 +704,7 @@ private fun LazyListScope.deleteGroup(
         }
     }
     item(key = "delete.footer") {
-        WebSearchSectionFooter(text = UiStrings.WEB_SEARCH_DELETE_FOOTER)
+        WebSearchSectionFooter(text = pdshLocalize(UiStrings.WEB_SEARCH_DELETE_FOOTER))
     }
 }
 
@@ -748,7 +749,7 @@ private fun LazyListScope.warningGroup(warning: String) {
         SettingsFootnoteRow(text = warning)
     }
     item(key = "warning.tail") {
-        SettingsFootnoteRow(text = UiStrings.WEB_SEARCH_WARNING_TAIL)
+        SettingsFootnoteRow(text = pdshLocalize(UiStrings.WEB_SEARCH_WARNING_TAIL))
     }
 }
 
@@ -765,7 +766,7 @@ private fun KeyStateRow(state: WebSearchScreenState) {
         horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
         BasicText(
-            text = UiStrings.WEB_SEARCH_KEY_LABEL,
+            text = pdshLocalize(UiStrings.WEB_SEARCH_KEY_LABEL),
             style = settingsLabelStyle().copy(color = tokens.colors.primary),
             modifier = Modifier.weight(1f),
         )

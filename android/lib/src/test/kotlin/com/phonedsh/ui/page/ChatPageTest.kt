@@ -478,7 +478,7 @@ class ChatPageTest {
         assertEquals(ChatEmpty.READY, state.empty)
         show(state)
         compose.onNodeWithTag(UiPageTags.CHAT_EMPTY_READY).assertIsDisplayed()
-        compose.onNodeWithText("DSH Bot").assertIsDisplayed()
+        compose.onNodeWithText("XiaoZhi Bot").assertIsDisplayed()
         compose.onNodeWithText(UiStrings.READY_SUBTITLE).assertIsDisplayed()
     }
 

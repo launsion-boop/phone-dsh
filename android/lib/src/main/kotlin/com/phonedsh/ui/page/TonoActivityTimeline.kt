@@ -17,11 +17,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -39,11 +38,20 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.phonedsh.ui.TonoAccountMetrics
+import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.ds.PdshButton
+import com.phonedsh.ui.ds.PdshButtonSize
+import com.phonedsh.ui.ds.PdshButtonVariant
+import com.phonedsh.ui.ds.PdshDs
+import com.phonedsh.ui.ds.PdshListRow
+import com.phonedsh.ui.ds.PdshListRowVariant
+import com.phonedsh.ui.ds.PdshSection
 import com.phonedsh.ui.surface.SettingsGroupCard
-import com.phonedsh.ui.surface.SettingsHairline
 import com.phonedsh.ui.theme.LocalUiDarkTheme
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
@@ -251,8 +259,7 @@ public fun TonoUsedUsageCard(
                 ) {
                     BasicText(
                         text = native("已用用量", "Usage"),
-                        style = type.body.copy(
-                            fontSize = TonoAccountMetrics.usageCardTitleSize,
+                        style = PdshDs.type.listItem.copy(
                             fontWeight = FontWeight.SemiBold,
                             color = tokens.colors.textPrimary,
                         ),
@@ -273,8 +280,7 @@ public fun TonoUsedUsageCard(
                     !facts.loaded && facts.loading -> {
                         BasicText(
                             text = native("正在加载…", "Loading…"),
-                            style = type.body.copy(
-                                fontSize = TonoAccountMetrics.legendNameSize,
+                            style = PdshDs.type.secondary.copy(
                                 color = tokens.colors.textSecondary,
                             ),
                         )
@@ -287,21 +293,17 @@ public fun TonoUsedUsageCard(
                             BasicText(
                                 text = native("暂时无法读取用量", "Couldn't load usage"),
                                 modifier = Modifier.weight(1f),
-                                style = type.body.copy(
-                                    fontSize = TonoAccountMetrics.legendNameSize,
+                                style = PdshDs.type.secondary.copy(
                                     color = tokens.colors.textSecondary,
                                 ),
                             )
-                            BasicText(
-                                text = native("重试", "Retry"),
-                                modifier = Modifier
-                                    .clickable(role = Role.Button, onClick = onRetry)
-                                    .testTag(TonoUsageTags.RETRY),
-                                style = type.body.copy(
-                                    fontSize = TonoAccountMetrics.legendNameSize,
-                                    fontWeight = FontWeight.Medium,
-                                    color = tokens.colors.textPrimary,
-                                ),
+                            PdshButton(
+                                title = native("重试", "Retry"),
+                                onClick = onRetry,
+                                variant = PdshButtonVariant.Secondary,
+                                size = PdshButtonSize.Small,
+                                fullWidth = false,
+                                modifier = Modifier.testTag(TonoUsageTags.RETRY),
                             )
                         }
                     }
@@ -390,8 +392,7 @@ private fun RecessedSpanTabs(
             ) {
                 BasicText(
                     text = native(item.zh, item.en),
-                    style = type.body.copy(
-                        fontSize = TonoAccountMetrics.spanTabTextSize,
+                    style = PdshDs.type.micro.copy(
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (on) tokens.colors.textPrimary else tokens.colors.textSecondary,
                     ),
@@ -481,8 +482,7 @@ private fun DonutRing(
             BasicText(
                 text = numberText,
                 modifier = Modifier.testTag(TonoUsageTags.TOTAL),
-                style = type.body.copy(
-                    fontSize = TonoAccountMetrics.donutCenterNumSize,
+                style = PdshDs.type.headline.copy(
                     fontWeight = FontWeight.Bold,
                     color = tokens.colors.textPrimary,
                 ),
@@ -491,8 +491,7 @@ private fun DonutRing(
             )
             BasicText(
                 text = labelText,
-                style = type.caption.copy(
-                    fontSize = TonoAccountMetrics.donutCenterLabelSize,
+                style = PdshDs.type.micro.copy(
                     color = tokens.colors.textSecondary,
                 ),
                 maxLines = 1,
@@ -534,8 +533,7 @@ private fun LegendRow(
         BasicText(
             text = native(slice.category.zh, slice.category.en),
             modifier = Modifier.weight(1f),
-            style = type.body.copy(
-                fontSize = TonoAccountMetrics.legendNameSize,
+            style = PdshDs.type.secondary.copy(
                 fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (hasUsage) tokens.colors.textPrimary else tokens.colors.textSecondary,
             ),
@@ -547,8 +545,7 @@ private fun LegendRow(
         ) {
             BasicText(
                 text = display(slice.microCreditsString),
-                style = type.body.copy(
-                    fontSize = TonoAccountMetrics.legendValueSize,
+                style = PdshDs.type.secondary.copy(
                     fontWeight = FontWeight.Medium,
                     color = if (hasUsage) tokens.colors.textSecondary else tokens.colors.textTertiary,
                 ),
@@ -556,13 +553,24 @@ private fun LegendRow(
             )
             BasicText(
                 text = "${slice.percent}%",
-                style = type.caption.copy(
-                    fontSize = TonoAccountMetrics.legendPercentSize,
+                style = PdshDs.type.caption.copy(
                     color = tokens.colors.textTertiary,
                 ),
                 maxLines = 1,
             )
         }
+    }
+}
+
+/** The 充值记录 row under the usage card; opens [TonoTopupHistorySheetContent]. */
+@Composable
+internal fun TonoOrdersEntry(onOpen: () -> Unit, native: (String, String) -> String) {
+    PdshSection(modifier = Modifier.padding(top = TonoAccountMetrics.cardGap)) {
+        PdshListRow(
+            title = native("充值记录", "Top-up history"),
+            onClick = onOpen,
+            modifier = Modifier.testTag(TonoUsageTags.ORDERS_ROW),
+        )
     }
 }
 
@@ -582,13 +590,14 @@ public fun TonoTopupHistorySheetContent(
             .fillMaxWidth()
             .padding(bottom = TonoAccountMetrics.nativePaddingBottom)
             .testTag(TonoUsageTags.ORDERS_SHEET),
-        verticalArrangement = Arrangement.spacedBy(TonoAccountMetrics.nativeSpacing),
+        verticalArrangement = Arrangement.spacedBy(DsSpace.s12),
     ) {
         BasicText(
             text = native("充值记录", "Top-up history"),
-            modifier = Modifier.padding(horizontal = tokens.geometry.pageOuterMarginH),
-            style = type.body.copy(
-                fontSize = TonoAccountMetrics.accountHeaderTitleSize,
+            modifier = Modifier
+                .padding(horizontal = DsSpace.insetPage)
+                .semantics { heading() },
+            style = PdshDs.type.headline.copy(
                 fontWeight = FontWeight.SemiBold,
                 color = tokens.colors.textPrimary,
             ),
@@ -596,57 +605,31 @@ public fun TonoTopupHistorySheetContent(
         if (records.isEmpty()) {
             BasicText(
                 text = native("暂无充值记录", "No top-up records yet"),
-                style = type.body.copy(
-                    fontSize = TonoAccountMetrics.legendNameSize,
+                style = PdshDs.type.secondary.copy(
                     color = tokens.colors.textSecondary,
                 ),
-                modifier = Modifier.padding(
-                    horizontal = tokens.geometry.pageOuterMarginH,
-                    vertical = TonoAccountMetrics.nativePaddingV,
-                ),
+                modifier = Modifier.padding(horizontal = DsSpace.insetPage, vertical = DsSpace.s12),
             )
         } else {
-            SettingsGroupCard {
+            PdshSection {
                 records.forEachIndexed { index, item ->
-                    if (index > 0) SettingsHairline(Modifier.padding(horizontal = TonoAccountMetrics.nativePaddingH))
                     val amount = signed(item.microCredits)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = TonoAccountMetrics.nativeMinHeight)
-                            .padding(
-                                horizontal = TonoAccountMetrics.nativePaddingH,
-                                vertical = TonoAccountMetrics.nativePaddingV,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
+                    PdshListRow(
+                        title = item.title.ifEmpty { native("充值", "Top up") },
+                        subtitle = item.day,
+                        variant = PdshListRowVariant.Custom,
+                        dividerBelow = index < records.lastIndex,
+                        trailing = {
                             BasicText(
-                                text = item.title.ifEmpty { native("充值", "Top up") },
-                                style = type.body.copy(
-                                    fontSize = TonoAccountMetrics.rowTitleTextSize,
-                                    color = tokens.colors.textPrimary,
+                                text = amount,
+                                style = PdshDs.type.listItem.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                    color = if (amount.startsWith("+")) PdshDs.colors.statusSuccess else PdshDs.colors.textPrimary,
                                 ),
-                                maxLines = 1,
                             )
-                            BasicText(
-                                text = item.day,
-                                style = type.caption.copy(
-                                    fontSize = TonoAccountMetrics.smallTextSize,
-                                    color = tokens.colors.textSecondary,
-                                ),
-                                maxLines = 1,
-                            )
-                        }
-                        BasicText(
-                            text = amount,
-                            style = type.body.copy(
-                                fontSize = TonoAccountMetrics.rowTitleTextSize,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (amount.startsWith("+")) tokens.colors.success else tokens.colors.textPrimary,
-                            ),
-                        )
-                    }
+                        },
+                    )
                 }
             }
         }

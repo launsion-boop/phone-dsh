@@ -39,6 +39,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.clickable
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +49,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -208,7 +210,7 @@ public fun NativeSettingsDocumentPage(
                 .padding(horizontal = tokens.geometry.pageOuterMarginH),
         ) {
             BasicText(
-                text = UiStrings.SETTINGS_DOCUMENT_REDACTION_NOTE,
+                text = pdshLocalize(UiStrings.SETTINGS_DOCUMENT_REDACTION_NOTE),
                 style = settingsFootnoteStyle().copy(color = tokens.colors.secondary),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -235,23 +237,23 @@ public fun NativeSettingsDocumentPage(
                     )
 
                     SettingsDocumentStatus.LOADING -> SettingsDocumentMessage(
-                        text = UiStrings.SETTINGS_DOCUMENT_LOADING,
+                        text = pdshLocalize(UiStrings.SETTINGS_DOCUMENT_LOADING),
                         ink = tokens.colors.tertiary,
                     )
 
                     SettingsDocumentStatus.EMPTY -> SettingsDocumentMessage(
-                        text = UiStrings.SETTINGS_DOCUMENT_EMPTY,
+                        text = pdshLocalize(UiStrings.SETTINGS_DOCUMENT_EMPTY),
                         ink = tokens.colors.secondary,
                     )
 
                     SettingsDocumentStatus.UNKNOWN -> SettingsDocumentMessage(
-                        text = UiStrings.SETTINGS_DOCUMENT_UNKNOWN,
+                        text = pdshLocalize(UiStrings.SETTINGS_DOCUMENT_UNKNOWN),
                         detail = UiStrings.SETTINGS_DOCUMENT_UNKNOWN_HINT,
                         ink = tokens.colors.tertiary,
                     )
 
                     SettingsDocumentStatus.FAILED -> SettingsDocumentMessage(
-                        text = UiStrings.SETTINGS_DOCUMENT_FAILED.format(state.failure ?: ""),
+                        text = pdshLocalize(UiStrings.SETTINGS_DOCUMENT_FAILED).format(state.failure ?: ""),
                         ink = tokens.colors.warning,
                     )
                 }
@@ -311,7 +313,7 @@ private fun SettingsDocumentShareAction(
     Box(
         modifier = modifier
             .clickable(enabled = enabled, role = Role.Button) { onShare?.invoke() }
-            .semantics { contentDescription = UiStrings.SETTINGS_DOCUMENT_SHARE }
+            .localizedDescription(UiStrings.SETTINGS_DOCUMENT_SHARE)
             .padding(tokens.spacing.iconText),
         contentAlignment = Alignment.Center,
     ) {

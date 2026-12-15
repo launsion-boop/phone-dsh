@@ -216,7 +216,7 @@ class SettingsSubpagesTest {
     @Test
     fun `licenses remain unavailable without a host catalog and exclude iOS dependencies`() {
         openSettings(facts = SettingsFacts())
-        scrollRoot("关于 DSH Bot")
+        scrollRoot("关于 XiaoZhi Bot")
         compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.about").performClick()
         compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "about.licenses").performClick()
         compose.onNodeWithText(UiStrings.UNAVAILABLE).assertIsDisplayed()
@@ -230,7 +230,7 @@ class SettingsSubpagesTest {
             facts = SettingsFacts(),
             licenseEntries = listOf(AndroidLicenseNotice("Test Runtime", "Test License", "Host-provided legal notice.")),
         )
-        scrollRoot("关于 DSH Bot")
+        scrollRoot("关于 XiaoZhi Bot")
         compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.about").performClick()
         compose.onNodeWithTag(com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "about.licenses").performClick()
         compose.onNodeWithText("Test Runtime").assertIsDisplayed()

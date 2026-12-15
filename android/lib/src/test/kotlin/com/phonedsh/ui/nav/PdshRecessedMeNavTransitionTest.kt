@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.nav
 
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
@@ -287,5 +289,35 @@ class PdshRecessedMeNavTransitionTest {
         // 通用与显示 moved into 更多设置 (iOS parity): 我的 opens no local overlay.
         compose.onNodeWithTag(UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.generalDisplay").assertDoesNotExist()
         assertEquals(emptyList<PdshMeLocalOverlay>(), overlays)
+    }
+
+    /** Regression (emulator 2026-12-15): the panel showed 会议录音与纪要 / Agent 浏览器 disabled. */
+    @Test
+    fun `recessed Me panel opens meeting recording and the agent browser when the host wires them`() {
+        var meetings = 0
+        var browsers = 0
+        compose.setContent {
+            PdshTheme(languageId = "zh") {
+                PdshRecessedMePanel(
+                    facts = PdshNavFacts(),
+                    onClose = {},
+                    onNavigate = {},
+                    onHostAction = {},
+                    onOpenLocalOverlay = {},
+                    onOpenMeetingRecording = { meetings++ },
+                    meetingRecordingSummary = "录音中",
+                    onOpenBuiltInBrowser = { browsers++ },
+                )
+            }
+        }
+        compose.waitForIdle()
+        listOf("me.meetingRecording", "me.builtInBrowser").forEach { id ->
+            val tag = UiPageTags.SETTINGS_INDEX_ROW_PREFIX + id
+            compose.onNodeWithTag(UiTags.SETTINGS_LIST).performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).assertIsEnabled().performClick()
+        }
+        assertEquals(1, meetings)
+        assertEquals(1, browsers)
+        compose.onNodeWithText("录音中", useUnmergedTree = true).assertExists()
     }
 }

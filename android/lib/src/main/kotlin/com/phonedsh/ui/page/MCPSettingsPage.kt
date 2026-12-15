@@ -44,6 +44,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -410,7 +411,7 @@ public fun MCPSettingsPage(
             // The verb toggles like iOS (`:102`); a host without discovery
             // (status UNAVAILABLE) shows it disabled with its own status line.
             SessionSectionLabel(
-                text = UiStrings.MCP_LAN_SECTION,
+                text = pdshLocalize(UiStrings.MCP_LAN_SECTION),
                 modifier = Modifier.testTag(UiPageTags.MCP_LAN_SECTION),
             )
             if (lan.scanning) {
@@ -457,13 +458,13 @@ public fun MCPSettingsPage(
                 // them; without candidates the page keeps its height for the
                 // server group (the status line already says what happened).
                 SettingsSubPageFootnote(
-                    text = UiStrings.MCP_LAN_NOTE,
+                    text = pdshLocalize(UiStrings.MCP_LAN_NOTE),
                     modifier = Modifier.testTag(UiPageTags.MCP_LAN_NOTE),
                 )
             }
             // 操作 (`MCPSettingsPage.swift:83`): the two verbs, in the baseline's order.
             SessionSectionLabel(
-                text = UiStrings.MCP_ACTION_SECTION,
+                text = pdshLocalize(UiStrings.MCP_ACTION_SECTION),
                 modifier = Modifier.testTag(UiPageTags.MCP_ACTIONS_SECTION),
             )
             SessionTextAction(

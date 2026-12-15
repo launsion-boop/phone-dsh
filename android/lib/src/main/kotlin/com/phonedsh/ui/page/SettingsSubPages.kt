@@ -5,7 +5,7 @@
 //   - RemoteConnectionsSettingsPage (MCP / SSH / GitHub Agent / Android ADB)
 //   - GeneralDisplaySettingsPage (Appearance / Language / Font size / Work process / Shortcuts / Platform)
 //   - EngineRuntimeSettingsPage (Engine status / Runtime details / Conditional restart)
-//   - AboutHubSettingsPage (About DSH Bot / Version / Open-source licenses)
+//   - AboutHubSettingsPage (About XiaoZhi Bot / Version / Open-source licenses)
 //
 // All rows keep linear vector icons on a transparent background (no colored
 // icon tiles) and read bilingual copy from values/strings.xml + values-zh-rCN/strings.xml.
@@ -437,7 +437,7 @@ public fun EngineRuntimeSettingsPage(
 
 private enum class AboutHubSubPage { ROOT, LICENSES }
 
-/** Full-screen Level-2 aggregator: 关于 DSH Bot (关于 DSH Bot / 版本 / 开源许可). */
+/** Full-screen Level-2 aggregator: 关于 XiaoZhi Bot (关于 XiaoZhi Bot / 版本 / 开源许可). */
 @Composable
 public fun AboutHubSettingsPage(
     state: SettingsScreenState,

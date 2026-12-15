@@ -37,6 +37,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +48,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -57,7 +58,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -506,7 +507,7 @@ private fun LazyListScope.headerBlock(
                     )
                     if (state.lastSuccessText != null) {
                         BasicText(
-                            text = UiStrings.DAILY_BRIEF_LAST_SUCCESS.format(
+                            text = pdshLocalize(UiStrings.DAILY_BRIEF_LAST_SUCCESS).format(
                                 state.lastSuccessText,
                             ),
                             style = type.caption.copy(color = tokens.colors.secondary),
@@ -514,14 +515,14 @@ private fun LazyListScope.headerBlock(
                         )
                     } else {
                         BasicText(
-                            text = UiStrings.DAILY_BRIEF_NO_SOURCE_HINT,
+                            text = pdshLocalize(UiStrings.DAILY_BRIEF_NO_SOURCE_HINT),
                             style = type.caption.copy(color = tokens.colors.secondary),
                             modifier = Modifier.testTag(UiPageTags.BRIEF_LAST_SUCCESS),
                         )
                     }
                     state.lastAttemptText?.let { attempt ->
                         BasicText(
-                            text = UiStrings.DAILY_BRIEF_LAST_ATTEMPT.format(attempt),
+                            text = pdshLocalize(UiStrings.DAILY_BRIEF_LAST_ATTEMPT).format(attempt),
                             style = type.caption.copy(color = tokens.colors.tertiary),
                             modifier = Modifier.testTag(UiPageTags.BRIEF_LAST_ATTEMPT),
                         )
@@ -599,7 +600,7 @@ private fun LazyListScope.itemsBlock(
     }
     item(key = "brief.items.label") {
         SessionSectionLabel(
-            text = UiStrings.DAILY_BRIEF_SECTION_LATEST,
+            text = pdshLocalize(UiStrings.DAILY_BRIEF_SECTION_LATEST),
             modifier = Modifier.testTag(UiPageTags.BRIEF_ITEMS),
         )
     }
@@ -632,12 +633,12 @@ private fun EmptyBrief(hint: String?) {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
         BasicText(
-            text = UiStrings.DAILY_BRIEF_NEWSPAPER_GLYPH,
+            text = pdshLocalize(UiStrings.DAILY_BRIEF_NEWSPAPER_GLYPH),
             style = type.headline.copy(color = tokens.colors.secondary),
             modifier = Modifier.testTag(UiPageTags.BRIEF_EMPTY_ICON),
         )
         BasicText(
-            text = UiStrings.DAILY_BRIEF_ITEMS_EMPTY,
+            text = pdshLocalize(UiStrings.DAILY_BRIEF_ITEMS_EMPTY),
             style = type.headline.copy(color = tokens.colors.primary),
         )
         if (hint != null) {
@@ -723,7 +724,7 @@ private fun LazyListScope.sourcesBlock(
 ) {
     item(key = "brief.sources.label") {
         SessionSectionLabel(
-            text = UiStrings.DAILY_BRIEF_SECTION_SOURCES,
+            text = pdshLocalize(UiStrings.DAILY_BRIEF_SECTION_SOURCES),
             modifier = Modifier.testTag(UiPageTags.BRIEF_SOURCES),
         )
     }
@@ -754,7 +755,7 @@ private fun LazyListScope.sourcesBlock(
                     .testTag(UiPageTags.BRIEF_ADD_SOURCE),
             ) {
                 Text(
-                    text = UiStrings.DAILY_BRIEF_ADD_SOURCE_BUTTON,
+                    text = pdshLocalize(UiStrings.DAILY_BRIEF_ADD_SOURCE_BUTTON),
                     style = LocalUiType.current.secondary,
                 )
             }
@@ -801,7 +802,7 @@ private fun DailyBriefSourceRow(
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Text(
-                    text = UiStrings.DAILY_BRIEF_REMOVE,
+                    text = pdshLocalize(UiStrings.DAILY_BRIEF_REMOVE),
                     style = type.secondary.copy(color = tokens.colors.onAccent),
                 )
             }
@@ -836,7 +837,7 @@ private fun DailyBriefSourceRow(
             }
             if (source.enabled == FactState.UNKNOWN) {
                 BasicText(
-                    text = UiStrings.DAILY_BRIEF_SOURCE_UNREAD,
+                    text = pdshLocalize(UiStrings.DAILY_BRIEF_SOURCE_UNREAD),
                     style = type.caption.copy(color = tokens.colors.tertiary),
                 )
             }
@@ -858,7 +859,7 @@ private fun LazyListScope.issuesBlock(state: DailyBriefScreenState) {
     if (issues.isEmpty()) return
     item(key = "brief.issues.label") {
         SessionSectionLabel(
-            text = UiStrings.DAILY_BRIEF_SECTION_ISSUES,
+            text = pdshLocalize(UiStrings.DAILY_BRIEF_SECTION_ISSUES),
             modifier = Modifier.testTag(UiPageTags.BRIEF_ISSUES),
         )
     }
@@ -930,7 +931,7 @@ private fun AddSourceDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Un
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             Text(
-                text = UiStrings.DAILY_BRIEF_ADD_SOURCE_TITLE,
+                text = pdshLocalize(UiStrings.DAILY_BRIEF_ADD_SOURCE_TITLE),
                 style = type.headline.copy(color = tokens.colors.primary),
             )
             SourceDialogField(
@@ -951,7 +952,7 @@ private fun AddSourceDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Un
                 ),
             )
             Text(
-                text = UiStrings.DAILY_BRIEF_SOURCE_FOOTER,
+                text = pdshLocalize(UiStrings.DAILY_BRIEF_SOURCE_FOOTER),
                 style = type.caption.copy(color = tokens.colors.secondary),
             )
             Row(

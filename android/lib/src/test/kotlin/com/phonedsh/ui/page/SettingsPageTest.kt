@@ -3,6 +3,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.PdshText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -123,7 +124,7 @@ class SettingsPageTest {
         }
         listOf("Tono 账号", "模型服务", "Agent 预设", "插件与工具", "会议录音与纪要",
             "定时任务", "已归档会话", "手机权限", "通用与显示",
-            "文件夹", "新会话默认权限", "网络访问", "远程与扩展连接", "引擎与运行状态", "关于 DSH Bot", "板子与固件工具").forEach {
+            "文件夹", "新会话默认权限", "网络访问", "远程与扩展连接", "引擎与运行状态", "关于 XiaoZhi Bot", "板子与固件工具").forEach {
             scrollTo(it)
             compose.onNodeWithText(it).assertIsDisplayed()
         }
@@ -230,7 +231,7 @@ class SettingsPageTest {
                 providerSetupRequired = true,
                 folderCount = 3,
                 archivedSessionCount = 2,
-                phonePermissionSummary = "2 / 4 已允许",
+                phonePermissionSummary = phonePermissionSummaryText(2, 4),
                 versionName = "0.1.0",
             ),
             onOpenPhonePermissions = {},
@@ -245,19 +246,19 @@ class SettingsPageTest {
         compose.onNodeWithText("3", substring = false).assertIsDisplayed()
         scrollTo("已归档会话")
         compose.onNodeWithText("2", substring = false).assertIsDisplayed()
-        scrollTo("关于 DSH Bot")
+        scrollTo("关于 XiaoZhi Bot")
         compose.onNodeWithText("0.1.0").assertIsDisplayed()
     }
 
     @Test
     // Legacy Robolectric text measures one dp per glyph; native metrics reproduce the device's value width.
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `a long permission summary stays within half the row and leaves the title visible`() {
+    fun `a long permission summary moves under the title whole and leaves the title visible`() {
         val summary = "1 of 9 measured permissions available"
         show(
             facts = SettingsFacts(
                 preferences = SettingsPreferences(language = SettingsLanguage.EN),
-                phonePermissionSummary = summary,
+                phonePermissionSummary = PdshText.Raw(summary),
             ),
             onOpenPhonePermissions = {},
         )
@@ -269,18 +270,24 @@ class SettingsPageTest {
             useUnmergedTree = true,
         ).getUnclippedBoundsInRoot()
         val title = compose.onNodeWithText("Phone permissions", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val rowWidth = row.right - row.left
         val rowHeight = row.bottom - row.top
-        val valueWidth = value.right - value.left
         val titleWidth = title.right - title.left
         compose.onNodeWithTag(rowTag).assertTextContains(summary)
         compose.onNodeWithTag(rowTag).assertTextContains("Phone permissions")
-        assertTrue(
-            "trailing value $valueWidth must stay within half the $rowWidth row",
-            valueWidth <= rowWidth * 0.5f + 1.dp,
-        )
+        // A value that does not fit beside the title goes under it (iOS LabeledContent
+        // wraps), so neither is cut: the value line starts below the title, inside the row.
+        assertTrue("value top ${value.top} must sit under the title bottom ${title.bottom}", value.top >= title.bottom - 1.dp)
+        assertTrue("value must stay inside the row", value.right <= row.right && value.bottom <= row.bottom + 1.dp)
+        val valueNode = compose.onNodeWithTag(
+            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + "me.phonePermissions",
+            useUnmergedTree = true,
+        ).fetchSemanticsNode()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        valueNode.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val shown = layouts.single()
+        assertTrue("the moved value is shown whole, not ellipsised", !shown.isLineEllipsized(shown.lineCount - 1))
         assertTrue("title width $titleWidth collapsed", titleWidth >= 48.dp)
-        assertTrue("row height $rowHeight is the unbounded-value blank row", rowHeight <= 96.dp)
+        assertTrue("row height $rowHeight is the unbounded-value blank row", rowHeight <= 120.dp)
     }
 
     @Test

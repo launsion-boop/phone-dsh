@@ -44,6 +44,7 @@
 package com.phonedsh.ui.page
 
 import android.app.Activity
+import com.phonedsh.ui.i18n.pdshLocalize
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -60,7 +61,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -840,7 +841,7 @@ private fun SessionArtifactPreviewPage(preview: SessionArtifactPreview, shareFai
                 val loaded = preview.loadedBytes ?: 0L
                 val total = preview.totalBytes ?: 0L
                 BasicText(
-                    text = UiStrings.PREVIEW_PROGRESS.format(
+                    text = pdshLocalize(UiStrings.PREVIEW_PROGRESS).format(
                         formatFileSize(loaded),
                         formatFileSize(total),
                     ),
@@ -859,7 +860,7 @@ private fun SessionArtifactPreviewPage(preview: SessionArtifactPreview, shareFai
                     verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
                 ) {
                     BasicText(
-                        text = UiStrings.ARTIFACTS_NO_PREVIEW,
+                        text = pdshLocalize(UiStrings.ARTIFACTS_NO_PREVIEW),
                         style = type.body.copy(
                             color = tokens.colors.secondary,
                             textAlign = TextAlign.Center,
@@ -869,14 +870,14 @@ private fun SessionArtifactPreviewPage(preview: SessionArtifactPreview, shareFai
                             .semantics { heading() },
                     )
                     BasicText(
-                        text = UiStrings.ARTIFACTS_NO_PREVIEW_HINT,
+                        text = pdshLocalize(UiStrings.ARTIFACTS_NO_PREVIEW_HINT),
                         style = type.caption.copy(
                             color = tokens.colors.secondary,
                             textAlign = TextAlign.Center,
                         ),
                     )
                     BasicText(
-                        text = UiStrings.ARTIFACTS_PREVIEW_PLATFORM_NOTE,
+                        text = pdshLocalize(UiStrings.ARTIFACTS_PREVIEW_PLATFORM_NOTE),
                         style = type.caption.copy(
                             color = tokens.colors.tertiary,
                             textAlign = TextAlign.Center,
@@ -888,7 +889,7 @@ private fun SessionArtifactPreviewPage(preview: SessionArtifactPreview, shareFai
         if (shareFailed) {
             // Fail-loud is audible too: an assertive live region interrupts.
             BasicText(
-                text = UiStrings.PREVIEW_SHARE_FAILED,
+                text = pdshLocalize(UiStrings.PREVIEW_SHARE_FAILED),
                 style = type.caption.copy(color = tokens.colors.warning),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
             )
@@ -1013,7 +1014,7 @@ private fun ArtifactOpenFailureAlert(message: String, onDismiss: () -> Unit) {
         modifier = Modifier.testTag(UiPageTags.ARTIFACTS_OPEN_ALERT),
         title = {
             BasicText(
-                text = UiStrings.ARTIFACTS_OPEN_FAILED,
+                text = pdshLocalize(UiStrings.ARTIFACTS_OPEN_FAILED),
                 style = type.headline.copy(color = tokens.colors.primary),
             )
         },
@@ -1062,12 +1063,12 @@ private fun ArtifactEmptyBlock() {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
         BasicText(
-            text = UiStrings.ARTIFACTS_EMPTY_TITLE,
+            text = pdshLocalize(UiStrings.ARTIFACTS_EMPTY_TITLE),
             style = type.body.copy(color = tokens.colors.primary),
             modifier = Modifier.semantics { heading() },
         )
         BasicText(
-            text = UiStrings.ARTIFACTS_EMPTY_HINT,
+            text = pdshLocalize(UiStrings.ARTIFACTS_EMPTY_HINT),
             style = type.caption.copy(color = tokens.colors.secondary),
         )
     }
@@ -1108,7 +1109,7 @@ private fun ArtifactFailureRow(message: String, tag: String, onRetry: (() -> Uni
         )
         if (onRetry != null) {
             BasicText(
-                text = UiStrings.RETRY,
+                text = pdshLocalize(UiStrings.RETRY),
                 style = type.secondary.copy(color = tokens.colors.accent),
                 modifier = Modifier
                     .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
@@ -1161,7 +1162,7 @@ private fun ArtifactRow(
             )
             if (unassigned) {
                 BasicText(
-                    text = UiStrings.ARTIFACTS_SECTION_UNASSIGNED,
+                    text = pdshLocalize(UiStrings.ARTIFACTS_SECTION_UNASSIGNED),
                     style = type.caption.copy(color = tokens.colors.tertiary),
                 )
             }

@@ -31,6 +31,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +52,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.unit.dp
@@ -372,7 +373,7 @@ private fun AgentPresetsBody(
                 // text call site (a shared action renders its label inside its own
                 // file). Same ink and same tap target as every other page action.
                 BasicText(
-                    text = UiStrings.AGENT_PRESETS_CREATE,
+                    text = pdshLocalize(UiStrings.AGENT_PRESETS_CREATE),
                     style = type.body.copy(
                         color = if (creatorEnabled) tokens.colors.accent else tokens.colors.tertiary,
                     ),
@@ -384,16 +385,16 @@ private fun AgentPresetsBody(
                         ),
                 )
                 BasicText(
-                    text = UiStrings.AGENT_PRESETS_CREATE_NOTE,
+                    text = pdshLocalize(UiStrings.AGENT_PRESETS_CREATE_NOTE),
                     style = type.caption.copy(color = tokens.colors.secondary),
                 )
                 BasicText(
-                    text = UiStrings.AGENT_PRESETS_CREATE_NOTE_BUILTIN,
+                    text = pdshLocalize(UiStrings.AGENT_PRESETS_CREATE_NOTE_BUILTIN),
                     style = type.caption.copy(color = tokens.colors.secondary),
                 )
                 creatorUnavailableReason?.let { reason ->
                     BasicText(
-                        text = UiStrings.AGENT_PRESETS_CREATOR_UNAVAILABLE_PREFIX + reason,
+                        text = pdshLocalize(UiStrings.AGENT_PRESETS_CREATOR_UNAVAILABLE_PREFIX) + reason,
                         style = type.caption.copy(color = tokens.colors.secondary),
                     )
                 }
@@ -402,7 +403,7 @@ private fun AgentPresetsBody(
         item(key = "roster-loading") {
             if (state.loading) {
                 BasicText(
-                    text = UiStrings.AGENT_PRESETS_LOADING,
+                    text = pdshLocalize(UiStrings.AGENT_PRESETS_LOADING),
                     style = type.caption.copy(color = tokens.colors.tertiary),
                     modifier = Modifier
                         .testTag(UiPageTags.AGENT_PRESETS_LOADING)
@@ -419,7 +420,7 @@ private fun AgentPresetsBody(
         if (presets == null) {
             item(key = "roster-unread") {
                 BasicText(
-                    text = UiStrings.AGENT_PRESETS_UNREAD,
+                    text = pdshLocalize(UiStrings.AGENT_PRESETS_UNREAD),
                     style = type.caption.copy(color = tokens.colors.tertiary),
                     modifier = Modifier
                         .testTag(UiPageTags.AGENT_PRESETS_UNREAD)
@@ -430,7 +431,7 @@ private fun AgentPresetsBody(
             if (presets.isEmpty() && !state.loading && state.error == null) {
                 item(key = "roster-empty") {
                     BasicText(
-                        text = UiStrings.AGENT_PRESETS_EMPTY,
+                        text = pdshLocalize(UiStrings.AGENT_PRESETS_EMPTY),
                         style = type.caption.copy(color = tokens.colors.tertiary),
                         modifier = Modifier.padding(horizontal = tokens.spacing.cardInset),
                     )
@@ -452,7 +453,7 @@ private fun AgentPresetsBody(
         // readable but the default itself cannot be changed from here.
         item(key = "default-locked-footer") {
             BasicText(
-                text = UiStrings.AGENT_PRESETS_DEFAULT_READ_ONLY_REASON,
+                text = pdshLocalize(UiStrings.AGENT_PRESETS_DEFAULT_READ_ONLY_REASON),
                 style = type.caption.copy(color = tokens.colors.tertiary),
                 modifier = Modifier.padding(horizontal = tokens.spacing.cardInset),
             )
@@ -473,7 +474,7 @@ private fun AgentPresetsBody(
                     // The error group's criterion row (the contract's
                     // `first-clickable-row`), exactly like the creator row above.
                     BasicText(
-                        text = UiStrings.AGENT_PRESETS_RELOAD,
+                        text = pdshLocalize(UiStrings.AGENT_PRESETS_RELOAD),
                         style = type.secondary.copy(color = tokens.colors.accent),
                         modifier = Modifier
                             .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
@@ -527,7 +528,7 @@ private fun AgentPresetCard(
             }
             if (row.custom) {
                 BasicText(
-                    text = UiStrings.AGENT_PRESETS_CUSTOM,
+                    text = pdshLocalize(UiStrings.AGENT_PRESETS_CUSTOM),
                     style = type.caption.copy(color = tokens.colors.secondary),
                 )
             }
@@ -554,7 +555,7 @@ private fun AgentPresetCard(
         ) {
             // The roster's criterion row, for the same reason as the creator row.
             BasicText(
-                text = UiStrings.AGENT_PRESETS_VIEW_CONFIG,
+                text = pdshLocalize(UiStrings.AGENT_PRESETS_VIEW_CONFIG),
                 style = type.secondary.copy(color = tokens.colors.accent),
                 modifier = Modifier
                     .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
@@ -568,7 +569,7 @@ private fun AgentPresetCard(
                 enabled = row.canUse && !opening,
             )
             BasicText(
-                text = UiStrings.AGENT_PRESETS_DEFAULT_LOCKED,
+                text = pdshLocalize(UiStrings.AGENT_PRESETS_DEFAULT_LOCKED),
                 style = type.caption.copy(color = tokens.colors.tertiary),
             )
         }
@@ -592,7 +593,7 @@ private fun DefaultBadge() {
             ),
     ) {
         BasicText(
-            text = UiStrings.AGENT_PRESETS_DEFAULT,
+            text = pdshLocalize(UiStrings.AGENT_PRESETS_DEFAULT),
             style = type.caption.copy(color = tokens.colors.accent),
         )
     }

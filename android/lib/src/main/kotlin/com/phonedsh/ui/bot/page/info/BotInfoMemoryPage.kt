@@ -10,6 +10,8 @@
 package com.phonedsh.ui.bot.page.info
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +39,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import com.phonedsh.ui.bot.state.BotMemoryScope
 import com.phonedsh.ui.disclosure.PdshDisclosure
 import com.phonedsh.ui.icon.PdshIcon
@@ -97,7 +99,7 @@ internal fun BotInfoMemoryPage(
                 ),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = { onIntent(BotInfoIntent.Load) })
-                    .semantics { contentDescription = BotInfoCopy.REFRESH }
+                    .localizedDescription(BotInfoCopy.REFRESH)
                     .padding(horizontal = BotInfoMetrics.ENTRY_GAP),
             )
         },
@@ -445,7 +447,7 @@ private fun BotMemoryTreeRow(
                 }
             }
             BasicText(
-                text = BotUiStrings.INFO_MEMORY_FORGET,
+                text = pdshLocalize(BotUiStrings.INFO_MEMORY_FORGET),
                 style = type.caption.copy(color = tokens.colors.danger),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = { onForget(document) })
@@ -469,7 +471,7 @@ private fun BotMemoryErasureSection(
     Column(Modifier.fillMaxWidth().padding(horizontal = tokens.geometry.pageOuterMarginH)) {
         if (hasBotDocuments) {
             BasicText(
-                text = BotUiStrings.INFO_MEMORY_ERASEBOT,
+                text = pdshLocalize(BotUiStrings.INFO_MEMORY_ERASEBOT),
                 style = type.secondary.copy(color = tokens.colors.danger),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onEraseBot)
@@ -479,7 +481,7 @@ private fun BotMemoryErasureSection(
         }
         if (hasSharedDocuments) {
             BasicText(
-                text = BotUiStrings.INFO_MEMORY_ERASESHARED,
+                text = pdshLocalize(BotUiStrings.INFO_MEMORY_ERASESHARED),
                 style = type.secondary.copy(color = tokens.colors.danger),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onEraseShared)
@@ -587,7 +589,7 @@ private fun BotMaintenanceBatchCard(
         )
         if (batch.canRollback) {
             BasicText(
-                text = BotUiStrings.INFO_MAINTENANCE_ROLLBACK,
+                text = pdshLocalize(BotUiStrings.INFO_MAINTENANCE_ROLLBACK),
                 style = type.secondary.copy(color = tokens.colors.danger),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onRollback)

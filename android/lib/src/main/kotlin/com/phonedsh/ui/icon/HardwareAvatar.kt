@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -123,7 +123,7 @@ public data class HardwareAvatarSpec(
             ) {
                 return HardwareAvatarSpec(HardwareAvatarBrand.ANDROID_TV, trimmedName.ifEmpty { "Android TV" }, "TV", key.ifEmpty { lower })
             }
-            if (key.startsWith("metalio:") || lower.contains("metalio")) {
+            if (key == "metalio" || key.startsWith("metalio:") || lower.contains("metalio")) {
                 return HardwareAvatarSpec(HardwareAvatarBrand.MONOGRAM, trimmedName.ifEmpty { "Metalio" }, "M", key.ifEmpty { "discover:metalio" })
             }
             if (lower.startsWith("tono") || lower.contains("tonocard") || lower.contains("tonoband")) {

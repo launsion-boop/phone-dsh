@@ -14,6 +14,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.animation.AnimatedContent
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -52,7 +53,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -565,7 +566,7 @@ private fun BluetoothDevicesListContent(
                                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.codeBlockOuterInsetV),
                             ) {
                                 BasicText(
-                                    text = UiStrings.BLE_OTHER_DEVICES_COUNT.format(partition.other.size),
+                                    text = pdshLocalize(UiStrings.BLE_OTHER_DEVICES_COUNT).format(partition.other.size),
                                     style = type.processBody.copy(
                                         fontWeight = FontWeight.Medium,
                                         color = tokens.colors.textPrimary,
@@ -1245,7 +1246,7 @@ private fun BluetoothDeviceDetailPage(
                                             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetH),
                                         ) {
                                             BasicText(
-                                                text = UiStrings.BLE_READ_PROFILE.format(profile),
+                                                text = pdshLocalize(UiStrings.BLE_READ_PROFILE).format(profile),
                                                 style = settingsLabelStyle().copy(
                                                     color = if (device.allowRead) {
                                                         tokens.colors.textPrimary

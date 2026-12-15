@@ -39,6 +39,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.clickable
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,7 +49,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -382,7 +383,7 @@ private fun ShortcutResetRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(
-            text = UiStrings.SHORTCUTS_RESET_ALL,
+            text = pdshLocalize(UiStrings.SHORTCUTS_RESET_ALL),
             style = settingsLabelStyle().copy(
                 color = if (enabled) tokens.colors.danger else tokens.colors.tertiary,
             ),

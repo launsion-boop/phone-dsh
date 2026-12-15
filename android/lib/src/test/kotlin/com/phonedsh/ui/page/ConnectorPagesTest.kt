@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.phonedsh.ui.ds.PdshDsTags
 import com.phonedsh.ui.theme.PdshTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -263,7 +264,7 @@ class ConnectorPagesTest {
                 )
             }
         }
-        compose.onNodeWithTag(ConnectorsPageTags.TAB_CONNECTORS).performClick()
+        compose.onNodeWithTag(PdshDsTags.segment(1)).performClick()
         DiscoverConnector.connectorTabEntries.forEach { connector ->
             compose.onNodeWithTag(ConnectorsPageTags.ROW_PREFIX + connector.name.lowercase())
                 .performScrollTo()

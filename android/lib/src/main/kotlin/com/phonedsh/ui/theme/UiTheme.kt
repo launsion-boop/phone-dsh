@@ -123,6 +123,10 @@ public data class UiType(
     public val terminal: TextStyle,
     /** Secondary UIKit navigation title: 17 / 600, distinct from in-page 17.5 navTitle. */
     public val pageTitle: TextStyle,
+    /** Design-system `type.secondary` as caption-height text: 13 / 400 / 18 (`secondary` keeps 24). */
+    public val secondaryCompact: TextStyle,
+    /** Design-system `type.micro`: 11 / 500 / 14. */
+    public val micro: TextStyle,
 ) {
     public companion object {
         /** Builds the styles from `typography.styles`; `sp` carries the system font scale. */
@@ -155,6 +159,8 @@ public data class UiType(
             tabLabel = UiTokenData.typeTabLabel.style(),
             terminal = UiTokenData.typeTerminal.style(),
             pageTitle = UiTokenData.typePageTitle.style(),
+            secondaryCompact = UiTokenData.typeSecondaryCompact.style(),
+            micro = UiTokenData.typeMicro.style(),
         )
     }
 }

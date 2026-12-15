@@ -35,6 +35,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +51,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -584,13 +586,13 @@ private fun DemoSheet(onDismiss: () -> Unit) {
         },
         title = {
             BasicText(
-                text = UiStrings.FILES_DEMO,
+                text = pdshLocalize(UiStrings.FILES_DEMO),
                 style = type.body.copy(color = tokens.colors.textPrimary),
             )
         },
         text = {
             BasicText(
-                text = UiStrings.PREVIEW_REASON_MODEL,
+                text = pdshLocalize(UiStrings.PREVIEW_REASON_MODEL),
                 style = type.listItem.copy(color = tokens.colors.textSecondary),
             )
         },
@@ -715,7 +717,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
             .padding(horizontal = tokens.spacing.cardInset)
             .defaultMinSize(minHeight = HomeMetrics.defaultMinListRowHeight)
             .testTag(UiPageTags.FILES_SEARCH)
-            .semantics { contentDescription = UiStrings.FILES_SEARCH },
+            .localizedDescription(UiStrings.FILES_SEARCH),
         decorationBox = { inner ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -731,7 +733,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         BasicText(
-                            text = UiStrings.FILES_SEARCH,
+                            text = pdshLocalize(UiStrings.FILES_SEARCH),
                             style = type.body.copy(color = tokens.colors.textTertiary),
                         )
                     }
@@ -764,11 +766,11 @@ private fun NoFilesCard() {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
     ) {
         BasicText(
-            text = UiStrings.FILES_NONE,
+            text = pdshLocalize(UiStrings.FILES_NONE),
             style = type.pageTitle.copy(color = tokens.colors.textPrimary),
         )
         BasicText(
-            text = UiStrings.FILES_NONE_HINT,
+            text = pdshLocalize(UiStrings.FILES_NONE_HINT),
             style = type.listItem.copy(
                 color = tokens.colors.textSecondary,
                 textAlign = TextAlign.Center,

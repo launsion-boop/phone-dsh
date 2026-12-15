@@ -29,6 +29,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -39,7 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -776,7 +777,7 @@ public fun SessionActivityPage(
                                                 contentDescription = null,
                                             )
                                             BasicText(
-                                                text = UiStrings.ACTIVITY_PLAN_PENDING,
+                                                text = pdshLocalize(UiStrings.ACTIVITY_PLAN_PENDING),
                                                 style = type.body.copy(color = tokens.colors.primary),
                                             )
                                         }
@@ -1176,7 +1177,7 @@ private fun UnknownRow(tag: String) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     BasicText(
-        text = UiStrings.UNKNOWN,
+        text = pdshLocalize(UiStrings.UNKNOWN),
         style = type.body.copy(color = tokens.colors.tertiary),
         modifier = Modifier
             .fillMaxWidth()
@@ -1392,47 +1393,47 @@ private fun ActivityGroupLabel(section: ActivitySection) {
         .sectionSemantics(section)
     when (section.kind) {
         ActivitySectionKind.SESSION -> SessionSectionLabel(
-            text = UiStrings.ACTIVITY_SESSION_TITLE,
+            text = pdshLocalize(UiStrings.ACTIVITY_SESSION_TITLE),
             modifier = modifier,
         )
 
         ActivitySectionKind.PLAN -> SessionSectionLabel(
-            text = UiStrings.ACTIVITY_PLAN_TITLE,
+            text = pdshLocalize(UiStrings.ACTIVITY_PLAN_TITLE),
             modifier = modifier,
         )
 
         ActivitySectionKind.TODOS -> SessionSectionLabel(
-            text = UiStrings.ACTIVITY_TODOS_TITLE,
+            text = pdshLocalize(UiStrings.ACTIVITY_TODOS_TITLE),
             modifier = modifier,
         )
 
         ActivitySectionKind.GOAL -> SessionSectionLabel(
-            text = UiStrings.ACTIVITY_GOAL_TITLE,
+            text = pdshLocalize(UiStrings.ACTIVITY_GOAL_TITLE),
             modifier = modifier,
         )
 
         ActivitySectionKind.SUBAGENTS -> SessionSectionLabel(
-            text = UiStrings.ACTIVITY_SUBAGENTS_TITLE,
+            text = pdshLocalize(UiStrings.ACTIVITY_SUBAGENTS_TITLE),
             modifier = modifier,
         )
 
         ActivitySectionKind.SCHEDULES -> SessionSectionLabel(
-            text = UiStrings.ACTIVITY_SCHEDULES_TITLE,
+            text = pdshLocalize(UiStrings.ACTIVITY_SCHEDULES_TITLE),
             modifier = modifier,
         )
 
         ActivitySectionKind.JOBS -> SessionSectionLabel(
-            text = UiStrings.ACTIVITY_JOBS_TITLE,
+            text = pdshLocalize(UiStrings.ACTIVITY_JOBS_TITLE),
             modifier = modifier,
         )
 
         ActivitySectionKind.SKILLS -> SessionSectionLabel(
-            text = UiStrings.ACTIVITY_SKILLS_TITLE,
+            text = pdshLocalize(UiStrings.ACTIVITY_SKILLS_TITLE),
             modifier = modifier,
         )
 
         ActivitySectionKind.UNAVAILABLE -> SessionSectionLabel(
-            text = UiStrings.ACTIVITY_ERRORS_TITLE,
+            text = pdshLocalize(UiStrings.ACTIVITY_ERRORS_TITLE),
             modifier = modifier,
         )
     }

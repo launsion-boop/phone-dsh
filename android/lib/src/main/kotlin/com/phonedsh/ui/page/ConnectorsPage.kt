@@ -14,7 +14,32 @@
 // and lives in 我的 › 手机权限.
 package com.phonedsh.ui.page
 
-import com.phonedsh.ui.surface.SettingsFootnoteRow
+import com.phonedsh.ui.ds.DsSize
+import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.ds.PdshAvatar
+import com.phonedsh.ui.ds.PdshAvatarContent
+import com.phonedsh.ui.ds.PdshAvatarSize
+import com.phonedsh.ui.ds.PdshBadge
+import com.phonedsh.ui.ds.PdshBadgeVariant
+import com.phonedsh.ui.ds.PdshBanner
+import com.phonedsh.ui.ds.PdshBannerVariant
+import com.phonedsh.ui.ds.PdshButton
+import com.phonedsh.ui.ds.PdshButtonSize
+import com.phonedsh.ui.ds.PdshButtonVariant
+import com.phonedsh.ui.ds.PdshChip
+import com.phonedsh.ui.ds.PdshChipVariant
+import com.phonedsh.ui.ds.PdshDivider
+import com.phonedsh.ui.ds.PdshDs
+import com.phonedsh.ui.ds.PdshEmptyState
+import com.phonedsh.ui.ds.PdshListRow
+import com.phonedsh.ui.ds.PdshListRowVariant
+import com.phonedsh.ui.ds.PdshLoading
+import com.phonedsh.ui.ds.PdshLoadingVariant
+import com.phonedsh.ui.ds.PdshSection
+import com.phonedsh.ui.ds.PdshSegment
+import com.phonedsh.ui.ds.PdshSegmentedControl
+import com.phonedsh.ui.icon.HardwareAvatarSpec
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +50,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -43,10 +69,9 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
@@ -86,13 +111,10 @@ import com.phonedsh.ui.SettingsMetrics
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
-import com.phonedsh.ui.surface.HomePrimaryAction
 import com.phonedsh.ui.surface.SettingsCardGap
 import com.phonedsh.ui.surface.SettingsChevron
 import com.phonedsh.ui.surface.SettingsGroupCard
-import com.phonedsh.ui.surface.SettingsHairline
 import com.phonedsh.ui.surface.SettingsNavBar
-import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.settingsLabelStyle
 import com.phonedsh.ui.theme.LocalUiDarkTheme
 import com.phonedsh.ui.theme.LocalUiTokens
@@ -660,6 +682,9 @@ public fun ConnectorsPage(
         return
     }
 
+    val segments = remember(languageId) {
+        DiscoverTab.entries.map { PdshSegment(it.title(languageId)) }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -672,19 +697,20 @@ public fun ConnectorsPage(
             onBack = onBack,
             backTag = ConnectorsPageTags.BACK,
         )
-        DiscoverSegmentedTabBar(
-            selectedTab = selectedTab,
-            languageId = languageId,
-            onSelect = { selectedTab = it },
+        PdshSegmentedControl(
+            segments = segments,
+            selectedIndex = selectedTab.ordinal,
+            onSelect = { selectedTab = DiscoverTab.entries[it] },
+            modifier = Modifier.padding(horizontal = DsSpace.insetChrome, vertical = DsSpace.s8),
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(ConnectorsPageTags.LIST),
             contentPadding = PaddingValues(
-                top = HomeMetrics.navTop,
+                top = DsSpace.s8,
                 bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
                     ConnectorsMetrics.listBottom.coerceAtLeast(HomeMetrics.composerIcon),
             ),
-            verticalArrangement = Arrangement.spacedBy(SettingsCardGap),
+            verticalArrangement = Arrangement.spacedBy(DsSpace.gapParagraph),
         ) {
             if (selectedTab == DiscoverTab.DEVICES) {
                 // 设备 hub (iOS DevicesHubPage): 我的设备 → 附近发现 → 添加设备.
@@ -692,19 +718,15 @@ public fun ConnectorsPage(
                 val toAdd = DiscoverDevice.entries.filterNot { isDeviceSetUp(it, deviceStatus) }
                 if (myDevices.isNotEmpty()) {
                     item(key = "my_devices") {
-                        Column {
-                            SettingsSectionLabel(title = UiStrings.settingsNativeText(languageId, "我的设备", "My devices"))
-                            SettingsGroupCard {
-                                Column(Modifier.fillMaxWidth().padding(vertical = HomeMetrics.navTop / 2)) {
-                                    myDevices.forEach { device ->
-                                        DiscoverDeviceRow(
-                                            device = device,
-                                            badge = deviceBadge(device, deviceStatus, languageId),
-                                            languageId = languageId,
-                                            onClick = { selectedDeviceName = device.name },
-                                        )
-                                    }
-                                }
+                        PdshSection(title = UiStrings.settingsNativeText(languageId, "我的设备", "My devices")) {
+                            myDevices.forEachIndexed { index, device ->
+                                DiscoverDeviceRow(
+                                    device = device,
+                                    badge = deviceBadge(device, deviceStatus, languageId),
+                                    languageId = languageId,
+                                    dividerBelow = index < myDevices.lastIndex,
+                                    onClick = { selectedDeviceName = device.name },
+                                )
                             }
                         }
                     }
@@ -725,27 +747,25 @@ public fun ConnectorsPage(
                 }
                 if (toAdd.isNotEmpty()) {
                     item(key = "add_devices") {
-                        Column {
-                            SettingsSectionLabel(title = UiStrings.settingsNativeText(languageId, "添加设备", "Add a device"))
-                            SettingsGroupCard {
-                                Column(Modifier.fillMaxWidth().padding(vertical = HomeMetrics.navTop / 2)) {
-                                    toAdd.forEach { device ->
-                                        DiscoverDeviceRow(
-                                            device = device,
-                                            badge = deviceBadge(device, deviceStatus, languageId),
-                                            languageId = languageId,
-                                            onClick = { selectedDeviceName = device.name },
-                                        )
-                                    }
-                                }
-                            }
-                            if (myDevices.isNotEmpty()) {
-                                SettingsFootnoteRow(
-                                    text = UiStrings.settingsNativeText(
-                                        languageId,
-                                        "已接入的设备在上方「我的设备」里，点进去可以再添加同类设备。",
-                                        "Kinds you already use are under My devices; open one to add another.",
-                                    ),
+                        PdshSection(
+                            title = UiStrings.settingsNativeText(languageId, "添加设备", "Add a device"),
+                            footnote = if (myDevices.isNotEmpty()) {
+                                UiStrings.settingsNativeText(
+                                    languageId,
+                                    "已接入的设备在上方「我的设备」里，点进去可以再添加同类设备。",
+                                    "Kinds you already use are under My devices; open one to add another.",
+                                )
+                            } else {
+                                null
+                            },
+                        ) {
+                            toAdd.forEachIndexed { index, device ->
+                                DiscoverDeviceRow(
+                                    device = device,
+                                    badge = deviceBadge(device, deviceStatus, languageId),
+                                    languageId = languageId,
+                                    dividerBelow = index < toAdd.lastIndex,
+                                    onClick = { selectedDeviceName = device.name },
                                 )
                             }
                         }
@@ -753,102 +773,42 @@ public fun ConnectorsPage(
                 }
             } else {
                 item(key = "connectors") {
-                    Column {
-                        SettingsSectionLabel(title = UiStrings.settingsNativeText(languageId, "连接器", "Connectors"))
-                        SettingsGroupCard {
-                            Column(Modifier.fillMaxWidth().padding(vertical = HomeMetrics.navTop / 2)) {
-                                DiscoverConnector.connectorTabEntries.forEach { connector ->
-                                    ConnectorRow(
-                                        connector = connector,
-                                        badge = connectorStatusBadge(
-                                            connector = connector,
-                                            connected = connected,
-                                            phases = connectorPhases,
-                                            deviceStatus = deviceStatus,
-                                            languageId = languageId,
-                                        ),
-                                        languageId = languageId,
-                                        dividerBelow = false,
-                                        onSelect = { onOpen(connector) },
-                                    )
-                                }
-                            }
+                    PdshSection(title = UiStrings.settingsNativeText(languageId, "连接器", "Connectors")) {
+                        val entries = DiscoverConnector.connectorTabEntries
+                        entries.forEachIndexed { index, connector ->
+                            ConnectorRow(
+                                connector = connector,
+                                badge = connectorStatusBadge(
+                                    connector = connector,
+                                    connected = connected,
+                                    phases = connectorPhases,
+                                    deviceStatus = deviceStatus,
+                                    languageId = languageId,
+                                ),
+                                languageId = languageId,
+                                dividerBelow = index < entries.lastIndex,
+                                onSelect = { onOpen(connector) },
+                            )
                         }
                     }
                 }
                 item(key = "more") {
-                    Column {
-                        SettingsSectionLabel(title = UiStrings.settingsNativeText(languageId, "更多", "More"))
-                        SettingsGroupCard {
-                            Column(Modifier.fillMaxWidth().padding(vertical = HomeMetrics.navTop / 2)) {
-                                ConnectorLinkRow(
-                                    label = UiStrings.settingsNativeText(languageId, "插件与工具", "Plugins and tools"),
-                                    icon = PdshIcon.PUZZLE,
-                                    onClick = onOpenPluginsTools,
-                                    modifier = Modifier.testTag(ConnectorsPageTags.PLUGINS_TOOLS),
-                                )
-                            }
-                        }
+                    PdshSection(title = UiStrings.settingsNativeText(languageId, "更多", "More")) {
+                        PdshListRow(
+                            title = UiStrings.settingsNativeText(languageId, "插件与工具", "Plugins and tools"),
+                            modifier = Modifier.testTag(ConnectorsPageTags.PLUGINS_TOOLS),
+                            leading = {
+                                Box(
+                                    modifier = Modifier.size(PdshAvatarSize.Medium.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    PdshIconView(PdshIcon.PUZZLE, DsSize.iconSmall, PdshDs.colors.textPrimary, null)
+                                }
+                            },
+                            onClick = onOpenPluginsTools,
+                        )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiscoverSegmentedTabBar(
-    selectedTab: DiscoverTab,
-    languageId: String?,
-    onSelect: (DiscoverTab) -> Unit,
-) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    val trackShape = RoundedCornerShape(tokens.radius.codeBlock)
-    val segmentShape = RoundedCornerShape(tokens.radius.codeBlock - tokens.spacing.codeBlockOuterInsetV)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = HomeMetrics.navTop)
-            .clip(trackShape)
-            .background(tokens.colors.userBubble)
-            .border(tokens.stroke.hairline, tokens.colors.borderList, trackShape)
-            .padding(tokens.spacing.codeBlockOuterInsetV),
-        horizontalArrangement = Arrangement.spacedBy(tokens.spacing.codeBlockOuterInsetV),
-    ) {
-        DiscoverTab.entries.forEach { tab ->
-            val isSelected = tab == selectedTab
-            val tag = if (tab == DiscoverTab.DEVICES) {
-                ConnectorsPageTags.TAB_DEVICES
-            } else {
-                ConnectorsPageTags.TAB_CONNECTORS
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(SettingsMetrics.segmentedHeight)
-                    .clip(segmentShape)
-                    .background(if (isSelected) tokens.colors.surface else Color.Transparent)
-                    .then(
-                        if (isSelected) {
-                            Modifier.border(tokens.stroke.hairline, tokens.colors.borderList, segmentShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clickable(role = Role.Tab, onClick = { onSelect(tab) })
-                    .semantics { selected = isSelected }
-                    .testTag(tag),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    text = tab.title(languageId),
-                    style = type.listItem.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isSelected) tokens.colors.textPrimary else tokens.colors.textSecondary,
-                    ),
-                    maxLines = 1,
-                )
             }
         }
     }
@@ -968,66 +928,77 @@ private fun DiscoverDeviceIcon(
     )
 }
 
+/** Divider start for rows with a medium avatar: row inset + avatar + gap. */
+private val AvatarRowDividerInset: Dp
+    get() = DsSpace.s16 + PdshAvatarSize.Medium.dp + DsSpace.s12
+
+@Composable
+private fun DiscoverDeviceAvatar(device: DiscoverDevice) {
+    PdshAvatar(
+        content = PdshAvatarContent.Hardware(HardwareAvatarSpec.forDiscoverDevice(device)),
+        size = PdshAvatarSize.Medium,
+        circular = false,
+    )
+}
+
 @Composable
 private fun DiscoverDeviceRow(
     device: DiscoverDevice,
     badge: DeviceStatusBadge,
     languageId: String?,
+    dividerBelow: Boolean,
     onClick: () -> Unit,
 ) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .testTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + device.name.lowercase())
-            .semantics(mergeDescendants = true) {}
-            .padding(
-                horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
-                vertical = tokens.spacing.cardInset,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
-    ) {
-        DiscoverDeviceIcon(device = device, size = HomeMetrics.sendButton)
-        BasicText(
-            text = device.title(languageId),
-            style = type.body.copy(color = tokens.colors.textPrimary, fontWeight = FontWeight.Medium),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = tokens.geometry.bubbleBadgeGap),
-        )
-        StatusBadgeTrailing(badge = badge)
-    }
+    PdshListRow(
+        title = device.title(languageId),
+        modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + device.name.lowercase()),
+        leading = { DiscoverDeviceAvatar(device) },
+        value = if (badge.active) null else badge.text,
+        valueContent = statusDot(badge),
+        onClick = onClick,
+        dividerBelow = dividerBelow,
+        dividerInset = AvatarRowDividerInset,
+    )
 }
 
+/**
+ * iOS shows a plain secondary status text before the chevron; only a genuinely
+ * active state gets the green-dot badge (the list row's `valueContent`).
+ */
+private fun statusDot(badge: DeviceStatusBadge): (@Composable () -> Unit)? =
+    if (badge.active) {
+        { PdshBadge(text = badge.text, variant = PdshBadgeVariant.Dot) }
+    } else {
+        null
+    }
+
+/** Trailing header action of 附近设备: Rescan, with a small spinner + 扫描中 while scanning (iOS #304). */
 @Composable
-private fun StatusBadgeTrailing(badge: DeviceStatusBadge) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
+private fun RescanHeaderAction(
+    scanning: Boolean,
+    enabled: Boolean,
+    languageId: String?,
+    onClick: () -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(tokens.geometry.bubbleBadgeGap),
+        horizontalArrangement = Arrangement.spacedBy(DsSpace.s4),
     ) {
-        if (badge.active) {
-            Box(
-                modifier = Modifier
-                    .size(ConnectorsMetrics.statusDotSize)
-                    .clip(CircleShape)
-                    .background(tokens.colors.success),
+        if (scanning) {
+            PdshLoading(
+                variant = PdshLoadingVariant.Inline,
+                label = UiStrings.settingsNativeText(languageId, "扫描中", "Scanning"),
             )
         }
-        BasicText(
-            text = badge.text,
-            style = type.caption.copy(
-                color = if (badge.active) tokens.colors.textSecondary else tokens.colors.textPlaceholder,
-                fontSize = ConnectorsMetrics.subtitleSize,
-                fontWeight = if (badge.active) FontWeight.Medium else FontWeight.Normal,
-            ),
-            maxLines = 1,
+        PdshButton(
+            title = UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan"),
+            onClick = onClick,
+            variant = PdshButtonVariant.Tertiary,
+            size = PdshButtonSize.Small,
+            isEnabled = enabled,
+            fullWidth = false,
+            modifier = Modifier.testTag(ConnectorsPageTags.NEARBY_RESCAN),
         )
-        SettingsChevron(tint = tokens.colors.iconMuted)
     }
 }
 
@@ -1257,44 +1228,32 @@ private fun DiscoverDeviceGuideView(
 
                 if (device.isMetalio && !metalioPairingStatus.isNullOrBlank()) {
                     item(key = "metalioPairing") {
-                        Column {
-                            SettingsSectionLabel(title = UiStrings.settingsNativeText(languageId, "正在配对", "Pairing"))
-                            SettingsGroupCard {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag(ConnectorsPageTags.METALIO_PAIRING)
-                                        .padding(horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(DiscoverMetrics.spinnerSize),
-                                        strokeWidth = DiscoverMetrics.spinnerStroke,
-                                        color = tokens.colors.accent,
+                        PdshSection(title = UiStrings.settingsNativeText(languageId, "正在配对", "Pairing")) {
+                            PdshListRow(
+                                title = metalioPairingStatus.orEmpty(),
+                                variant = PdshListRowVariant.Custom,
+                                modifier = Modifier.testTag(ConnectorsPageTags.METALIO_PAIRING),
+                                leading = {
+                                    PdshLoading(
+                                        variant = PdshLoadingVariant.Inline,
+                                        modifier = Modifier.size(PdshAvatarSize.Small.dp),
                                     )
-                                    BasicText(
-                                        text = metalioPairingStatus.orEmpty(),
-                                        style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize, color = tokens.colors.textPrimary),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (onCancelMetalioPairing != null) {
-                                        BasicText(
-                                            text = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
-                                            style = type.caption.copy(
-                                                fontSize = DiscoverMetrics.captionTextSize,
-                                                fontWeight = FontWeight.Medium,
-                                                color = tokens.colors.accent,
-                                            ),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(DiscoverMetrics.chipRadius))
-                                                .clickable(role = Role.Button, onClick = onCancelMetalioPairing)
-                                                .testTag(ConnectorsPageTags.METALIO_PAIRING_CANCEL)
-                                                .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
+                                },
+                                trailing = if (onCancelMetalioPairing != null) {
+                                    {
+                                        PdshButton(
+                                            title = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
+                                            onClick = onCancelMetalioPairing,
+                                            variant = PdshButtonVariant.Secondary,
+                                            size = PdshButtonSize.Small,
+                                            fullWidth = false,
+                                            modifier = Modifier.testTag(ConnectorsPageTags.METALIO_PAIRING_CANCEL),
                                         )
                                     }
-                                }
-                            }
+                                } else {
+                                    null
+                                },
+                            )
                         }
                     }
                 }
@@ -1337,24 +1296,21 @@ private fun DiscoverDeviceGuideView(
                 }
 
                 item(key = "footer") {
-                    SettingsGroupCard {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            if (footerLabel != null && footerAction != null) {
-                                InfoRow(
-                                    title = footerLabel,
-                                    value = null,
-                                    onClick = footerAction,
-                                    modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_GUIDE_SECONDARY),
-                                )
-                                SettingsHairline(modifier = Modifier.padding(horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp))
-                            }
-                            DiscoverGuideDisclosure(
-                                device = device,
-                                expanded = guideExpanded,
-                                languageId = languageId,
-                                onToggle = { guideExpanded = !guideExpanded },
+                    PdshSection {
+                        if (footerLabel != null && footerAction != null) {
+                            PdshListRow(
+                                title = footerLabel,
+                                onClick = footerAction,
+                                modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_GUIDE_SECONDARY),
+                                dividerBelow = true,
                             )
                         }
+                        DiscoverGuideDisclosure(
+                            device = device,
+                            expanded = guideExpanded,
+                            languageId = languageId,
+                            onToggle = { guideExpanded = !guideExpanded },
+                        )
                     }
                 }
             } else {
@@ -1385,29 +1341,20 @@ private fun DiscoverDeviceGuideView(
                                     ),
                                 )
                             } else {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(tokens.geometry.bubbleBadgeGap),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(ConnectorsMetrics.statusDotSize)
-                                            .clip(CircleShape)
-                                            .background(if (badge.active) tokens.colors.success else tokens.colors.warning),
-                                    )
-                                    BasicText(
-                                        text = badge.text,
-                                        style = type.listItem.copy(color = tokens.colors.textSecondary),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                PdshBadge(
+                                    text = badge.text,
+                                    variant = PdshBadgeVariant.Dot,
+                                    dotTone = if (badge.active) PdshBadgeVariant.Success else PdshBadgeVariant.Warning,
+                                )
                             }
-                            HomePrimaryAction(
-                                label = discoverPrimaryLabel(device, phase, languageId),
+                            PdshButton(
+                                title = discoverPrimaryLabel(device, phase, languageId),
                                 onClick = onPrimaryAction,
-                                tag = ConnectorsPageTags.DEVICE_GUIDE_PRIMARY,
-                                modifier = Modifier.padding(top = ConnectorsMetrics.aboutRowSpacing),
+                                variant = PdshButtonVariant.Primary,
+                                size = PdshButtonSize.Large,
+                                modifier = Modifier
+                                    .padding(top = ConnectorsMetrics.aboutRowSpacing)
+                                    .testTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY),
                             )
                         }
                     }
@@ -1415,46 +1362,25 @@ private fun DiscoverDeviceGuideView(
 
                 if (statusRows.isNotEmpty()) {
                     item(key = "status") {
-                        Column {
-                            SettingsSectionLabel(
-                                title = if (phase == DiscoverConnectionPhase.PAIRED_OFFLINE) {
-                                    UiStrings.settingsNativeText(languageId, "已保存的连接记录", "Saved connection")
-                                } else {
-                                    UiStrings.settingsNativeText(languageId, "实时连接信息", "Live connection")
-                                },
-                            )
-                            SettingsGroupCard {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
-                                            vertical = tokens.spacing.cardInset,
-                                        ),
-                                    verticalArrangement = Arrangement.spacedBy(ConnectorsMetrics.aboutHeaderTop),
-                                ) {
-                                    statusRows.forEach { (label, value, highlight) ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            BasicText(
-                                                text = label,
-                                                style = type.processBody.copy(color = tokens.colors.textPrimary),
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            BasicText(
-                                                text = value,
-                                                style = type.listItem.copy(
-                                                    fontWeight = if (highlight) FontWeight.Medium else FontWeight.Normal,
-                                                    color = if (highlight) tokens.colors.success else tokens.colors.textSecondary,
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
+                        PdshSection(
+                            title = if (phase == DiscoverConnectionPhase.PAIRED_OFFLINE) {
+                                UiStrings.settingsNativeText(languageId, "已保存的连接记录", "Saved connection")
+                            } else {
+                                UiStrings.settingsNativeText(languageId, "实时连接信息", "Live connection")
+                            },
+                        ) {
+                            statusRows.forEachIndexed { index, (label, value, highlight) ->
+                                PdshListRow(
+                                    title = label,
+                                    variant = if (highlight) PdshListRowVariant.Custom else PdshListRowVariant.Value,
+                                    value = if (highlight) null else value,
+                                    trailing = if (highlight) {
+                                        { PdshBadge(text = value, variant = PdshBadgeVariant.Dot) }
+                                    } else {
+                                        null
+                                    },
+                                    dividerBelow = index < statusRows.lastIndex,
+                                )
                             }
                         }
                     }
@@ -1462,18 +1388,13 @@ private fun DiscoverDeviceGuideView(
 
                 if (phase == DiscoverConnectionPhase.UNPAIRED) {
                     item(key = "steps") {
-                        Column {
-                            SettingsSectionLabel(
-                                title = UiStrings.settingsNativeText(languageId, "接入指引", "Setup guide"),
-                            )
-                            SettingsGroupCard {
-                                DiscoverGuideStepsList(device = device, languageId = languageId)
-                            }
+                        PdshSection(title = UiStrings.settingsNativeText(languageId, "接入指引", "Setup guide")) {
+                            DiscoverGuideStepsList(device = device, languageId = languageId)
                         }
                     }
                 } else {
                     item(key = "guide") {
-                        SettingsGroupCard {
+                        PdshSection {
                             DiscoverGuideDisclosure(
                                 device = device,
                                 expanded = guideExpanded,
@@ -1486,24 +1407,14 @@ private fun DiscoverDeviceGuideView(
 
                 if (onDeleteDevice != null && device == DiscoverDevice.COMPUTER && phase != DiscoverConnectionPhase.UNPAIRED) {
                     item(key = "deleteDevice") {
-                        SettingsGroupCard {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(role = Role.Button) { showDeleteDeviceConfirm = true }
-                                    .testTag(ConnectorsPageTags.DEVICE_GUIDE_DELETE)
-                                    .padding(vertical = DiscoverMetrics.rowPaddingV),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                BasicText(
-                                    text = UiStrings.settingsNativeText(languageId, "删除设备", "Delete device"),
-                                    style = type.body.copy(
-                                        fontSize = DiscoverMetrics.bodyTextSize,
-                                        fontWeight = FontWeight.Medium,
-                                        color = tokens.colors.danger,
-                                    ),
-                                )
-                            }
+                        PdshSection {
+                            PdshListRow(
+                                title = UiStrings.settingsNativeText(languageId, "删除设备", "Delete device"),
+                                variant = PdshListRowVariant.Action,
+                                isDestructive = true,
+                                onClick = { showDeleteDeviceConfirm = true },
+                                modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_GUIDE_DELETE),
+                            )
                         }
                     }
                 }
@@ -1903,7 +1814,7 @@ private fun ConnectorTile(
     }
 }
 
-/** One 连接器 row: tile, Medium name + 1-line subtitle, and trailing status badge + chevron (`connectorRow(_:)`). */
+/** One 连接器 row: tile, name + 1-line subtitle, trailing status badge + chevron (`connectorRow(_:)`). */
 @Composable
 private fun ConnectorRow(
     connector: DiscoverConnector,
@@ -1912,80 +1823,17 @@ private fun ConnectorRow(
     dividerBelow: Boolean,
     onSelect: () -> Unit,
 ) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onSelect)
-                .testTag(ConnectorsPageTags.ROW_PREFIX + connector.name.lowercase())
-                .semantics(mergeDescendants = true) {}
-                .padding(horizontal = SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = tokens.spacing.cardInset),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
-        ) {
-            ConnectorTile(connector, HomeMetrics.sendButton)
-            Column(
-                modifier = Modifier.weight(1f).padding(end = HomeMetrics.navTop),
-                verticalArrangement = Arrangement.spacedBy(tokens.spacing.codeBlockOuterInsetV),
-            ) {
-                BasicText(
-                    text = connector.title(languageId),
-                    style = type.body.copy(color = tokens.colors.textPrimary, fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                BasicText(
-                    text = connector.subtitle(languageId),
-                    style = type.caption.copy(color = tokens.colors.textPlaceholder, fontSize = ConnectorsMetrics.subtitleSize),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            StatusBadgeTrailing(badge = badge)
-        }
-        if (dividerBelow) {
-            SettingsHairline(Modifier.align(Alignment.BottomCenter).padding(start = ConnectorsMetrics.rowSeparatorInset))
-        }
-    }
-}
-
-/** A plain navigation row inside a card: icon, label, chevron. */
-@Composable
-private fun ConnectorLinkRow(
-    label: String,
-    icon: PdshIcon,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalUiTokens.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = SettingsMetrics.GROUPED_LIST_MIN_ROW_HEIGHT_PT.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = tokens.geometry.pageOuterMarginH),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier.size(HomeMetrics.composerIcon),
-            contentAlignment = Alignment.Center,
-        ) {
-            PdshIconView(
-                icon = icon,
-                size = HomeMetrics.processIcon,
-                tint = tokens.colors.textPrimary,
-                contentDescription = null,
-            )
-        }
-        BasicText(
-            text = label,
-            style = settingsLabelStyle().copy(color = tokens.colors.textPrimary),
-            modifier = Modifier.weight(1f).padding(start = tokens.spacing.iconText, end = tokens.spacing.cardInset),
-        )
-        SettingsChevron(tint = tokens.colors.textPlaceholder)
-    }
+    PdshListRow(
+        title = connector.title(languageId),
+        subtitle = connector.subtitle(languageId),
+        modifier = Modifier.testTag(ConnectorsPageTags.ROW_PREFIX + connector.name.lowercase()),
+        leading = { ConnectorTile(connector, PdshAvatarSize.Medium.dp) },
+        value = if (badge.active) null else badge.text,
+        valueContent = statusDot(badge),
+        onClick = onSelect,
+        dividerBelow = dividerBelow,
+        dividerInset = AvatarRowDividerInset,
+    )
 }
 
 // MARK: - 附近设备 (live scan) & 已绑定（1 hardware <-> 1 Bot）
@@ -2054,225 +1902,132 @@ private fun DiscoverNearbyDevicesSection(
     /** Idle pill label; iOS says 连接 everywhere except the Metalio page's 配对连接. */
     connectLabel: String? = null,
 ) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    val inset = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp
     val supportedCandidates = remember(candidates) {
         candidates.filter(::isSupportedDiscoverNearbyCandidate)
     }
+    val scanningText = UiStrings.settingsNativeText(languageId, "正在扫描附近设备…", "Scanning nearby devices…")
     Column(modifier = Modifier.testTag(ConnectorsPageTags.NEARBY_SECTION)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tokens.spacing.cardInset, vertical = DiscoverMetrics.sectionHeaderPaddingV),
-            verticalAlignment = Alignment.CenterVertically,
+        PdshSection(
+            title = title ?: UiStrings.settingsNativeText(languageId, "附近设备", "Nearby devices"),
+            headerAction = {
+                RescanHeaderAction(scanning = scanning, enabled = !scanning, languageId = languageId, onClick = onRescan)
+            },
         ) {
-            if (title == null) {
-                SettingsSectionLabel(
-                    title = UiStrings.settingsNativeText(languageId, "附近设备", "Nearby devices"),
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                BasicText(
-                    text = title,
-                    style = type.caption.copy(
-                        fontSize = DiscoverMetrics.captionTextSize,
-                        fontWeight = FontWeight.Medium,
-                        color = tokens.colors.textSecondary,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(enabled = !scanning, role = Role.Button, onClick = onRescan)
-                    .testTag(ConnectorsPageTags.NEARBY_RESCAN)
-                    .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
-                contentAlignment = Alignment.Center,
-            ) {
-                // The label never changes (iOS #304); scanning shows as the list's last row.
-                BasicText(
-                    text = UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan"),
-                    style = type.caption.copy(
-                        fontSize = DiscoverMetrics.captionTextSize,
-                        fontWeight = FontWeight.Medium,
-                        color = if (scanning) tokens.colors.textPlaceholder else tokens.colors.accent,
-                    ),
-                )
-            }
-        }
-        SettingsGroupCard {
             if (supportedCandidates.isEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = inset, vertical = DiscoverMetrics.rowPaddingV),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
-                ) {
-                    if (scanning) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(DiscoverMetrics.spinnerSize),
-                            strokeWidth = DiscoverMetrics.spinnerStroke,
-                            color = tokens.colors.accent,
-                        )
-                    }
-                    BasicText(
-                        text = if (scanning) {
-                            UiStrings.settingsNativeText(languageId, "正在扫描附近设备…", "Scanning nearby devices…")
-                        } else {
-                            UiStrings.settingsNativeText(languageId, "暂未发现附近设备", "No nearby devices found")
-                        },
-                        style = type.caption.copy(
-                            fontSize = DiscoverMetrics.captionTextSize,
-                            color = tokens.colors.textSecondary,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                if (scanning) {
+                    DiscoverScanningRow(text = scanningText)
+                } else {
+                    DiscoverNearbyEmptyRow(
+                        languageId = languageId,
+                        showShortcuts = showShortcuts,
+                        onOpenBluetooth = onOpenBluetooth,
+                        onOpenManualIp = onOpenManualIp,
                     )
-                    if (showShortcuts) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(tokens.colors.userBubble)
-                            .clickable(role = Role.Button, onClick = onOpenBluetooth)
-                            .testTag(ConnectorsPageTags.NEARBY_BLUETOOTH)
-                            .padding(horizontal = DiscoverMetrics.pillPaddingH, vertical = DiscoverMetrics.pillPaddingV),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BasicText(
-                            text = UiStrings.settingsNativeText(languageId, "蓝牙", "Bluetooth"),
-                            style = type.caption.copy(
-                                fontSize = DiscoverMetrics.smallTextSize,
-                                fontWeight = FontWeight.Medium,
-                                color = tokens.colors.textPrimary,
-                            ),
-                            maxLines = 1,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(tokens.colors.userBubble)
-                            .clickable(role = Role.Button, onClick = onOpenManualIp)
-                            .testTag(ConnectorsPageTags.NEARBY_MANUAL_IP)
-                            .padding(horizontal = DiscoverMetrics.pillPaddingH, vertical = DiscoverMetrics.pillPaddingV),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BasicText(
-                            text = UiStrings.settingsNativeText(languageId, "手动 IP", "Manual IP"),
-                            style = type.caption.copy(
-                                fontSize = DiscoverMetrics.smallTextSize,
-                                fontWeight = FontWeight.Medium,
-                                color = tokens.colors.textPrimary,
-                            ),
-                            maxLines = 1,
-                        )
-                    }
-                    }
                 }
             } else {
-                Column(Modifier.fillMaxWidth().padding(vertical = DiscoverMetrics.listPaddingV)) {
-                    supportedCandidates.forEachIndexed { index, candidate ->
-                        if (index > 0) SettingsHairline(modifier = Modifier.padding(horizontal = inset))
-                        val endpoint = candidate.endpoint?.takeIf { ep ->
-                            !candidate.name.contains(ep, ignoreCase = true) &&
-                                !(candidate.address != null && candidate.name.contains(candidate.address, ignoreCase = true))
-                        }
-                    if (scanning) {
-                        SettingsHairline(modifier = Modifier.padding(horizontal = inset))
-                        DiscoverScanningRow(
-                            text = UiStrings.settingsNativeText(languageId, "正在扫描附近设备…", "Scanning nearby devices…"),
-                        )
+                supportedCandidates.forEachIndexed { index, candidate ->
+                    if (index > 0) PdshDivider(inset = AvatarRowDividerInset)
+                    val endpoint = candidate.endpoint?.takeIf { ep ->
+                        !candidate.name.contains(ep, ignoreCase = true) &&
+                            !(candidate.address != null && candidate.name.contains(candidate.address, ignoreCase = true))
                     }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag(ConnectorsPageTags.NEARBY_ROW_PREFIX + candidate.id)
-                                .padding(horizontal = inset, vertical = DiscoverMetrics.candidateRowPaddingV),
-                            verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.candidateRowSpacing),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
-                            ) {
-                                DiscoverDeviceIcon(
-                                    device = discoverDeviceForCategory(candidate.category),
-                                    size = DiscoverMetrics.candidateIconSize,
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.titleSubtitleGap),
-                                ) {
-                                    BasicText(
-                                        text = candidate.name,
-                                        style = type.body.copy(
-                                            color = tokens.colors.textPrimary,
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (endpoint != null) {
-                                        BasicText(
-                                            text = endpoint,
-                                            style = type.caption.copy(
-                                                fontSize = DiscoverMetrics.metaTextSize,
-                                                color = tokens.colors.textPlaceholder,
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                val alreadyConnected = candidate.connectedBotId != null
-                                Box(
-                                    modifier = Modifier
-                                        .height(DiscoverMetrics.connectButtonHeight)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (candidate.connecting || alreadyConnected) tokens.colors.userBubble
-                                            else tokens.colors.primaryButton,
-                                        )
-                                        // A connected candidate's 去对话 goes to its Bot (host routes on connectedBotId).
-                                        .clickable(enabled = !candidate.connecting, role = Role.Button) {
-                                            onConnect(candidate)
-                                        }
-                                        .testTag(ConnectorsPageTags.NEARBY_CONNECT_PREFIX + candidate.id)
-                                        .padding(horizontal = DiscoverMetrics.buttonPaddingH),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val pillStyle = type.caption.copy(
-                                        fontSize = DiscoverMetrics.captionTextSize,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (candidate.connecting) tokens.colors.textPlaceholder else tokens.colors.primaryButtonInk,
-                                    )
-                                    val label = when {
+                    val alreadyConnected = candidate.connectedBotId != null
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(ConnectorsPageTags.NEARBY_ROW_PREFIX + candidate.id),
+                    ) {
+                        PdshListRow(
+                            title = candidate.name,
+                            subtitle = endpoint,
+                            variant = PdshListRowVariant.Custom,
+                            leading = { DiscoverDeviceAvatar(discoverDeviceForCategory(candidate.category)) },
+                            trailing = {
+                                // A connected candidate's 去对话 goes to its Bot (host routes on connectedBotId).
+                                PdshButton(
+                                    title = when {
                                         candidate.connecting -> UiStrings.settingsNativeText(languageId, "连接中…", "Connecting…")
                                         alreadyConnected -> UiStrings.settingsNativeText(languageId, "去对话", "Chat")
                                         else -> connectLabel ?: UiStrings.settingsNativeText(languageId, "连接", "Connect")
-                                    }
-                                    BasicText(
-                                        text = label,
-                                        style = if (alreadyConnected) pillStyle.copy(color = tokens.colors.textPrimary) else pillStyle,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                            if (!candidate.error.isNullOrBlank()) {
-                                BasicText(
-                                    text = candidate.error,
-                                    style = type.caption.copy(fontSize = DiscoverMetrics.metaTextSize, color = tokens.colors.danger),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    },
+                                    onClick = { onConnect(candidate) },
+                                    variant = if (candidate.connecting || alreadyConnected) {
+                                        PdshButtonVariant.Secondary
+                                    } else {
+                                        PdshButtonVariant.Primary
+                                    },
+                                    size = PdshButtonSize.Small,
+                                    isEnabled = !candidate.connecting,
+                                    fullWidth = false,
+                                    modifier = Modifier.testTag(ConnectorsPageTags.NEARBY_CONNECT_PREFIX + candidate.id),
+                                )
+                            },
+                        )
+                        if (!candidate.error.isNullOrBlank()) {
+                            Box(Modifier.padding(horizontal = DsSpace.s12).padding(bottom = DsSpace.s8)) {
+                                PdshBanner(
+                                    body = candidate.error,
+                                    variant = PdshBannerVariant.Danger,
+                                    actionLabel = UiStrings.settingsNativeText(languageId, "重试", "Retry"),
+                                    onAction = { if (!candidate.connecting) onConnect(candidate) },
                                 )
                             }
                         }
                     }
                 }
+                // P3: the scan state is one row at the end of the list, never per candidate.
+                if (scanning) {
+                    PdshDivider(inset = DsSpace.s16)
+                    DiscoverScanningRow(text = scanningText)
+                }
+            }
+        }
+    }
+}
+
+/** Compact empty row: text at the leading edge, the Bluetooth / Manual IP chips at the trailing end (wrap below if they do not fit). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun DiscoverNearbyEmptyRow(
+    languageId: String?,
+    showShortcuts: Boolean,
+    onOpenBluetooth: () -> Unit,
+    onOpenManualIp: () -> Unit,
+) {
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = DsSpace.s16, vertical = DsSpace.s6),
+        horizontalArrangement = Arrangement.spacedBy(DsSpace.s8),
+        verticalArrangement = Arrangement.spacedBy(DsSpace.s4),
+    ) {
+        BasicText(
+            text = UiStrings.settingsNativeText(languageId, "未发现附近设备", "No nearby devices found"),
+            style = PdshDs.type.secondary.copy(color = PdshDs.colors.textSecondary),
+            modifier = Modifier
+                .heightIn(min = DsSize.touchTarget)
+                .wrapContentHeight(Alignment.CenterVertically),
+        )
+        if (showShortcuts) {
+            Spacer(Modifier.weight(1f))
+            // The two shortcuts are one unit: they sit beside the text when they fit
+            // and wrap together onto the next line, never split one per line.
+            androidx.compose.foundation.layout.Row(
+                horizontalArrangement = Arrangement.spacedBy(DsSpace.s8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PdshChip(
+                    label = UiStrings.settingsNativeText(languageId, "蓝牙", "Bluetooth"),
+                    onClick = onOpenBluetooth,
+                    variant = PdshChipVariant.Action,
+                    modifier = Modifier.testTag(ConnectorsPageTags.NEARBY_BLUETOOTH),
+                )
+                PdshChip(
+                    label = UiStrings.settingsNativeText(languageId, "手动 IP", "Manual IP"),
+                    onClick = onOpenManualIp,
+                    variant = PdshChipVariant.Action,
+                    modifier = Modifier.testTag(ConnectorsPageTags.NEARBY_MANUAL_IP),
+                )
             }
         }
     }
@@ -2290,157 +2045,128 @@ private fun DiscoverBoundHardwareSection(
     onOpenTvRemote: (() -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    val inset = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp
 
     Column(modifier = Modifier.testTag(ConnectorsPageTags.BOUND_SECTION)) {
-        BasicText(
-            text = UiStrings.settingsNativeText(
+        PdshSection(
+            title = UiStrings.settingsNativeText(
                 languageId,
                 "已绑定（${instances.size}）",
                 "Bound (${instances.size})",
             ),
-            style = type.caption.copy(
-                fontSize = DiscoverMetrics.captionTextSize,
-                fontWeight = FontWeight.Medium,
-                color = tokens.colors.textPlaceholder,
-            ),
-            modifier = Modifier.padding(
-                horizontal = tokens.spacing.cardInset,
-                vertical = DiscoverMetrics.sectionHeaderPaddingV,
-            ),
-        )
-        SettingsGroupCard {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                instances.forEachIndexed { index, instance ->
-                    // iOS `boundUnitRow`: one line — icon, name, status — with 对话
-                    // (重连 when offline) on the right; the rest is a long-press menu.
-                    var menuOpen by remember(instance.botId) { mutableStateOf(false) }
-                    Column(
+        ) {
+            instances.forEachIndexed { index, instance ->
+                // iOS `boundUnitRow`: one line — icon, name, status — with 对话
+                // (重连 when offline) on the right; the rest is a long-press menu.
+                var menuOpen by remember(instance.botId) { mutableStateOf(false) }
+                val statusText = when {
+                    instance.online -> UiStrings.settingsNativeText(languageId, "已连接", "Connected")
+                    instance.reconnecting -> UiStrings.settingsNativeText(languageId, "正在重新连接…", "Reconnecting…")
+                    else -> UiStrings.settingsNativeText(languageId, "已离线", "Offline")
+                }
+                Box {
+                    PdshListRow(
+                        title = instance.displayName,
+                        variant = PdshListRowVariant.Custom,
                         modifier = Modifier
-                            .fillMaxWidth()
                             .combinedClickable(
+                                role = Role.Button,
                                 onClick = { if (instance.online) onOpenBot?.invoke(instance) },
                                 onLongClick = { menuOpen = true },
                             )
-                            .testTag(ConnectorsPageTags.BOUND_ROW_PREFIX + instance.botId)
-                            .padding(horizontal = inset, vertical = DiscoverMetrics.compactRowPaddingV),
-                        verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.boundRowSpacing),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
-                        ) {
-                            DiscoverDeviceIcon(device = instance.device, size = DiscoverMetrics.boundIconSize)
-                            BasicText(
-                                text = instance.displayName,
-                                style = type.body.copy(
-                                    fontSize = DiscoverMetrics.bodyTextSize,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = tokens.colors.textPrimary,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
+                            .testTag(ConnectorsPageTags.BOUND_ROW_PREFIX + instance.botId),
+                        leading = { DiscoverDeviceAvatar(instance.device) },
+                        trailing = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.statusDotGap),
-                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(DsSpace.s8),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(DiscoverMetrics.boundStatusDotSize)
-                                        .clip(CircleShape)
-                                        .background(if (instance.online) tokens.colors.success else tokens.colors.warning),
+                                PdshBadge(
+                                    text = statusText,
+                                    variant = PdshBadgeVariant.Dot,
+                                    dotTone = if (instance.online) PdshBadgeVariant.Success else PdshBadgeVariant.Warning,
                                 )
-                                BasicText(
-                                    text = when {
-                                        instance.online -> UiStrings.settingsNativeText(languageId, "已连接", "Connected")
-                                        instance.reconnecting -> UiStrings.settingsNativeText(languageId, "正在重新连接…", "Reconnecting…")
-                                        else -> UiStrings.settingsNativeText(languageId, "已离线", "Offline")
-                                    },
-                                    style = type.caption.copy(fontSize = DiscoverMetrics.smallTextSize, color = tokens.colors.textSecondary),
-                                    maxLines = 1,
-                                )
+                                if (!instance.online && onReconnect != null) {
+                                    PdshButton(
+                                        title = if (instance.reconnecting) {
+                                            UiStrings.settingsNativeText(languageId, "连接中…", "Connecting…")
+                                        } else {
+                                            UiStrings.settingsNativeText(languageId, "重连", "Reconnect")
+                                        },
+                                        onClick = { onReconnect(instance) },
+                                        variant = PdshButtonVariant.Primary,
+                                        size = PdshButtonSize.Small,
+                                        isEnabled = !instance.reconnecting,
+                                        fullWidth = false,
+                                        modifier = Modifier.testTag(ConnectorsPageTags.BOUND_RECONNECT_PREFIX + instance.botId),
+                                    )
+                                } else if (onOpenBot != null) {
+                                    PdshButton(
+                                        title = UiStrings.settingsNativeText(languageId, "对话", "Chat"),
+                                        onClick = { onOpenBot(instance) },
+                                        variant = PdshButtonVariant.Secondary,
+                                        size = PdshButtonSize.Small,
+                                        fullWidth = false,
+                                        modifier = Modifier.testTag(ConnectorsPageTags.BOUND_OPEN_BOT_PREFIX + instance.botId),
+                                    )
+                                }
                             }
-                            if (!instance.online && onReconnect != null) {
-                                BoundActionButton(
-                                    label = if (instance.reconnecting) {
-                                        UiStrings.settingsNativeText(languageId, "连接中…", "Connecting…")
-                                    } else {
-                                        UiStrings.settingsNativeText(languageId, "重连", "Reconnect")
-                                    },
-                                    background = tokens.colors.primaryButton,
-                                    ink = tokens.colors.primaryButtonInk,
-                                    enabled = !instance.reconnecting,
-                                    onClick = { onReconnect(instance) },
-                                    tag = ConnectorsPageTags.BOUND_RECONNECT_PREFIX + instance.botId,
-                                )
-                            } else if (onOpenBot != null) {
-                                BoundActionButton(
-                                    label = UiStrings.settingsNativeText(languageId, "对话", "Chat"),
-                                    background = tokens.colors.userBubble,
-                                    ink = tokens.colors.textPrimary,
-                                    onClick = { onOpenBot(instance) },
-                                    tag = ConnectorsPageTags.BOUND_OPEN_BOT_PREFIX + instance.botId,
-                                )
-                            }
-                        }
-                        com.phonedsh.ui.theme.PdshDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            val itemColors = com.phonedsh.ui.theme.pdshMenuItemColors(tokens)
-                            @Composable
-                            fun item(label: String, tag: String, danger: Boolean = false, action: () -> Unit) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = {
-                                        androidx.compose.material3.Text(
-                                            label,
-                                            color = if (danger) tokens.colors.danger else tokens.colors.textPrimary,
-                                        )
-                                    },
-                                    colors = itemColors,
-                                    onClick = { menuOpen = false; action() },
-                                    modifier = Modifier.testTag(tag),
-                                )
-                            }
-                            if (onOpenBot != null) {
-                                item(UiStrings.settingsNativeText(languageId, "打开对话", "Open chat"),
-                                    ConnectorsPageTags.BOUND_MENU_PREFIX + "chat." + instance.botId) { onOpenBot(instance) }
-                            }
-                            if (!instance.online && onReconnect != null && !instance.reconnecting) {
-                                item(UiStrings.settingsNativeText(languageId, "重新连接", "Reconnect"),
-                                    ConnectorsPageTags.BOUND_MENU_PREFIX + "reconnect." + instance.botId) { onReconnect(instance) }
-                            }
-                            if (instance.device == DiscoverDevice.ANDROID_TV && onOpenTvRemote != null) {
-                                item(UiStrings.settingsNativeText(languageId, "遥控器", "Remote"),
-                                    ConnectorsPageTags.BOUND_TV_REMOTE_PREFIX + instance.botId) { onOpenTvRemote() }
-                            }
-                            if (instance.device == DiscoverDevice.METALIO_EINK && instance.online && onDisconnect != null) {
-                                item(UiStrings.settingsNativeText(languageId, "断开", "Disconnect"),
-                                    ConnectorsPageTags.BOUND_DISCONNECT_PREFIX + instance.botId) { onDisconnect(instance) }
-                            }
-                            if (onRequestDelete != null) {
-                                item(UiStrings.settingsNativeText(languageId, "删除设备", "Delete device"),
-                                    ConnectorsPageTags.BOUND_DELETE_PREFIX + instance.botId, danger = true) { onRequestDelete(instance) }
-                            }
-                        }
-
-                        val err = instance.reconnectError?.takeIf { it.isNotBlank() }
-                        if (err != null) {
-                            BasicText(
-                                text = err,
-                                style = type.caption.copy(
-                                    fontSize = DiscoverMetrics.smallTextSize,
-                                    lineHeight = DiscoverMetrics.smallLineHeight,
-                                    color = tokens.colors.danger,
-                                ),
+                        },
+                    )
+                    com.phonedsh.ui.theme.PdshDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        val itemColors = com.phonedsh.ui.theme.pdshMenuItemColors(tokens)
+                        @Composable
+                        fun item(label: String, tag: String, danger: Boolean = false, action: () -> Unit) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = {
+                                    androidx.compose.material3.Text(
+                                        label,
+                                        color = if (danger) tokens.colors.danger else tokens.colors.textPrimary,
+                                    )
+                                },
+                                colors = itemColors,
+                                onClick = { menuOpen = false; action() },
+                                modifier = Modifier.testTag(tag),
                             )
                         }
+                        if (onOpenBot != null) {
+                            item(UiStrings.settingsNativeText(languageId, "打开对话", "Open chat"),
+                                ConnectorsPageTags.BOUND_MENU_PREFIX + "chat." + instance.botId) { onOpenBot(instance) }
+                        }
+                        if (!instance.online && onReconnect != null && !instance.reconnecting) {
+                            item(UiStrings.settingsNativeText(languageId, "重新连接", "Reconnect"),
+                                ConnectorsPageTags.BOUND_MENU_PREFIX + "reconnect." + instance.botId) { onReconnect(instance) }
+                        }
+                        if (instance.device == DiscoverDevice.ANDROID_TV && onOpenTvRemote != null) {
+                            item(UiStrings.settingsNativeText(languageId, "遥控器", "Remote"),
+                                ConnectorsPageTags.BOUND_TV_REMOTE_PREFIX + instance.botId) { onOpenTvRemote() }
+                        }
+                        if (instance.device == DiscoverDevice.METALIO_EINK && instance.online && onDisconnect != null) {
+                            item(UiStrings.settingsNativeText(languageId, "断开", "Disconnect"),
+                                ConnectorsPageTags.BOUND_DISCONNECT_PREFIX + instance.botId) { onDisconnect(instance) }
+                        }
+                        if (onRequestDelete != null) {
+                            item(UiStrings.settingsNativeText(languageId, "删除设备", "Delete device"),
+                                ConnectorsPageTags.BOUND_DELETE_PREFIX + instance.botId, danger = true) { onRequestDelete(instance) }
+                        }
                     }
-                    if (index < instances.lastIndex) {
-                        SettingsHairline(modifier = Modifier.padding(horizontal = inset))
+                }
+                val err = instance.reconnectError?.takeIf { it.isNotBlank() }
+                if (err != null) {
+                    Box(Modifier.padding(horizontal = DsSpace.s12).padding(bottom = DsSpace.s8)) {
+                        if (!instance.online && onReconnect != null) {
+                            PdshBanner(
+                                body = err,
+                                variant = PdshBannerVariant.Danger,
+                                actionLabel = UiStrings.settingsNativeText(languageId, "重试", "Retry"),
+                                onAction = { if (!instance.reconnecting) onReconnect(instance) },
+                            )
+                        } else {
+                            PdshBanner(body = err, variant = PdshBannerVariant.Warning)
+                        }
                     }
+                }
+                if (index < instances.lastIndex) {
+                    PdshDivider(inset = AvatarRowDividerInset)
                 }
             }
         }
@@ -2460,92 +2186,43 @@ private fun DiscoverInlineAndroidAdbSection(
     onConnect: (AndroidAdbCandidate) -> Unit,
     onCancelConnection: () -> Unit,
 ) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    val inset = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp
     val anyConnecting = facts.connectionPhases.values.any { it.inProgress }
     val primary = facts.candidates.filter { it.controllable || it.kind == AndroidAdbCandidateKind.ANDROID_TV }
     val canScan = facts.available && !facts.scanning && !facts.busy && !anyConnecting
+    val scanningText = UiStrings.settingsNativeText(languageId, "正在搜索同一局域网设备…", "Searching devices on LAN…")
     Column(modifier = Modifier.testTag(ConnectorsPageTags.NEARBY_SECTION)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tokens.spacing.cardInset, vertical = DiscoverMetrics.sectionHeaderPaddingV),
-            verticalAlignment = Alignment.CenterVertically,
+        PdshSection(
+            title = UiStrings.settingsNativeText(languageId, "附近的设备", "Nearby devices"),
+            headerAction = {
+                RescanHeaderAction(scanning = facts.scanning, enabled = canScan, languageId = languageId, onClick = onScan)
+            },
         ) {
-            SettingsSectionLabel(
-                title = UiStrings.settingsNativeText(languageId, "附近的设备", "Nearby devices"),
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(enabled = canScan, role = Role.Button, onClick = onScan)
-                    .testTag(ConnectorsPageTags.NEARBY_RESCAN)
-                    .padding(horizontal = DiscoverMetrics.chipPaddingH, vertical = DiscoverMetrics.chipPaddingV),
-                contentAlignment = Alignment.Center,
-            ) {
-                // The label never changes (iOS #304); scanning shows as the list's last row.
-                BasicText(
-                    text = UiStrings.settingsNativeText(languageId, "重新扫描", "Rescan"),
-                    style = type.caption.copy(
-                        fontSize = DiscoverMetrics.captionTextSize,
-                        fontWeight = FontWeight.Medium,
-                        color = if (canScan) tokens.colors.accent else tokens.colors.textPlaceholder,
-                    ),
+            if (primary.isEmpty()) {
+                if (facts.scanning) {
+                    DiscoverScanningRow(text = scanningText)
+                } else {
+                    DiscoverNearbyEmptyRow(
+                        languageId = languageId,
+                        showShortcuts = false,
+                        onOpenBluetooth = {},
+                        onOpenManualIp = {},
+                    )
+                }
+            }
+            primary.forEachIndexed { index, candidate ->
+                if (index > 0) PdshDivider(inset = DsSpace.s16)
+                InlineAdbCandidateRow(
+                    candidate = candidate,
+                    phase = facts.connectionPhases[candidate.id],
+                    canConnect = facts.available && !facts.busy && !anyConnecting,
+                    languageId = languageId,
+                    onConnect = { onConnect(candidate) },
+                    onCancelConnection = onCancelConnection,
                 )
             }
-        }
-        SettingsGroupCard {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (primary.isEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = inset, vertical = DiscoverMetrics.rowPaddingV),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
-                    ) {
-                        if (facts.scanning) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(DiscoverMetrics.spinnerSize),
-                                strokeWidth = DiscoverMetrics.spinnerStroke,
-                                color = tokens.colors.accent,
-                            )
-                        }
-                        BasicText(
-                            text = if (facts.scanning) {
-                                UiStrings.settingsNativeText(
-                                    languageId,
-                                    "正在搜索同一局域网设备…",
-                                    "Searching devices on LAN…",
-                                )
-                            } else {
-                                UiStrings.settingsNativeText(languageId, "未发现附近设备", "No nearby devices found")
-                            },
-                            style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, color = tokens.colors.textSecondary),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                primary.forEachIndexed { index, candidate ->
-                    if (index > 0) SettingsHairline(modifier = Modifier.padding(horizontal = inset))
-                    InlineAdbCandidateRow(
-                        candidate = candidate,
-                        phase = facts.connectionPhases[candidate.id],
-                        canConnect = facts.available && !facts.busy && !anyConnecting,
-                        onConnect = { onConnect(candidate) },
-                        onCancelConnection = onCancelConnection,
-                    )
-                }
-                if (facts.scanning && primary.isNotEmpty()) {
-                    SettingsHairline(modifier = Modifier.padding(horizontal = inset))
-                    DiscoverScanningRow(
-                        text = UiStrings.settingsNativeText(languageId, "正在搜索同一局域网设备…", "Searching devices on LAN…"),
-                    )
-                }
+            if (facts.scanning && primary.isNotEmpty()) {
+                PdshDivider(inset = DsSpace.s16)
+                DiscoverScanningRow(text = scanningText)
             }
         }
     }
@@ -2554,27 +2231,13 @@ private fun DiscoverInlineAndroidAdbSection(
 /** A device list's last row while a scan runs: spinner and caption (iOS #304). */
 @Composable
 private fun DiscoverScanningRow(text: String) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(ConnectorsPageTags.NEARBY_SCANNING_ROW)
-            .padding(horizontal = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp, vertical = DiscoverMetrics.rowPaddingV),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.itemGap),
+            .padding(horizontal = DsSpace.s16)
+            .testTag(ConnectorsPageTags.NEARBY_SCANNING_ROW),
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(DiscoverMetrics.spinnerSize),
-            strokeWidth = DiscoverMetrics.spinnerStroke,
-            color = tokens.colors.accent,
-        )
-        BasicText(
-            text = text,
-            style = type.caption.copy(fontSize = DiscoverMetrics.captionTextSize, color = tokens.colors.textSecondary),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        PdshLoading(variant = PdshLoadingVariant.Inline, label = text)
     }
 }
 
@@ -2583,98 +2246,77 @@ private fun InlineAdbCandidateRow(
     candidate: AndroidAdbCandidate,
     phase: AndroidAdbConnectPhase?,
     canConnect: Boolean,
+    languageId: String?,
     onConnect: () -> Unit,
     onCancelConnection: () -> Unit,
 ) {
-    val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    val inset = com.phonedsh.ui.SettingsMetrics.ROW_CONTENT_INSET_PT.dp
     val endpoint = "${candidate.host}:${candidate.port}"
     val showEndpoint = !candidate.displayName.contains(candidate.host, ignoreCase = true)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = inset, vertical = DiscoverMetrics.compactRowPaddingV),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DiscoverMetrics.rowGap),
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DiscoverMetrics.textLineGap)) {
-            BasicText(
-                text = candidate.displayName,
-                style = type.body.copy(fontSize = DiscoverMetrics.bodyTextSize, fontWeight = FontWeight.Medium, color = tokens.colors.textPrimary),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (showEndpoint) {
-                BasicText(
-                    text = endpoint,
-                    style = type.caption.copy(fontSize = DiscoverMetrics.metaTextSize, color = tokens.colors.textSecondary),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (phase != null) {
-                val (phaseText, phaseColor) = when (phase) {
-                    AndroidAdbConnectPhase.Probing ->
-                        com.phonedsh.ui.i18n.pdshText("正在连接…", "Connecting…") to
-                            tokens.colors.textSecondary
-                    is AndroidAdbConnectPhase.AwaitingAuthorization ->
-                        com.phonedsh.ui.i18n.pdshText(
-                            "请在电视上允许调试（已等待 ${phase.elapsedSeconds} 秒）",
-                            "Allow debugging on TV (${phase.elapsedSeconds}s)",
-                        ) to tokens.colors.accent
-                    is AndroidAdbConnectPhase.Connected ->
-                        com.phonedsh.ui.i18n.pdshText(
-                            "已连接：${phase.model}",
-                            "Connected: ${phase.model}",
-                        ) to tokens.colors.success
-                    is AndroidAdbConnectPhase.Failed ->
-                        phase.message to tokens.colors.danger
-                }
-                BasicText(
-                    text = phaseText,
-                    style = type.caption.copy(fontSize = DiscoverMetrics.metaTextSize, lineHeight = DiscoverMetrics.smallLineHeight, color = phaseColor),
-                )
-            }
-        }
-        if (candidate.controllable) {
-            if (phase?.inProgress == true) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(tokens.colors.danger.copy(alpha = 0.12f))
-                        .clickable(role = Role.Button, onClick = onCancelConnection)
-                        .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.smallButtonPaddingV),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        text = com.phonedsh.ui.i18n.pdshText("取消", "Cancel"),
-                        style = type.caption.copy(
-                            fontSize = DiscoverMetrics.captionTextSize,
-                            fontWeight = FontWeight.SemiBold,
-                            color = tokens.colors.danger,
-                        ),
-                    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        PdshListRow(
+            title = candidate.displayName,
+            subtitle = if (showEndpoint) endpoint else null,
+            variant = PdshListRowVariant.Custom,
+            trailing = if (candidate.controllable) {
+                {
+                    if (phase?.inProgress == true) {
+                        PdshButton(
+                            title = UiStrings.settingsNativeText(languageId, "取消", "Cancel"),
+                            onClick = onCancelConnection,
+                            variant = PdshButtonVariant.Destructive,
+                            size = PdshButtonSize.Small,
+                            fullWidth = false,
+                        )
+                    } else {
+                        PdshButton(
+                            title = UiStrings.settingsNativeText(languageId, "连接", "Connect"),
+                            onClick = onConnect,
+                            variant = PdshButtonVariant.Primary,
+                            size = PdshButtonSize.Small,
+                            isEnabled = canConnect,
+                            fullWidth = false,
+                        )
+                    }
                 }
             } else {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(tokens.colors.accent.copy(alpha = if (canConnect) 0.14f else 0.06f))
-                        .clickable(enabled = canConnect, role = Role.Button, onClick = onConnect)
-                        .alpha(if (canConnect) 1f else 0.45f)
-                        .padding(horizontal = DiscoverMetrics.buttonPaddingH, vertical = DiscoverMetrics.smallButtonPaddingV),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        text = com.phonedsh.ui.i18n.pdshText("连接", "Connect"),
-                        style = type.caption.copy(
-                            fontSize = DiscoverMetrics.captionTextSize,
-                            fontWeight = FontWeight.SemiBold,
-                            color = tokens.colors.accent,
-                        ),
+                null
+            },
+        )
+        if (phase != null) {
+            val retry = UiStrings.settingsNativeText(languageId, "重试", "Retry")
+            Box(Modifier.padding(horizontal = DsSpace.s12).padding(bottom = DsSpace.s8)) {
+                when (phase) {
+                    AndroidAdbConnectPhase.Probing -> PdshBanner(
+                        body = UiStrings.settingsNativeText(languageId, "正在连接…", "Connecting…"),
+                        variant = PdshBannerVariant.Info,
                     )
+                    is AndroidAdbConnectPhase.AwaitingAuthorization -> PdshBanner(
+                        body = UiStrings.settingsNativeText(
+                            languageId,
+                            "请在电视上允许调试（已等待 ${phase.elapsedSeconds} 秒）",
+                            "Allow debugging on TV (${phase.elapsedSeconds}s)",
+                        ),
+                        variant = PdshBannerVariant.Warning,
+                    )
+                    is AndroidAdbConnectPhase.Connected -> PdshBanner(
+                        body = UiStrings.settingsNativeText(
+                            languageId,
+                            "已连接：${phase.model}",
+                            "Connected: ${phase.model}",
+                        ),
+                        variant = PdshBannerVariant.Success,
+                    )
+                    is AndroidAdbConnectPhase.Failed -> if (canConnect && candidate.controllable) {
+                        PdshBanner(
+                            body = phase.message,
+                            variant = PdshBannerVariant.Danger,
+                            actionLabel = retry,
+                            onAction = onConnect,
+                        )
+                    } else {
+                        // Not retryable right now: show the reason without a dead-end action.
+                        PdshBanner(body = phase.message, variant = PdshBannerVariant.Warning)
+                    }
                 }
             }
         }
@@ -2699,7 +2341,7 @@ private fun ManualAndroidAdbDialog(
     val anyConnecting = facts.connectionPhases.values.any { it.inProgress }
     val canMutate = facts.available && !facts.busy && !anyConnecting
     val canCheck = canMutate && enabled && host.trim().isNotEmpty()
-    val fieldBg = if (LocalUiDarkTheme.current) Color(0x1FFFFFFF) else Color(0x0D000000)
+    val fieldBg = PdshDs.colors.surfaceMuted
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2846,7 +2488,7 @@ private fun ManualAndroidAdbDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText(
-                            text = UiStrings.SAVE,
+                            text = pdshLocalize(UiStrings.SAVE),
                             style = type.body.copy(
                                 fontSize = DiscoverMetrics.bodyTextSize,
                                 fontWeight = FontWeight.SemiBold,
@@ -2973,7 +2615,7 @@ private fun DiscoverGuideTipsList(device: DiscoverDevice, languageId: String?) {
                 PdshIconView(
                     icon = PdshIcon.INFO,
                     size = DiscoverMetrics.tipIconSize,
-                    tint = Color(0xFFE67D2E),
+                    tint = PdshDs.colors.statusWarning,
                     contentDescription = null,
                     modifier = Modifier.padding(top = DiscoverMetrics.tipIconTop),
                 )
@@ -2987,37 +2629,6 @@ private fun DiscoverGuideTipsList(device: DiscoverDevice, languageId: String?) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun BoundActionButton(
-    label: String,
-    background: Color,
-    ink: Color,
-    onClick: () -> Unit,
-    tag: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val type = LocalUiType.current
-    Box(
-        modifier = modifier
-            .heightIn(min = DiscoverMetrics.compactButtonMinHeight)
-            .clip(RoundedCornerShape(DiscoverMetrics.buttonRadius))
-            .background(background)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.6f)
-            .testTag(tag)
-            .padding(horizontal = DiscoverMetrics.compactButtonPaddingH, vertical = DiscoverMetrics.compactButtonPaddingV),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = type.caption.copy(fontSize = DiscoverMetrics.detailTextSize, fontWeight = FontWeight.SemiBold, color = ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

@@ -62,6 +62,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -90,7 +92,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -892,7 +894,7 @@ private fun SessionsNavBar(onBack: (() -> Unit)?, onOpenDrawer: (() -> Unit)?) {
                 style = LocalUiType.current.secondary.copy(color = tokens.colors.secondary),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onBack)
-                    .semantics { contentDescription = UiStrings.BACK }
+                    .localizedDescription(UiStrings.BACK)
                     .padding(tokens.spacing.iconText),
             )
         } else if (onOpenDrawer != null) {
@@ -900,7 +902,7 @@ private fun SessionsNavBar(onBack: (() -> Unit)?, onOpenDrawer: (() -> Unit)?) {
                 modifier = Modifier
                     .size(tokens.geometry.pageHeaderMinHeight)
                     .clickable(role = Role.Button, onClick = onOpenDrawer)
-                    .semantics { contentDescription = UiStrings.HEADER_DRAWER }
+                    .localizedDescription(UiStrings.HEADER_DRAWER)
                     .testTag("sessions.drawer"),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -969,7 +971,7 @@ private fun SessionsSearchField(query: String, onQueryChange: (String) -> Unit) 
             decorationBox = { inner ->
                 if (query.isEmpty()) {
                     BasicText(
-                        text = UiStrings.SESSION_SEARCH,
+                        text = pdshLocalize(UiStrings.SESSION_SEARCH),
                         style = type.headline.copy(
                             fontWeight = FontWeight.Normal,
                             color = tokens.colors.secondary,
@@ -1296,7 +1298,7 @@ private fun NewSessionRow(block: NewSessionBlock?, onNewSession: () -> Unit) {
             style = type.headline.copy(fontWeight = FontWeight.Normal, color = ink),
         )
         BasicText(
-            text = UiStrings.SESSION_NEW,
+            text = pdshLocalize(UiStrings.SESSION_NEW),
             style = type.headline.copy(fontWeight = FontWeight.Normal, color = ink),
             modifier = Modifier.weight(1f),
         )
@@ -1337,7 +1339,7 @@ private fun SessionsFailureLine(
         )
         if (onRetry != null) {
             BasicText(
-                text = UiStrings.RETRY,
+                text = pdshLocalize(UiStrings.RETRY),
                 style = type.headline.copy(
                     fontWeight = FontWeight.Normal,
                     color = tokens.colors.accent,
@@ -1454,7 +1456,7 @@ private fun SessionItem(
                                         .background(tokens.colors.textSecondary),
                                 )
                                 BasicText(
-                                    text = UiStrings.RUNNING,
+                                    text = pdshLocalize(UiStrings.RUNNING),
                                     style = type.caption.copy(color = tokens.colors.textSecondary, fontSize = SessionsMetrics.SESSION_METADATA_SIZE_PT.sp),
                                 )
                             }
@@ -1474,7 +1476,7 @@ private fun SessionItem(
                         ),
                         modifier = Modifier
                             .testTag(UiPageTags.SESSIONS_SESSION_CURRENT)
-                            .semantics { contentDescription = UiStrings.SESSIONS_CURRENT },
+                            .localizedDescription(UiStrings.SESSIONS_CURRENT),
                     )
                 }
             }
@@ -1510,12 +1512,12 @@ private fun CompletelyEmptyBlock(onCreateWorkspace: () -> Unit, showCreateAction
         verticalArrangement = Arrangement.spacedBy(SESSIONS_EMPTY_STACK_GAP_PT.dp),
     ) {
         BasicText(
-            text = UiStrings.WORKSPACE_EMPTY,
+            text = pdshLocalize(UiStrings.WORKSPACE_EMPTY),
             // `.font(.system(size: 17, weight: .semibold))` + `.multilineTextAlignment(.center)`
             style = type.headline.copy(color = tokens.colors.primary, textAlign = TextAlign.Center),
         )
         BasicText(
-            text = UiStrings.SESSIONS_EMPTY_WORKSPACE_HINT,
+            text = pdshLocalize(UiStrings.SESSIONS_EMPTY_WORKSPACE_HINT),
             style = type.secondary.copy(color = tokens.colors.secondary, textAlign = TextAlign.Center),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1536,11 +1538,11 @@ private fun CompletelyEmptyBlock(onCreateWorkspace: () -> Unit, showCreateAction
                     vertical = tokens.spacing.badgeInsetV,
                 )
                 .testTag(UiPageTags.SESSIONS_NEW_WORKSPACE)
-                .semantics { contentDescription = UiStrings.SESSIONS_NEW_WORKSPACE },
+                .localizedDescription(UiStrings.SESSIONS_NEW_WORKSPACE),
             contentAlignment = Alignment.Center,
         ) {
             BasicText(
-                text = UiStrings.SESSIONS_NEW_WORKSPACE,
+                text = pdshLocalize(UiStrings.SESSIONS_NEW_WORKSPACE),
                 style = type.headline.copy(color = tokens.colors.onAccent),
             )
         }
@@ -1597,7 +1599,7 @@ private fun WorkspaceRow(
             )
             if (workspace.sessionCount > 0) {
                 BasicText(
-                    text = UiStrings.SESSIONS_WORKSPACE_COUNT.format(workspace.sessionCount),
+                    text = pdshLocalize(UiStrings.SESSIONS_WORKSPACE_COUNT).format(workspace.sessionCount),
                     style = type.secondary.copy(color = tokens.colors.secondary),
                     modifier = Modifier.padding(start = SessionsMetrics.WORKSPACE_COUNT_GAP_PT.dp),
                 )
@@ -1630,7 +1632,7 @@ private fun WorkspaceRow(
                 DropdownMenuItem(
                     text = {
                         BasicText(
-                            text = UiStrings.SESSIONS_WORKSPACE_NEW_SESSION,
+                            text = pdshLocalize(UiStrings.SESSIONS_WORKSPACE_NEW_SESSION),
                             style = type.body.copy(color = tokens.colors.accent),
                         )
                     },
@@ -1641,7 +1643,7 @@ private fun WorkspaceRow(
                 DropdownMenuItem(
                     text = {
                         BasicText(
-                            text = UiStrings.SESSION_RENAME,
+                            text = pdshLocalize(UiStrings.SESSION_RENAME),
                             style = type.body.copy(color = tokens.colors.primary),
                         )
                     },
@@ -1652,7 +1654,7 @@ private fun WorkspaceRow(
                 DropdownMenuItem(
                     text = {
                         BasicText(
-                            text = UiStrings.SESSIONS_WORKSPACE_DELETE,
+                            text = pdshLocalize(UiStrings.SESSIONS_WORKSPACE_DELETE),
                             style = type.body.copy(color = tokens.colors.danger),
                         )
                     },
@@ -1707,11 +1709,11 @@ private fun WorkspaceSessionsEmpty() {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.codeToolbar),
     ) {
         BasicText(
-            text = UiStrings.SESSIONS_WORKSPACE_SESSIONS_EMPTY,
+            text = pdshLocalize(UiStrings.SESSIONS_WORKSPACE_SESSIONS_EMPTY),
             style = type.headline.copy(color = tokens.colors.primary),
         )
         BasicText(
-            text = UiStrings.SESSIONS_WORKSPACE_SESSIONS_EMPTY_HINT,
+            text = pdshLocalize(UiStrings.SESSIONS_WORKSPACE_SESSIONS_EMPTY_HINT),
             style = type.secondary.copy(color = tokens.colors.secondary),
         )
     }
@@ -1741,7 +1743,7 @@ private fun AddWorkspaceRow(onAddWorkspace: () -> Unit) {
             ),
         )
         BasicText(
-            text = UiStrings.SESSIONS_ADD_WORKSPACE,
+            text = pdshLocalize(UiStrings.SESSIONS_ADD_WORKSPACE),
             style = type.headline.copy(
                 fontWeight = FontWeight.Normal,
                 color = tokens.colors.accent,
@@ -1784,14 +1786,14 @@ private fun ArchivedEmptyBlock() {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.codeToolbar),
     ) {
         BasicText(
-            text = UiStrings.SESSIONS_ARCHIVED_EMPTY,
+            text = pdshLocalize(UiStrings.SESSIONS_ARCHIVED_EMPTY),
             style = type.headline.copy(
                 fontWeight = FontWeight.Normal,
                 color = tokens.colors.primary,
             ),
         )
         BasicText(
-            text = UiStrings.SESSIONS_ARCHIVED_EMPTY_HINT,
+            text = pdshLocalize(UiStrings.SESSIONS_ARCHIVED_EMPTY_HINT),
             style = type.secondary.copy(color = tokens.colors.secondary),
         )
     }
@@ -1817,11 +1819,11 @@ private fun UnknownWorkspacesBlock() {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
     ) {
         BasicText(
-            text = UiStrings.UNKNOWN,
+            text = pdshLocalize(UiStrings.UNKNOWN),
             style = type.body.copy(color = tokens.colors.tertiary),
         )
         BasicText(
-            text = UiStrings.SESSIONS_WORKSPACE_UNKNOWN_HINT,
+            text = pdshLocalize(UiStrings.SESSIONS_WORKSPACE_UNKNOWN_HINT),
             style = type.caption.copy(color = tokens.colors.tertiary),
         )
     }
@@ -1847,11 +1849,11 @@ private fun UnknownArchivedBlock() {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
     ) {
         BasicText(
-            text = UiStrings.UNKNOWN,
+            text = pdshLocalize(UiStrings.UNKNOWN),
             style = type.body.copy(color = tokens.colors.tertiary),
         )
         BasicText(
-            text = UiStrings.SESSIONS_ARCHIVED_UNKNOWN_HINT,
+            text = pdshLocalize(UiStrings.SESSIONS_ARCHIVED_UNKNOWN_HINT),
             style = type.caption.copy(color = tokens.colors.tertiary),
         )
     }
@@ -1946,7 +1948,7 @@ private fun DialogDismissButton(onClick: () -> Unit, tag: String) {
         modifier = Modifier.testTag(tag),
     ) {
         BasicText(
-            text = UiStrings.CANCEL,
+            text = pdshLocalize(UiStrings.CANCEL),
             style = type.body.copy(color = tokens.colors.secondary),
         )
     }
@@ -2024,7 +2026,7 @@ private fun RenameSessionDialog(
                 modifier = Modifier.testTag(UiPageTags.SESSION_RENAME_SAVE),
             ) {
                 BasicText(
-                    text = UiStrings.SAVE,
+                    text = pdshLocalize(UiStrings.SAVE),
                     style = type.body.copy(color = tokens.colors.accent),
                 )
             }
@@ -2063,7 +2065,7 @@ private fun RenameWorkspaceDialog(
                 modifier = Modifier.testTag(UiPageTags.SESSIONS_WORKSPACE_RENAME_SAVE),
             ) {
                 BasicText(
-                    text = UiStrings.SAVE,
+                    text = pdshLocalize(UiStrings.SAVE),
                     style = type.body.copy(color = tokens.colors.accent),
                 )
             }
@@ -2103,7 +2105,7 @@ private fun NewWorkspaceDialog(
                 modifier = Modifier.testTag(UiPageTags.SESSIONS_NEW_WORKSPACE_CREATE),
             ) {
                 BasicText(
-                    text = UiStrings.WORKSPACE_CREATE,
+                    text = pdshLocalize(UiStrings.WORKSPACE_CREATE),
                     style = type.body.copy(color = tokens.colors.accent),
                 )
             }
@@ -2128,7 +2130,7 @@ private fun DeleteWorkspaceDialog(
         onDismissRequest = onCancel,
         text = {
             BasicText(
-                text = UiStrings.SESSIONS_WORKSPACE_DELETE_DETAIL,
+                text = pdshLocalize(UiStrings.SESSIONS_WORKSPACE_DELETE_DETAIL),
                 style = type.secondary.copy(color = tokens.colors.secondary),
             )
         },
@@ -2139,7 +2141,7 @@ private fun DeleteWorkspaceDialog(
                 modifier = Modifier.testTag(UiPageTags.SESSIONS_WORKSPACE_DELETE_YES),
             ) {
                 BasicText(
-                    text = UiStrings.SESSION_DELETE,
+                    text = pdshLocalize(UiStrings.SESSION_DELETE),
                     style = type.body.copy(color = tokens.colors.danger),
                 )
             }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.phonedsh.ui.ds.PdshDsTags
 import com.phonedsh.ui.theme.PdshTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -161,7 +162,7 @@ class SettingsModesAndConnectorsTest {
     }
 
     @Test
-    fun `AboutHubSettingsPage shows DSH Bot brand label, version and licenses entry`() {
+    fun `AboutHubSettingsPage shows XiaoZhi Bot brand label, version and licenses entry`() {
         var aboutDetailOpened = 0
         compose.setContent {
             PdshTheme {
@@ -370,12 +371,12 @@ class SettingsModesAndConnectorsTest {
             }
         }
         compose.onNodeWithText("发现").assertIsDisplayed()
-        compose.onNodeWithTag(ConnectorsPageTags.TAB_DEVICES).assertIsDisplayed()
-        compose.onNodeWithTag(ConnectorsPageTags.TAB_CONNECTORS).assertIsDisplayed()
+        compose.onNodeWithTag(PdshDsTags.segment(0)).assertIsDisplayed()
+        compose.onNodeWithTag(PdshDsTags.segment(1)).assertIsDisplayed()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "xiaozhi_link").assertIsDisplayed()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "bluetooth_peripherals").assertIsDisplayed()
 
-        compose.onNodeWithTag(ConnectorsPageTags.TAB_CONNECTORS).performClick()
+        compose.onNodeWithTag(PdshDsTags.segment(1)).performClick()
         // Seven connectors push 更多 below the fold of the test window.
         compose.onNodeWithTag(ConnectorsPageTags.LIST).performScrollToNode(hasTestTag(ConnectorsPageTags.PLUGINS_TOOLS))
         compose.onNodeWithText("更多").assertIsDisplayed()
@@ -524,7 +525,7 @@ class SettingsModesAndConnectorsTest {
                 ConnectorsPage(onOpen = { opened += it }, onOpenPluginsTools = {}, languageId = "zh")
             }
         }
-        compose.onNodeWithTag(ConnectorsPageTags.TAB_CONNECTORS).performClick()
+        compose.onNodeWithTag(PdshDsTags.segment(1)).performClick()
         compose.onNodeWithText("即将支持").assertDoesNotExist()
         compose.onNodeWithTag(ConnectorsPageTags.ROW_PREFIX + "github").performClick()
         assertEquals(listOf(DiscoverConnector.GITHUB), opened)

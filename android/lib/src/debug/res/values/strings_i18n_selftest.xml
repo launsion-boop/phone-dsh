@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Debug-only fixtures for PdshTextTest (i18n v1). Not shipped in release builds. -->
+<resources>
+    <string name="pdsh_i18n_selftest_hello">Hello, %1$s</string>
+    <string name="pdsh_i18n_selftest_plain">Plain</string>
+    <plurals name="pdsh_i18n_selftest_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+</resources>

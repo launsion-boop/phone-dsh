@@ -33,6 +33,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,12 +52,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -1080,14 +1082,14 @@ public fun NativeConfigurationPage(
                         Box(
                             modifier = Modifier.size(com.phonedsh.ui.HomeMetrics.navButton)
                                 .clickable(role = androidx.compose.ui.semantics.Role.Button) { pluginInformationOpen = true }
-                                .semantics { contentDescription = UiStrings.CONFIGURATION_PLUGIN_INFO }
+                                .localizedDescription(UiStrings.CONFIGURATION_PLUGIN_INFO)
                                 .testTag(UiPageTags.CONFIGURATION_PLUGIN_INFO_ACTION),
                             contentAlignment = Alignment.Center,
                         ) { InfoCircleGlyph(tokens.colors.textPrimary) }
                         Box(
                             modifier = Modifier.size(com.phonedsh.ui.HomeMetrics.navButton)
                                 .clickable(enabled = refreshAction != null, role = androidx.compose.ui.semantics.Role.Button) { refreshAction?.invoke() }
-                                .semantics { contentDescription = UiStrings.CONFIGURATION_REFRESH }
+                                .localizedDescription(UiStrings.CONFIGURATION_REFRESH)
                                 .testTag(UiPageTags.CONFIGURATION_REFRESH),
                             contentAlignment = Alignment.Center,
                         ) { RefreshGlyph(tokens.colors.textPrimary) }
@@ -1392,7 +1394,7 @@ private fun ConfigurationContent(
                 when {
                     group.modelCatalogFailure != null -> item(key = "config.models.failure") {
                         ConfigurationNoteRow(
-                            text = UiStrings.MODEL_LIST_UNAVAILABLE,
+                            text = pdshLocalize(UiStrings.MODEL_LIST_UNAVAILABLE),
                             tag = UiPageTags.CONFIGURATION_NOTE_PREFIX + "models",
                         )
                     }

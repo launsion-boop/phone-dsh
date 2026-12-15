@@ -27,6 +27,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +46,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -184,7 +185,7 @@ public fun NativeDeviceSessionPage(
                 horizontalArrangement = Arrangement.spacedBy(DEVICE_SESSION_LABEL_GAP_DP.dp),
             ) {
                 BasicText(
-                    text = UiStrings.DEVICE_SESSION_TITLE,
+                    text = pdshLocalize(UiStrings.DEVICE_SESSION_TITLE),
                     style = type.listItem.copy(color = tokens.colors.textSecondary),
                     modifier = Modifier.weight(1f),
                 )
@@ -212,7 +213,7 @@ public fun NativeDeviceSessionPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicText(
-                    text = UiStrings.DEVICE_SESSION_READ_ONLY,
+                    text = pdshLocalize(UiStrings.DEVICE_SESSION_READ_ONLY),
                     style = type.listItem.copy(color = tokens.colors.textSecondary),
                 )
             }
@@ -265,7 +266,7 @@ private fun DeviceTranscript(
                         strokeWidth = DEVICE_SESSION_LOADING_MARK_STROKE_DP.dp,
                     )
                     BasicText(
-                        text = UiStrings.DEVICE_SESSION_LOADING,
+                        text = pdshLocalize(UiStrings.DEVICE_SESSION_LOADING),
                         style = type.listItem.copy(color = tokens.colors.textSecondary),
                         modifier = Modifier.padding(start = tokens.spacing.iconText),
                     )
@@ -321,12 +322,12 @@ private fun DeviceTranscript(
                     // so the row read as absent.
                     if (state.loadingEarlier) {
                         BasicText(
-                            text = UiStrings.DEVICE_SESSION_READING_EARLIER,
+                            text = pdshLocalize(UiStrings.DEVICE_SESSION_READING_EARLIER),
                             style = type.listItem.copy(color = tokens.colors.textTertiary),
                         )
                     } else {
                         BasicText(
-                            text = UiStrings.DEVICE_SESSION_READ_EARLIER,
+                            text = pdshLocalize(UiStrings.DEVICE_SESSION_READ_EARLIER),
                             style = type.listItem.copy(color = tokens.colors.pageAccent),
                         )
                     }
@@ -596,7 +597,7 @@ private fun ToolRow(
             )
         } else if (state == DeviceToolState.RUNNING) {
             BasicText(
-                text = UiStrings.DEVICE_TOOL_WAITING,
+                text = pdshLocalize(UiStrings.DEVICE_TOOL_WAITING),
                 style = type.listItem.copy(color = tokens.colors.textTertiary),
             )
         }

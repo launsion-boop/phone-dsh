@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- i18n phase C: copy that is built from parts or carried as structured state (spec/ui/v1/i18n/README.md). -->
+<resources>
+    <string name="pdsh_egress_detail_port">Port %1$d</string>
+    <string name="pdsh_phone_permission_toggle_a11y">Enable %1$s</string>
+    <string name="pdsh_about_tagline">Runs on your phone: DeepSeek Harness</string>
+    <string name="pdsh_nav_back_to_chat_a11y">Back to chat</string>
+    <string name="pdsh_bot_avatar_a11y">Bot avatar</string>
+    <string name="pdsh_tono_status_action_failed">Account action failed. Try again later.</string>
+    <string name="pdsh_tono_status_reverify_required">Signed in for 180 days. Verify your phone number again.</string>
+    <string name="pdsh_tono_status_session_ended">Your session has expired. Sign in again.</string>
+    <string name="pdsh_tono_status_code_sent">A code was sent to the phone ending in %1$s.</string>
+    <string name="pdsh_tono_status_signed_out_hint">Sign in to use cloud models and web search with your account. Without signing in, your pasted key keeps working.</string>
+    <string name="pdsh_tono_status_invalid_phone">Enter an 11-digit mainland China phone number.</string>
+    <string name="pdsh_tono_status_invalid_code">Enter the numeric code from the text message.</string>
+    <string name="pdsh_tono_status_wrong_code">The code is wrong or has expired. Get a new one.</string>
+    <string name="pdsh_tono_status_rejected">The account service rejected this request.</string>
+    <string name="pdsh_tono_status_rate_limited">Too many attempts. Try again later.</string>
+    <string name="pdsh_tono_status_rate_limited_after">Too many attempts. Try again in %1$s seconds.</string>
+    <string name="pdsh_tono_status_protocol_error">The account service returned an unexpected result. Try again later.</string>
+    <string name="pdsh_tono_status_unavailable">Can\u2019t reach the account service right now. Try again later.</string>
+    <string name="pdsh_tono_credits_rejected">Can\u2019t read credits: the account was rejected. Sign in again.</string>
+    <string name="pdsh_tono_credits_read_failed">Can\u2019t read credits right now. Try again later.</string>
+    <string name="pdsh_tono_claim_failed">Couldn\u2019t claim credits. Try again later.</string>
+    <string name="pdsh_tono_claim_unavailable">Claiming credits isn\u2019t available in the cloud yet.</string>
+    <string name="pdsh_tono_claim_needs_tono_login">Couldn\u2019t claim: sign in with a Tono account first.</string>
+    <string name="pdsh_tono_claim_session_expired">Couldn\u2019t claim: your session expired. Sign in again.</string>
+    <string name="pdsh_settings_phone_permission_summary">%1$d / %2$d allowed</string>
+</resources>

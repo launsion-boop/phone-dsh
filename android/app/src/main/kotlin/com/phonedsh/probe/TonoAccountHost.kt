@@ -19,6 +19,7 @@ import com.phonedsh.account.HttpUrlConnectionTonoAccountTransport
 import com.phonedsh.account.TonoAccountChallenge
 import com.phonedsh.account.TonoAccountClient
 import com.phonedsh.account.TonoAccountException
+import com.phonedsh.account.TonoAccountFailure
 import com.phonedsh.account.TonoAccountNotice
 import com.phonedsh.account.TonoAccountSession
 import com.phonedsh.account.TonoAccountState
@@ -42,6 +43,8 @@ import com.phonedsh.platform.android.AndroidSecureStore
 import com.phonedsh.probe.cloudtasks.CloudTaskCenter
 import com.phonedsh.ui.nav.PdshHostAction
 import com.phonedsh.ui.page.TonoAccountFacts
+import com.phonedsh.ui.page.TonoAccountMessage
+import com.phonedsh.ui.page.TonoAccountStatusLine
 import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
@@ -236,11 +239,11 @@ internal class TonoAccountHost private constructor(context: Context) {
                 null
             }
             TonoWalletReadOutcome.Unauthorized, TonoWalletReadOutcome.Rejected -> {
-                state.update { it.copy(creditsError = "无法读取积分：账号凭据被拒绝，请重新登录。") }
+                state.update { it.copy(creditsError = TonoAccountStatusLine(TonoAccountMessage.CREDITS_REJECTED)) }
                 null
             }
             TonoWalletReadOutcome.ProtocolError, TonoWalletReadOutcome.Transient -> {
-                state.update { it.copy(creditsError = "暂时无法读取积分，请稍后再试。") }
+                state.update { it.copy(creditsError = TonoAccountStatusLine(TonoAccountMessage.CREDITS_READ_FAILED)) }
                 null
             }
         }
@@ -257,7 +260,7 @@ internal class TonoAccountHost private constructor(context: Context) {
             state.update { current ->
                 val done = current.copy(creditsClaiming = false)
                 when (outcome) {
-                    null -> done.copy(creditsError = "领取失败，请稍后再试。")
+                    null -> done.copy(creditsError = TonoAccountStatusLine(TonoAccountMessage.CLAIM_FAILED))
                     is TonoWalletClaimOutcome.Claimed -> done.copy(
                         creditsShown = true,
                         creditsAvailable = outcome.wallet.displayCredits,
@@ -265,11 +268,11 @@ internal class TonoAccountHost private constructor(context: Context) {
                         creditsError = null,
                         creditsNotice = current.creditsNotice.takeUnless { it == "claim" },
                     )
-                    TonoWalletClaimOutcome.Unavailable -> done.copy(creditsShown = false, creditsError = "云端暂未开放领取积分。")
-                    TonoWalletClaimOutcome.Rejected -> done.copy(creditsError = "领取失败：请用 Tono 账号登录后再领取。")
-                    TonoWalletClaimOutcome.Unauthorized -> done.copy(creditsError = "领取失败：登录已失效，请重新登录。")
+                    TonoWalletClaimOutcome.Unavailable -> done.copy(creditsShown = false, creditsError = TonoAccountStatusLine(TonoAccountMessage.CLAIM_UNAVAILABLE))
+                    TonoWalletClaimOutcome.Rejected -> done.copy(creditsError = TonoAccountStatusLine(TonoAccountMessage.CLAIM_NEEDS_TONO_LOGIN))
+                    TonoWalletClaimOutcome.Unauthorized -> done.copy(creditsError = TonoAccountStatusLine(TonoAccountMessage.CLAIM_SESSION_EXPIRED))
                     TonoWalletClaimOutcome.ProtocolError, TonoWalletClaimOutcome.Transient ->
-                        done.copy(creditsError = "领取失败，请稍后再试。")
+                        done.copy(creditsError = TonoAccountStatusLine(TonoAccountMessage.CLAIM_FAILED))
                 }
             }
         }
@@ -318,9 +321,9 @@ internal class TonoAccountHost private constructor(context: Context) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: TonoAccountException) {
-                failure.message
+                failure.toStatusLine()
             } catch (_: Exception) {
-                "账号操作失败，请稍后再试。"
+                TonoAccountStatusLine(TonoAccountMessage.ACTION_FAILED)
             }
             state.update { current ->
                 val projected = project(session.state, current)
@@ -341,7 +344,7 @@ internal class TonoAccountHost private constructor(context: Context) {
             phoneHint = value.phoneHint,
             reverifyAt = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(value.reverifyAtMs)),
             codeSent = false,
-            status = "",
+            status = null,
             failed = false,
         )
         is TonoAccountState.SignedOut -> {
@@ -357,14 +360,32 @@ internal class TonoAccountHost private constructor(context: Context) {
                 reverifyAt = "",
                 codeSent = challenge != null,
                 status = when {
-                    value.notice == TonoAccountNotice.REVERIFY_REQUIRED -> "登录已满 180 天，请重新验证手机号。"
-                    value.notice == TonoAccountNotice.SESSION_ENDED -> "登录已失效，请重新登录。"
-                    hint != null -> "验证码已发送到尾号 $hint 的手机。"
-                    else -> "登录后，云端模型和网页搜索按账号使用；没登录时继续用粘贴的密钥。"
+                    value.notice == TonoAccountNotice.REVERIFY_REQUIRED -> TonoAccountStatusLine(TonoAccountMessage.REVERIFY_REQUIRED)
+                    value.notice == TonoAccountNotice.SESSION_ENDED -> TonoAccountStatusLine(TonoAccountMessage.SESSION_ENDED)
+                    hint != null -> TonoAccountStatusLine(TonoAccountMessage.CODE_SENT, hint)
+                    else -> TonoAccountStatusLine(TonoAccountMessage.SIGNED_OUT_HINT)
                 },
                 failed = false,
             )
         }
+    }
+
+    /** The typed failure of the account service, reported as a message kind (no sentence leaves the host). */
+    private fun TonoAccountException.toStatusLine(): TonoAccountStatusLine = when (failure) {
+        TonoAccountFailure.INVALID_PHONE -> TonoAccountStatusLine(TonoAccountMessage.INVALID_PHONE)
+        TonoAccountFailure.INVALID_CODE -> TonoAccountStatusLine(TonoAccountMessage.INVALID_CODE)
+        TonoAccountFailure.WRONG_CODE -> TonoAccountStatusLine(TonoAccountMessage.WRONG_CODE)
+        TonoAccountFailure.REJECTED -> TonoAccountStatusLine(TonoAccountMessage.REJECTED)
+        TonoAccountFailure.RATE_LIMITED ->
+            if (retryAfterSeconds != null) {
+                TonoAccountStatusLine(TonoAccountMessage.RATE_LIMITED_AFTER, retryAfterSeconds.toString())
+            } else {
+                TonoAccountStatusLine(TonoAccountMessage.RATE_LIMITED)
+            }
+        TonoAccountFailure.PROTOCOL_ERROR -> TonoAccountStatusLine(TonoAccountMessage.PROTOCOL_ERROR)
+        TonoAccountFailure.TEMPORARILY_UNAVAILABLE -> TonoAccountStatusLine(TonoAccountMessage.TEMPORARILY_UNAVAILABLE)
+        TonoAccountFailure.SESSION_ENDED -> TonoAccountStatusLine(TonoAccountMessage.SESSION_ENDED)
+        TonoAccountFailure.REVERIFY_REQUIRED -> TonoAccountStatusLine(TonoAccountMessage.REVERIFY_REQUIRED)
     }
 
     companion object {

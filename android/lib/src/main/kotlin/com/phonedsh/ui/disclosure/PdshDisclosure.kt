@@ -8,6 +8,7 @@
 package com.phonedsh.ui.disclosure
 
 import android.provider.Settings
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
@@ -275,6 +276,7 @@ private fun DisclosureLayout(
     header: @Composable () -> Unit,
     body: @Composable () -> Unit,
 ) {
+    val spokenState = stateDescription?.let { pdshLocalize(it) }
     val tokens = LocalUiTokens.current
     val spec = DisclosureMotion.specFor(kind, systemReducedMotion(expanded))
     val sizeSpec = finiteSpec<IntSize>(spec, tokens.motion)
@@ -319,7 +321,7 @@ private fun DisclosureLayout(
                 // DisclosureGroup announces; the default copy is the existing
                 // state pair, and a caller may override or suppress it.
                 .semantics {
-                    if (stateDescription != null) this.stateDescription = stateDescription
+                    if (spokenState != null) this.stateDescription = spokenState
                 },
         ) {
             header()

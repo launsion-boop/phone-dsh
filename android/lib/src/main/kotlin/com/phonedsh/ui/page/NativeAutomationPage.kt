@@ -74,6 +74,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.Canvas
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
@@ -96,7 +97,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -1066,9 +1067,11 @@ public fun NativeAutomationPage(
                     horizontalArrangement = Arrangement.spacedBy(LocalUiTokens.current.spacing.iconText),
                 ) {
                     if (onRefresh != null) {
-                        SettingsNavAction(
-                            text = UiStrings.AUTOMATION_REFRESH,
+                        // A glyph, not the word: 「Refresh」 + 「+」 left the title no room.
+                        com.phonedsh.ui.surface.SettingsNavIconAction(
+                            icon = com.phonedsh.ui.icon.PdshIcon.REFRESH,
                             onClick = onRefresh,
+                            a11yLabel = UiStrings.AUTOMATION_REFRESH,
                             tag = UiPageTags.AUTOMATION_REFRESH,
                         )
                     }
@@ -1344,6 +1347,7 @@ private fun AutomationCatalogContent(
 @Composable
 private fun AutomationEmptyBlock(onNewSchedule: (() -> Unit)?) {
     val tokens = LocalUiTokens.current
+    val newLabel = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.AUTOMATION_NEW)
     val type = LocalUiType.current
     Column(
         modifier = Modifier
@@ -1358,12 +1362,12 @@ private fun AutomationEmptyBlock(onNewSchedule: (() -> Unit)?) {
         verticalArrangement = Arrangement.spacedBy(ShellFilesMetrics.EMPTY_STATE_GAP_PT.dp),
     ) {
         BasicText(
-            text = UiStrings.AUTOMATION_EMPTY,
+            text = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.AUTOMATION_EMPTY),
             style = type.headline.copy(color = tokens.colors.primary, textAlign = TextAlign.Center),
             modifier = Modifier.fillMaxWidth(),
         )
         BasicText(
-            text = UiStrings.AUTOMATION_EMPTY_HINT,
+            text = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.AUTOMATION_EMPTY_HINT),
             style = type.secondary.copy(color = tokens.colors.secondary, textAlign = TextAlign.Center),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1389,11 +1393,11 @@ private fun AutomationEmptyBlock(onNewSchedule: (() -> Unit)?) {
                         horizontal = tokens.geometry.pageOuterMarginH,
                         vertical = tokens.spacing.badgeInsetV,
                     )
-                    .semantics { contentDescription = UiStrings.AUTOMATION_NEW },
+                    .semantics { contentDescription = newLabel },
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
-                    text = UiStrings.AUTOMATION_NEW,
+                    text = newLabel,
                     style = type.headline.copy(color = tokens.colors.onAccent, textAlign = TextAlign.Center),
                 )
             }
@@ -1506,7 +1510,7 @@ private fun AutomationDetailMenu(
             DropdownMenuItem(
                 text = {
                     BasicText(
-                        text = UiStrings.AUTOMATION_EDIT_SHORT,
+                        text = pdshLocalize(UiStrings.AUTOMATION_EDIT_SHORT),
                         style = LocalUiType.current.body.copy(color = tokens.colors.primary),
                     )
                 },
@@ -1520,7 +1524,7 @@ private fun AutomationDetailMenu(
             DropdownMenuItem(
                 text = {
                     BasicText(
-                        text = UiStrings.AUTOMATION_DELETE,
+                        text = pdshLocalize(UiStrings.AUTOMATION_DELETE),
                         style = LocalUiType.current.body.copy(color = tokens.colors.danger),
                     )
                 },
@@ -1639,7 +1643,7 @@ private fun AutomationDetailContent(
                 // .foregroundStyle(.secondary)` (`NativeAutomationPage.swift:143`).
                 val tokens = LocalUiTokens.current
                 BasicText(
-                    text = UiStrings.AUTOMATION_LATEST_DELIVERY_FORMAT.format(latest),
+                    text = pdshLocalize(UiStrings.AUTOMATION_LATEST_DELIVERY_FORMAT).format(latest),
                     style = LocalUiType.current.caption.copy(color = tokens.colors.secondary),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1664,7 +1668,7 @@ private fun AutomationDetailContent(
         // Android-only explanatory row (iOS has no equivalent): the page does not
         // own the schedule store, so an editor is a host handoff.
         item(key = "automation.detail.read-only") {
-            AutomationNoteRow(text = UiStrings.AUTOMATION_READ_ONLY)
+            AutomationNoteRow(text = pdshLocalize(UiStrings.AUTOMATION_READ_ONLY))
         }
         state.failure?.let { failure ->
             item(key = "automation.detail.failure") {
@@ -1826,7 +1830,7 @@ private fun AutomationDeliveryRow(delivery: AutomationDeliveryView) {
             ),
         )
         BasicText(
-            text = UiStrings.AUTOMATION_PLANNED_AT_FORMAT.format(delivery.scheduledAt),
+            text = pdshLocalize(UiStrings.AUTOMATION_PLANNED_AT_FORMAT).format(delivery.scheduledAt),
             // `NativeAutomationPage.swift:193`: `.font(.caption)` in secondary ink.
             style = type.caption.copy(color = tokens.colors.secondary),
         )
@@ -1971,7 +1975,7 @@ private fun ScheduleEditorPage(
         },
         leading = {
             SettingsNavAction(
-                text = UiStrings.CANCEL,
+                text = pdshLocalize(UiStrings.CANCEL),
                 onClick = onCancel,
                 tag = UiPageTags.AUTOMATION_EDITOR_CANCEL,
                 description = UiStrings.CANCEL,
@@ -2012,7 +2016,7 @@ private fun ScheduleEditorPage(
             // 任务内容 (`:252`).
             item(key = "editor.content.label") {
                 SessionSectionLabel(
-                    text = UiStrings.AUTOMATION_EDITOR_CONTENT_SECTION,
+                    text = pdshLocalize(UiStrings.AUTOMATION_EDITOR_CONTENT_SECTION),
                     modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_CONTENT_SECTION),
                 )
             }
@@ -2036,7 +2040,7 @@ private fun ScheduleEditorPage(
             // 计划时间 (`:258`).
             item(key = "editor.timing.label") {
                 SessionSectionLabel(
-                    text = UiStrings.AUTOMATION_EDITOR_TIMING_SECTION,
+                    text = pdshLocalize(UiStrings.AUTOMATION_EDITOR_TIMING_SECTION),
                     modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_TIMING_SECTION),
                 )
             }
@@ -2075,7 +2079,7 @@ private fun ScheduleEditorPage(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         BasicText(
-                            text = UiStrings.AUTOMATION_EDITOR_CHANGE_TIMING,
+                            text = pdshLocalize(UiStrings.AUTOMATION_EDITOR_CHANGE_TIMING),
                             style = LocalUiType.current.body.copy(color = tokens.colors.primary),
                             modifier = Modifier.weight(1f),
                         )
@@ -2113,7 +2117,7 @@ private fun ScheduleEditorPage(
             // `Section("错误")` (`:276`): the rule's sentence, and only after 保存.
             editor.error?.let { message ->
                 item(key = "editor.error.label") {
-                    SessionSectionLabel(text = UiStrings.AUTOMATION_ERROR)
+                    SessionSectionLabel(text = pdshLocalize(UiStrings.AUTOMATION_ERROR))
                 }
                 item(key = "editor.error") {
                     BasicText(
@@ -2136,14 +2140,14 @@ private fun ScheduleEditorPage(
                     // The host's own read failure, in the same 错误 group.
                     AutomationFailureSection(
                         failure = failure,
-                        header = { SessionSectionLabel(text = UiStrings.AUTOMATION_ERROR) },
+                        header = { SessionSectionLabel(text = pdshLocalize(UiStrings.AUTOMATION_ERROR)) },
                     )
                 }
             }
             if (state.writable == FactState.NO) {
                 item(key = "editor.handoff") {
                     SettingsSubPageFootnote(
-                        text = UiStrings.AUTOMATION_EDITOR_HANDOFF_HINT,
+                        text = pdshLocalize(UiStrings.AUTOMATION_EDITOR_HANDOFF_HINT),
                         modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_HANDOFF),
                     )
                 }
@@ -2196,7 +2200,7 @@ private fun AutomationRuleFields(
 
             AutomationRule.AT -> {
                 BasicText(
-                    text = UiStrings.AUTOMATION_EDITOR_AT_HINT,
+                    text = pdshLocalize(UiStrings.AUTOMATION_EDITOR_AT_HINT),
                     style = LocalUiType.current.caption.copy(color = tokens.colors.tertiary),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2380,7 +2384,7 @@ private fun AutomationRuleDialog(
         modifier = Modifier.testTag(UiPageTags.AUTOMATION_EDITOR_RULE_DIALOG),
         title = {
             BasicText(
-                text = UiStrings.AUTOMATION_RULE,
+                text = pdshLocalize(UiStrings.AUTOMATION_RULE),
                 style = type.headline.copy(color = tokens.colors.primary),
             )
         },
@@ -2474,13 +2478,13 @@ private fun AutomationDeleteDialog(onConfirm: () -> Unit, onCancel: () -> Unit) 
         modifier = Modifier.testTag(UiPageTags.AUTOMATION_DELETE_DIALOG),
         title = {
             BasicText(
-                text = UiStrings.AUTOMATION_CONFIRM_DELETE,
+                text = pdshLocalize(UiStrings.AUTOMATION_CONFIRM_DELETE),
                 style = type.headline.copy(color = tokens.colors.primary),
             )
         },
         text = {
             BasicText(
-                text = UiStrings.AUTOMATION_CONFIRM_DELETE_MESSAGE,
+                text = pdshLocalize(UiStrings.AUTOMATION_CONFIRM_DELETE_MESSAGE),
                 style = type.secondary.copy(color = tokens.colors.secondary),
             )
         },

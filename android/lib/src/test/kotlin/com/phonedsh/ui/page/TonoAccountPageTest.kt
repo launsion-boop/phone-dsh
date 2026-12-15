@@ -2,7 +2,15 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.page
 
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.runtime.mutableStateOf
+import com.phonedsh.ui.ds.PdshDsTags
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -319,5 +327,121 @@ class TonoAccountPageTest {
         )
         scrollTo("Cannot reach the cloud right now; will retry when returning to foreground")
         compose.onNodeWithText("Cannot reach the cloud right now; will retry when returning to foreground").assertExists()
+    }
+
+    // patterns.md P4 (design-system v1): the inline action follows its input.
+
+    private fun phoneInput() = compose.onNode(
+        hasTestTag(PdshDsTags.FIELD_INPUT) and
+            androidx.compose.ui.test.hasAnyAncestor(hasTestTag(UiPageTags.TONO_ACCOUNT_PHONE)),
+    )
+
+    private fun codeInput() = compose.onNode(
+        hasTestTag(PdshDsTags.FIELD_INPUT) and
+            androidx.compose.ui.test.hasAnyAncestor(hasTestTag(UiPageTags.TONO_ACCOUNT_CODE)),
+    )
+
+    @Test
+    fun `get code is disabled until a number is typed and sends the trimmed number`() {
+        val asked = ArrayList<String>()
+        compose.setContent {
+            PdshTheme {
+                TonoAccountPage(
+                    facts = TonoAccountFacts(available = true),
+                    onBack = {}, onRequestCode = { asked += it }, onSignIn = {}, onSignOut = {},
+                    languageId = "zh",
+                )
+            }
+        }
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_REQUEST_CODE).assertIsNotEnabled()
+        phoneInput().performTextInput(" 13800000000 ")
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_REQUEST_CODE).assertIsEnabled().performClick()
+        assertEquals(listOf("13800000000"), asked)
+        // No code field before a code was sent.
+        compose.onAllNodesWithTag(UiPageTags.TONO_ACCOUNT_CODE).assertCountEquals(0)
+    }
+
+    @Test
+    fun `sign in appears after the code is sent and only the pending action shows progress`() {
+        val facts = mutableStateOf(TonoAccountFacts(available = true, codeSent = true))
+        val signIns = ArrayList<String>()
+        compose.setContent {
+            PdshTheme {
+                TonoAccountPage(
+                    facts = facts.value,
+                    onBack = {}, onRequestCode = {}, onSignIn = { signIns += it }, onSignOut = {},
+                    languageId = "zh",
+                )
+            }
+        }
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_SIGN_IN).assertIsNotEnabled()
+        codeInput().performTextInput("123456")
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_SIGN_IN).assertIsEnabled().performClick()
+        assertEquals(listOf("123456"), signIns)
+
+        facts.value = facts.value.copy(busy = true)
+        compose.waitForIdle()
+        val signInSpinners = compose.onAllNodes(
+            hasTestTag(PdshDsTags.BUTTON_SPINNER) and
+                androidx.compose.ui.test.hasAnyAncestor(hasTestTag(UiPageTags.TONO_ACCOUNT_SIGN_IN)),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().size
+        val codeSpinners = compose.onAllNodes(
+            hasTestTag(PdshDsTags.BUTTON_SPINNER) and
+                androidx.compose.ui.test.hasAnyAncestor(hasTestTag(UiPageTags.TONO_ACCOUNT_REQUEST_CODE)),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().size
+        assertEquals("登录 spins while its request runs", 1, signInSpinners)
+        assertEquals("获取验证码 does not", 0, codeSpinners)
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_REQUEST_CODE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a failure is shown as the field error and a notice as the footnote`() {
+        val facts = mutableStateOf(TonoAccountFacts(available = true, status = TonoAccountStatusLine(TonoAccountMessage.CODE_SENT, "1234"), codeSent = true))
+        compose.setContent {
+            PdshTheme {
+                TonoAccountPage(
+                    facts = facts.value,
+                    onBack = {}, onRequestCode = {}, onSignIn = {}, onSignOut = {}, languageId = "zh",
+                )
+            }
+        }
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_STATUS).assertExists()
+        compose.onAllNodesWithTag(PdshDsTags.FIELD_ERROR, useUnmergedTree = true).assertCountEquals(0)
+
+        facts.value = facts.value.copy(status = TonoAccountStatusLine(TonoAccountMessage.WRONG_CODE), failed = true)
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(UiPageTags.TONO_ACCOUNT_STATUS).assertCountEquals(0)
+        compose.onNode(
+            hasTestTag(PdshDsTags.FIELD_ERROR) and
+                androidx.compose.ui.test.hasAnyAncestor(hasTestTag(UiPageTags.TONO_ACCOUNT_CODE)),
+            useUnmergedTree = true,
+        ).assertExists()
+        compose.onNodeWithText("验证码错误或已过期，请重新获取。", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `sign out asks first and only a confirmed tap signs out`() {
+        var signOuts = 0
+        compose.setContent {
+            PdshTheme {
+                TonoAccountPage(
+                    facts = TonoAccountFacts(available = true, signedIn = true, phoneHint = "1234", creditsShown = false),
+                    onBack = {}, onRequestCode = {}, onSignIn = {}, onSignOut = { signOuts++ }, languageId = "zh",
+                )
+            }
+        }
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_LIST).performScrollToNode(hasTestTag(UiPageTags.TONO_ACCOUNT_SIGN_OUT))
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_SIGN_OUT).performClick()
+        assertEquals("the first tap only asks", 0, signOuts)
+        compose.onNodeWithText("退出登录？").assertExists()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText("退出登录？").assertDoesNotExist()
+        assertEquals(0, signOuts)
+
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_SIGN_OUT).performClick()
+        compose.onNode(hasTestTag(PdshDsTags.DIALOG_CONFIRM)).performClick()
+        assertEquals(1, signOuts)
     }
 }

@@ -42,6 +42,11 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.lib.R
+import com.phonedsh.ui.i18n.PdshText
+import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.i18n.resolve
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +58,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -167,8 +172,8 @@ public data class EgressRuleView(
     public val form: String,
     /** 精确主机 / 通配后缀 / 任意主机. */
     public val formLabel: String,
-    /** The scope detail: scheme, port and wildcard coverage. */
-    public val detail: String,
+    /** The scope detail parts: scheme, port and wildcard coverage; the page resolves and joins them. */
+    public val detail: List<PdshText>,
 )
 
 /**
@@ -308,15 +313,15 @@ public data class EgressAllowListScreenState(
                 rawRules.orEmpty().mapIndexed { index, rule ->
                     val wildcard = rule.host == "*"
                     val suffix = rule.host.startsWith("*.") && rule.host.length > 2
-                    val detail = buildList {
+                    val detail = buildList<PdshText> {
                         when {
-                            wildcard -> add(UiStrings.EGRESS_DETAIL_ANY_HOST)
-                            suffix -> add(UiStrings.EGRESS_DETAIL_WILDCARD)
+                            wildcard -> add(PdshText.Legacy(UiStrings.EGRESS_DETAIL_ANY_HOST))
+                            suffix -> add(PdshText.Legacy(UiStrings.EGRESS_DETAIL_WILDCARD))
                             else -> Unit
                         }
-                        if (rule.scheme == null) add(UiStrings.EGRESS_DETAIL_ANY_SCHEME)
-                        add(rule.port?.let { UiStrings.EGRESS_DETAIL_PORT.format(it) }
-                            ?: UiStrings.EGRESS_DETAIL_ANY_PORT)
+                        if (rule.scheme == null) add(PdshText.Legacy(UiStrings.EGRESS_DETAIL_ANY_SCHEME))
+                        add(rule.port?.let { PdshText.Res(R.string.pdsh_egress_detail_port, listOf(it)) }
+                            ?: PdshText.Legacy(UiStrings.EGRESS_DETAIL_ANY_PORT))
                     }
                     EgressRuleView(
                         id = rule.id.ifBlank { "rule.$index" },
@@ -327,7 +332,7 @@ public data class EgressAllowListScreenState(
                             suffix -> UiStrings.EGRESS_FORM_WILDCARD
                             else -> UiStrings.EGRESS_FORM_EXACT
                         },
-                        detail = detail.joinToString(DETAIL_SEPARATOR),
+                        detail = detail,
                     )
                 }
             } else {
@@ -433,7 +438,7 @@ public fun EgressAllowListPage(
 
     Box(modifier = modifier.fillMaxSize()) {
         SettingsSubPageFrame(
-            title = UiStrings.EGRESS_TITLE,
+            title = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_TITLE),
             onBack = onBack,
             backGlyph = com.phonedsh.ui.surface.BACK_GLYPH,
             rootTag = UiPageTags.EGRESS_ROOT,
@@ -446,8 +451,8 @@ public fun EgressAllowListPage(
                 )
 
                 EgressStatus.UNKNOWN -> EmptyHint(
-                    title = UiStrings.EGRESS_UNKNOWN_STATE,
-                    hint = UiStrings.EGRESS_UNKNOWN_HINT,
+                    title = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_UNKNOWN_STATE),
+                    hint = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_UNKNOWN_HINT),
                     tag = UiPageTags.EGRESS_UNKNOWN,
                 )
 
@@ -533,7 +538,7 @@ private fun EgressContent(
         if (!canWrite) {
             item(key = "egress.read-only") {
                 EgressNoteRow(
-                    text = UiStrings.HOST_READ_ONLY_HINT,
+                    text = pdshLocalize(UiStrings.HOST_READ_ONLY_HINT),
                     tone = PageTone.NORMAL,
                     tag = UiPageTags.EGRESS_READ_ONLY,
                 )
@@ -541,13 +546,13 @@ private fun EgressContent(
         }
         item(key = "egress.rules.header") {
             SettingsSectionHeader(
-                title = UiStrings.EGRESS_RULES,
+                title = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_RULES),
                 expanded = state.rulesExpanded,
                 onToggle = { onToggleSection(EgressAllowListScreenState.RULES_SECTION_ID) },
                 trailing = when {
-                    state.allowAll -> UiStrings.EGRESS_INACTIVE
+                    state.allowAll -> com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_INACTIVE)
                     state.ruleCount != null && state.ruleCount > 0 ->
-                        UiStrings.EGRESS_RULE_COUNT.format(state.ruleCount)
+                        com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_RULE_COUNT).format(state.ruleCount)
                     else -> null
                 },
                 tag = UiPageTags.EGRESS_RULES_SECTION,
@@ -556,10 +561,10 @@ private fun EgressContent(
         when (state.status) {
             EgressStatus.DENY_ALL -> item(key = "egress.deny-all") {
                 SettingsFormRow(
-                    title = UiStrings.EGRESS_POLICY,
-                    value = UiStrings.EGRESS_DENY_ALL,
+                    title = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_POLICY),
+                    value = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_DENY_ALL),
                     tone = PageTone.DEGRADED,
-                    subtitle = UiStrings.EGRESS_DENY_ALL_HINT,
+                    subtitle = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_DENY_ALL_HINT),
                     modifier = Modifier.testTag(UiPageTags.EGRESS_DENY_ALL),
                 )
             }
@@ -568,10 +573,10 @@ private fun EgressContent(
                 if (state.allowAll && !state.showsSavedList) {
                     item(key = "egress.allow-all.banner") {
                         SettingsFormRow(
-                            title = UiStrings.EGRESS_POLICY,
-                            value = UiStrings.EGRESS_ALLOW_ALL,
+                            title = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_POLICY),
+                            value = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_ALLOW_ALL),
                             tone = PageTone.DEGRADED,
-                            subtitle = UiStrings.EGRESS_ALLOW_ALL_HINT,
+                            subtitle = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_ALLOW_ALL_HINT),
                             modifier = Modifier.testTag(UiPageTags.EGRESS_ALLOW_ALL),
                         )
                     }
@@ -605,7 +610,7 @@ private fun EgressContent(
                 // checker can read (`SettingsFormRow(title = …)` is a row, not an
                 // action, to it, so this control used to look absent).
                 SessionTextAction(
-                    label = UiStrings.EGRESS_RESTORE_DEFAULTS,
+                    label = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_RESTORE_DEFAULTS),
                     onClick = { onRestoreDefaults?.invoke() },
                     tone = SessionActionTone.ACCENT,
                     enabled = canRestore,
@@ -620,7 +625,7 @@ private fun EgressContent(
         if (!state.allowAll) {
             item(key = "egress.add") {
                 SettingsFormRow(
-                    title = UiStrings.EGRESS_ADD_ADDRESS,
+                    title = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_ADD_ADDRESS),
                     value = null,
                     enabled = canWrite,
                     onClick = onAddRequest,
@@ -630,7 +635,7 @@ private fun EgressContent(
         }
         item(key = "egress.grammar.header") {
             SettingsSectionHeader(
-                title = UiStrings.EGRESS_GRAMMAR,
+                title = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_GRAMMAR),
                 expanded = state.grammarExpanded,
                 onToggle = { onToggleSection(EgressAllowListScreenState.GRAMMAR_SECTION_ID) },
                 tag = UiPageTags.EGRESS_GRAMMAR_SECTION,
@@ -675,14 +680,14 @@ private fun AllowAllBlock(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(tokens.colors.surface, RoundedCornerShape(SettingsCardRadius))
-                .heightIn(min = com.phonedsh.ui.HomeMetrics.composerOpenMinHeight * 3 / 4)
+                .heightIn(min = com.phonedsh.ui.surface.SettingsGroupedRowHeight)
                 .padding(horizontal = tokens.geometry.pageOuterMarginH)
                 .semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             BasicText(
-                text = UiStrings.EGRESS_ALLOW_ALL_TOGGLE,
+                text = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_ALLOW_ALL_TOGGLE),
                 style = type.body.copy(color = tokens.colors.primary),
                 modifier = Modifier
                     .weight(1f)
@@ -710,11 +715,16 @@ private fun AllowAllBlock(
                 modifier = Modifier.testTag(UiPageTags.EGRESS_ALLOW_ALL_TOGGLE + ".switch"),
             )
         }
+        // The settings footnote: the section-label indent and its style, like every
+        // other grouped page (was caption at the card edge).
         BasicText(
-            text = UiStrings.EGRESS_ALLOW_ALL_FOOTER,
-            style = type.caption.copy(color = tokens.colors.tertiary),
+            text = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_ALLOW_ALL_FOOTER),
+            style = com.phonedsh.ui.surface.settingsFootnoteStyle().copy(color = com.phonedsh.ui.surface.settingsFootnoteInk()),
             modifier = Modifier
-                .padding(top = tokens.spacing.badgeInsetV)
+                .padding(
+                    start = com.phonedsh.ui.surface.SettingsSectionLabelIndent - tokens.geometry.pageOuterMarginH,
+                    top = tokens.spacing.badgeInsetV,
+                )
                 .testTag(UiPageTags.EGRESS_ALLOW_ALL_FOOTER),
         )
     }
@@ -744,6 +754,7 @@ private fun EgressRuleRow(
     onDeleteRequest: (EgressRuleView) -> Unit,
 ) {
     val tokens = LocalUiTokens.current
+    val detailText = rule.detail.map { it.resolve() }.joinToString(DETAIL_SEPARATOR)
     // The baseline's address row carries no visible control: deleting one
     // address is the row's `contextMenu` (`NativeShell.swift:495`), i.e. a long
     // press. The frozen `hostAddress` surface owns the item's label, order and
@@ -771,7 +782,7 @@ private fun EgressRuleRow(
                 bottomStart = if (last) radius else zeroDp, bottomEnd = if (last) radius else zeroDp,
             )
             Column(Modifier.fillMaxWidth().padding(horizontal = SettingsCardMargin).background(tokens.colors.surface, shape)) {
-                Box(Modifier.fillMaxWidth().heightIn(min = com.phonedsh.ui.HomeMetrics.composerOpenMinHeight * 3 / 4).padding(horizontal = tokens.geometry.pageOuterMarginH),
+                Box(Modifier.fillMaxWidth().heightIn(min = com.phonedsh.ui.surface.SettingsGroupedRowHeight).padding(horizontal = tokens.geometry.pageOuterMarginH),
                     contentAlignment = Alignment.CenterStart) {
                     BasicText(rule.form, style = LocalUiType.current.body.copy(color = tokens.colors.textPrimary))
                 }
@@ -784,11 +795,11 @@ private fun EgressRuleRow(
                     horizontalArrangement = Arrangement.spacedBy(tokens.spacing.codeToolbar),
                 ) {
                     BasicText(
-                        text = rule.formLabel,
+                        text = pdshLocalize(rule.formLabel),
                         style = settingsFootnoteStyle().copy(color = tokens.colors.tertiary),
                     )
                     BasicText(
-                        text = rule.detail,
+                        text = detailText,
                         style = settingsFootnoteStyle().copy(color = tokens.colors.tertiary),
                     )
                 }
@@ -807,7 +818,7 @@ private fun EgressNoteRow(
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     BasicText(
-        text = text,
+        text = pdshLocalize(text),
         style = type.caption.copy(color = tone.ink(tokens)),
         modifier = Modifier
             .fillMaxWidth()
@@ -850,7 +861,7 @@ private fun AddRuleOverlay(
             .fillMaxSize()
             .background(tokens.colors.primary.copy(alpha = SCRIM_ALPHA))
             .clickable(role = Role.Button, onClick = onDismiss)
-            .semantics { contentDescription = UiStrings.EGRESS_ADD_ADDRESS }
+            .localizedDescription(UiStrings.EGRESS_ADD_ADDRESS)
             .testTag(UiPageTags.EGRESS_ADD_OVERLAY),
         contentAlignment = Alignment.Center,
     ) {
@@ -863,7 +874,7 @@ private fun AddRuleOverlay(
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             BasicText(
-                text = UiStrings.EGRESS_ADD_ADDRESS,
+                text = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_ADD_ADDRESS),
                 style = type.headline.copy(color = tokens.colors.primary),
                 modifier = Modifier.semantics { heading() },
             )
@@ -885,7 +896,7 @@ private fun AddRuleOverlay(
                     Box {
                         if (draft.isEmpty()) {
                             BasicText(
-                                text = UiStrings.EGRESS_ADD_HINT,
+                                text = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_ADD_HINT),
                                 style = type.body.copy(color = tokens.colors.tertiary),
                             )
                         }
@@ -912,7 +923,7 @@ private fun AddRuleOverlay(
                     modifier = Modifier.testTag(UiPageTags.EGRESS_ADD_CANCEL),
                 )
                 SessionTextAction(
-                    label = UiStrings.EGRESS_ADD,
+                    label = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_ADD),
                     onClick = { onConfirm(value) },
                     tone = SessionActionTone.ACCENT,
                     enabled = problem == null && value.isNotEmpty(),
@@ -945,7 +956,7 @@ private fun DeleteRuleDialog(
         modifier = Modifier.testTag(UiPageTags.EGRESS_DELETE_DIALOG),
         title = {
             BasicText(
-                text = UiStrings.EGRESS_DELETE_CONFIRM,
+                text = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_DELETE_CONFIRM),
                 style = type.headline.copy(color = tokens.colors.primary),
             )
         },
@@ -956,12 +967,12 @@ private fun DeleteRuleDialog(
                     style = type.code.copy(color = tokens.colors.secondary),
                 )
                 BasicText(
-                    text = UiStrings.EGRESS_DELETE_DETAIL,
+                    text = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_DELETE_DETAIL),
                     style = type.secondary.copy(color = tokens.colors.secondary),
                 )
                 if (!canWrite) {
                     BasicText(
-                        text = UiStrings.HOST_READ_ONLY_HINT,
+                        text = pdshLocalize(UiStrings.HOST_READ_ONLY_HINT),
                         style = type.caption.copy(color = tokens.colors.tertiary),
                     )
                 }
@@ -969,7 +980,7 @@ private fun DeleteRuleDialog(
         },
         confirmButton = {
             SessionTextAction(
-                label = UiStrings.EGRESS_DELETE_ADDRESS,
+                label = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_DELETE_ADDRESS),
                 onClick = onConfirm,
                 tone = SessionActionTone.DANGER,
                 enabled = canWrite,
@@ -1000,7 +1011,7 @@ private fun EgressFailureBlock(
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         SettingsFormRow(
-            title = UiStrings.EGRESS_FAILED,
+            title = com.phonedsh.ui.i18n.pdshLocalize(UiStrings.EGRESS_FAILED),
             value = null,
             subtitle = failure,
             modifier = Modifier.testTag(UiPageTags.EGRESS_FAILURE),

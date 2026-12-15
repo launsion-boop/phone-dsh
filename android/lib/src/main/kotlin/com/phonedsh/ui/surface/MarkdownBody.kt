@@ -20,6 +20,7 @@
 package com.phonedsh.ui.surface
 
 import android.content.ActivityNotFoundException
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,7 +126,7 @@ internal fun MarkdownLinkFailureNotice(modifier: Modifier = Modifier) {
             .padding(top = tokens.geometry.bannerGap),
     ) {
         BasicText(
-            text = UiStrings.MARKDOWN_LINK_OPEN_FAILED,
+            text = pdshLocalize(UiStrings.MARKDOWN_LINK_OPEN_FAILED),
             style = type.caption.copy(color = tokens.colors.danger),
         )
     }

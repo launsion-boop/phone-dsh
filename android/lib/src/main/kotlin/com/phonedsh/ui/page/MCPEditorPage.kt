@@ -45,6 +45,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.clickable
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +57,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -717,7 +719,7 @@ public fun MCPEditorPage(
                 // 服务器 (`MCPSettingsPage.swift:188`).
                 item(key = "server.label") {
                     SessionSectionLabel(
-                        text = UiStrings.MCP_SECTION_SERVER,
+                        text = pdshLocalize(UiStrings.MCP_SECTION_SERVER),
                         modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_SERVER_SECTION),
                     )
                 }
@@ -765,7 +767,7 @@ public fun MCPEditorPage(
                 if (state.draft.transport == MCPTransport.STDIO) {
                     item(key = "field.command") {
                         FieldBlock(
-                            label = UiStrings.MCP_FIELD_COMMAND,
+                            label = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_bridge_command_field),
                             value = state.draft.command,
                             onValueChange = onEditCommand,
                             placeholder = UiStrings.MCP_FIELD_COMMAND_PLACEHOLDER,
@@ -826,7 +828,7 @@ public fun MCPEditorPage(
                 // 认证头与设备密钥 (`:203`).
                 item(key = "auth.label") {
                     SessionSectionLabel(
-                        text = UiStrings.MCP_SECTION_AUTH,
+                        text = pdshLocalize(UiStrings.MCP_SECTION_AUTH),
                         modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_AUTH_SECTION),
                     )
                 }
@@ -859,7 +861,7 @@ public fun MCPEditorPage(
                         // through the local composition is exactly that.
                         val tokens = LocalUiTokens.current
                         BasicText(
-                            text = UiStrings.MCP_EDITOR_ERRORS.format(state.errors.size),
+                            text = pdshLocalize(UiStrings.MCP_EDITOR_ERRORS).format(state.errors.size),
                             style = LocalUiType.current.caption.copy(color = tokens.colors.warning),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -873,7 +875,7 @@ public fun MCPEditorPage(
                 }
                 if (!state.canPersist) {
                     item(key = "save.handoff") {
-                        SettingsSubPageFootnote(text = UiStrings.MCP_EDITOR_HANDOFF_HINT)
+                        SettingsSubPageFootnote(text = pdshLocalize(UiStrings.MCP_EDITOR_HANDOFF_HINT))
                     }
                 }
                 if (state.canDelete) {
@@ -886,7 +888,7 @@ public fun MCPEditorPage(
                         // page action.
                         val tokens = LocalUiTokens.current
                         BasicText(
-                            text = UiStrings.MCP_ACTION_DELETE_SERVER,
+                            text = pdshLocalize(UiStrings.MCP_ACTION_DELETE_SERVER),
                             style = LocalUiType.current.body.copy(
                                 color = if (onDeleteServer != null) {
                                     tokens.colors.danger
@@ -1009,7 +1011,7 @@ private fun McpHeaderRow(
                     .heightIn(min = tokens.geometry.pageRowMinHeight)
                     .testTag(tagPrefix + UiPageTags.MCP_EDITOR_HEADER_REMOVE_SUFFIX)
                     .clickable(role = Role.Button) { onRemove(index) }
-                    .semantics { contentDescription = UiStrings.MCP_REMOVE_HEADER }
+                    .localizedDescription(UiStrings.MCP_REMOVE_HEADER)
                     .padding(
                         horizontal = tokens.geometry.pageOuterMarginH,
                         vertical = tokens.spacing.badgeInsetV,
