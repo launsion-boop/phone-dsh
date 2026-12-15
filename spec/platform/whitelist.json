@@ -110,7 +110,7 @@
   {
     "id": "platform.bgtask-drain-window",
     "capability": "background.continuation",
-    "ios": "BGTaskScheduler 加 BGContinuedProcessingTask，只用于扩 drain 窗口（ContinuedProcessingDrainWindow）",
+    "ios": "BGTaskScheduler 加 BGContinuedProcessingTask，SDK 只用于扩 drain 窗口（ContinuedProcessingDrainWindow）；回合进度窗见 platform.fgs-turn-notification",
     "android": "UIDT（user-initiated job，14+）为主通道，dataSync FGS 回退，WorkManager 墓碑负责被杀后的通知引导；onTimeout 只关 admission",
     "divergence_class": "os-forced",
     "rationale": "Android 没有 BGTaskScheduler。drain 窗口在 onTimeout 只有几秒、Task Manager Stop 与 OEM force-stop 零回调（方案 §7.4-1），所以持久化保证的唯一来源是 WAL 写入路径本身；D14 的 Draining 状态保留，实时 drain 降级为尽力而为，这不是降级而是把恢复保证从生命周期回调上解耦。",
@@ -173,17 +173,14 @@
   {
     "id": "platform.fgs-turn-notification",
     "capability": "notifier.background-progress",
-    "ios": "后台回合的可见性由系统 UI 与 BGContinuedProcessing 的进度呈现承担，仓库无通知代码",
+    "ios": "后台驻留与回合可见性由 BGContinuedProcessingTask 的系统进度（锁屏与灵动岛）承担：引擎在线且 App 在前台时提交（strategy=fail），跨回合常驻，只在引擎停止/park、iOS 过期或用户在系统 UI 停止时结束，过期后下次回到前台再提交；每 20 s 按真实信号（新 harness 事件或宿主 running）推进，无信号不推进；标题区分待命与执行中；被拒时静音音频保活兜底",
     "android": "前台服务必须带常驻通知展示回合与进度，并提供优雅停止按钮（对抗 Task Manager 暴力 Stop 的唯一界面）",
     "divergence_class": "os-forced",
     "rationale": "Android 前台服务必须带通知（方案 §9.4 第 1 行），这是「回合执行中」语义的平台形式，不是新功能。语义等价声明：iOS 的进度可见等价于 Android 的常驻通知；两端都不得在没有进度信号时伪造进度，通知内容与停止按钮属方案 §9.2-5 的白名单条目。",
     "spec_ref": "spec/v1/budgets.md §2",
     "android_mechanism": "Service.startForeground",
     "evidence_level": "device-gate",
-    "baseline": "not-applicable",
-    "justification_class": "os-mechanism-absent",
-    "evidence": "iOS 侧没有 FGS 通知机制，仓库也没有通知呈现工件；该呈现是 Android 平台强制的生命周期形式，Swift 无法承载（方案 §9.4）。",
-    "approved_by": "P0-H2"
+    "baseline": "examples/probe-app/PhoneDSHProbe/ContinuedTurnWindow.swift"
   },
   {
     "id": "platform.predictive-back",

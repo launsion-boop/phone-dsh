@@ -621,7 +621,11 @@ Admission is open only in `Running`; every authority change closes it first.
   prevent a manual lock; `TaskScreen` is the dimmed, static screen for long
   local work; `ContinuedProcessingDrainWindow` (iOS 26) attaches a
   `BGContinuedProcessingTask` to the ordinary drain only — no tool work runs in
-  the launch handler. Their device scheduling is `NOT_VERIFIED`.
+  the launch handler. The Probe App additionally holds one foreground-submitted
+  `ContinuedTurnWindow` per stretch of running turns: its lock-screen / Dynamic
+  Island progress is the iOS form of Android's turn FGS notification
+  (`platform.fgs-turn-notification`), advanced only by real liveness signals.
+  Their device scheduling is `NOT_VERIFIED`.
 - **Handoff (D15).** With admission closed and an epoch flushed, the phone
   calls `POST /v1/handoff/fence` (generation CAS, returns a 128-bit
   `reclaim_token`), then `/v1/handoff/snapshot` (full tar of the materialized
