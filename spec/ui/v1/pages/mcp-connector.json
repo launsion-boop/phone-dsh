@@ -9,7 +9,7 @@
   "source": {
     "file": "MCPConnectorPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/MCPConnectorPage.swift",
-    "lines": 86,
+    "lines": 97,
     "structLine": 11,
     "renderedFrom": [
       "body",
@@ -53,7 +53,7 @@
       "labelExpr": null,
       "kind": "button",
       "trigger": "dialog-button",
-      "semantic": "{ Task { await service.disconnect(connector) }",
+      "semantic": "{ DebugTelemetry.action(\"mcp_connector\", \"disconnect\", fields: [\"connector\": connector.id]) Task { await service.disconnect(connector) }",
       "writes": true,
       "destination": null,
       "condition": null,
@@ -71,22 +71,22 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MCPConnectorPage.swift:60",
+      "provenance": "MCPConnectorPage.swift:61",
       "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {",
       "extraction": "syntax",
       "presents": "confirmationDialog-55"
     },
     {
-      "id": "button-70",
+      "id": "button-72",
       "label": null,
       "labelExpr": "label",
       "kind": "button",
       "trigger": "tap",
-      "semantic": "{ Task { await service.connect(connector) }",
+      "semantic": "{ DebugTelemetry.action(\"mcp_connector\", \"connect\", fields: [\"connector\": connector.id]) Task { let startedAt = Date() await service.connect(connector) let failure = service.errorText[connector.id] DebugTelemetry.result(\"mcp_connector\", \"connect\", ok: failure == nil, durationMs: DebugTelemetry.ms(since: startedAt), error: failure, fields: [\"connector\": connector.id]) }",
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MCPConnectorPage.swift:70",
+      "provenance": "MCPConnectorPage.swift:72",
       "anchor": "Button {",
       "extraction": "manual"
     },
@@ -100,7 +100,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MCPConnectorPage.swift:82",
+      "provenance": "MCPConnectorPage.swift:93",
       "anchor": "Label(NativeText(\"断开连接\", \"Disconnect\"), systemImage: \"rectangle.portrait.and.arr",
       "extraction": "syntax"
     }
@@ -116,7 +116,7 @@
       ],
       "span": [
         55,
-        63
+        64
       ],
       "provenance": "MCPConnectorPage.swift:55",
       "anchor": ".confirmationDialog(NativeText(\"断开\\(title)？\", \"Disconnect \\(title)?\"),",

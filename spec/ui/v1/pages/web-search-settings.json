@@ -13,7 +13,7 @@
   "source": {
     "file": "WebSearchSettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/WebSearchSettingsPage.swift",
-    "lines": 485,
+    "lines": 493,
     "structLine": 13,
     "renderedFrom": [
       "body",
@@ -43,7 +43,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "action-82",
+          "id": "action-83",
           "label": null,
           "labelExpr": "modeTitle(value)",
           "kind": "action",
@@ -53,20 +53,20 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:82",
+          "provenance": "WebSearchSettingsPage.swift:83",
           "anchor": "Button {",
           "extraction": "manual",
           "collection": "PhoneWebSearchMode.allCases, id: \\.self"
         }
       ],
-      "provenance": "WebSearchSettingsPage.swift:112",
+      "provenance": "WebSearchSettingsPage.swift:113",
       "anchor": "Text(\"用哪一份搜索\")",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": null,
         "labelExpr": null,
-        "provenance": "WebSearchSettingsPage.swift:113",
+        "provenance": "WebSearchSettingsPage.swift:114",
         "anchor": "} footer: {"
       }
     },
@@ -81,7 +81,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "input-145",
+          "id": "input-146",
           "label": null,
           "labelExpr": null,
           "kind": "input",
@@ -91,12 +91,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:145",
+          "provenance": "WebSearchSettingsPage.swift:146",
           "anchor": "TextField(\"api.deepseek.com\", text: $baseURL)",
           "extraction": "manual"
         },
         {
-          "id": "loading-158",
+          "id": "loading-159",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -106,12 +106,12 @@
           "destination": null,
           "writes": false,
           "condition": "saving",
-          "provenance": "WebSearchSettingsPage.swift:158",
+          "provenance": "WebSearchSettingsPage.swift:159",
           "anchor": "ProgressView().controlSize(.small)",
           "extraction": "manual"
         },
         {
-          "id": "text-162",
+          "id": "text-163",
           "label": null,
           "labelExpr": "line.text",
           "kind": "text",
@@ -121,12 +121,12 @@
           "destination": null,
           "writes": false,
           "condition": "feedbackRow == .address, let line = feedbackLine",
-          "provenance": "WebSearchSettingsPage.swift:162",
+          "provenance": "WebSearchSettingsPage.swift:163",
           "anchor": "Text(line.text)",
           "extraction": "manual"
         }
       ],
-      "provenance": "WebSearchSettingsPage.swift:168",
+      "provenance": "WebSearchSettingsPage.swift:169",
       "anchor": "Text(\"地址\")",
       "extraction": "syntax",
       "hasHeader": true
@@ -152,7 +152,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:179",
+          "provenance": "WebSearchSettingsPage.swift:180",
           "anchor": "Text(\"密钥\")",
           "extraction": "syntax"
         },
@@ -167,7 +167,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:181",
+          "provenance": "WebSearchSettingsPage.swift:182",
           "anchor": "Text(snapshot.hasCredential ? \"存好了\" : \"还没存\")",
           "extraction": "syntax"
         },
@@ -182,7 +182,7 @@
           "destination": null,
           "writes": false,
           "condition": "snapshot.hasCredential, !keyTail.isEmpty",
-          "provenance": "WebSearchSettingsPage.swift:185",
+          "provenance": "WebSearchSettingsPage.swift:186",
           "anchor": "Text(\"尾号 \\(keyTail)\")",
           "extraction": "manual",
           "dynamicLabel": true
@@ -198,12 +198,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:193",
+          "provenance": "WebSearchSettingsPage.swift:194",
           "anchor": "SecureField(\"粘贴密钥\", text: $apiKey)",
           "extraction": "syntax"
         },
         {
-          "id": "text-202",
+          "id": "text-203",
           "label": null,
           "labelExpr": "line.text",
           "kind": "text",
@@ -213,12 +213,12 @@
           "destination": null,
           "writes": false,
           "condition": "feedbackRow == .key, let line = feedbackLine",
-          "provenance": "WebSearchSettingsPage.swift:202",
+          "provenance": "WebSearchSettingsPage.swift:203",
           "anchor": "Text(line.text)",
           "extraction": "manual"
         },
         {
-          "id": "action-209",
+          "id": "action-210",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -228,7 +228,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:209",
+          "provenance": "WebSearchSettingsPage.swift:210",
           "anchor": "Button {",
           "extraction": "manual"
         },
@@ -243,18 +243,18 @@
           "destination": null,
           "writes": true,
           "condition": "snapshot.hasCredential",
-          "provenance": "WebSearchSettingsPage.swift:231",
+          "provenance": "WebSearchSettingsPage.swift:232",
           "anchor": "Text(\"清除密钥\")",
           "extraction": "syntax"
         }
       ],
-      "provenance": "WebSearchSettingsPage.swift:237",
+      "provenance": "WebSearchSettingsPage.swift:238",
       "anchor": "Text(\"密钥状态\")",
       "extraction": "syntax",
       "hasHeader": true
     },
     {
-      "id": "section-242",
+      "id": "section-243",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -274,18 +274,18 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:246",
+          "provenance": "WebSearchSettingsPage.swift:247",
           "anchor": "Text(\"删除这个搜索服务\")",
           "extraction": "syntax"
         }
       ],
-      "provenance": "WebSearchSettingsPage.swift:242",
+      "provenance": "WebSearchSettingsPage.swift:243",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "删除这个搜索服务",
-        "provenance": "WebSearchSettingsPage.swift:246"
+        "provenance": "WebSearchSettingsPage.swift:247"
       }
     },
     {
@@ -299,7 +299,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-255",
+          "id": "text-256",
           "label": null,
           "labelExpr": "restartHint",
           "kind": "text",
@@ -309,7 +309,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:255",
+          "provenance": "WebSearchSettingsPage.swift:256",
           "anchor": "Label(restartHint, systemImage: \"arrow.clockwise\")",
           "extraction": "manual"
         },
@@ -324,7 +324,7 @@
           "destination": null,
           "writes": true,
           "condition": "model.isStarted",
-          "provenance": "WebSearchSettingsPage.swift:259",
+          "provenance": "WebSearchSettingsPage.swift:260",
           "anchor": "Button(\"停止本地引擎\") { Task { await model.stop() } }",
           "extraction": "syntax"
         },
@@ -339,12 +339,12 @@
           "destination": null,
           "writes": true,
           "condition": "!(model.isStarted)",
-          "provenance": "WebSearchSettingsPage.swift:262",
+          "provenance": "WebSearchSettingsPage.swift:263",
           "anchor": "Button(\"启动本地引擎\") { Task { await model.start() } }",
           "extraction": "syntax"
         }
       ],
-      "provenance": "WebSearchSettingsPage.swift:254",
+      "provenance": "WebSearchSettingsPage.swift:255",
       "anchor": "Section(\"什么时候生效\") {",
       "extraction": "syntax"
     },
@@ -359,7 +359,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-273",
+          "id": "text-274",
           "label": null,
           "labelExpr": "warning",
           "kind": "text",
@@ -369,7 +369,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:273",
+          "provenance": "WebSearchSettingsPage.swift:274",
           "anchor": "Label(warning, systemImage: \"exclamationmark.triangle\")",
           "extraction": "manual"
         },
@@ -384,12 +384,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "WebSearchSettingsPage.swift:276",
+          "provenance": "WebSearchSettingsPage.swift:277",
           "anchor": "Text(\"重启本地引擎之后这行提示会自己消失。\")",
           "extraction": "syntax"
         }
       ],
-      "provenance": "WebSearchSettingsPage.swift:280",
+      "provenance": "WebSearchSettingsPage.swift:281",
       "anchor": "Text(\"需要处理\")",
       "extraction": "syntax",
       "hasHeader": true
@@ -397,7 +397,7 @@
   ],
   "actions": [
     {
-      "id": "button-82",
+      "id": "button-83",
       "label": null,
       "labelExpr": "modeTitle(value)",
       "kind": "button",
@@ -406,13 +406,13 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "WebSearchSettingsPage.swift:82",
+      "provenance": "WebSearchSettingsPage.swift:83",
       "anchor": "Button {",
       "extraction": "manual",
       "labelAlternatives": []
     },
     {
-      "id": "button-209",
+      "id": "button-210",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -421,7 +421,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "WebSearchSettingsPage.swift:209",
+      "provenance": "WebSearchSettingsPage.swift:210",
       "anchor": "Button {",
       "extraction": "manual",
       "labelAlternatives": []
@@ -436,7 +436,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "WebSearchSettingsPage.swift:231",
+      "provenance": "WebSearchSettingsPage.swift:232",
       "anchor": "Text(\"清除密钥\")",
       "extraction": "syntax",
       "labelAlternatives": [],
@@ -452,7 +452,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "WebSearchSettingsPage.swift:246",
+      "provenance": "WebSearchSettingsPage.swift:247",
       "anchor": "Text(\"删除这个搜索服务\")",
       "extraction": "syntax",
       "labelAlternatives": [],
@@ -468,7 +468,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "WebSearchSettingsPage.swift:259",
+      "provenance": "WebSearchSettingsPage.swift:260",
       "anchor": "Button(\"停止本地引擎\") { Task { await model.stop() } }",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -483,7 +483,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "WebSearchSettingsPage.swift:262",
+      "provenance": "WebSearchSettingsPage.swift:263",
       "anchor": "Button(\"启动本地引擎\") { Task { await model.start() } }",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -587,13 +587,13 @@
         {
           "renders": "还没有设置模型服务。要么先去「模型服务」配一个,要么在这一页自己填。",
           "when": null,
-          "provenance": "WebSearchSettingsPage.swift:290",
+          "provenance": "WebSearchSettingsPage.swift:291",
           "anchor": "return \"还没有设置模型服务。要么先去「模型服务」配一个,要么在这一页自己填。\""
         }
       ],
       "data": [
         {
-          "renders": "用哪一份搜索 | 地址 | 密钥状态 | untitled section at 242 | 什么时候生效 | 需要处理",
+          "renders": "用哪一份搜索 | 地址 | 密钥状态 | untitled section at 243 | 什么时候生效 | 需要处理",
           "when": null,
           "provenance": "WebSearchSettingsPage.swift:13",
           "anchor": "struct WebSearchSettingsPage: View {",
@@ -606,13 +606,13 @@
         {
           "renders": "ProgressView",
           "when": "saving",
-          "provenance": "WebSearchSettingsPage.swift:158",
+          "provenance": "WebSearchSettingsPage.swift:159",
           "anchor": "ProgressView().controlSize(.small)"
         },
         {
           "renders": "ProgressView",
           "when": "saving, feedbackRow == .key",
-          "provenance": "WebSearchSettingsPage.swift:215",
+          "provenance": "WebSearchSettingsPage.swift:216",
           "anchor": "ProgressView().controlSize(.small)"
         }
       ]

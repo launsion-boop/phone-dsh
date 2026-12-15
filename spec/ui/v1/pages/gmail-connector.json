@@ -7,14 +7,14 @@
   "sectionNote": null,
   "title": {
     "text": "Gmail",
-    "provenance": "GmailConnectorPage.swift:233",
+    "provenance": "GmailConnectorPage.swift:240",
     "anchor": ".navigationTitle(\"Gmail\")"
   },
   "source": {
     "file": "GmailConnectorPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/GmailConnectorPage.swift",
-    "lines": 396,
-    "structLine": 205,
+    "lines": 405,
+    "structLine": 212,
     "renderedFrom": [
       "body",
       "accountSection",
@@ -29,7 +29,7 @@
   },
   "sections": [
     {
-      "id": "section-213",
+      "id": "section-220",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -49,28 +49,28 @@
           "destination": "MailConnectorPage",
           "writes": false,
           "condition": null,
-          "provenance": "GmailConnectorPage.swift:217",
+          "provenance": "GmailConnectorPage.swift:224",
           "anchor": "Label(NativeText(\"让 DSH 读写 Gmail\", \"Let DSH read and send Gmail\"), systemImage: ",
           "extraction": "syntax"
         }
       ],
-      "provenance": "GmailConnectorPage.swift:213",
+      "provenance": "GmailConnectorPage.swift:220",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "让 DSH 读写 Gmail",
-        "provenance": "GmailConnectorPage.swift:217"
+        "provenance": "GmailConnectorPage.swift:224"
       },
       "footer": {
         "text": "用应用专用密码连接后，对话里的 DSH 可以搜索、阅读和发送邮件，发信前会请你确认。",
         "labelExpr": null,
-        "provenance": "GmailConnectorPage.swift:220",
+        "provenance": "GmailConnectorPage.swift:227",
         "anchor": "Text(NativeText(\"用应用专用密码连接后，对话里的 DSH 可以搜索、阅读和发送邮件，发信前会请你确认。\","
       }
     },
     {
-      "id": "section-224",
+      "id": "section-231",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -80,7 +80,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-225",
+          "id": "text-232",
           "label": null,
           "labelExpr": "verbatim: notice",
           "kind": "text",
@@ -90,18 +90,18 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "GmailConnectorPage.swift:225",
+          "provenance": "GmailConnectorPage.swift:232",
           "anchor": "Text(verbatim: notice).foregroundStyle(.secondary)",
           "extraction": "manual"
         }
       ],
-      "provenance": "GmailConnectorPage.swift:224",
+      "provenance": "GmailConnectorPage.swift:231",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "verbatim: notice",
-        "provenance": "GmailConnectorPage.swift:225"
+        "provenance": "GmailConnectorPage.swift:232"
       }
     },
     {
@@ -114,14 +114,14 @@
       "condition": null,
       "collection": null,
       "rows": [],
-      "provenance": "GmailConnectorPage.swift:272",
+      "provenance": "GmailConnectorPage.swift:280",
       "anchor": "Text(NativeText(\"Google 账号\", \"Google account\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "此连接只用于在手机上搜索和阅读邮件。",
         "labelExpr": null,
-        "provenance": "GmailConnectorPage.swift:274",
+        "provenance": "GmailConnectorPage.swift:282",
         "anchor": "Text(NativeText(\"此连接只用于在手机上搜索和阅读邮件。\", \"This connection lets you search and read "
       }
     },
@@ -146,7 +146,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "GmailConnectorPage.swift:282",
+          "provenance": "GmailConnectorPage.swift:290",
           "anchor": "TextField(NativeText(\"发件人、主题或关键词\", \"Sender, subject or keyword\"), text: $model.q",
           "extraction": "syntax"
         },
@@ -161,12 +161,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "GmailConnectorPage.swift:287",
+          "provenance": "GmailConnectorPage.swift:295",
           "anchor": "Button(NativeText(\"搜索\", \"Search\")) {",
           "extraction": "syntax"
         },
         {
-          "id": "action-293",
+          "id": "action-301",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -176,13 +176,13 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "GmailConnectorPage.swift:293",
+          "provenance": "GmailConnectorPage.swift:301",
           "anchor": "Button { selected = message } label: {",
           "extraction": "manual",
           "collection": "mailbox.messages"
         },
         {
-          "id": "loading-307",
+          "id": "loading-315",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -192,7 +192,7 @@
           "destination": null,
           "writes": false,
           "condition": "mailbox.loading",
-          "provenance": "GmailConnectorPage.swift:307",
+          "provenance": "GmailConnectorPage.swift:315",
           "anchor": "ProgressView()",
           "extraction": "manual"
         },
@@ -207,7 +207,7 @@
           "destination": null,
           "writes": false,
           "condition": "mailbox.messages.isEmpty, mailbox.notice == nil",
-          "provenance": "GmailConnectorPage.swift:310",
+          "provenance": "GmailConnectorPage.swift:318",
           "anchor": "Text(NativeText(\"没有找到邮件。\", \"No messages found.\")).foregroundStyle(.secondary)",
           "extraction": "syntax"
         },
@@ -222,12 +222,12 @@
           "destination": null,
           "writes": true,
           "condition": "mailbox.nextPage != nil",
-          "provenance": "GmailConnectorPage.swift:313",
+          "provenance": "GmailConnectorPage.swift:321",
           "anchor": "Button(NativeText(\"加载更多\", \"Load more\")) {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "GmailConnectorPage.swift:319",
+      "provenance": "GmailConnectorPage.swift:327",
       "anchor": "Text(NativeText(\"邮件\", \"Mail\"))",
       "extraction": "syntax",
       "hasHeader": true
@@ -244,7 +244,7 @@
       "writes": false,
       "destination": "MailConnectorPage",
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:217",
+      "provenance": "GmailConnectorPage.swift:224",
       "anchor": "Label(NativeText(\"让 DSH 读写 Gmail\", \"Let DSH read and send Gmail\"), systemImage: ",
       "extraction": "syntax"
     },
@@ -258,13 +258,13 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:287",
+      "provenance": "GmailConnectorPage.swift:295",
       "anchor": "Button(NativeText(\"搜索\", \"Search\")) {",
       "extraction": "syntax",
       "labelAlternatives": []
     },
     {
-      "id": "button-293",
+      "id": "button-301",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -273,11 +273,11 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:293",
+      "provenance": "GmailConnectorPage.swift:301",
       "anchor": "Button { selected = message } label: {",
       "extraction": "manual",
       "labelAlternatives": [],
-      "presents": "sheet-236"
+      "presents": "sheet-243"
     },
     {
       "id": "加载更多",
@@ -289,7 +289,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:313",
+      "provenance": "GmailConnectorPage.swift:321",
       "anchor": "Button(NativeText(\"加载更多\", \"Load more\")) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -304,7 +304,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:242",
+      "provenance": "GmailConnectorPage.swift:249",
       "anchor": "Button(NativeText(\"断开连接\", \"Disconnect\"), role: .destructive) {",
       "extraction": "syntax"
     },
@@ -318,7 +318,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:245",
+      "provenance": "GmailConnectorPage.swift:252",
       "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {}",
       "extraction": "syntax"
     },
@@ -332,7 +332,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:258",
+      "provenance": "GmailConnectorPage.swift:266",
       "anchor": "Label(NativeText(\"连接 Google 账号\", \"Connect Google account\"), systemImage: \"person",
       "extraction": "syntax"
     },
@@ -346,10 +346,10 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:267",
+      "provenance": "GmailConnectorPage.swift:275",
       "anchor": "Button(NativeText(\"断开连接\", \"Disconnect\"), role: .destructive) {",
       "extraction": "syntax",
-      "presents": "alert-241"
+      "presents": "alert-248"
     },
     {
       "id": "重试",
@@ -361,10 +361,10 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:365",
+      "provenance": "GmailConnectorPage.swift:373",
       "anchor": "Button(NativeText(\"重试\", \"Retry\")) { attempt += 1 }",
       "extraction": "syntax",
-      "presentedBy": "sheet-236"
+      "presentedBy": "sheet-243"
     },
     {
       "id": "完成",
@@ -376,15 +376,15 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "GmailConnectorPage.swift:379",
+      "provenance": "GmailConnectorPage.swift:387",
       "anchor": ".accessibilityLabel(NativeText(\"完成\", \"Done\"))",
       "extraction": "syntax",
-      "presentedBy": "sheet-236"
+      "presentedBy": "sheet-243"
     }
   ],
   "presentations": [
     {
-      "id": "sheet-236",
+      "id": "sheet-243",
       "kind": "sheet",
       "title": null,
       "destination": "GmailMessagePage",
@@ -392,15 +392,15 @@
         "selected"
       ],
       "span": [
-        236,
-        240
+        243,
+        247
       ],
-      "provenance": "GmailConnectorPage.swift:236",
+      "provenance": "GmailConnectorPage.swift:243",
       "anchor": ".sheet(item: $selected) { summary in",
       "triggered": true
     },
     {
-      "id": "alert-241",
+      "id": "alert-248",
       "kind": "alert",
       "title": "断开 Gmail？",
       "destination": null,
@@ -408,10 +408,10 @@
         "confirmDisconnect"
       ],
       "span": [
-        241,
-        246
+        248,
+        253
       ],
-      "provenance": "GmailConnectorPage.swift:241",
+      "provenance": "GmailConnectorPage.swift:248",
       "anchor": ".alert(NativeText(\"断开 Gmail？\", \"Disconnect Gmail?\"), isPresented: $confirmDiscon",
       "triggered": true
     }
@@ -424,21 +424,21 @@
         {
           "renders": "当前版本未配置 Gmail 登录",
           "when": null,
-          "provenance": "GmailConnectorPage.swift:253",
+          "provenance": "GmailConnectorPage.swift:261",
           "anchor": "Label(NativeText(\"当前版本未配置 Gmail 登录\", \"Gmail sign-in is not configured in this bu"
         },
         {
           "renders": "没有找到邮件。",
           "when": "mailbox.messages.isEmpty, mailbox.notice == nil",
-          "provenance": "GmailConnectorPage.swift:310",
+          "provenance": "GmailConnectorPage.swift:318",
           "anchor": "Text(NativeText(\"没有找到邮件。\", \"No messages found.\")).foregroundStyle(.secondary)"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 213 | untitled section at 224 | Google 账号 | 邮件",
+          "renders": "untitled section at 220 | untitled section at 231 | Google 账号 | 邮件",
           "when": null,
-          "provenance": "GmailConnectorPage.swift:205",
+          "provenance": "GmailConnectorPage.swift:212",
           "anchor": "struct GmailConnectorPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -449,31 +449,31 @@
         {
           "renders": "正在连接 Gmail…",
           "when": null,
-          "provenance": "GmailConnectorPage.swift:261",
+          "provenance": "GmailConnectorPage.swift:269",
           "anchor": "ProgressView(NativeText(\"正在连接 Gmail…\", \"Connecting to Gmail…\"))"
         },
         {
           "renders": "正在断开 Gmail…",
           "when": null,
-          "provenance": "GmailConnectorPage.swift:263",
+          "provenance": "GmailConnectorPage.swift:271",
           "anchor": "ProgressView(NativeText(\"正在断开 Gmail…\", \"Disconnecting Gmail…\"))"
         },
         {
           "renders": "ProgressView",
           "when": null,
-          "provenance": "GmailConnectorPage.swift:261",
+          "provenance": "GmailConnectorPage.swift:269",
           "anchor": "ProgressView(NativeText(\"正在连接 Gmail…\", \"Connecting to Gmail…\"))"
         },
         {
           "renders": "ProgressView",
           "when": null,
-          "provenance": "GmailConnectorPage.swift:263",
+          "provenance": "GmailConnectorPage.swift:271",
           "anchor": "ProgressView(NativeText(\"正在断开 Gmail…\", \"Disconnecting Gmail…\"))"
         },
         {
           "renders": "ProgressView",
           "when": "mailbox.loading",
-          "provenance": "GmailConnectorPage.swift:307",
+          "provenance": "GmailConnectorPage.swift:315",
           "anchor": "ProgressView()"
         }
       ]
@@ -493,11 +493,11 @@
   "subpages": [
     {
       "name": "GmailMessagePage",
-      "line": 324,
+      "line": 332,
       "private": true,
       "embedded": false,
       "sections": [],
-      "provenance": "GmailConnectorPage.swift:324"
+      "provenance": "GmailConnectorPage.swift:332"
     }
   ],
   "unreachable": [],
@@ -508,7 +508,7 @@
     "regionsExtracted": 0,
     "sectionsExtracted": 4,
     "warnings": [
-      "unsupported control flow at GmailConnectorPage.swift:251: switch mailbox.account { case .unconfigured: Label(NativeTex"
+      "unsupported control flow at GmailConnectorPage.swift:259: switch mailbox.account { case .unconfigured: Label(NativeTex"
     ]
   }
 }

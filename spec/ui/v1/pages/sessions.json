@@ -9,7 +9,7 @@
   "source": {
     "file": "SessionsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SessionsPage.swift",
-    "lines": 751,
+    "lines": 771,
     "structLine": 83,
     "renderedFrom": [
       "body",
@@ -654,7 +654,7 @@
       "extraction": "syntax"
     },
     {
-      "id": "button-451",
+      "id": "button-452",
       "label": null,
       "labelExpr": "displayWorkspaceTitle(workspace)",
       "kind": "button",
@@ -663,7 +663,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:451",
+      "provenance": "SessionsPage.swift:452",
       "anchor": "Button { toggleWorkspace(workspace.id) } label: {",
       "extraction": "manual"
     },
@@ -677,7 +677,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:478",
+      "provenance": "SessionsPage.swift:479",
       "anchor": "Button(\"在这里新建会话\") { createSession(in: workspace) }",
       "extraction": "syntax"
     },
@@ -691,7 +691,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:479",
+      "provenance": "SessionsPage.swift:480",
       "anchor": "Button(\"重命名\") { renameWorkspaceTarget = workspace; renameText = workspace.title ",
       "extraction": "syntax"
     },
@@ -705,12 +705,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:481",
+      "provenance": "SessionsPage.swift:482",
       "anchor": "Button(\"删除工作文件夹\", role: .destructive) { deleteWorkspaceTarget = workspace }",
       "extraction": "syntax"
     },
     {
-      "id": "button-578",
+      "id": "button-579",
       "label": null,
       "labelExpr": "displaySessionTitle(session)",
       "kind": "button",
@@ -719,7 +719,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:578",
+      "provenance": "SessionsPage.swift:579",
       "anchor": "Button { open(session) } label: {",
       "extraction": "manual"
     },
@@ -733,7 +733,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:619",
+      "provenance": "SessionsPage.swift:620",
       "anchor": "Button(\"重命名会话\") { renameSessionTarget = session; renameText = session.title }",
       "extraction": "syntax"
     },
@@ -747,7 +747,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:621",
+      "provenance": "SessionsPage.swift:622",
       "anchor": "Button(\"归档会话\") { archiveSession(session) }",
       "extraction": "syntax"
     },
@@ -761,7 +761,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:640",
+      "provenance": "SessionsPage.swift:641",
       "anchor": "Button(\"恢复\") { Task { await management.unarchive(session) } }",
       "extraction": "syntax"
     },
@@ -775,7 +775,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:492",
+      "provenance": "SessionsPage.swift:493",
       "anchor": ".accessibilityLabel(\"\\(displayWorkspaceTitle(workspace)) 的选项\")",
       "extraction": "syntax",
       "dynamicLabel": true
@@ -790,11 +790,11 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:708",
+      "provenance": "SessionsPage.swift:727",
       "anchor": "Button(\"编辑\") { editingItem = item; replacement = item.text }",
       "extraction": "syntax",
       "labelAlternatives": [],
-      "presents": "sheet-727",
+      "presents": "sheet-746",
       "presentedBy": "navigationDestination-384"
     },
     {
@@ -807,7 +807,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:710",
+      "provenance": "SessionsPage.swift:729",
       "anchor": "Button(\"设为当前引导\") { Task { await management.updateQueue(item, action: \"steer\") } ",
       "extraction": "syntax",
       "labelAlternatives": [],
@@ -823,14 +823,14 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:712",
+      "provenance": "SessionsPage.swift:731",
       "anchor": "Button(\"移除\", role: .destructive) { Task { await management.updateQueue(item, act",
       "extraction": "syntax",
       "labelAlternatives": [],
       "presentedBy": "navigationDestination-384"
     },
     {
-      "id": "gesture-725",
+      "id": "gesture-744",
       "label": null,
       "labelExpr": null,
       "kind": "gesture",
@@ -839,7 +839,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:725",
+      "provenance": "SessionsPage.swift:744",
       "anchor": ".refreshable { await management.refreshQueue(for: session.id) }",
       "extraction": "syntax",
       "presentedBy": "navigationDestination-384"
@@ -854,7 +854,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:737",
+      "provenance": "SessionsPage.swift:756",
       "anchor": ".accessibilityLabel(\"取消\")",
       "extraction": "syntax",
       "presentedBy": "navigationDestination-384"
@@ -869,7 +869,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionsPage.swift:745",
+      "provenance": "SessionsPage.swift:764",
       "anchor": ".accessibilityLabel(\"保存\")",
       "extraction": "syntax",
       "presentedBy": "navigationDestination-384"
@@ -1072,20 +1072,20 @@
   "subpages": [
     {
       "name": "SessionQueuePage",
-      "line": 689,
+      "line": 708,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "next-turn",
-          "provenance": "SessionsPage.swift:704"
+          "provenance": "SessionsPage.swift:723"
         },
         {
           "title": "错误",
-          "provenance": "SessionsPage.swift:719"
+          "provenance": "SessionsPage.swift:738"
         }
       ],
-      "provenance": "SessionsPage.swift:689"
+      "provenance": "SessionsPage.swift:708"
     }
   ],
   "unreachable": [],

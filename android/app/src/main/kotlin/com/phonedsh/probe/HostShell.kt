@@ -1991,7 +1991,7 @@ internal fun HostShell(
                         },
                         gesturesEnabled = isAtChatRoot && !showBotPlaceholder && !botAppearanceOpen,
                         snapHidden = !isAtChatRoot,
-                        bottomBar = if (showBotTab) {
+                        bottomBar = if (showBotTab && com.phonedsh.ui.nav.ProductSurface.SHOWS_DSH_WORKSPACE) {
                             {
                                 com.phonedsh.ui.nav.WorkspaceModeBottomBar(
                                     currentIsBot = nav.selectedTab == HomeTab.BOT,

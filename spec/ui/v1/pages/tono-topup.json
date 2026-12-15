@@ -1,0 +1,240 @@
+{
+  "schema": "pdsh.ui.page-structure/1",
+  "page": "TonoTopupPage",
+  "pageId": "tono-topup",
+  "structure": "swiftui-view",
+  "sectionModel": "regions",
+  "sectionNote": null,
+  "title": {
+    "text": "充值",
+    "provenance": "TonoTopupPage.swift:82",
+    "anchor": ".navigationTitle(\"充值\")"
+  },
+  "source": {
+    "file": "TonoTopupPage.swift",
+    "path": "examples/probe-app/PhoneDSHProbe/TonoTopupPage.swift",
+    "lines": 568,
+    "structLine": 18,
+    "renderedFrom": [
+      "body",
+      "sections",
+      "resultBanner",
+      "copyRow",
+      "loadingCard",
+      "previewSection",
+      "packageSection",
+      "emptyCard",
+      "packageCard",
+      "purchaseBar",
+      "pageBody",
+      "balanceStrip",
+      "supportCard"
+    ],
+    "sectionOrder": "declaration order inside the page struct"
+  },
+  "android": {
+    "screen": "TonoTopupPage",
+    "file": null,
+    "match": "missing"
+  },
+  "sections": [
+    {
+      "id": "tier-price",
+      "kind": "region",
+      "title": "¥\\(tier.price)",
+      "titleTemplate": null,
+      "titleSource": "header-text",
+      "condition": null,
+      "collection": null,
+      "rows": [],
+      "provenance": "TonoTopupPage.swift:406",
+      "anchor": "Text(\"¥\\(tier.price)\")",
+      "extraction": "syntax",
+      "note": "header Text only; its rows are the following siblings in the same stack"
+    }
+  ],
+  "actions": [
+    {
+      "id": "gesture-374",
+      "label": null,
+      "labelExpr": null,
+      "kind": "gesture",
+      "trigger": "tap",
+      "semantic": null,
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoTopupPage.swift:374",
+      "anchor": ".onTapGesture { Task { await recoverUnfinished() } }",
+      "extraction": "syntax"
+    },
+    {
+      "id": "button-156",
+      "label": null,
+      "labelExpr": "creditText ?? product.displayName",
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ selectedProductID = product.id",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoTopupPage.swift:156",
+      "anchor": "return Button {",
+      "extraction": "manual"
+    },
+    {
+      "id": "重新读取",
+      "label": "重新读取",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ DebugTelemetry.action(\"tono_topup\", \"reload_empty\") Task { await iap.loadProducts() preselectFirstProduct() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoTopupPage.swift:235",
+      "anchor": "Button(\"重新读取\") {",
+      "extraction": "syntax"
+    },
+    {
+      "id": "tier-price",
+      "label": "¥{tier.price}",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ previewSelection = tier.id previewState = .idle",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoTopupPage.swift:406",
+      "anchor": "Text(\"¥\\(tier.price)\")",
+      "extraction": "syntax",
+      "dynamicLabel": true
+    },
+    {
+      "id": "button-426",
+      "label": null,
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ previewAttempt += 1",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoTopupPage.swift:426",
+      "anchor": "Button {",
+      "extraction": "manual"
+    },
+    {
+      "id": "button-479",
+      "label": null,
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ guard let product = selectedProduct else { return } Task { await iap.purchase(product) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoTopupPage.swift:479",
+      "anchor": "Button {",
+      "extraction": "manual"
+    }
+  ],
+  "presentations": [],
+  "states": {
+    "advisory": true,
+    "note": "advisory only: marker-based; row placeholders (未配置/未设置/—) are not page states, so the checker never compares this object",
+    "sites": {
+      "empty": [
+        {
+          "renders": "当前暂无可购买的档位",
+          "when": null,
+          "provenance": "TonoTopupPage.swift:228",
+          "anchor": "Text(\"当前暂无可购买的档位\")"
+        },
+        {
+          "renders": "没有发现未完成的订单。",
+          "when": "iap.banner == nil",
+          "provenance": "TonoTopupPage.swift:551",
+          "anchor": "recoveryNotice = \"没有发现未完成的订单。\""
+        }
+      ],
+      "data": [
+        {
+          "renders": "¥\\(tier.price)",
+          "when": null,
+          "provenance": "TonoTopupPage.swift:18",
+          "anchor": "struct TonoTopupPage: View {",
+          "note": "structural default: the sections above, when no condition overrides them"
+        }
+      ],
+      "failure": [],
+      "unknown": [
+        {
+          "renders": "当前剩余：— 积分",
+          "when": null,
+          "provenance": "TonoTopupPage.swift:130",
+          "anchor": "guard let wallet = credits.wallet else { return \"当前剩余：— 积分\" }"
+        }
+      ],
+      "loading": [
+        {
+          "renders": "正在读取充值商品…",
+          "when": null,
+          "provenance": "TonoTopupPage.swift:216",
+          "anchor": "Text(\"正在读取充值商品…\")"
+        },
+        {
+          "renders": "正在连接 App Store…",
+          "when": "previewState == .connecting || iap.purchasing",
+          "provenance": "TonoTopupPage.swift:432",
+          "anchor": "Text(\"正在连接 App Store…\")"
+        },
+        {
+          "renders": "正在处理购买…",
+          "when": "iap.purchasing",
+          "provenance": "TonoTopupPage.swift:486",
+          "anchor": "Text(\"正在处理购买…\")"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "recovering",
+          "provenance": "TonoTopupPage.swift:371",
+          "anchor": "if recovering { ProgressView().controlSize(.small) }"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "previewState == .connecting || iap.purchasing",
+          "provenance": "TonoTopupPage.swift:431",
+          "anchor": "ProgressView().controlSize(.small).tint(TonoWalletChrome.accentInk)"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "iap.purchasing",
+          "provenance": "TonoTopupPage.swift:485",
+          "anchor": "ProgressView().controlSize(.small).tint(TonoWalletChrome.accentInk)"
+        }
+      ]
+    },
+    "absent": [
+      "failure"
+    ],
+    "coverage": {
+      "empty": 2,
+      "data": 1,
+      "failure": 0,
+      "unknown": 1,
+      "loading": 6
+    }
+  },
+  "subpages": [],
+  "unreachable": [],
+  "extraction": {
+    "tool": "extract_ios_pages.py",
+    "mode": "syntax",
+    "sectionKeywordsInPage": 0,
+    "regionsExtracted": 1,
+    "sectionsExtracted": 1,
+    "warnings": []
+  }
+}

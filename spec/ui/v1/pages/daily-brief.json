@@ -13,7 +13,7 @@
   "source": {
     "file": "DailyBriefPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/DailyBriefPage.swift",
-    "lines": 248,
+    "lines": 250,
     "structLine": 8,
     "renderedFrom": [
       "body"
@@ -524,7 +524,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "DailyBriefPage.swift:220",
+      "provenance": "DailyBriefPage.swift:221",
       "anchor": ".accessibilityLabel(\"取消\")",
       "extraction": "syntax",
       "presentedBy": "sheet-153"
@@ -539,7 +539,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "DailyBriefPage.swift:243",
+      "provenance": "DailyBriefPage.swift:244",
       "anchor": ".accessibilityLabel(saving ? \"添加中\" : \"添加\")",
       "extraction": "syntax",
       "labelAlternatives": [

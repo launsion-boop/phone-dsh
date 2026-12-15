@@ -9,14 +9,13 @@
   "source": {
     "file": "SettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SettingsPage.swift",
-    "lines": 912,
-    "structLine": 84,
+    "lines": 991,
+    "structLine": 86,
     "renderedFrom": [
       "body",
       "planASections",
       "restartEngineButton",
       "restartEngineFooter",
-      "accountLink",
       "routeLink",
       "subpageDestination",
       "deepPage"
@@ -30,7 +29,7 @@
   },
   "sections": [
     {
-      "id": "section-250",
+      "id": "section-261",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -50,28 +49,28 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:395",
+          "provenance": "SettingsPage.swift:363",
           "anchor": "SettingsRowLabel(title: NativeText(\"重新启动引擎\", \"Restart engine\"), icon: \"arrow.clo",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:250",
+      "provenance": "SettingsPage.swift:261",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "重新启动引擎",
-        "provenance": "SettingsPage.swift:395"
+        "provenance": "SettingsPage.swift:363"
       },
       "footer": {
         "text": null,
         "labelExpr": null,
-        "provenance": "SettingsPage.swift:252",
+        "provenance": "SettingsPage.swift:263",
         "anchor": "} footer: {"
       }
     },
     {
-      "id": "section-258",
+      "id": "section-269",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -81,37 +80,38 @@
       "collection": null,
       "rows": [
         {
-          "id": "tono-账号",
-          "label": "Tono 账号",
-          "labelExpr": null,
-          "kind": "navigation",
+          "id": "custom-270",
+          "label": null,
+          "labelExpr": "MeAccountCard",
+          "kind": "custom",
           "value": null,
           "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
+          "clickable": false,
+          "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:367",
-          "anchor": "routeLink(NativeText(\"Tono 账号\", \"Tono account\"), icon: \"person.crop.circle\",",
-          "extraction": "syntax"
+          "provenance": "SettingsPage.swift:270",
+          "anchor": "MeAccountCard(account: account) { destination in",
+          "extraction": "manual",
+          "template": "MeAccountCard"
         }
       ],
-      "provenance": "SettingsPage.swift:258",
+      "provenance": "SettingsPage.swift:269",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
-        "kind": "first-clickable-row",
-        "label": "Tono 账号",
-        "provenance": "SettingsPage.swift:367"
+        "kind": "first-row-expression",
+        "labelExpr": "MeAccountCard",
+        "provenance": "SettingsPage.swift:270"
       }
     },
     {
-      "id": "模型与智能体",
-      "title": "模型与智能体",
+      "id": "section-285",
+      "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
-      "titleSource": "literal",
+      "titleSource": "absent",
       "condition": null,
       "collection": null,
       "rows": [
@@ -126,28 +126,28 @@
           "destination": "NavigationLink",
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:264",
+          "provenance": "SettingsPage.swift:286",
           "anchor": "routeLink(NativeText(\"模型服务\", \"Model providers\"), icon: \"cpu\", route: .modelProvi",
           "extraction": "syntax"
         },
         {
-          "id": "视觉模型",
-          "label": "视觉模型",
+          "id": "定时任务",
+          "label": "定时任务",
           "labelExpr": null,
-          "kind": "navigation",
+          "kind": "action",
           "value": null,
           "valueExpr": null,
           "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:266",
-          "anchor": "routeLink(NativeText(\"视觉模型\", \"Vision models\"), icon: \"eye\", route: .visionModels",
+          "destination": null,
+          "writes": true,
+          "condition": "ProductSurface.showsDSHWorkspace",
+          "provenance": "SettingsPage.swift:290",
+          "anchor": "SettingsRowLabel(title: NativeText(\"定时任务\", \"Scheduled tasks\"), icon: \"clock\",",
           "extraction": "syntax"
         },
         {
-          "id": "agent-预设",
-          "label": "Agent 预设",
+          "id": "手机权限",
+          "label": "手机权限",
           "labelExpr": null,
           "kind": "navigation",
           "value": null,
@@ -156,13 +156,13 @@
           "destination": "NavigationLink",
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:268",
-          "anchor": "routeLink(NativeText(\"Agent 预设\", \"Agent presets\"), icon: \"person.2\", route: .age",
+          "provenance": "SettingsPage.swift:295",
+          "anchor": "routeLink(NativeText(\"手机权限\", \"Phone permissions\"), icon: \"hand.raised\",",
           "extraction": "syntax"
         },
         {
-          "id": "插件与工具",
-          "label": "插件与工具",
+          "id": "设备",
+          "label": "设备",
           "labelExpr": null,
           "kind": "navigation",
           "value": null,
@@ -171,8 +171,8 @@
           "destination": "NavigationLink",
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:270",
-          "anchor": "routeLink(NativeText(\"插件与工具\", \"Plugins and tools\"), icon: \"puzzlepiece.extension",
+          "provenance": "SettingsPage.swift:298",
+          "anchor": "routeLink(NativeText(\"设备\", \"Devices\"), icon: \"dot.radiowaves.left.and.right\", ro",
           "extraction": "syntax"
         },
         {
@@ -186,98 +186,8 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:273",
+          "provenance": "SettingsPage.swift:301",
           "anchor": "SettingsRowLabel(title: NativeText(\"Agent 浏览器\", \"Agent Browser\"), icon: \"safari\"",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "SettingsPage.swift:263",
-      "anchor": "Section(NativeText(\"模型与智能体\", \"Models and agents\")) {",
-      "extraction": "syntax"
-    },
-    {
-      "id": "设备与连接",
-      "title": "设备与连接",
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "literal",
-      "condition": null,
-      "collection": null,
-      "rows": [
-        {
-          "id": "设备连接",
-          "label": "设备连接",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:281",
-          "anchor": "routeLink(NativeText(\"设备连接\", \"Devices\"), icon: \"dot.radiowaves.left.and.right\",",
-          "extraction": "syntax"
-        },
-        {
-          "id": "已连接的电脑",
-          "label": "已连接的电脑",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:284",
-          "anchor": "routeLink(NativeText(\"已连接的电脑\", \"Connected computer\"), icon: \"desktopcomputer\",",
-          "extraction": "syntax"
-        },
-        {
-          "id": "远程与扩展连接",
-          "label": "远程与扩展连接",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:287",
-          "anchor": "routeLink(NativeText(\"远程与扩展连接\", \"Remote and extensions\"), icon: \"link\",",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "SettingsPage.swift:280",
-      "anchor": "Section(NativeText(\"设备与连接\", \"Devices and connections\")) {",
-      "extraction": "syntax"
-    },
-    {
-      "id": "自动化与数据",
-      "title": "自动化与数据",
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "literal",
-      "condition": null,
-      "collection": null,
-      "rows": [
-        {
-          "id": "定时任务",
-          "label": "定时任务",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": null,
-          "provenance": "SettingsPage.swift:295",
-          "anchor": "SettingsRowLabel(title: NativeText(\"定时任务\", \"Scheduled tasks\"), icon: \"clock\",",
           "extraction": "syntax"
         },
         {
@@ -291,7 +201,7 @@
           "destination": "NavigationLink",
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:299",
+          "provenance": "SettingsPage.swift:305",
           "anchor": "routeLink(NativeText(\"会议录音与纪要\", \"Meeting recording\"), icon: \"waveform.and.mic\",",
           "extraction": "syntax"
         },
@@ -303,16 +213,16 @@
           "value": null,
           "valueExpr": null,
           "clickable": true,
-          "destination": "NavigationLink",
+          "destination": "WorkspaceFoldersPage",
           "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:302",
-          "anchor": "routeLink(NativeText(\"文件夹\", \"Folders\"), icon: \"folder\",",
+          "condition": "ProductSurface.showsDSHWorkspace",
+          "provenance": "SettingsPage.swift:310",
+          "anchor": "SettingsRowLabel(title: NativeText(\"文件夹\", \"Folders\"), icon: \"folder\",",
           "extraction": "syntax"
         },
         {
-          "id": "已归档会话",
-          "label": "已归档会话",
+          "id": "更多设置",
+          "label": "更多设置",
           "labelExpr": null,
           "kind": "navigation",
           "value": null,
@@ -321,179 +231,19 @@
           "destination": "NavigationLink",
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:306",
-          "anchor": "routeLink(NativeText(\"已归档会话\", \"Archived sessions\"), icon: \"archivebox\",",
+          "provenance": "SettingsPage.swift:315",
+          "anchor": "routeLink(NativeText(\"更多设置\", \"More settings\"), icon: \"ellipsis.circle\", route: .",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:293",
-      "anchor": "Section(NativeText(\"自动化与数据\", \"Automation and data\")) {",
-      "extraction": "syntax"
-    },
-    {
-      "id": "权限与安全",
-      "title": "权限与安全",
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "literal",
-      "condition": null,
-      "collection": null,
-      "rows": [
-        {
-          "id": "手机权限",
-          "label": "手机权限",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:314",
-          "anchor": "routeLink(NativeText(\"手机权限\", \"Phone permissions\"), icon: \"hand.raised\",",
-          "extraction": "syntax"
-        },
-        {
-          "id": "新会话默认权限",
-          "label": "新会话默认权限",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:317",
-          "anchor": "routeLink(NativeText(\"新会话默认权限\", \"Default permission\"), icon: \"lock.shield\",",
-          "extraction": "syntax"
-        },
-        {
-          "id": "网络访问",
-          "label": "网络访问",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:320",
-          "anchor": "routeLink(NativeText(\"网络访问\", \"Network access\"), icon: \"network\", route: .network",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "SettingsPage.swift:313",
-      "anchor": "Section(NativeText(\"权限与安全\", \"Permissions and security\")) {",
-      "extraction": "syntax"
-    },
-    {
-      "id": "通用与关于",
-      "title": "通用与关于",
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "literal",
-      "condition": null,
-      "collection": null,
-      "rows": [
-        {
-          "id": "通用与显示",
-          "label": "通用与显示",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:326",
-          "anchor": "routeLink(NativeText(\"通用与显示\", \"General and display\"), icon: \"gearshape\",",
-          "extraction": "syntax"
-        },
-        {
-          "id": "引擎与运行状态",
-          "label": "引擎与运行状态",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:329",
-          "anchor": "routeLink(NativeText(\"引擎与运行状态\", \"Engine and runtime\"), icon: \"bolt.horizontal\",",
-          "extraction": "syntax"
-        },
-        {
-          "id": "关于-xiaozhi-bot",
-          "label": "关于 XiaoZhi Bot",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:332",
-          "anchor": "routeLink(NativeText(\"关于 XiaoZhi Bot\", \"About XiaoZhi Bot\"), icon: \"info.circle\",",
-          "extraction": "syntax"
-        },
-        {
-          "id": "重新体验新手引导",
-          "label": "重新体验新手引导",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": null,
-          "provenance": "SettingsPage.swift:336",
-          "anchor": "SettingsRowLabel(title: NativeText(\"重新体验新手引导\", \"Replay onboarding\"),",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "SettingsPage.swift:325",
-      "anchor": "Section(NativeText(\"通用与关于\", \"General and about\")) {",
-      "extraction": "syntax"
-    },
-    {
-      "id": "开发者-仅-debug",
-      "title": "开发者（仅 DEBUG）",
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "literal",
-      "condition": null,
-      "collection": null,
-      "rows": [
-        {
-          "id": "板子与固件工具",
-          "label": "板子与固件工具",
-          "labelExpr": null,
-          "kind": "navigation",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": "NavigationLink",
-          "writes": false,
-          "condition": null,
-          "provenance": "SettingsPage.swift:345",
-          "anchor": "routeLink(NativeText(\"板子与固件工具\", \"Board and firmware tools\"), icon: \"hammer\",",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "SettingsPage.swift:344",
-      "anchor": "Section(NativeText(\"开发者（仅 DEBUG）\", \"Developer (DEBUG)\")) {",
-      "extraction": "syntax"
+      "provenance": "SettingsPage.swift:285",
+      "anchor": "Section {",
+      "extraction": "syntax",
+      "criterion": {
+        "kind": "first-clickable-row",
+        "label": "模型服务",
+        "provenance": "SettingsPage.swift:286"
+      }
     }
   ],
   "actions": [
@@ -507,24 +257,10 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:395",
+      "provenance": "SettingsPage.swift:363",
       "anchor": "SettingsRowLabel(title: NativeText(\"重新启动引擎\", \"Restart engine\"), icon: \"arrow.clo",
       "extraction": "syntax",
       "labelAlternatives": []
-    },
-    {
-      "id": "tono-账号",
-      "label": "Tono 账号",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:367",
-      "anchor": "routeLink(NativeText(\"Tono 账号\", \"Tono account\"), icon: \"person.crop.circle\",",
-      "extraction": "syntax"
     },
     {
       "id": "模型服务",
@@ -536,107 +272,8 @@
       "writes": false,
       "destination": "NavigationLink",
       "condition": null,
-      "provenance": "SettingsPage.swift:264",
+      "provenance": "SettingsPage.swift:286",
       "anchor": "routeLink(NativeText(\"模型服务\", \"Model providers\"), icon: \"cpu\", route: .modelProvi",
-      "extraction": "syntax"
-    },
-    {
-      "id": "视觉模型",
-      "label": "视觉模型",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:266",
-      "anchor": "routeLink(NativeText(\"视觉模型\", \"Vision models\"), icon: \"eye\", route: .visionModels",
-      "extraction": "syntax"
-    },
-    {
-      "id": "agent-预设",
-      "label": "Agent 预设",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:268",
-      "anchor": "routeLink(NativeText(\"Agent 预设\", \"Agent presets\"), icon: \"person.2\", route: .age",
-      "extraction": "syntax"
-    },
-    {
-      "id": "插件与工具",
-      "label": "插件与工具",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:270",
-      "anchor": "routeLink(NativeText(\"插件与工具\", \"Plugins and tools\"), icon: \"puzzlepiece.extension",
-      "extraction": "syntax"
-    },
-    {
-      "id": "agent-浏览器",
-      "label": "Agent 浏览器",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ AppBrowserController.shared.openBrowserUI()",
-      "writes": false,
-      "destination": null,
-      "condition": null,
-      "provenance": "SettingsPage.swift:273",
-      "anchor": "SettingsRowLabel(title: NativeText(\"Agent 浏览器\", \"Agent Browser\"), icon: \"safari\"",
-      "extraction": "syntax",
-      "labelAlternatives": []
-    },
-    {
-      "id": "设备连接",
-      "label": "设备连接",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:281",
-      "anchor": "routeLink(NativeText(\"设备连接\", \"Devices\"), icon: \"dot.radiowaves.left.and.right\",",
-      "extraction": "syntax"
-    },
-    {
-      "id": "已连接的电脑",
-      "label": "已连接的电脑",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:284",
-      "anchor": "routeLink(NativeText(\"已连接的电脑\", \"Connected computer\"), icon: \"desktopcomputer\",",
-      "extraction": "syntax"
-    },
-    {
-      "id": "远程与扩展连接",
-      "label": "远程与扩展连接",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:287",
-      "anchor": "routeLink(NativeText(\"远程与扩展连接\", \"Remote and extensions\"), icon: \"link\",",
       "extraction": "syntax"
     },
     {
@@ -649,53 +286,11 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:295",
+      "provenance": "SettingsPage.swift:290",
       "anchor": "SettingsRowLabel(title: NativeText(\"定时任务\", \"Scheduled tasks\"), icon: \"clock\",",
       "extraction": "syntax",
       "labelAlternatives": [],
-      "presents": "sheet-212"
-    },
-    {
-      "id": "会议录音与纪要",
-      "label": "会议录音与纪要",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:299",
-      "anchor": "routeLink(NativeText(\"会议录音与纪要\", \"Meeting recording\"), icon: \"waveform.and.mic\",",
-      "extraction": "syntax"
-    },
-    {
-      "id": "文件夹",
-      "label": "文件夹",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:302",
-      "anchor": "routeLink(NativeText(\"文件夹\", \"Folders\"), icon: \"folder\",",
-      "extraction": "syntax"
-    },
-    {
-      "id": "已归档会话",
-      "label": "已归档会话",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:306",
-      "anchor": "routeLink(NativeText(\"已归档会话\", \"Archived sessions\"), icon: \"archivebox\",",
-      "extraction": "syntax"
+      "presents": "sheet-218"
     },
     {
       "id": "手机权限",
@@ -707,13 +302,13 @@
       "writes": false,
       "destination": "NavigationLink",
       "condition": null,
-      "provenance": "SettingsPage.swift:314",
+      "provenance": "SettingsPage.swift:295",
       "anchor": "routeLink(NativeText(\"手机权限\", \"Phone permissions\"), icon: \"hand.raised\",",
       "extraction": "syntax"
     },
     {
-      "id": "新会话默认权限",
-      "label": "新会话默认权限",
+      "id": "设备",
+      "label": "设备",
       "labelExpr": null,
       "kind": "navigation",
       "trigger": "tap",
@@ -721,84 +316,28 @@
       "writes": false,
       "destination": "NavigationLink",
       "condition": null,
-      "provenance": "SettingsPage.swift:317",
-      "anchor": "routeLink(NativeText(\"新会话默认权限\", \"Default permission\"), icon: \"lock.shield\",",
+      "provenance": "SettingsPage.swift:298",
+      "anchor": "routeLink(NativeText(\"设备\", \"Devices\"), icon: \"dot.radiowaves.left.and.right\", ro",
       "extraction": "syntax"
     },
     {
-      "id": "网络访问",
-      "label": "网络访问",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:320",
-      "anchor": "routeLink(NativeText(\"网络访问\", \"Network access\"), icon: \"network\", route: .network",
-      "extraction": "syntax"
-    },
-    {
-      "id": "通用与显示",
-      "label": "通用与显示",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:326",
-      "anchor": "routeLink(NativeText(\"通用与显示\", \"General and display\"), icon: \"gearshape\",",
-      "extraction": "syntax"
-    },
-    {
-      "id": "引擎与运行状态",
-      "label": "引擎与运行状态",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:329",
-      "anchor": "routeLink(NativeText(\"引擎与运行状态\", \"Engine and runtime\"), icon: \"bolt.horizontal\",",
-      "extraction": "syntax"
-    },
-    {
-      "id": "关于-xiaozhi-bot",
-      "label": "关于 XiaoZhi Bot",
-      "labelExpr": null,
-      "kind": "navigation",
-      "trigger": "tap",
-      "semantic": "navigate:NavigationLink",
-      "writes": false,
-      "destination": "NavigationLink",
-      "condition": null,
-      "provenance": "SettingsPage.swift:332",
-      "anchor": "routeLink(NativeText(\"关于 XiaoZhi Bot\", \"About XiaoZhi Bot\"), icon: \"info.circle\",",
-      "extraction": "syntax"
-    },
-    {
-      "id": "重新体验新手引导",
-      "label": "重新体验新手引导",
+      "id": "agent-浏览器",
+      "label": "Agent 浏览器",
       "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
-      "semantic": "{ showReplayOnboarding = true",
-      "writes": true,
+      "semantic": "{ AppBrowserController.shared.openBrowserUI()",
+      "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:336",
-      "anchor": "SettingsRowLabel(title: NativeText(\"重新体验新手引导\", \"Replay onboarding\"),",
+      "provenance": "SettingsPage.swift:301",
+      "anchor": "SettingsRowLabel(title: NativeText(\"Agent 浏览器\", \"Agent Browser\"), icon: \"safari\"",
       "extraction": "syntax",
       "labelAlternatives": []
     },
     {
-      "id": "板子与固件工具",
-      "label": "板子与固件工具",
+      "id": "会议录音与纪要",
+      "label": "会议录音与纪要",
       "labelExpr": null,
       "kind": "navigation",
       "trigger": "tap",
@@ -806,8 +345,36 @@
       "writes": false,
       "destination": "NavigationLink",
       "condition": null,
-      "provenance": "SettingsPage.swift:345",
-      "anchor": "routeLink(NativeText(\"板子与固件工具\", \"Board and firmware tools\"), icon: \"hammer\",",
+      "provenance": "SettingsPage.swift:305",
+      "anchor": "routeLink(NativeText(\"会议录音与纪要\", \"Meeting recording\"), icon: \"waveform.and.mic\",",
+      "extraction": "syntax"
+    },
+    {
+      "id": "文件夹",
+      "label": "文件夹",
+      "labelExpr": null,
+      "kind": "navigation",
+      "trigger": "tap",
+      "semantic": "navigate:WorkspaceFoldersPage",
+      "writes": false,
+      "destination": "WorkspaceFoldersPage",
+      "condition": null,
+      "provenance": "SettingsPage.swift:310",
+      "anchor": "SettingsRowLabel(title: NativeText(\"文件夹\", \"Folders\"), icon: \"folder\",",
+      "extraction": "syntax"
+    },
+    {
+      "id": "更多设置",
+      "label": "更多设置",
+      "labelExpr": null,
+      "kind": "navigation",
+      "trigger": "tap",
+      "semantic": "navigate:NavigationLink",
+      "writes": false,
+      "destination": "NavigationLink",
+      "condition": null,
+      "provenance": "SettingsPage.swift:315",
+      "anchor": "routeLink(NativeText(\"更多设置\", \"More settings\"), icon: \"ellipsis.circle\", route: .",
       "extraction": "syntax"
     },
     {
@@ -820,7 +387,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:207",
+      "provenance": "SettingsPage.swift:213",
       "anchor": ".accessibilityLabel(NativeText(\"完成\", \"Done\"))",
       "extraction": "syntax"
     },
@@ -834,7 +401,7 @@
       "writes": false,
       "destination": "TonoLinkUSBOTAPage",
       "condition": null,
-      "provenance": "SettingsPage.swift:693",
+      "provenance": "SettingsPage.swift:766",
       "anchor": "SettingsRowLabel(title: NativeText(\"板子固件（USB）\", \"Board firmware (USB)\"),",
       "extraction": "syntax",
       "subpage": "DeveloperFirmwareSettingsPage"
@@ -849,7 +416,7 @@
       "writes": false,
       "destination": "FirmwareBuilderPage",
       "condition": null,
-      "provenance": "SettingsPage.swift:697",
+      "provenance": "SettingsPage.swift:770",
       "anchor": "SettingsRowLabel(title: NativeText(\"固件构建\", \"Firmware builder\"),",
       "extraction": "syntax",
       "subpage": "DeveloperFirmwareSettingsPage"
@@ -857,7 +424,7 @@
   ],
   "presentations": [
     {
-      "id": "sheet-212",
+      "id": "sheet-218",
       "kind": "sheet",
       "title": null,
       "destination": "NativeAutomationPage",
@@ -865,31 +432,31 @@
         "showSchedules"
       ],
       "span": [
-        212,
-        215
+        218,
+        221
       ],
-      "provenance": "SettingsPage.swift:212",
+      "provenance": "SettingsPage.swift:218",
       "anchor": ".sheet(isPresented: $showSchedules) {",
       "triggered": true
     },
     {
-      "id": "navigationDestination-219",
+      "id": "navigationDestination-225",
       "kind": "navigationDestination",
       "title": null,
       "destination": "route in subpageDestination(route) .toolbar(.visible, for: .navigationBar)",
       "triggerBindings": [],
       "span": [
-        219,
-        222
+        225,
+        228
       ],
-      "provenance": "SettingsPage.swift:219",
+      "provenance": "SettingsPage.swift:225",
       "anchor": ".navigationDestination(for: SettingsSubpageRoute.self) { route in",
       "triggered": false,
       "deadUi": true,
       "deadUiEvidence": "the state binding (none extracted) is never assigned outside its declaration, so nothing opens this navigationDestination"
     },
     {
-      "id": "navigationDestination-223",
+      "id": "navigationDestination-229",
       "kind": "navigationDestination",
       "title": null,
       "destination": "tab in deepPage(tab)",
@@ -897,11 +464,27 @@
         "deepLink"
       ],
       "span": [
-        223,
-        223
+        229,
+        229
       ],
-      "provenance": "SettingsPage.swift:223",
+      "provenance": "SettingsPage.swift:229",
       "anchor": ".navigationDestination(item: $deepLink) { tab in deepPage(tab) }",
+      "triggered": true
+    },
+    {
+      "id": "navigationDestination-230",
+      "kind": "navigationDestination",
+      "title": null,
+      "destination": "route in subpageDestination(route) .toolbar(.visible, for: .navigationBar)",
+      "triggerBindings": [
+        "walletRoute"
+      ],
+      "span": [
+        230,
+        233
+      ],
+      "provenance": "SettingsPage.swift:230",
+      "anchor": ".navigationDestination(item: $walletRoute) { route in",
       "triggered": true
     }
   ],
@@ -912,9 +495,9 @@
       "empty": [],
       "data": [
         {
-          "renders": "untitled section at 250 | untitled section at 258 | 模型与智能体 | 设备与连接 | 自动化与数据 | 权限与安全 | 通用与关于 | 开发者（仅 DEBUG）",
+          "renders": "untitled section at 261 | untitled section at 269 | untitled section at 285",
           "when": null,
-          "provenance": "SettingsPage.swift:84",
+          "provenance": "SettingsPage.swift:86",
           "anchor": "struct SettingsPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -923,7 +506,7 @@
         {
           "renders": "上次启动失败后引擎不会自动重试。重新启动会确认这次失败并重新启动，会话数据不受影响。",
           "when": null,
-          "provenance": "SettingsPage.swift:401",
+          "provenance": "SettingsPage.swift:369",
           "anchor": "\"上次启动失败后引擎不会自动重试。重新启动会确认这次失败并重新启动，会话数据不受影响。\","
         }
       ],
@@ -931,13 +514,13 @@
         {
           "renders": "—",
           "when": null,
-          "provenance": "SettingsPage.swift:388",
+          "provenance": "SettingsPage.swift:356",
           "anchor": "Bundle.main.infoDictionary?[\"CFBundleShortVersionString\"] as? String ?? \"—\""
         },
         {
           "renders": "未设置",
           "when": null,
-          "provenance": "SettingsPage.swift:482",
+          "provenance": "SettingsPage.swift:457",
           "anchor": "guard let id = configuration.defaultPermissionMode else { return NativeText(\"未设置"
         }
       ],
@@ -957,140 +540,165 @@
   },
   "subpages": [
     {
+      "name": "MoreSettingsHubPage",
+      "line": 505,
+      "private": true,
+      "embedded": false,
+      "sections": [
+        {
+          "title": "智能体与工具",
+          "provenance": "SettingsPage.swift:525"
+        },
+        {
+          "title": "数据与权限",
+          "provenance": "SettingsPage.swift:542"
+        },
+        {
+          "title": "开发与引擎",
+          "provenance": "SettingsPage.swift:556"
+        },
+        {
+          "title": "开发者（仅 DEBUG）",
+          "provenance": "SettingsPage.swift:578"
+        }
+      ],
+      "provenance": "SettingsPage.swift:505"
+    },
+    {
       "name": "RemoteConnectionsSettingsPage",
-      "line": 529,
+      "line": 594,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "协议与主机",
-          "provenance": "SettingsPage.swift:532"
+          "provenance": "SettingsPage.swift:597"
         },
         {
           "title": "开发与跨端桥接",
-          "provenance": "SettingsPage.swift:543"
+          "provenance": "SettingsPage.swift:611"
         }
       ],
-      "provenance": "SettingsPage.swift:529"
+      "provenance": "SettingsPage.swift:594"
     },
     {
       "name": "GeneralDisplaySettingsPage",
-      "line": 562,
+      "line": 632,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "界面与语言",
-          "provenance": "SettingsPage.swift:567"
+          "provenance": "SettingsPage.swift:637"
         },
         {
           "title": "对话体验",
-          "provenance": "SettingsPage.swift:590"
+          "provenance": "SettingsPage.swift:660"
         }
       ],
-      "provenance": "SettingsPage.swift:562"
+      "provenance": "SettingsPage.swift:632"
     },
     {
       "name": "EngineRuntimeSettingsPage",
-      "line": 609,
+      "line": 680,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "核心引擎",
-          "provenance": "SettingsPage.swift:614"
+          "provenance": "SettingsPage.swift:685"
         }
       ],
-      "provenance": "SettingsPage.swift:609"
+      "provenance": "SettingsPage.swift:680"
     },
     {
       "name": "AboutHubSettingsPage",
-      "line": 648,
+      "line": 720,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "应用信息",
-          "provenance": "SettingsPage.swift:658"
+          "provenance": "SettingsPage.swift:730"
         }
       ],
-      "provenance": "SettingsPage.swift:648"
+      "provenance": "SettingsPage.swift:720"
     },
     {
       "name": "DeveloperFirmwareSettingsPage",
-      "line": 688,
+      "line": 761,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "硬件板子工具",
-          "provenance": "SettingsPage.swift:691"
+          "provenance": "SettingsPage.swift:764"
         }
       ],
-      "provenance": "SettingsPage.swift:688"
+      "provenance": "SettingsPage.swift:761"
     },
     {
       "name": "FontSizeSettingsPage",
-      "line": 715,
+      "line": 789,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:715"
+      "provenance": "SettingsPage.swift:789"
     },
     {
       "name": "ConversationSettingsPage",
-      "line": 753,
+      "line": 828,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "工作步骤",
-          "provenance": "SettingsPage.swift:758"
+          "provenance": "SettingsPage.swift:833"
         },
         {
           "title": "发送与用量",
-          "provenance": "SettingsPage.swift:777"
+          "provenance": "SettingsPage.swift:852"
         }
       ],
-      "provenance": "SettingsPage.swift:753"
+      "provenance": "SettingsPage.swift:828"
     },
     {
       "name": "ArchivedSessionsPage",
-      "line": 799,
+      "line": 875,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:799"
+      "provenance": "SettingsPage.swift:875"
     },
     {
       "name": "PermissionDefaultsPage",
-      "line": 853,
+      "line": 930,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "默认权限",
-          "provenance": "SettingsPage.swift:858"
+          "provenance": "SettingsPage.swift:935"
         }
       ],
-      "provenance": "SettingsPage.swift:853"
+      "provenance": "SettingsPage.swift:930"
     },
     {
       "name": "LicensesPage",
-      "line": 895,
+      "line": 973,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:895"
+      "provenance": "SettingsPage.swift:973"
     }
   ],
   "unreachable": [],
   "extraction": {
     "tool": "extract_ios_pages.py",
     "mode": "syntax",
-    "sectionKeywordsInPage": 8,
+    "sectionKeywordsInPage": 3,
     "regionsExtracted": 0,
-    "sectionsExtracted": 8,
+    "sectionsExtracted": 3,
     "warnings": []
   }
 }

@@ -1,0 +1,292 @@
+{
+  "schema": "pdsh.ui.page-structure/1",
+  "page": "XiaozhiAccessPage",
+  "pageId": "xiaozhi-access",
+  "structure": "swiftui-view",
+  "sectionModel": "section",
+  "sectionNote": null,
+  "title": {
+    "text": "小智接入",
+    "provenance": "XiaozhiAccessPage.swift:30",
+    "anchor": ".navigationTitle(NativeText(\"小智接入\", \"Xiaozhi Access\"))"
+  },
+  "source": {
+    "file": "XiaozhiAccessPage.swift",
+    "path": "examples/probe-app/PhoneDSHProbe/XiaozhiAccessPage.swift",
+    "lines": 173,
+    "structLine": 11,
+    "renderedFrom": [
+      "body",
+      "connectedRow",
+      "pasteRow",
+      "footer"
+    ],
+    "sectionOrder": "declaration order inside the page struct"
+  },
+  "android": {
+    "screen": "XiaozhiAccessPage",
+    "file": null,
+    "match": "missing"
+  },
+  "sections": [
+    {
+      "id": "section-19",
+      "title": null,
+      "titleTemplate": null,
+      "dynamicTitle": false,
+      "titleExpression": null,
+      "titleSource": "absent",
+      "condition": null,
+      "collection": null,
+      "rows": [
+        {
+          "id": "dynamic-21",
+          "label": null,
+          "labelExpr": "connectedRow(endpoint)",
+          "kind": "dynamic",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "let endpoint = service.endpoint",
+          "provenance": "XiaozhiAccessPage.swift:21",
+          "anchor": "connectedRow(endpoint)",
+          "extraction": "manual",
+          "templateLabels": [
+            "重试",
+            "Retry",
+            "删除",
+            "Remove"
+          ]
+        },
+        {
+          "id": "粘贴-mcp-接入点地址",
+          "label": "粘贴 MCP 接入点地址",
+          "labelExpr": null,
+          "kind": "input",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": true,
+          "condition": "!(let endpoint = service.endpoint)",
+          "provenance": "XiaozhiAccessPage.swift:124",
+          "anchor": "TextField(NativeText(\"粘贴 MCP 接入点地址\", \"Paste the MCP access point address\"), text",
+          "extraction": "syntax"
+        },
+        {
+          "id": "粘贴",
+          "label": "粘贴",
+          "labelExpr": null,
+          "kind": "action",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": true,
+          "condition": "draft.isEmpty",
+          "provenance": "XiaozhiAccessPage.swift:133",
+          "anchor": "Button(NativeText(\"粘贴\", \"Paste\")) {",
+          "extraction": "syntax"
+        },
+        {
+          "id": "连接",
+          "label": "连接",
+          "labelExpr": null,
+          "kind": "action",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": null,
+          "writes": false,
+          "condition": "!(draft.isEmpty)",
+          "provenance": "XiaozhiAccessPage.swift:141",
+          "anchor": "Button(NativeText(\"连接\", \"Connect\"), action: connect)",
+          "extraction": "syntax"
+        }
+      ],
+      "provenance": "XiaozhiAccessPage.swift:19",
+      "anchor": "Section {",
+      "extraction": "syntax",
+      "criterion": {
+        "kind": "first-clickable-row",
+        "label": "粘贴 MCP 接入点地址",
+        "provenance": "XiaozhiAccessPage.swift:124"
+      },
+      "footer": {
+        "text": null,
+        "labelExpr": null,
+        "provenance": "XiaozhiAccessPage.swift:25",
+        "anchor": "} footer: {"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "粘贴",
+      "label": "粘贴",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ if let text = UIPasteboard.general.string { draft = text connect() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "XiaozhiAccessPage.swift:133",
+      "anchor": "Button(NativeText(\"粘贴\", \"Paste\")) {",
+      "extraction": "syntax",
+      "labelAlternatives": []
+    },
+    {
+      "id": "连接",
+      "label": "连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": null,
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "XiaozhiAccessPage.swift:141",
+      "anchor": "Button(NativeText(\"连接\", \"Connect\"), action: connect)",
+      "extraction": "syntax",
+      "labelAlternatives": []
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "alert-button",
+      "semantic": "{",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "XiaozhiAccessPage.swift:33",
+      "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {}",
+      "extraction": "syntax"
+    },
+    {
+      "id": "删除",
+      "label": "删除",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "alert-button",
+      "semantic": "{ service.remove()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "XiaozhiAccessPage.swift:34",
+      "anchor": "Button(NativeText(\"删除\", \"Remove\"), role: .destructive) { service.remove() }",
+      "extraction": "syntax"
+    },
+    {
+      "id": "重试",
+      "label": "重试",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ service.retryNow()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "XiaozhiAccessPage.swift:67",
+      "anchor": "Button(NativeText(\"重试\", \"Retry\")) { service.retryNow() }",
+      "extraction": "syntax"
+    },
+    {
+      "id": "删除",
+      "label": "删除",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ confirmRemove = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "XiaozhiAccessPage.swift:71",
+      "anchor": "Button(NativeText(\"删除\", \"Remove\"), role: .destructive) { confirmRemove = true }",
+      "extraction": "syntax",
+      "presents": "alert-32"
+    }
+  ],
+  "presentations": [
+    {
+      "id": "alert-32",
+      "kind": "alert",
+      "title": "删除接入地址？",
+      "destination": null,
+      "triggerBindings": [
+        "confirmRemove"
+      ],
+      "span": [
+        32,
+        35
+      ],
+      "provenance": "XiaozhiAccessPage.swift:32",
+      "anchor": ".alert(NativeText(\"删除接入地址？\", \"Remove the address?\"), isPresented: $confirmRemove",
+      "triggered": true
+    }
+  ],
+  "states": {
+    "advisory": true,
+    "note": "advisory only: marker-based; row placeholders (未配置/未设置/—) are not page states, so the checker never compares this object",
+    "sites": {
+      "empty": [],
+      "data": [
+        {
+          "renders": "untitled section at 19",
+          "when": null,
+          "provenance": "XiaozhiAccessPage.swift:11",
+          "anchor": "struct XiaozhiAccessPage: View {",
+          "note": "structural default: the sections above, when no condition overrides them"
+        }
+      ],
+      "failure": [
+        {
+          "renders": "重试",
+          "when": "case .waiting = service.status",
+          "provenance": "XiaozhiAccessPage.swift:67",
+          "anchor": "Button(NativeText(\"重试\", \"Retry\")) { service.retryNow() }"
+        },
+        {
+          "renders": "%@ · %d 秒后重试",
+          "when": null,
+          "provenance": "XiaozhiAccessPage.swift:116",
+          "anchor": "return String(format: NativeText(\"%@ · %d 秒后重试\", \"%@ · retry in %d s\"), reason, "
+        }
+      ],
+      "unknown": [],
+      "loading": [
+        {
+          "renders": "正在连接小智…",
+          "when": null,
+          "provenance": "XiaozhiAccessPage.swift:101",
+          "anchor": "case .off, .connecting: return NativeText(\"正在连接小智…\", \"Connecting to Xiaozhi…\")"
+        }
+      ]
+    },
+    "absent": [
+      "empty",
+      "unknown"
+    ],
+    "coverage": {
+      "empty": 0,
+      "data": 1,
+      "failure": 2,
+      "unknown": 0,
+      "loading": 1
+    }
+  },
+  "subpages": [],
+  "unreachable": [],
+  "extraction": {
+    "tool": "extract_ios_pages.py",
+    "mode": "syntax",
+    "sectionKeywordsInPage": 1,
+    "regionsExtracted": 0,
+    "sectionsExtracted": 1,
+    "warnings": []
+  }
+}

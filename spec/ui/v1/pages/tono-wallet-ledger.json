@@ -1,0 +1,207 @@
+{
+  "schema": "pdsh.ui.page-structure/1",
+  "page": "TonoWalletLedgerPage",
+  "pageId": "tono-wallet-ledger",
+  "structure": "swiftui-view",
+  "sectionModel": "regions",
+  "sectionNote": null,
+  "title": {
+    "text": "积分明细",
+    "provenance": "TonoWalletLedgerPage.swift:70",
+    "anchor": ".navigationTitle(\"积分明细\")"
+  },
+  "source": {
+    "file": "TonoWalletLedgerPage.swift",
+    "path": "examples/probe-app/PhoneDSHProbe/TonoWalletLedgerPage.swift",
+    "lines": 468,
+    "structLine": 19,
+    "renderedFrom": [
+      "body",
+      "content",
+      "usageSection",
+      "usageDayCard",
+      "emptyUsageCard",
+      "ledgerSection",
+      "ledgerRow",
+      "pageBody"
+    ],
+    "sectionOrder": "declaration order inside the page struct"
+  },
+  "android": {
+    "screen": "TonoWalletLedgerPage",
+    "file": null,
+    "match": "missing"
+  },
+  "sections": [
+    {
+      "id": "tonocreditpresentation-credits-day-chargedmicrocredits-积分",
+      "kind": "region",
+      "title": "-\\(TonoCreditPresentation.credits(day.chargedMicroCredits)) 积分",
+      "titleTemplate": null,
+      "titleSource": "header-text",
+      "condition": null,
+      "collection": null,
+      "rows": [],
+      "provenance": "TonoWalletLedgerPage.swift:169",
+      "anchor": "Text(\"-\\(TonoCreditPresentation.credits(day.chargedMicroCredits)) 积分\")",
+      "extraction": "syntax",
+      "note": "header Text only; its rows are the following siblings in the same stack"
+    }
+  ],
+  "actions": [
+    {
+      "id": "近-days-天",
+      "label": "近 {days} 天",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ guard usageSpanDays != days else { return } usageSpanDays = days Task { await loadUsage() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoWalletLedgerPage.swift:116",
+      "anchor": "Text(\"近 \\(days) 天\")",
+      "extraction": "syntax",
+      "dynamicLabel": true
+    },
+    {
+      "id": "重新读取",
+      "label": "重新读取",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { await loadUsage() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoWalletLedgerPage.swift:216",
+      "anchor": "Button(\"重新读取\") { Task { await loadUsage() } }",
+      "extraction": "syntax"
+    },
+    {
+      "id": "重新读取",
+      "label": "重新读取",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { await loadLedger() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoWalletLedgerPage.swift:284",
+      "anchor": "Button(\"重新读取\") { Task { await loadLedger() } }",
+      "extraction": "syntax"
+    },
+    {
+      "id": "正在加载",
+      "label": "正在加载…",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { await loadLedger(more: true) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoWalletLedgerPage.swift:303",
+      "anchor": "Text(ledgerLoading ? \"正在加载…\" : \"加载更多\")",
+      "extraction": "syntax"
+    }
+  ],
+  "presentations": [],
+  "states": {
+    "advisory": true,
+    "note": "advisory only: marker-based; row placeholders (未配置/未设置/—) are not page states, so the checker never compares this object",
+    "sites": {
+      "empty": [
+        {
+          "renders": "这一天没有用量明细",
+          "when": "day.routes.isEmpty",
+          "provenance": "TonoWalletLedgerPage.swift:175",
+          "anchor": "Text(\"这一天没有用量明细\")"
+        },
+        {
+          "renders": "当前环境暂无消耗记录",
+          "when": null,
+          "provenance": "TonoWalletLedgerPage.swift:207",
+          "anchor": "Text(usageError ?? \"当前环境暂无消耗记录\")"
+        },
+        {
+          "renders": "当前环境暂无积分流水",
+          "when": "entries.isEmpty",
+          "provenance": "TonoWalletLedgerPage.swift:275",
+          "anchor": "Text(ledgerError ?? (ledgerLoadedOnce ? \"当前环境暂无积分流水\" : \"正在读取积分流水…\"))"
+        }
+      ],
+      "data": [
+        {
+          "renders": "-\\(TonoCreditPresentation.credits(day.chargedMicroCredits)) 积分",
+          "when": null,
+          "provenance": "TonoWalletLedgerPage.swift:19",
+          "anchor": "struct TonoWalletLedgerPage: View {",
+          "note": "structural default: the sections above, when no condition overrides them"
+        }
+      ],
+      "failure": [
+        {
+          "renders": "用量数据格式无法识别，请稍后再试。",
+          "when": null,
+          "provenance": "TonoWalletLedgerPage.swift:417",
+          "anchor": "usageError = \"用量数据格式无法识别，请稍后再试。\""
+        },
+        {
+          "renders": "暂时无法读取用量，请稍后再试。",
+          "when": null,
+          "provenance": "TonoWalletLedgerPage.swift:421",
+          "anchor": "usageError = \"暂时无法读取用量，请稍后再试。\""
+        },
+        {
+          "renders": "流水格式无法识别，请稍后再试。",
+          "when": null,
+          "provenance": "TonoWalletLedgerPage.swift:458",
+          "anchor": "ledgerError = \"流水格式无法识别，请稍后再试。\""
+        },
+        {
+          "renders": "暂时无法读取积分流水，请稍后再试。",
+          "when": null,
+          "provenance": "TonoWalletLedgerPage.swift:460",
+          "anchor": "ledgerError = \"暂时无法读取积分流水，请稍后再试。\""
+        }
+      ],
+      "unknown": [],
+      "loading": [
+        {
+          "renders": "正在读取积分流水…",
+          "when": "entries.isEmpty",
+          "provenance": "TonoWalletLedgerPage.swift:275",
+          "anchor": "Text(ledgerError ?? (ledgerLoadedOnce ? \"当前环境暂无积分流水\" : \"正在读取积分流水…\"))"
+        },
+        {
+          "renders": "正在加载…",
+          "when": "nextCursor != nil",
+          "provenance": "TonoWalletLedgerPage.swift:303",
+          "anchor": "Text(ledgerLoading ? \"正在加载…\" : \"加载更多\")"
+        }
+      ]
+    },
+    "absent": [
+      "unknown"
+    ],
+    "coverage": {
+      "empty": 3,
+      "data": 1,
+      "failure": 4,
+      "unknown": 0,
+      "loading": 2
+    }
+  },
+  "subpages": [],
+  "unreachable": [],
+  "extraction": {
+    "tool": "extract_ios_pages.py",
+    "mode": "syntax",
+    "sectionKeywordsInPage": 0,
+    "regionsExtracted": 1,
+    "sectionsExtracted": 1,
+    "warnings": []
+  }
+}

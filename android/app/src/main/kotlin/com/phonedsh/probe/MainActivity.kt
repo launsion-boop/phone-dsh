@@ -233,6 +233,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // XiaoZhi Bot product build: the DSH workspace stays hidden (iOS `ProductSurface`).
+        com.phonedsh.ui.nav.ProductSurface.SHOWS_DSH_WORKSPACE = false
         DebugMainThreadProfiler.installIfDebug()
         DebugMainThreadProfiler.attachFrameMetrics(window)
         PickerPendingState.readFrom(savedInstanceState).let { restored ->

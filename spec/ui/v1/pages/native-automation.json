@@ -13,7 +13,7 @@
   "source": {
     "file": "NativeAutomationPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeAutomationPage.swift",
-    "lines": 434,
+    "lines": 438,
     "structLine": 8,
     "renderedFrom": [
       "body"
@@ -197,7 +197,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:260",
+      "provenance": "NativeAutomationPage.swift:263",
       "anchor": "Toggle(\"修改计划时间\", isOn: $changeTiming)",
       "extraction": "syntax",
       "presentedBy": "sheet-89"
@@ -212,7 +212,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:263",
+      "provenance": "NativeAutomationPage.swift:266",
       "anchor": "Picker(\"规则\", selection: $rule) {",
       "extraction": "syntax",
       "items": [
@@ -237,7 +237,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:286",
+      "provenance": "NativeAutomationPage.swift:289",
       "anchor": ".accessibilityLabel(\"取消\")",
       "extraction": "syntax",
       "presentedBy": "sheet-89"
@@ -252,7 +252,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "NativeAutomationPage.swift:299",
+      "provenance": "NativeAutomationPage.swift:302",
       "anchor": ".accessibilityLabel(saving ? \"保存中\" : \"保存\")",
       "extraction": "syntax",
       "labelAlternatives": [
@@ -394,58 +394,58 @@
   "subpages": [
     {
       "name": "ScheduleDetailPage",
-      "line": 115,
+      "line": 116,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "提醒",
-          "provenance": "NativeAutomationPage.swift:127"
+          "provenance": "NativeAutomationPage.swift:128"
         },
         {
           "title": "投递记录",
-          "provenance": "NativeAutomationPage.swift:134"
+          "provenance": "NativeAutomationPage.swift:135"
         },
         {
           "title": "错误",
-          "provenance": "NativeAutomationPage.swift:148"
+          "provenance": "NativeAutomationPage.swift:149"
         }
       ],
-      "provenance": "NativeAutomationPage.swift:115"
+      "provenance": "NativeAutomationPage.swift:116"
     },
     {
       "name": "ScheduleHistoryPage",
-      "line": 177,
+      "line": 179,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "错误",
-          "provenance": "NativeAutomationPage.swift:202"
+          "provenance": "NativeAutomationPage.swift:204"
         }
       ],
-      "provenance": "NativeAutomationPage.swift:177"
+      "provenance": "NativeAutomationPage.swift:179"
     },
     {
       "name": "ScheduleEditorPage",
-      "line": 212,
+      "line": 215,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "任务内容",
-          "provenance": "NativeAutomationPage.swift:252"
+          "provenance": "NativeAutomationPage.swift:255"
         },
         {
           "title": "计划时间",
-          "provenance": "NativeAutomationPage.swift:258"
+          "provenance": "NativeAutomationPage.swift:261"
         },
         {
           "title": "错误",
-          "provenance": "NativeAutomationPage.swift:276"
+          "provenance": "NativeAutomationPage.swift:279"
         }
       ],
-      "provenance": "NativeAutomationPage.swift:212"
+      "provenance": "NativeAutomationPage.swift:215"
     }
   ],
   "unreachable": [],

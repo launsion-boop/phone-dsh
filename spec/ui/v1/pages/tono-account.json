@@ -3,22 +3,29 @@
   "page": "TonoAccountPage",
   "pageId": "tono-account",
   "structure": "swiftui-view",
-  "sectionModel": "section",
+  "sectionModel": "regions",
   "sectionNote": null,
   "title": {
-    "text": "Tono 账号",
-    "provenance": "TonoAccountPage.swift:54",
-    "anchor": ".navigationTitle(\"Tono 账号\")"
+    "text": "账户与用量",
+    "provenance": "TonoAccountPage.swift:56",
+    "anchor": ".navigationTitle(\"账户与用量\")"
   },
   "source": {
     "file": "TonoAccountPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/TonoAccountPage.swift",
-    "lines": 149,
-    "structLine": 10,
+    "lines": 530,
+    "structLine": 17,
     "renderedFrom": [
       "body",
-      "creditsSection",
-      "cloudTaskSection"
+      "walletHero",
+      "balanceLine",
+      "actionRow",
+      "usedUsageSection",
+      "topupOrdersEntry",
+      "cloudTaskCard",
+      "environmentCard",
+      "signOutButton",
+      "signInCard"
     ],
     "sectionOrder": "declaration order inside the page struct"
   },
@@ -29,323 +36,49 @@
   },
   "sections": [
     {
-      "id": "当前账号",
-      "title": "当前账号",
+      "id": "tono-账户",
+      "kind": "region",
+      "title": "Tono 账户",
       "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "literal",
-      "condition": "case .signedIn(let summary) = state",
-      "collection": null,
-      "rows": [
-        {
-          "id": "手机号",
-          "label": "手机号",
-          "labelExpr": null,
-          "kind": "info",
-          "value": null,
-          "valueExpr": "summary.phoneHint.map { \"尾号 \\($0)\" } ?? \"已登录\"",
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "TonoAccountPage.swift:26",
-          "anchor": "LabeledContent(\"手机号\", value: summary.phoneHint.map { \"尾号 \\($0)\" } ?? \"已登录\")",
-          "extraction": "syntax"
-        },
-        {
-          "id": "需重新验证",
-          "label": "需重新验证",
-          "labelExpr": null,
-          "kind": "info",
-          "value": null,
-          "valueExpr": "summary.reverifyAt.formatted(date: .abbreviated, time: .omitted)",
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "TonoAccountPage.swift:27",
-          "anchor": "LabeledContent(\"需重新验证\", value: summary.reverifyAt.formatted(date: .abbreviated, ",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "TonoAccountPage.swift:25",
-      "anchor": "Section(\"当前账号\") {",
-      "extraction": "syntax"
-    },
-    {
-      "id": "section-30",
-      "title": null,
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "absent",
-      "condition": "case .signedIn(let summary) = state",
-      "collection": null,
-      "rows": [
-        {
-          "id": "退出登录",
-          "label": "退出登录",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "TonoAccountPage.swift:31",
-          "anchor": "Button(\"退出登录\", role: .destructive) { signOut() }.disabled(busy)",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "TonoAccountPage.swift:30",
-      "anchor": "Section {",
-      "extraction": "syntax",
-      "criterion": {
-        "kind": "first-clickable-row",
-        "label": "退出登录",
-        "provenance": "TonoAccountPage.swift:31"
-      },
-      "footer": {
-        "text": "退出后，云端模型和网页搜索改用你在「模型服务」和「网页搜索」里粘贴的密钥。",
-        "labelExpr": null,
-        "provenance": "TonoAccountPage.swift:33",
-        "anchor": "Text(\"退出后，云端模型和网页搜索改用你在「模型服务」和「网页搜索」里粘贴的密钥。\")"
-      }
-    },
-    {
-      "id": "手机号登录",
-      "title": "手机号登录",
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "header",
+      "titleSource": "header-text",
       "condition": null,
       "collection": null,
-      "rows": [
-        {
-          "id": "手机号",
-          "label": "手机号",
-          "labelExpr": null,
-          "kind": "input",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": null,
-          "provenance": "TonoAccountPage.swift:37",
-          "anchor": "TextField(\"手机号\", text: $phone)",
-          "extraction": "syntax"
-        },
-        {
-          "id": "获取验证码",
-          "label": "获取验证码",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "TonoAccountPage.swift:39",
-          "anchor": "Button(\"获取验证码\") { requestCode() }.disabled(busy)",
-          "extraction": "syntax"
-        },
-        {
-          "id": "验证码",
-          "label": "验证码",
-          "labelExpr": null,
-          "kind": "input",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": "challenge != nil",
-          "provenance": "TonoAccountPage.swift:41",
-          "anchor": "TextField(\"验证码\", text: $code)",
-          "extraction": "syntax"
-        },
-        {
-          "id": "登录",
-          "label": "登录",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": false,
-          "condition": "challenge != nil",
-          "provenance": "TonoAccountPage.swift:43",
-          "anchor": "Button(\"登录\") { signIn() }.disabled(busy)",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "TonoAccountPage.swift:46",
-      "anchor": "Text(\"手机号登录\")",
+      "rows": [],
+      "provenance": "TonoAccountPage.swift:94",
+      "anchor": "Text(\"Tono 账户\")",
       "extraction": "syntax",
-      "hasHeader": true,
-      "footer": {
-        "text": null,
-        "labelExpr": "statusText",
-        "provenance": "TonoAccountPage.swift:48",
-        "anchor": "Text(statusText)"
-      }
+      "note": "header Text only; its rows are the following siblings in the same stack"
     },
     {
-      "id": "积分",
-      "title": "积分",
+      "id": "充值",
+      "kind": "region",
+      "title": "充值",
       "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "header",
-      "condition": "!credits.unavailable",
+      "titleSource": "header-text",
+      "condition": "let wallet = credits.wallet",
       "collection": null,
-      "rows": [
-        {
-          "id": "剩余积分",
-          "label": "剩余积分",
-          "labelExpr": null,
-          "kind": "info",
-          "value": null,
-          "valueExpr": "credits.wallet?.displayCredits ?? \"—\"",
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "TonoAccountPage.swift:71",
-          "anchor": "LabeledContent(\"剩余积分\", value: credits.wallet?.displayCredits ?? \"—\")",
-          "extraction": "syntax"
-        },
-        {
-          "id": "领取积分",
-          "label": "领取积分",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": "credits.wallet?.claimable == true",
-          "provenance": "TonoAccountPage.swift:74",
-          "anchor": "Button(\"领取积分\") { Task { await credits.claim() } }",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "TonoAccountPage.swift:79",
-      "anchor": "Text(\"积分\")",
+      "rows": [],
+      "provenance": "TonoAccountPage.swift:127",
+      "anchor": "Text(\"充值\")",
       "extraction": "syntax",
-      "hasHeader": true,
-      "footer": {
-        "text": "云端模型、语音和网页搜索按用量扣积分。每个账号可以领取一次。",
-        "labelExpr": null,
-        "provenance": "TonoAccountPage.swift:81",
-        "anchor": "Text(credits.errorText ?? \"云端模型、语音和网页搜索按用量扣积分。每个账号可以领取一次。\")"
-      }
-    },
-    {
-      "id": "云端任务",
-      "title": "云端任务",
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "header",
-      "condition": null,
-      "collection": null,
-      "rows": [
-        {
-          "id": "接收其他设备的任务",
-          "label": "接收其他设备的任务",
-          "labelExpr": null,
-          "kind": "control",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": null,
-          "provenance": "TonoAccountPage.swift:90",
-          "anchor": "Toggle(\"接收其他设备的任务\", isOn: Binding(",
-          "extraction": "syntax"
-        },
-        {
-          "id": "状态",
-          "label": "状态",
-          "labelExpr": null,
-          "kind": "info",
-          "value": null,
-          "valueExpr": "cloudTasks.statusText",
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "TonoAccountPage.swift:95",
-          "anchor": "LabeledContent(\"状态\", value: cloudTasks.statusText)",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "TonoAccountPage.swift:98",
-      "anchor": "Text(\"云端任务\")",
-      "extraction": "syntax",
-      "hasHeader": true,
-      "footer": {
-        "text": "开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。任务在这台手机上运行，需要权限时仍会照常询问你。",
-        "labelExpr": null,
-        "provenance": "TonoAccountPage.swift:100",
-        "anchor": "Text(\"开启后，你在其他已登录设备上留给这台手机的任务，会加密保存在云端，直到这台手机取走。任务在这台手机上运行，需要权限时仍会照常询问你。\")"
-      }
+      "note": "header Text only; its rows are the following siblings in the same stack"
     }
   ],
   "actions": [
     {
-      "id": "退出登录",
-      "label": "退出登录",
+      "id": "充值",
+      "label": "充值",
       "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
-      "semantic": "{ signOut()",
-      "writes": false,
+      "semantic": "{ showTopup = true",
+      "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoAccountPage.swift:31",
-      "anchor": "Button(\"退出登录\", role: .destructive) { signOut() }.disabled(busy)",
+      "provenance": "TonoAccountPage.swift:127",
+      "anchor": "Text(\"充值\")",
       "extraction": "syntax",
-      "labelAlternatives": []
-    },
-    {
-      "id": "获取验证码",
-      "label": "获取验证码",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ requestCode()",
-      "writes": false,
-      "destination": null,
-      "condition": null,
-      "provenance": "TonoAccountPage.swift:39",
-      "anchor": "Button(\"获取验证码\") { requestCode() }.disabled(busy)",
-      "extraction": "syntax",
-      "labelAlternatives": []
-    },
-    {
-      "id": "登录",
-      "label": "登录",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ signIn()",
-      "writes": false,
-      "destination": null,
-      "condition": null,
-      "provenance": "TonoAccountPage.swift:43",
-      "anchor": "Button(\"登录\") { signIn() }.disabled(busy)",
-      "extraction": "syntax",
-      "labelAlternatives": []
+      "presents": "sheet-72"
     },
     {
       "id": "领取积分",
@@ -357,27 +90,161 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoAccountPage.swift:74",
-      "anchor": "Button(\"领取积分\") { Task { await credits.claim() } }",
-      "extraction": "syntax",
-      "labelAlternatives": []
+      "provenance": "TonoAccountPage.swift:197",
+      "anchor": "Text(\"领取积分\")",
+      "extraction": "syntax"
     },
     {
-      "id": "接收其他设备的任务",
-      "label": "接收其他设备的任务",
+      "id": "退出登录",
+      "label": "退出登录",
       "labelExpr": null,
-      "kind": "toggle",
+      "kind": "button",
       "trigger": "tap",
-      "semantic": "binding:Binding( get: { cloudTasks.enabled }, set: { value in Task { await cloudTasks.setEnabled(value) } })",
+      "semantic": "{ confirmSignOut = true",
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoAccountPage.swift:90",
-      "anchor": "Toggle(\"接收其他设备的任务\", isOn: Binding(",
+      "provenance": "TonoAccountPage.swift:238",
+      "anchor": "Text(\"退出登录\")",
+      "extraction": "syntax",
+      "presents": "alert-252"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "alert-button",
+      "semantic": "{",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoAccountPage.swift:253",
+      "anchor": "Button(\"取消\", role: .cancel) {}",
+      "extraction": "syntax"
+    },
+    {
+      "id": "退出登录",
+      "label": "退出登录",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "alert-button",
+      "semantic": "{ signOut()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoAccountPage.swift:254",
+      "anchor": "Button(\"退出登录\", role: .destructive) { signOut() }",
+      "extraction": "syntax"
+    },
+    {
+      "id": "获取验证码",
+      "label": "获取验证码",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ requestCode()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoAccountPage.swift:283",
+      "anchor": "SettingsRowLabel(title: \"获取验证码\", icon: \"message\")",
+      "extraction": "syntax"
+    },
+    {
+      "id": "登录",
+      "label": "登录",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ signIn()",
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoAccountPage.swift:307",
+      "anchor": "Button(\"登录\") { signIn() }",
+      "extraction": "syntax"
+    },
+    {
+      "id": "取消",
+      "label": "取消",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ pendingEnvironment = nil",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoAccountPage.swift:386",
+      "anchor": "Button(\"取消\", role: .cancel) { pendingEnvironment = nil }",
+      "extraction": "syntax",
+      "presents": "alert-379"
+    },
+    {
+      "id": "切换环境",
+      "label": "切换环境",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ if let target = pendingEnvironment { pendingEnvironment = nil switchEnvironment(to: target) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoAccountPage.swift:387",
+      "anchor": "Button(\"切换环境\") {",
       "extraction": "syntax"
     }
   ],
-  "presentations": [],
+  "presentations": [
+    {
+      "id": "sheet-72",
+      "kind": "sheet",
+      "title": null,
+      "destination": "TonoTopupSheet",
+      "triggerBindings": [
+        "showTopup"
+      ],
+      "span": [
+        72,
+        76
+      ],
+      "provenance": "TonoAccountPage.swift:72",
+      "anchor": ".sheet(isPresented: $showTopup) {",
+      "triggered": true
+    },
+    {
+      "id": "alert-252",
+      "kind": "alert",
+      "title": "退出登录？",
+      "destination": null,
+      "triggerBindings": [
+        "confirmSignOut"
+      ],
+      "span": [
+        252,
+        255
+      ],
+      "provenance": "TonoAccountPage.swift:252",
+      "anchor": ".alert(\"退出登录？\", isPresented: $confirmSignOut) {",
+      "triggered": true
+    },
+    {
+      "id": "alert-379",
+      "kind": "alert",
+      "title": "切换到\\(pendingEnvironment?.title ??",
+      "destination": null,
+      "triggerBindings": [
+        "pendingEnvironment"
+      ],
+      "span": [
+        379,
+        393
+      ],
+      "provenance": "TonoAccountPage.swift:380",
+      "anchor": "\"切换到\\(pendingEnvironment?.title ?? \"\")？\",",
+      "triggered": true
+    }
+  ],
   "states": {
     "advisory": true,
     "note": "advisory only: marker-based; row placeholders (未配置/未设置/—) are not page states, so the checker never compares this object",
@@ -385,35 +252,41 @@
       "empty": [],
       "data": [
         {
-          "renders": "当前账号 | untitled section at 30 | 手机号登录 | 积分 | 云端任务",
+          "renders": "Tono 账户 | 充值",
           "when": null,
-          "provenance": "TonoAccountPage.swift:10",
+          "provenance": "TonoAccountPage.swift:17",
           "anchor": "struct TonoAccountPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
       ],
       "failure": [],
-      "unknown": [
+      "unknown": [],
+      "loading": [
         {
-          "renders": "—",
-          "when": "!credits.unavailable",
-          "provenance": "TonoAccountPage.swift:71",
-          "anchor": "LabeledContent(\"剩余积分\", value: credits.wallet?.displayCredits ?? \"—\")"
+          "renders": "ProgressView",
+          "when": "credits.claiming",
+          "provenance": "TonoAccountPage.swift:193",
+          "anchor": "ProgressView().controlSize(.small)"
+        },
+        {
+          "renders": "ProgressView",
+          "when": "busy",
+          "provenance": "TonoAccountPage.swift:284",
+          "anchor": "if busy { ProgressView().controlSize(.small) }"
         }
-      ],
-      "loading": []
+      ]
     },
     "absent": [
       "empty",
       "failure",
-      "loading"
+      "unknown"
     ],
     "coverage": {
       "empty": 0,
       "data": 1,
       "failure": 0,
-      "unknown": 1,
-      "loading": 0
+      "unknown": 0,
+      "loading": 2
     }
   },
   "subpages": [],
@@ -421,9 +294,9 @@
   "extraction": {
     "tool": "extract_ios_pages.py",
     "mode": "syntax",
-    "sectionKeywordsInPage": 5,
-    "regionsExtracted": 0,
-    "sectionsExtracted": 5,
+    "sectionKeywordsInPage": 0,
+    "regionsExtracted": 2,
+    "sectionsExtracted": 2,
     "warnings": []
   }
 }

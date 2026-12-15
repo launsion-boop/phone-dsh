@@ -157,7 +157,11 @@ public fun RemoteConnectionsSettingsPage(
                     ),
                 ),
             ),
-        )
+        ).map { section ->
+            section.copy(entries = section.entries.filter {
+                com.phonedsh.ui.nav.ProductSurface.showsSettingsRow(it.id)
+            })
+        }.filter { it.entries.isNotEmpty() }
         Column(
             modifier = modifier
                 .fillMaxSize()

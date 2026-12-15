@@ -324,7 +324,7 @@ struct NativeShell: View {
             // rising 1:1 only when the left sidebar opens and staying hidden on
             // main chat & right "我的".
             .overlay(alignment: .bottomLeading) {
-                if !usesSidebar {
+                if !usesSidebar && ProductSurface.showsDSHWorkspace {
                     let tabBarProgress: CGFloat = currentX > 0.5 ? min(1, currentX / sidebarMaxX) : 0
                     let pillBottomMargin = max(proxy.safeAreaInsets.bottom, 20) + 6
                     HStack(spacing: 0) {

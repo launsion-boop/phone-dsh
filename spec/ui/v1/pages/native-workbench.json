@@ -9,7 +9,7 @@
   "source": {
     "file": "NativeWorkbenchPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeWorkbenchPage.swift",
-    "lines": 45,
+    "lines": 46,
     "structLine": 6,
     "renderedFrom": [
       "body"

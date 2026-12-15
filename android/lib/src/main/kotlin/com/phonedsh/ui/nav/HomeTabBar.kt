@@ -119,6 +119,34 @@ public enum class HomeTab(public val title: String) {
     }
 }
 
+/**
+ * Product-level surface switches. Mirrors iOS `ProductSurface`
+ * (`HomeTabBar.swift`). The library default draws the full surface; the
+ * XiaoZhi Bot app turns the DSH workspace (the Bot | DSH switcher and the
+ * DSH-only settings rows) off at startup. The code paths stay.
+ */
+public object ProductSurface {
+    @Volatile
+    public var SHOWS_DSH_WORKSPACE: Boolean = true
+
+    /** Settings rows that belong to the DSH workspace (iOS hides the same rows). */
+    public val DSH_SETTINGS_ROW_IDS: Set<String> = setOf(
+        "me.schedules",
+        "me.folders",
+        "me.agentPresets",
+        "me.pluginsTools",
+        "me.archivedSessions",
+        "me.permissionDefaults",
+        "remote.ssh",
+        "remote.githubAgent",
+        "remote.androidAdb",
+    )
+
+    /** Whether a settings row with [id] is drawn in this product build. */
+    public fun showsSettingsRow(id: String): Boolean =
+        SHOWS_DSH_WORKSPACE || id !in DSH_SETTINGS_ROW_IDS
+}
+
 /** Test tags of the bottom menu. */
 public object HomeTabBarTags {
     public const val BAR: String = "pdsh.home.tabbar"

@@ -13,7 +13,7 @@
   "source": {
     "file": "FilesPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/FilesPage.swift",
-    "lines": 218,
+    "lines": 219,
     "structLine": 9,
     "renderedFrom": [
       "body",
@@ -28,7 +28,7 @@
   },
   "sections": [
     {
-      "id": "section-113",
+      "id": "section-114",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -38,7 +38,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "navigation-115",
+          "id": "navigation-116",
           "label": null,
           "labelExpr": "folder",
           "kind": "navigation",
@@ -48,13 +48,13 @@
           "destination": "FilesPage",
           "writes": false,
           "condition": null,
-          "provenance": "FilesPage.swift:115",
+          "provenance": "FilesPage.swift:116",
           "anchor": "NavigationLink {",
           "extraction": "manual",
           "collection": "folders, id: \\.self"
         },
         {
-          "id": "action-123",
+          "id": "action-124",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -64,25 +64,25 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "FilesPage.swift:123",
+          "provenance": "FilesPage.swift:124",
           "anchor": "Button {",
           "extraction": "manual",
           "collection": "children"
         }
       ],
-      "provenance": "FilesPage.swift:113",
+      "provenance": "FilesPage.swift:114",
       "anchor": "Section(fileGroupTitle) {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "folder",
-        "provenance": "FilesPage.swift:115"
+        "provenance": "FilesPage.swift:116"
       }
     }
   ],
   "actions": [
     {
-      "id": "navigation-115",
+      "id": "navigation-116",
       "label": null,
       "labelExpr": "folder",
       "kind": "navigation",
@@ -91,12 +91,12 @@
       "writes": false,
       "destination": "FilesPage",
       "condition": null,
-      "provenance": "FilesPage.swift:115",
+      "provenance": "FilesPage.swift:116",
       "anchor": "NavigationLink {",
       "extraction": "manual"
     },
     {
-      "id": "button-123",
+      "id": "button-124",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -105,7 +105,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "FilesPage.swift:123",
+      "provenance": "FilesPage.swift:124",
       "anchor": "Button {",
       "extraction": "manual",
       "labelAlternatives": [],
@@ -232,13 +232,13 @@
         {
           "renders": "还没有文件",
           "when": "model.files.isEmpty",
-          "provenance": "FilesPage.swift:102",
+          "provenance": "FilesPage.swift:103",
           "anchor": "Text(NativeText(\"还没有文件\", \"No Files Yet\"))"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 113",
+          "renders": "untitled section at 114",
           "when": null,
           "provenance": "FilesPage.swift:9",
           "anchor": "struct FilesPage: View {",

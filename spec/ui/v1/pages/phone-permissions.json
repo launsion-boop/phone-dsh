@@ -13,7 +13,7 @@
   "source": {
     "file": "PhonePermissionsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/PhonePermissionsPage.swift",
-    "lines": 339,
+    "lines": 347,
     "structLine": 8,
     "renderedFrom": [
       "body",
@@ -34,7 +34,7 @@
   },
   "sections": [
     {
-      "id": "section-77",
+      "id": "section-78",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -44,7 +44,7 @@
       "collection": "PhoneCapabilityGroup.allCases, id: \\.self",
       "rows": [
         {
-          "id": "dynamic-79",
+          "id": "dynamic-80",
           "label": null,
           "labelExpr": "row(capability)",
           "kind": "dynamic",
@@ -54,7 +54,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PhonePermissionsPage.swift:79",
+          "provenance": "PhonePermissionsPage.swift:80",
           "anchor": "row(capability)",
           "extraction": "manual",
           "templateLabels": [
@@ -64,13 +64,13 @@
           "collection": "group.capabilities"
         }
       ],
-      "provenance": "PhonePermissionsPage.swift:77",
+      "provenance": "PhonePermissionsPage.swift:78",
       "anchor": "Section(group.title) {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "row(capability)",
-        "provenance": "PhonePermissionsPage.swift:79"
+        "provenance": "PhonePermissionsPage.swift:80"
       }
     },
     {
@@ -94,12 +94,12 @@
           "destination": null,
           "writes": false,
           "condition": "dshApprovals.isEmpty",
-          "provenance": "PhonePermissionsPage.swift:92",
+          "provenance": "PhonePermissionsPage.swift:93",
           "anchor": "Text(\"暂无。只有在 DSH 会话里点过「总是允许」才会出现；24 小时后自动失效。\")",
           "extraction": "syntax"
         },
         {
-          "id": "text-99",
+          "id": "text-100",
           "label": null,
           "labelExpr": "grant.scope",
           "kind": "text",
@@ -109,7 +109,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(dshApprovals.isEmpty)",
-          "provenance": "PhonePermissionsPage.swift:99",
+          "provenance": "PhonePermissionsPage.swift:100",
           "anchor": "Text(grant.scope)",
           "extraction": "manual",
           "collection": "dshApprovals"
@@ -125,14 +125,14 @@
           "destination": null,
           "writes": false,
           "condition": "!(dshApprovals.isEmpty)",
-          "provenance": "PhonePermissionsPage.swift:101",
+          "provenance": "PhonePermissionsPage.swift:102",
           "anchor": "Text(\"会话 \\(String(grant.sessionID.prefix(28)))\")",
           "extraction": "manual",
           "dynamicLabel": true,
           "collection": "dshApprovals"
         },
         {
-          "id": "text-104",
+          "id": "text-105",
           "label": null,
           "labelExpr": "grant.decidedAt",
           "kind": "text",
@@ -142,7 +142,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(dshApprovals.isEmpty)",
-          "provenance": "PhonePermissionsPage.swift:104",
+          "provenance": "PhonePermissionsPage.swift:105",
           "anchor": "Text(grant.decidedAt, style: .relative)",
           "extraction": "manual",
           "collection": "dshApprovals"
@@ -158,12 +158,12 @@
           "destination": null,
           "writes": true,
           "condition": "!(dshApprovals.isEmpty)",
-          "provenance": "PhonePermissionsPage.swift:110",
+          "provenance": "PhonePermissionsPage.swift:111",
           "anchor": "Button(\"清空 DSH 常用授权\", role: .destructive) {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "PhonePermissionsPage.swift:90",
+      "provenance": "PhonePermissionsPage.swift:91",
       "anchor": "Section(\"DSH 会话常用授权\") {",
       "extraction": "syntax"
     },
@@ -188,7 +188,7 @@
           "destination": null,
           "writes": false,
           "condition": "nextStepsUsage.turnsWithOptions == 0",
-          "provenance": "PhonePermissionsPage.swift:123",
+          "provenance": "PhonePermissionsPage.swift:124",
           "anchor": "Text(\"还没有足够的数据。此统计只留在本机，不上传。\")",
           "extraction": "syntax"
         },
@@ -203,7 +203,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(nextStepsUsage.turnsWithOptions == 0)",
-          "provenance": "PhonePermissionsPage.swift:128",
+          "provenance": "PhonePermissionsPage.swift:129",
           "anchor": "Text(\"含 2–4 个下一步的回合：\\(nextStepsUsage.turnsWithOptions)\")",
           "extraction": "manual",
           "dynamicLabel": true
@@ -219,7 +219,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(nextStepsUsage.turnsWithOptions == 0)",
-          "provenance": "PhonePermissionsPage.swift:130",
+          "provenance": "PhonePermissionsPage.swift:131",
           "anchor": "Text(\"其中出现建议卡：\\(nextStepsUsage.turnsWithStepsCard)\")",
           "extraction": "manual",
           "dynamicLabel": true
@@ -235,7 +235,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(nextStepsUsage.turnsWithOptions == 0)",
-          "provenance": "PhonePermissionsPage.swift:132",
+          "provenance": "PhonePermissionsPage.swift:133",
           "anchor": "Text(\"使用率：\\(Int((nextStepsUsage.usageRate * 100).rounded()))%\")",
           "extraction": "manual",
           "dynamicLabel": true
@@ -251,12 +251,12 @@
           "destination": null,
           "writes": true,
           "condition": "!(nextStepsUsage.turnsWithOptions == 0)",
-          "provenance": "PhonePermissionsPage.swift:137",
+          "provenance": "PhonePermissionsPage.swift:138",
           "anchor": "Button(\"清空本地统计\", role: .destructive) {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "PhonePermissionsPage.swift:121",
+      "provenance": "PhonePermissionsPage.swift:122",
       "anchor": "Section(\"建议卡使用（本地）\") {",
       "extraction": "syntax"
     },
@@ -281,12 +281,12 @@
           "destination": null,
           "writes": false,
           "condition": "audit.isEmpty",
-          "provenance": "PhonePermissionsPage.swift:150",
+          "provenance": "PhonePermissionsPage.swift:151",
           "anchor": "Text(\"暂无使用记录\")",
           "extraction": "syntax"
         },
         {
-          "id": "custom-155",
+          "id": "custom-156",
           "label": null,
           "labelExpr": "PhoneCapabilityAuditRow",
           "kind": "custom",
@@ -296,14 +296,14 @@
           "destination": null,
           "writes": false,
           "condition": "!(audit.isEmpty)",
-          "provenance": "PhonePermissionsPage.swift:155",
+          "provenance": "PhonePermissionsPage.swift:156",
           "anchor": "PhoneCapabilityAuditRow(record: record)",
           "extraction": "manual",
           "template": "PhoneCapabilityAuditRow",
           "collection": "Array(audit.prefix(20).enumerated()), id: \\.offset"
         }
       ],
-      "provenance": "PhonePermissionsPage.swift:148",
+      "provenance": "PhonePermissionsPage.swift:149",
       "anchor": "Section(\"最近使用审计\") {",
       "extraction": "syntax"
     }
@@ -319,7 +319,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "PhonePermissionsPage.swift:110",
+      "provenance": "PhonePermissionsPage.swift:111",
       "anchor": "Button(\"清空 DSH 常用授权\", role: .destructive) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -334,7 +334,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "PhonePermissionsPage.swift:137",
+      "provenance": "PhonePermissionsPage.swift:138",
       "anchor": "Button(\"清空本地统计\", role: .destructive) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -412,7 +412,7 @@
       "extraction": "syntax"
     },
     {
-      "id": "button-166",
+      "id": "button-167",
       "label": null,
       "labelExpr": "capability.title",
       "kind": "button",
@@ -421,7 +421,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "PhonePermissionsPage.swift:166",
+      "provenance": "PhonePermissionsPage.swift:167",
       "anchor": "Button {",
       "extraction": "manual"
     },
@@ -435,7 +435,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "PhonePermissionsPage.swift:210",
+      "provenance": "PhonePermissionsPage.swift:211",
       "anchor": "Button(\"去系统设置\") { openSettings() }",
       "extraction": "syntax"
     },
@@ -449,7 +449,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "PhonePermissionsPage.swift:224",
+      "provenance": "PhonePermissionsPage.swift:225",
       "anchor": "Button(\"管理可访问照片\") { requester.presentLimitedPhotosPicker() }",
       "extraction": "syntax"
     }
@@ -496,25 +496,25 @@
         {
           "renders": "暂无。只有在 DSH 会话里点过「总是允许」才会出现；24 小时后自动失效。",
           "when": "dshApprovals.isEmpty",
-          "provenance": "PhonePermissionsPage.swift:92",
+          "provenance": "PhonePermissionsPage.swift:93",
           "anchor": "Text(\"暂无。只有在 DSH 会话里点过「总是允许」才会出现；24 小时后自动失效。\")"
         },
         {
           "renders": "还没有足够的数据。此统计只留在本机，不上传。",
           "when": "nextStepsUsage.turnsWithOptions == 0",
-          "provenance": "PhonePermissionsPage.swift:123",
+          "provenance": "PhonePermissionsPage.swift:124",
           "anchor": "Text(\"还没有足够的数据。此统计只留在本机，不上传。\")"
         },
         {
           "renders": "暂无使用记录",
           "when": "audit.isEmpty",
-          "provenance": "PhonePermissionsPage.swift:150",
+          "provenance": "PhonePermissionsPage.swift:151",
           "anchor": "Text(\"暂无使用记录\")"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 77 | DSH 会话常用授权 | 建议卡使用（本地） | 最近使用审计",
+          "renders": "untitled section at 78 | DSH 会话常用授权 | 建议卡使用（本地） | 最近使用审计",
           "when": null,
           "provenance": "PhonePermissionsPage.swift:8",
           "anchor": "struct PhonePermissionsPage: View {",

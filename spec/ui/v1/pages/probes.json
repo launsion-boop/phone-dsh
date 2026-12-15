@@ -13,7 +13,7 @@
   "source": {
     "file": "ProbesPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/ProbesPage.swift",
-    "lines": 180,
+    "lines": 181,
     "structLine": 15,
     "renderedFrom": [
       "body",
@@ -53,7 +53,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:53",
+          "provenance": "ProbesPage.swift:54",
           "anchor": "KeyValueLine(key: \"Environment\", value: ProbeEnvironment.current)",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -69,7 +69,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:54",
+          "provenance": "ProbesPage.swift:55",
           "anchor": "KeyValueLine(key: \"OS\", value: ProcessInfo.processInfo.operatingSystemVersionStr",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -85,7 +85,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:55",
+          "provenance": "ProbesPage.swift:56",
           "anchor": "KeyValueLine(key: \"Bundle\", value: Bundle.main.bundleIdentifier ?? \"unknown\")",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -101,12 +101,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:56",
+          "provenance": "ProbesPage.swift:57",
           "anchor": "Text(\"Every row below is produced by the same probe implementations as \"",
           "extraction": "syntax"
         }
       ],
-      "provenance": "ProbesPage.swift:52",
+      "provenance": "ProbesPage.swift:53",
       "anchor": "PageSection(\"Environment\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -132,12 +132,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:104",
+          "provenance": "ProbesPage.swift:105",
           "anchor": "Text(\"No probe has run in this launch. Rows appear only after a run; \"",
           "extraction": "syntax"
         }
       ],
-      "provenance": "ProbesPage.swift:103",
+      "provenance": "ProbesPage.swift:104",
       "anchor": "PageSection(\"Rows\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -163,7 +163,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:113",
+          "provenance": "ProbesPage.swift:114",
           "anchor": "KeyValueLine(key: \"PASS / FAIL / INFO\",",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -179,13 +179,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:115",
+          "provenance": "ProbesPage.swift:116",
           "anchor": "KeyValueLine(key: \"G0\", value: model.probeSummary.g0Passed ? \"PASS\" : \"FAIL\")",
           "extraction": "syntax",
           "template": "KeyValueLine"
         },
         {
-          "id": "dynamic-118",
+          "id": "dynamic-119",
           "label": null,
           "labelExpr": "rowView(row)",
           "kind": "dynamic",
@@ -195,7 +195,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:118",
+          "provenance": "ProbesPage.swift:119",
           "anchor": "rowView(row)",
           "extraction": "manual",
           "templateLabels": [
@@ -207,7 +207,7 @@
           "collection": "Array(model.probeRows.enumerated()), id: \\.offset"
         }
       ],
-      "provenance": "ProbesPage.swift:112",
+      "provenance": "ProbesPage.swift:113",
       "anchor": "PageSection(\"Rows (\\(model.probeRows.count))\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -223,7 +223,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-164",
+          "id": "text-165",
           "label": null,
           "labelExpr": "bound.name",
           "kind": "text",
@@ -233,7 +233,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:164",
+          "provenance": "ProbesPage.swift:165",
           "anchor": "Text(bound.name)",
           "extraction": "manual",
           "collection": "Array(ProbeReport.g0Thresholds.enumerated()), id: \\.offset"
@@ -249,7 +249,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:167",
+          "provenance": "ProbesPage.swift:168",
           "anchor": "KeyValueLine(key: \"bound\",",
           "extraction": "syntax",
           "template": "KeyValueLine",
@@ -266,14 +266,14 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:169",
+          "provenance": "ProbesPage.swift:170",
           "anchor": "KeyValueLine(key: \"gating\", value: bound.gating ? \"yes\" : \"no\")",
           "extraction": "syntax",
           "template": "KeyValueLine",
           "collection": "Array(ProbeReport.g0Thresholds.enumerated()), id: \\.offset"
         },
         {
-          "id": "text-170",
+          "id": "text-171",
           "label": null,
           "labelExpr": "bound.source",
           "kind": "text",
@@ -283,13 +283,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ProbesPage.swift:170",
+          "provenance": "ProbesPage.swift:171",
           "anchor": "Text(bound.source)",
           "extraction": "manual",
           "collection": "Array(ProbeReport.g0Thresholds.enumerated()), id: \\.offset"
         }
       ],
-      "provenance": "ProbesPage.swift:161",
+      "provenance": "ProbesPage.swift:162",
       "anchor": "PageSection(\"G0 thresholds\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -320,12 +320,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ProbesPage.swift:69",
+      "provenance": "ProbesPage.swift:70",
       "anchor": "Label(\"Run all probes\", systemImage: \"play.fill\")",
       "extraction": "syntax"
     },
     {
-      "id": "button-78",
+      "id": "button-79",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -334,7 +334,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ProbesPage.swift:78",
+      "provenance": "ProbesPage.swift:79",
       "anchor": "Button(group.title) { model.runProbe(group) }",
       "extraction": "manual"
     },
@@ -348,7 +348,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ProbesPage.swift:81",
+      "provenance": "ProbesPage.swift:82",
       "anchor": "Label(\"Run one group\", systemImage: \"list.bullet\")",
       "extraction": "syntax"
     },
@@ -394,7 +394,7 @@
         {
           "renders": "—",
           "when": null,
-          "provenance": "ProbesPage.swift:134",
+          "provenance": "ProbesPage.swift:135",
           "anchor": "value: row.metrics[key]?.displayText ?? \"—\")"
         }
       ],
@@ -402,7 +402,7 @@
         {
           "renders": "ProgressView",
           "when": "model.probeRunning",
-          "provenance": "ProbesPage.swift:88",
+          "provenance": "ProbesPage.swift:89",
           "anchor": "ProgressView()"
         }
       ]

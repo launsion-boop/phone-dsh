@@ -13,7 +13,7 @@
   "source": {
     "file": "PCPairingPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/PCPairingPage.swift",
-    "lines": 435,
+    "lines": 448,
     "structLine": 14,
     "renderedFrom": [
       "body",
@@ -36,7 +36,7 @@
   },
   "sections": [
     {
-      "id": "section-126",
+      "id": "section-127",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -56,12 +56,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:127",
+          "provenance": "PCPairingPage.swift:128",
           "anchor": "Text(\"在电脑终端运行：\")",
           "extraction": "syntax"
         },
         {
-          "id": "custom-130",
+          "id": "custom-131",
           "label": null,
           "labelExpr": "PCInstallCommandCard",
           "kind": "custom",
@@ -71,23 +71,23 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:130",
+          "provenance": "PCPairingPage.swift:131",
           "anchor": "PCInstallCommandCard()",
           "extraction": "manual",
           "template": "PCInstallCommandCard"
         }
       ],
-      "provenance": "PCPairingPage.swift:126",
+      "provenance": "PCPairingPage.swift:127",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "在电脑终端运行：",
-        "provenance": "PCPairingPage.swift:127"
+        "provenance": "PCPairingPage.swift:128"
       }
     },
     {
-      "id": "section-136",
+      "id": "section-137",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -107,7 +107,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:143",
+          "provenance": "PCPairingPage.swift:144",
           "anchor": "Text(\"扫码连接\")",
           "extraction": "syntax"
         },
@@ -122,7 +122,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:154",
+          "provenance": "PCPairingPage.swift:155",
           "anchor": "Text(\"扫描终端里出现的二维码\")",
           "extraction": "syntax"
         },
@@ -137,22 +137,22 @@
           "destination": null,
           "writes": false,
           "condition": "cameraDenied",
-          "provenance": "PCPairingPage.swift:158",
+          "provenance": "PCPairingPage.swift:159",
           "anchor": "Text(\"相机不可用或未授权。请允许相机，或使用「其他方式」。\")",
           "extraction": "syntax"
         }
       ],
-      "provenance": "PCPairingPage.swift:136",
+      "provenance": "PCPairingPage.swift:137",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "扫码连接",
-        "provenance": "PCPairingPage.swift:143"
+        "provenance": "PCPairingPage.swift:144"
       }
     },
     {
-      "id": "section-167",
+      "id": "section-168",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -172,7 +172,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "PCPairingPage.swift:168",
+          "provenance": "PCPairingPage.swift:169",
           "anchor": "Button(showOther ? \"收起其他方式\" : \"其他方式\") {",
           "extraction": "syntax"
         },
@@ -187,7 +187,7 @@
           "destination": null,
           "writes": true,
           "condition": "showOther",
-          "provenance": "PCPairingPage.swift:174",
+          "provenance": "PCPairingPage.swift:175",
           "anchor": "TextField(\"pclink://pair?…\", text: $pasteURI, axis: .vertical)",
           "extraction": "syntax"
         },
@@ -202,7 +202,7 @@
           "destination": null,
           "writes": false,
           "condition": "showOther",
-          "provenance": "PCPairingPage.swift:180",
+          "provenance": "PCPairingPage.swift:181",
           "anchor": "Button(\"用链接配对\") { startQR(pasteURI) }",
           "extraction": "syntax"
         },
@@ -217,7 +217,7 @@
           "destination": null,
           "writes": true,
           "condition": "showOther",
-          "provenance": "PCPairingPage.swift:187",
+          "provenance": "PCPairingPage.swift:188",
           "anchor": "TextField(\"XXXX-XXXX-XXXX-XXXX\", text: $manualCode)",
           "extraction": "syntax"
         },
@@ -232,7 +232,7 @@
           "destination": null,
           "writes": false,
           "condition": "showOther",
-          "provenance": "PCPairingPage.swift:195",
+          "provenance": "PCPairingPage.swift:196",
           "anchor": "Text(\"16 位，单次使用，5 分钟内有效。\")",
           "extraction": "syntax"
         },
@@ -247,22 +247,22 @@
           "destination": null,
           "writes": false,
           "condition": "showOther",
-          "provenance": "PCPairingPage.swift:198",
+          "provenance": "PCPairingPage.swift:199",
           "anchor": "Button(\"手动连接\") { startManual() }",
           "extraction": "syntax"
         }
       ],
-      "provenance": "PCPairingPage.swift:167",
+      "provenance": "PCPairingPage.swift:168",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "配对链接",
-        "provenance": "PCPairingPage.swift:174"
+        "provenance": "PCPairingPage.swift:175"
       }
     },
     {
-      "id": "section-209",
+      "id": "section-210",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -282,23 +282,23 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:210",
+          "provenance": "PCPairingPage.swift:211",
           "anchor": "Text(PCLinkPairingPrompt.fullOwnerWarning)",
           "extraction": "syntax",
           "labelSource": "PCLinkClient.swift:127"
         }
       ],
-      "provenance": "PCPairingPage.swift:209",
+      "provenance": "PCPairingPage.swift:210",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "连接后，这台手机可以完整使用这台电脑上的 DSH（对话、Shell、文件、审批与设置）。",
-        "provenance": "PCPairingPage.swift:210"
+        "provenance": "PCPairingPage.swift:211"
       }
     },
     {
-      "id": "section-218",
+      "id": "section-219",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -308,7 +308,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "loading-220",
+          "id": "loading-221",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -318,7 +318,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:220",
+          "provenance": "PCPairingPage.swift:221",
           "anchor": "ProgressView()",
           "extraction": "manual"
         },
@@ -333,7 +333,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:221",
+          "provenance": "PCPairingPage.swift:222",
           "anchor": "Text(\"正在连接电脑…\")",
           "extraction": "syntax"
         },
@@ -348,22 +348,22 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "PCPairingPage.swift:226",
+          "provenance": "PCPairingPage.swift:227",
           "anchor": "Button(\"取消配对\") { Task { await flow?.cancel() } }",
           "extraction": "syntax"
         }
       ],
-      "provenance": "PCPairingPage.swift:218",
+      "provenance": "PCPairingPage.swift:219",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "取消配对",
-        "provenance": "PCPairingPage.swift:226"
+        "provenance": "PCPairingPage.swift:227"
       }
     },
     {
-      "id": "section-232",
+      "id": "section-233",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -373,7 +373,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "loading-234",
+          "id": "loading-235",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -383,12 +383,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:234",
+          "provenance": "PCPairingPage.swift:235",
           "anchor": "ProgressView()",
           "extraction": "manual"
         },
         {
-          "id": "text-235",
+          "id": "text-236",
           "label": null,
           "labelExpr": "PCLinkWorkspaceText.pairingConnecting(prompt.pcName)",
           "kind": "text",
@@ -398,7 +398,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:235",
+          "provenance": "PCPairingPage.swift:236",
           "anchor": "Text(PCLinkWorkspaceText.pairingConnecting(prompt.pcName))",
           "extraction": "manual"
         },
@@ -413,7 +413,7 @@
           "destination": null,
           "writes": false,
           "condition": "showOldPCHint",
-          "provenance": "PCPairingPage.swift:242",
+          "provenance": "PCPairingPage.swift:243",
           "anchor": "Text(PCLinkWorkspaceText.pairingOldPCConfirm)",
           "extraction": "syntax",
           "labelSource": "PCWorkspaceBackend.swift:464"
@@ -429,22 +429,22 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "PCPairingPage.swift:247",
+          "provenance": "PCPairingPage.swift:248",
           "anchor": "Button(\"取消配对\") { Task { await flow?.cancel() } }",
           "extraction": "syntax"
         }
       ],
-      "provenance": "PCPairingPage.swift:232",
+      "provenance": "PCPairingPage.swift:233",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "取消配对",
-        "provenance": "PCPairingPage.swift:247"
+        "provenance": "PCPairingPage.swift:248"
       }
     },
     {
-      "id": "section-261",
+      "id": "section-262",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -464,23 +464,23 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:266",
+          "provenance": "PCPairingPage.swift:267",
           "anchor": "Text(PCLinkWorkspaceText.pairingInterrupted)",
           "extraction": "syntax",
           "labelSource": "PCWorkspaceBackend.swift:467"
         }
       ],
-      "provenance": "PCPairingPage.swift:261",
+      "provenance": "PCPairingPage.swift:262",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "连接中断，请保持此页面打开后重试。",
-        "provenance": "PCPairingPage.swift:266"
+        "provenance": "PCPairingPage.swift:267"
       }
     },
     {
-      "id": "section-275",
+      "id": "section-276",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -500,7 +500,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:276",
+          "provenance": "PCPairingPage.swift:277",
           "anchor": "Label(\"已连接 \\(record.peerName)\", systemImage: \"checkmark.circle.fill\")",
           "extraction": "manual",
           "dynamicLabel": true
@@ -516,22 +516,22 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:279",
+          "provenance": "PCPairingPage.swift:280",
           "anchor": "Button(\"完成\") { dismiss() }",
           "extraction": "syntax"
         }
       ],
-      "provenance": "PCPairingPage.swift:275",
+      "provenance": "PCPairingPage.swift:276",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "完成",
-        "provenance": "PCPairingPage.swift:279"
+        "provenance": "PCPairingPage.swift:280"
       }
     },
     {
-      "id": "section-286",
+      "id": "section-287",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -541,7 +541,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-287",
+          "id": "text-288",
           "label": null,
           "labelExpr": "message",
           "kind": "text",
@@ -551,7 +551,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "PCPairingPage.swift:287",
+          "provenance": "PCPairingPage.swift:288",
           "anchor": "Text(message)",
           "extraction": "manual"
         },
@@ -566,7 +566,7 @@
           "destination": null,
           "writes": false,
           "condition": "interrupted, message != PCLinkWorkspaceText.pairingInterrupted",
-          "provenance": "PCPairingPage.swift:292",
+          "provenance": "PCPairingPage.swift:293",
           "anchor": "Text(PCLinkWorkspaceText.pairingInterrupted)",
           "extraction": "syntax",
           "labelSource": "PCWorkspaceBackend.swift:467"
@@ -582,18 +582,18 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "PCPairingPage.swift:297",
+          "provenance": "PCPairingPage.swift:298",
           "anchor": "Button(\"重试\") {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "PCPairingPage.swift:286",
+      "provenance": "PCPairingPage.swift:287",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "重试",
-        "provenance": "PCPairingPage.swift:297"
+        "provenance": "PCPairingPage.swift:298"
       }
     }
   ],
@@ -608,7 +608,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "PCPairingPage.swift:143",
+      "provenance": "PCPairingPage.swift:144",
       "anchor": "Text(\"扫码连接\")",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -623,7 +623,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "PCPairingPage.swift:168",
+      "provenance": "PCPairingPage.swift:169",
       "anchor": "Button(showOther ? \"收起其他方式\" : \"其他方式\") {",
       "extraction": "syntax",
       "labelAlternatives": [
@@ -640,7 +640,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "PCPairingPage.swift:180",
+      "provenance": "PCPairingPage.swift:181",
       "anchor": "Button(\"用链接配对\") { startQR(pasteURI) }",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -655,7 +655,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "PCPairingPage.swift:198",
+      "provenance": "PCPairingPage.swift:199",
       "anchor": "Button(\"手动连接\") { startManual() }",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -670,7 +670,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "PCPairingPage.swift:226",
+      "provenance": "PCPairingPage.swift:227",
       "anchor": "Button(\"取消配对\") { Task { await flow?.cancel() } }",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -685,7 +685,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "PCPairingPage.swift:247",
+      "provenance": "PCPairingPage.swift:248",
       "anchor": "Button(\"取消配对\") { Task { await flow?.cancel() } }",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -700,7 +700,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "PCPairingPage.swift:279",
+      "provenance": "PCPairingPage.swift:280",
       "anchor": "Button(\"完成\") { dismiss() }",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -715,7 +715,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "PCPairingPage.swift:297",
+      "provenance": "PCPairingPage.swift:298",
       "anchor": "Button(\"重试\") {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -775,7 +775,7 @@
       "empty": [],
       "data": [
         {
-          "renders": "untitled section at 126 | untitled section at 136 | untitled section at 167 | untitled section at 209 | untitled section at 218 | untitled section at 232 | untitled section at 261 | untitled section at 275 | untitled section at 286",
+          "renders": "untitled section at 127 | untitled section at 137 | untitled section at 168 | untitled section at 210 | untitled section at 219 | untitled section at 233 | untitled section at 262 | untitled section at 276 | untitled section at 287",
           "when": null,
           "provenance": "PCPairingPage.swift:14",
           "anchor": "struct PCPairingPage: View {",
@@ -786,7 +786,7 @@
         {
           "renders": "重试",
           "when": null,
-          "provenance": "PCPairingPage.swift:297",
+          "provenance": "PCPairingPage.swift:298",
           "anchor": "Button(\"重试\") {"
         }
       ],
@@ -795,19 +795,19 @@
         {
           "renders": "正在连接电脑…",
           "when": null,
-          "provenance": "PCPairingPage.swift:221",
+          "provenance": "PCPairingPage.swift:222",
           "anchor": "Text(\"正在连接电脑…\")"
         },
         {
           "renders": "ProgressView",
           "when": null,
-          "provenance": "PCPairingPage.swift:220",
+          "provenance": "PCPairingPage.swift:221",
           "anchor": "ProgressView()"
         },
         {
           "renders": "ProgressView",
           "when": null,
-          "provenance": "PCPairingPage.swift:234",
+          "provenance": "PCPairingPage.swift:235",
           "anchor": "ProgressView()"
         }
       ]

@@ -7,14 +7,14 @@
   "sectionNote": null,
   "title": {
     "text": "GitHub",
-    "provenance": "GitHubConnectorPage.swift:483",
+    "provenance": "GitHubConnectorPage.swift:485",
     "anchor": ".navigationTitle(\"GitHub\")"
   },
   "source": {
     "file": "GitHubConnectorPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/GitHubConnectorPage.swift",
-    "lines": 672,
-    "structLine": 455,
+    "lines": 675,
+    "structLine": 457,
     "renderedFrom": [
       "body",
       "disconnectedSection",
@@ -53,7 +53,7 @@
           "destination": null,
           "writes": false,
           "condition": "!model.isConfigured",
-          "provenance": "GitHubConnectorPage.swift:504",
+          "provenance": "GitHubConnectorPage.swift:507",
           "anchor": "\"此版本暂未启用 GitHub 连接。\",",
           "extraction": "syntax"
         },
@@ -68,19 +68,19 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "GitHubConnectorPage.swift:515",
+          "provenance": "GitHubConnectorPage.swift:518",
           "anchor": "Label(NativeText(\"连接 GitHub\", \"Connect GitHub\"),",
           "extraction": "syntax"
         }
       ],
-      "provenance": "GitHubConnectorPage.swift:521",
+      "provenance": "GitHubConnectorPage.swift:524",
       "anchor": "Text(NativeText(\"GitHub 账号\", \"GitHub account\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "连接后，在 GitHub 选择允许 Phone DSH 读取的仓库。",
         "labelExpr": null,
-        "provenance": "GitHubConnectorPage.swift:525",
+        "provenance": "GitHubConnectorPage.swift:528",
         "anchor": "\"连接后，在 GitHub 选择允许 Phone DSH 读取的仓库。\","
       }
     },
@@ -95,7 +95,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "loading-540",
+          "id": "loading-543",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -105,7 +105,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "GitHubConnectorPage.swift:540",
+          "provenance": "GitHubConnectorPage.swift:543",
           "anchor": "ProgressView()",
           "extraction": "manual"
         },
@@ -120,19 +120,19 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "GitHubConnectorPage.swift:541",
+          "provenance": "GitHubConnectorPage.swift:544",
           "anchor": "Text(NativeText(\"正在等待 GitHub 授权…\", \"Waiting for GitHub authorization…\"))",
           "extraction": "syntax"
         }
       ],
-      "provenance": "GitHubConnectorPage.swift:544",
+      "provenance": "GitHubConnectorPage.swift:547",
       "anchor": "Text(NativeText(\"GitHub 账号\", \"GitHub account\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "授权完成后会读取账号和你选择的仓库。",
         "labelExpr": null,
-        "provenance": "GitHubConnectorPage.swift:546",
+        "provenance": "GitHubConnectorPage.swift:549",
         "anchor": "Text(NativeText(\"授权完成后会读取账号和你选择的仓库。\","
       }
     },
@@ -147,7 +147,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-553",
+          "id": "text-556",
           "label": null,
           "labelExpr": "login",
           "kind": "text",
@@ -157,7 +157,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "GitHubConnectorPage.swift:553",
+          "provenance": "GitHubConnectorPage.swift:556",
           "anchor": "Label(login, systemImage: \"checkmark.circle\")",
           "extraction": "manual"
         },
@@ -172,19 +172,19 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "GitHubConnectorPage.swift:558",
+          "provenance": "GitHubConnectorPage.swift:561",
           "anchor": "Label(NativeText(\"断开连接\", \"Disconnect\"),",
           "extraction": "syntax"
         }
       ],
-      "provenance": "GitHubConnectorPage.swift:563",
+      "provenance": "GitHubConnectorPage.swift:566",
       "anchor": "Text(NativeText(\"GitHub 账号\", \"GitHub account\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "只读取登录名和你选择的仓库元数据。",
         "labelExpr": null,
-        "provenance": "GitHubConnectorPage.swift:565",
+        "provenance": "GitHubConnectorPage.swift:568",
         "anchor": "Text(NativeText(\"只读取登录名和你选择的仓库元数据。\","
       }
     },
@@ -199,7 +199,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "custom-573",
+          "id": "custom-576",
           "label": null,
           "labelExpr": "Link",
           "kind": "custom",
@@ -209,7 +209,7 @@
           "destination": null,
           "writes": false,
           "condition": "let installationURL = model.installationURL",
-          "provenance": "GitHubConnectorPage.swift:573",
+          "provenance": "GitHubConnectorPage.swift:576",
           "anchor": "Link(destination: installationURL) {",
           "extraction": "manual",
           "template": "Link"
@@ -225,19 +225,19 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "GitHubConnectorPage.swift:582",
+          "provenance": "GitHubConnectorPage.swift:585",
           "anchor": "Label(NativeText(\"刷新仓库\", \"Refresh repositories\"),",
           "extraction": "syntax"
         }
       ],
-      "provenance": "GitHubConnectorPage.swift:588",
+      "provenance": "GitHubConnectorPage.swift:591",
       "anchor": "Text(NativeText(\"仓库授权\", \"Repository access\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "在 GitHub 上安装或配置 GitHub App 并选择仓库，然后刷新这里。",
         "labelExpr": null,
-        "provenance": "GitHubConnectorPage.swift:591",
+        "provenance": "GitHubConnectorPage.swift:594",
         "anchor": "\"在 GitHub 上安装或配置 GitHub App 并选择仓库，然后刷新这里。\","
       }
     },
@@ -252,7 +252,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "loading-603",
+          "id": "loading-606",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -262,7 +262,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.loading",
-          "provenance": "GitHubConnectorPage.swift:603",
+          "provenance": "GitHubConnectorPage.swift:606",
           "anchor": "ProgressView()",
           "extraction": "manual"
         },
@@ -277,12 +277,12 @@
           "destination": null,
           "writes": false,
           "condition": "notice == nil",
-          "provenance": "GitHubConnectorPage.swift:605",
+          "provenance": "GitHubConnectorPage.swift:608",
           "anchor": "Text(NativeText(\"没有可读取的仓库。\", \"No repositories available.\"))",
           "extraction": "syntax"
         },
         {
-          "id": "custom-610",
+          "id": "custom-613",
           "label": null,
           "labelExpr": "Link",
           "kind": "custom",
@@ -292,14 +292,14 @@
           "destination": null,
           "writes": false,
           "condition": "!(repos.isEmpty)",
-          "provenance": "GitHubConnectorPage.swift:610",
+          "provenance": "GitHubConnectorPage.swift:613",
           "anchor": "Link(destination: repo.htmlURL) {",
           "extraction": "manual",
           "template": "Link",
           "collection": "repos"
         },
         {
-          "id": "loading-631",
+          "id": "loading-634",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -309,7 +309,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.loading",
-          "provenance": "GitHubConnectorPage.swift:631",
+          "provenance": "GitHubConnectorPage.swift:634",
           "anchor": "if model.loading { ProgressView() }",
           "extraction": "manual"
         },
@@ -324,24 +324,24 @@
           "destination": null,
           "writes": true,
           "condition": "nextPage != nil, notice == nil, !model.loading",
-          "provenance": "GitHubConnectorPage.swift:634",
+          "provenance": "GitHubConnectorPage.swift:637",
           "anchor": "Button(NativeText(\"加载更多\", \"Load more\")) {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "GitHubConnectorPage.swift:640",
+      "provenance": "GitHubConnectorPage.swift:643",
       "anchor": "Text(NativeText(\"仓库\", \"Repositories\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "按最近更新排序，每页 30 个。",
         "labelExpr": null,
-        "provenance": "GitHubConnectorPage.swift:642",
+        "provenance": "GitHubConnectorPage.swift:645",
         "anchor": "Text(NativeText(\"按最近更新排序，每页 30 个。\","
       }
     },
     {
-      "id": "section-648",
+      "id": "section-651",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -351,7 +351,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-649",
+          "id": "text-652",
           "label": null,
           "labelExpr": "verbatim: notice",
           "kind": "text",
@@ -361,7 +361,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "GitHubConnectorPage.swift:649",
+          "provenance": "GitHubConnectorPage.swift:652",
           "anchor": "Text(verbatim: notice)",
           "extraction": "manual"
         },
@@ -376,7 +376,7 @@
           "destination": null,
           "writes": true,
           "condition": "let retry",
-          "provenance": "GitHubConnectorPage.swift:653",
+          "provenance": "GitHubConnectorPage.swift:656",
           "anchor": "Button(NativeText(\"重试\", \"Retry\")) {",
           "extraction": "syntax"
         },
@@ -391,12 +391,12 @@
           "destination": null,
           "writes": false,
           "condition": "model.needsDeleteRetry",
-          "provenance": "GitHubConnectorPage.swift:659",
+          "provenance": "GitHubConnectorPage.swift:662",
           "anchor": "Button(NativeText(\"重试删除令牌\", \"Retry deleting token\")) {",
           "extraction": "syntax"
         },
         {
-          "id": "custom-664",
+          "id": "custom-667",
           "label": null,
           "labelExpr": "Link",
           "kind": "custom",
@@ -406,19 +406,19 @@
           "destination": null,
           "writes": false,
           "condition": "let settingsURL = model.revocationSettingsURL",
-          "provenance": "GitHubConnectorPage.swift:664",
+          "provenance": "GitHubConnectorPage.swift:667",
           "anchor": "Link(destination: settingsURL) {",
           "extraction": "manual",
           "template": "Link"
         }
       ],
-      "provenance": "GitHubConnectorPage.swift:648",
+      "provenance": "GitHubConnectorPage.swift:651",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "重试",
-        "provenance": "GitHubConnectorPage.swift:653"
+        "provenance": "GitHubConnectorPage.swift:656"
       }
     }
   ],
@@ -433,7 +433,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "GitHubConnectorPage.swift:515",
+      "provenance": "GitHubConnectorPage.swift:518",
       "anchor": "Label(NativeText(\"连接 GitHub\", \"Connect GitHub\"),",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -448,11 +448,11 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GitHubConnectorPage.swift:558",
+      "provenance": "GitHubConnectorPage.swift:561",
       "anchor": "Label(NativeText(\"断开连接\", \"Disconnect\"),",
       "extraction": "syntax",
       "labelAlternatives": [],
-      "presents": "alert-487"
+      "presents": "alert-489"
     },
     {
       "id": "刷新仓库",
@@ -464,7 +464,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GitHubConnectorPage.swift:582",
+      "provenance": "GitHubConnectorPage.swift:585",
       "anchor": "Label(NativeText(\"刷新仓库\", \"Refresh repositories\"),",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -479,7 +479,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GitHubConnectorPage.swift:634",
+      "provenance": "GitHubConnectorPage.swift:637",
       "anchor": "Button(NativeText(\"加载更多\", \"Load more\")) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -494,7 +494,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "GitHubConnectorPage.swift:653",
+      "provenance": "GitHubConnectorPage.swift:656",
       "anchor": "Button(NativeText(\"重试\", \"Retry\")) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -509,7 +509,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "GitHubConnectorPage.swift:659",
+      "provenance": "GitHubConnectorPage.swift:662",
       "anchor": "Button(NativeText(\"重试删除令牌\", \"Retry deleting token\")) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -524,7 +524,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "GitHubConnectorPage.swift:488",
+      "provenance": "GitHubConnectorPage.swift:490",
       "anchor": "Button(NativeText(\"断开连接\", \"Disconnect\"), role: .destructive) {",
       "extraction": "syntax"
     },
@@ -538,14 +538,14 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "GitHubConnectorPage.swift:491",
+      "provenance": "GitHubConnectorPage.swift:493",
       "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {}",
       "extraction": "syntax"
     }
   ],
   "presentations": [
     {
-      "id": "alert-487",
+      "id": "alert-489",
       "kind": "alert",
       "title": "断开 GitHub？",
       "destination": null,
@@ -553,10 +553,10 @@
         "confirmDisconnect"
       ],
       "span": [
-        487,
-        492
+        489,
+        494
       ],
-      "provenance": "GitHubConnectorPage.swift:487",
+      "provenance": "GitHubConnectorPage.swift:489",
       "anchor": ".alert(NativeText(\"断开 GitHub？\", \"Disconnect GitHub?\"), isPresented: $confirmDisc",
       "triggered": true
     }
@@ -569,15 +569,15 @@
         {
           "renders": "没有可读取的仓库。",
           "when": "notice == nil",
-          "provenance": "GitHubConnectorPage.swift:605",
+          "provenance": "GitHubConnectorPage.swift:608",
           "anchor": "Text(NativeText(\"没有可读取的仓库。\", \"No repositories available.\"))"
         }
       ],
       "data": [
         {
-          "renders": "GitHub 账号 | GitHub 账号 | GitHub 账号 | 仓库授权 | 仓库 | untitled section at 648",
+          "renders": "GitHub 账号 | GitHub 账号 | GitHub 账号 | 仓库授权 | 仓库 | untitled section at 651",
           "when": null,
-          "provenance": "GitHubConnectorPage.swift:455",
+          "provenance": "GitHubConnectorPage.swift:457",
           "anchor": "struct GitHubConnectorPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -586,13 +586,13 @@
         {
           "renders": "重试",
           "when": "let retry",
-          "provenance": "GitHubConnectorPage.swift:653",
+          "provenance": "GitHubConnectorPage.swift:656",
           "anchor": "Button(NativeText(\"重试\", \"Retry\")) {"
         },
         {
           "renders": "重试删除令牌",
           "when": "model.needsDeleteRetry",
-          "provenance": "GitHubConnectorPage.swift:659",
+          "provenance": "GitHubConnectorPage.swift:662",
           "anchor": "Button(NativeText(\"重试删除令牌\", \"Retry deleting token\")) {"
         }
       ],
@@ -601,25 +601,25 @@
         {
           "renders": "正在等待 GitHub 授权…",
           "when": null,
-          "provenance": "GitHubConnectorPage.swift:541",
+          "provenance": "GitHubConnectorPage.swift:544",
           "anchor": "Text(NativeText(\"正在等待 GitHub 授权…\", \"Waiting for GitHub authorization…\"))"
         },
         {
           "renders": "ProgressView",
           "when": null,
-          "provenance": "GitHubConnectorPage.swift:540",
+          "provenance": "GitHubConnectorPage.swift:543",
           "anchor": "ProgressView()"
         },
         {
           "renders": "ProgressView",
           "when": "model.loading",
-          "provenance": "GitHubConnectorPage.swift:603",
+          "provenance": "GitHubConnectorPage.swift:606",
           "anchor": "ProgressView()"
         },
         {
           "renders": "ProgressView",
           "when": "model.loading",
-          "provenance": "GitHubConnectorPage.swift:631",
+          "provenance": "GitHubConnectorPage.swift:634",
           "anchor": "if model.loading { ProgressView() }"
         }
       ]

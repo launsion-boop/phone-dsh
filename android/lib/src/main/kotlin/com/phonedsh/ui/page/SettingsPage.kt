@@ -1501,7 +1501,9 @@ public fun SettingsPage(
                 SettingsIndexPage.LICENSES -> LicensesPage(entries = licenseEntries, embedded = true, onBack = { page = SettingsIndexPage.ROOT })
             }
         }
-        if (showWorkspaceBar && currentWorkspaceIsBot != null) {
+        if (showWorkspaceBar && currentWorkspaceIsBot != null &&
+            com.phonedsh.ui.nav.ProductSurface.SHOWS_DSH_WORKSPACE
+        ) {
             com.phonedsh.ui.nav.WorkspaceModeBottomBar(
                 currentIsBot = currentWorkspaceIsBot,
                 onSelectBot = {
@@ -1998,7 +2000,12 @@ private val LIST_MODES: Set<SettingsPageMode> = setOf(SettingsPageMode.TAB, Sett
  */
 private fun List<SettingsIndexSection>.visibleIn(mode: SettingsPageMode): List<SettingsIndexSection> =
     filter { mode in it.modes }
-        .map { section -> section.copy(entries = section.entries.filter { it.modes == null || mode in it.modes }) }
+        .map { section ->
+            section.copy(entries = section.entries.filter {
+                (it.modes == null || mode in it.modes) &&
+                    com.phonedsh.ui.nav.ProductSurface.showsSettingsRow(it.id)
+            })
+        }
         .filter { it.entries.isNotEmpty() }
 internal enum class ProfileDotTone { MUTED, WARNING, SUCCESS }
 

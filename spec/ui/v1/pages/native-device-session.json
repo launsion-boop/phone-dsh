@@ -9,7 +9,7 @@
   "source": {
     "file": "NativeDeviceSessionPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeDeviceSessionPage.swift",
-    "lines": 384,
+    "lines": 385,
     "structLine": 304,
     "renderedFrom": [
       "body"

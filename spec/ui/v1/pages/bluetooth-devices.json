@@ -13,7 +13,7 @@
   "source": {
     "file": "BluetoothDevicesPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/BluetoothDevicesPage.swift",
-    "lines": 716,
+    "lines": 731,
     "structLine": 14,
     "renderedFrom": [
       "body",
@@ -167,7 +167,7 @@
       }
     },
     {
-      "id": "section-226",
+      "id": "section-237",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -187,7 +187,7 @@
           "destination": null,
           "writes": false,
           "condition": "store.scanning",
-          "provenance": "BluetoothDevicesPage.swift:228",
+          "provenance": "BluetoothDevicesPage.swift:239",
           "anchor": "Text(\"正在寻找附近的蓝牙设备…\")",
           "extraction": "syntax"
         },
@@ -202,7 +202,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(store.scanning)",
-          "provenance": "BluetoothDevicesPage.swift:233",
+          "provenance": "BluetoothDevicesPage.swift:244",
           "anchor": "Text(\"暂未发现可连接的硬件\")",
           "extraction": "syntax"
         },
@@ -217,22 +217,22 @@
           "destination": null,
           "writes": false,
           "condition": "!(store.scanning)",
-          "provenance": "BluetoothDevicesPage.swift:237",
-          "anchor": "Button(\"开始扫描\") { store.scan() }",
+          "provenance": "BluetoothDevicesPage.swift:248",
+          "anchor": "Button(\"开始扫描\") {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "BluetoothDevicesPage.swift:226",
+      "provenance": "BluetoothDevicesPage.swift:237",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "开始扫描",
-        "provenance": "BluetoothDevicesPage.swift:237"
+        "provenance": "BluetoothDevicesPage.swift:248"
       }
     },
     {
-      "id": "section-249",
+      "id": "section-263",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -252,19 +252,19 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "BluetoothDevicesPage.swift:250",
+          "provenance": "BluetoothDevicesPage.swift:264",
           "anchor": "DisclosureGroup(\"高级与遗留检查\", isExpanded: $showAdvancedTools) {",
           "extraction": "syntax",
           "template": "DisclosureGroup"
         }
       ],
-      "provenance": "BluetoothDevicesPage.swift:249",
+      "provenance": "BluetoothDevicesPage.swift:263",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "高级与遗留检查",
-        "provenance": "BluetoothDevicesPage.swift:250"
+        "provenance": "BluetoothDevicesPage.swift:264"
       }
     }
   ],
@@ -289,12 +289,12 @@
       "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
-      "semantic": "{ store.scan()",
+      "semantic": "{ DebugTelemetry.action(\"ble\", \"scan_start\", fields: [\"source\": \"empty_state\"]) store.scan()",
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "BluetoothDevicesPage.swift:237",
-      "anchor": "Button(\"开始扫描\") { store.scan() }",
+      "provenance": "BluetoothDevicesPage.swift:248",
+      "anchor": "Button(\"开始扫描\") {",
       "extraction": "syntax",
       "labelAlternatives": []
     },
@@ -304,11 +304,11 @@
       "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
-      "semantic": "{ if store.scanning { store.stopScan() } else { store.scan() }",
+      "semantic": "{ if store.scanning { DebugTelemetry.action(\"ble\", \"scan_stop\", fields: [\"devices\": store.devices.count]) store.stopScan() } else { DebugTelemetry.action(\"ble\", \"scan_start\") store.scan() }",
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "BluetoothDevicesPage.swift:115",
+      "provenance": "BluetoothDevicesPage.swift:122",
       "anchor": "Text(store.scanning ? \"停止\" : \"扫描\")",
       "extraction": "syntax"
     },
@@ -318,11 +318,11 @@
       "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
-      "semantic": "{ store.connect(device.id)",
+      "semantic": "{ DebugTelemetry.action(\"ble\", \"connect_tap\", fields: [ \"name_provided\": !device.name.isEmpty, \"rssi\": device.rssi, ]) store.connect(device.id)",
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "BluetoothDevicesPage.swift:199",
+      "provenance": "BluetoothDevicesPage.swift:210",
       "anchor": "Text(\"连接\")",
       "extraction": "syntax"
     },
@@ -336,7 +336,7 @@
       "writes": false,
       "destination": "DeviceEntryPage",
       "condition": null,
-      "provenance": "BluetoothDevicesPage.swift:537",
+      "provenance": "BluetoothDevicesPage.swift:552",
       "anchor": "Label(DeviceAppsPageModel.isDeviceAppTarget(tools: device.linkTools) ? \"打开设备应用\" ",
       "extraction": "syntax",
       "subpage": "BluetoothDeviceDetailPage"
@@ -458,7 +458,7 @@
       "empty": [],
       "data": [
         {
-          "renders": "蓝牙状态 | 我的设备 | 发现的设备 | untitled section at 68 | untitled section at 226 | untitled section at 249",
+          "renders": "蓝牙状态 | 我的设备 | 发现的设备 | untitled section at 68 | untitled section at 237 | untitled section at 263",
           "when": null,
           "provenance": "BluetoothDevicesPage.swift:14",
           "anchor": "struct BluetoothDevicesPage: View {",
@@ -469,7 +469,7 @@
         {
           "renders": "连接状态无法确认，暂不可用",
           "when": null,
-          "provenance": "BluetoothDevicesPage.swift:380",
+          "provenance": "BluetoothDevicesPage.swift:394",
           "anchor": "state == \"正在等待系统断开，暂不可重连\" || state == \"连接状态无法确认，暂不可用\""
         }
       ],
@@ -478,31 +478,31 @@
         {
           "renders": "正在寻找附近的蓝牙设备…",
           "when": "store.scanning",
-          "provenance": "BluetoothDevicesPage.swift:228",
+          "provenance": "BluetoothDevicesPage.swift:239",
           "anchor": "Text(\"正在寻找附近的蓝牙设备…\")"
         },
         {
           "renders": "正在初始化蓝牙",
           "when": null,
-          "provenance": "BluetoothDevicesPage.swift:371",
+          "provenance": "BluetoothDevicesPage.swift:385",
           "anchor": "|| trimmed == \"正在初始化蓝牙\""
         },
         {
           "renders": "正在扫描",
           "when": null,
-          "provenance": "BluetoothDevicesPage.swift:373",
+          "provenance": "BluetoothDevicesPage.swift:387",
           "anchor": "|| trimmed.hasPrefix(\"正在扫描\") {"
         },
         {
           "renders": "正在等待系统断开，暂不可重连",
           "when": null,
-          "provenance": "BluetoothDevicesPage.swift:380",
+          "provenance": "BluetoothDevicesPage.swift:394",
           "anchor": "state == \"正在等待系统断开，暂不可重连\" || state == \"连接状态无法确认，暂不可用\""
         },
         {
           "renders": "ProgressView",
           "when": "store.scanning",
-          "provenance": "BluetoothDevicesPage.swift:112",
+          "provenance": "BluetoothDevicesPage.swift:119",
           "anchor": "ProgressView()"
         }
       ]
@@ -522,32 +522,32 @@
   "subpages": [
     {
       "name": "BluetoothDeviceDetailPage",
-      "line": 429,
+      "line": 443,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "操作结果",
-          "provenance": "BluetoothDevicesPage.swift:454"
+          "provenance": "BluetoothDevicesPage.swift:468"
         },
         {
           "title": "当前状态",
-          "provenance": "BluetoothDevicesPage.swift:482"
+          "provenance": "BluetoothDevicesPage.swift:497"
         },
         {
           "title": "当前状态",
-          "provenance": "BluetoothDevicesPage.swift:493"
+          "provenance": "BluetoothDevicesPage.swift:508"
         },
         {
           "title": "Agent 能力与工具授权",
-          "provenance": "BluetoothDevicesPage.swift:547"
+          "provenance": "BluetoothDevicesPage.swift:562"
         },
         {
           "title": "快捷读取与提醒测试",
-          "provenance": "BluetoothDevicesPage.swift:597"
+          "provenance": "BluetoothDevicesPage.swift:612"
         }
       ],
-      "provenance": "BluetoothDevicesPage.swift:429"
+      "provenance": "BluetoothDevicesPage.swift:443"
     }
   ],
   "unreachable": [],

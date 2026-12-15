@@ -9,7 +9,7 @@
   "source": {
     "file": "ChatPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/ChatPage.swift",
-    "lines": 6077,
+    "lines": 6100,
     "structLine": 24,
     "renderedFrom": [
       "body",
@@ -87,7 +87,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-3269",
+          "id": "text-3274",
           "label": null,
           "labelExpr": "error",
           "kind": "text",
@@ -97,12 +97,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ChatPage.swift:3269",
+          "provenance": "ChatPage.swift:3274",
           "anchor": "Section(\"暂不可用\") { Text(error) }",
           "extraction": "manual"
         }
       ],
-      "provenance": "ChatPage.swift:3269",
+      "provenance": "ChatPage.swift:3274",
       "anchor": "Section(\"暂不可用\") { Text(error) }",
       "extraction": "syntax"
     },
@@ -117,7 +117,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "action-3285",
+          "id": "action-3290",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -127,13 +127,13 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ChatPage.swift:3285",
+          "provenance": "ChatPage.swift:3290",
           "anchor": "Button {",
           "extraction": "manual",
           "collection": "modes"
         }
       ],
-      "provenance": "ChatPage.swift:3304",
+      "provenance": "ChatPage.swift:3309",
       "anchor": "Text(AccessModeWording.title(for: model.currentAccessMode ?? \"\") == \"完全权限\"",
       "extraction": "syntax",
       "suppressed": true,
@@ -151,7 +151,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "action-3378",
+          "id": "action-3383",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -161,13 +161,13 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ChatPage.swift:3378",
+          "provenance": "ChatPage.swift:3383",
           "anchor": "Button {",
           "extraction": "manual",
           "collection": "route.reasoningEfforts.reversed()"
         },
         {
-          "id": "action-3388",
+          "id": "action-3393",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -177,12 +177,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ChatPage.swift:3388",
+          "provenance": "ChatPage.swift:3393",
           "anchor": "Button {",
           "extraction": "manual"
         }
       ],
-      "provenance": "ChatPage.swift:3376",
+      "provenance": "ChatPage.swift:3381",
       "anchor": "Section(\"强度\") {",
       "extraction": "syntax"
     },
@@ -197,7 +197,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "action-3404",
+          "id": "action-3409",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -207,20 +207,20 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ChatPage.swift:3404",
+          "provenance": "ChatPage.swift:3409",
           "anchor": "Button {",
           "extraction": "manual",
           "collection": "listedModelRoutes.reversed()"
         }
       ],
-      "provenance": "ChatPage.swift:3402",
+      "provenance": "ChatPage.swift:3407",
       "anchor": "Section(\"模型\") {",
       "extraction": "syntax"
     }
   ],
   "actions": [
     {
-      "id": "button-3285",
+      "id": "button-3290",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -229,14 +229,14 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3285",
+      "provenance": "ChatPage.swift:3290",
       "anchor": "Button {",
       "extraction": "manual",
       "labelAlternatives": [],
       "presents": "alert-773"
     },
     {
-      "id": "button-3378",
+      "id": "button-3383",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -245,13 +245,13 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3378",
+      "provenance": "ChatPage.swift:3383",
       "anchor": "Button {",
       "extraction": "manual",
       "labelAlternatives": []
     },
     {
-      "id": "button-3388",
+      "id": "button-3393",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -260,13 +260,13 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3388",
+      "provenance": "ChatPage.swift:3393",
       "anchor": "Button {",
       "extraction": "manual",
       "labelAlternatives": []
     },
     {
-      "id": "button-3404",
+      "id": "button-3409",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -275,13 +275,13 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3404",
+      "provenance": "ChatPage.swift:3409",
       "anchor": "Button {",
       "extraction": "manual",
       "labelAlternatives": []
     },
     {
-      "id": "gesture-3069",
+      "id": "gesture-3074",
       "label": null,
       "labelExpr": null,
       "kind": "gesture",
@@ -290,7 +290,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3069",
+      "provenance": "ChatPage.swift:3074",
       "anchor": ".onTapGesture { if composerEnabled { inputFocused = true } }",
       "extraction": "syntax"
     },
@@ -796,7 +796,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:2895",
+      "provenance": "ChatPage.swift:2900",
       "anchor": "Button(\"取消\") { voice.cancel() }",
       "extraction": "syntax"
     },
@@ -810,7 +810,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:2911",
+      "provenance": "ChatPage.swift:2916",
       "anchor": "Button(\"关闭\") { self.attachmentError = nil }.font(.footnote)",
       "extraction": "syntax"
     },
@@ -824,12 +824,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:2923",
+      "provenance": "ChatPage.swift:2928",
       "anchor": "Button(\"关闭\") { self.fileImportNotice = nil }.font(.footnote)",
       "extraction": "syntax"
     },
     {
-      "id": "button-3083",
+      "id": "button-3088",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -838,12 +838,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3083",
+      "provenance": "ChatPage.swift:3088",
       "anchor": "Button {",
       "extraction": "manual"
     },
     {
-      "id": "button-3117",
+      "id": "button-3122",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -852,12 +852,12 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3117",
+      "provenance": "ChatPage.swift:3122",
       "anchor": "Button { submitDraft() } label: {",
       "extraction": "manual"
     },
     {
-      "id": "button-3136",
+      "id": "button-3141",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -866,12 +866,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3136",
+      "provenance": "ChatPage.swift:3141",
       "anchor": "Button {",
       "extraction": "manual"
     },
     {
-      "id": "button-3174",
+      "id": "button-3179",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -880,7 +880,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3174",
+      "provenance": "ChatPage.swift:3179",
       "anchor": "Button {",
       "extraction": "manual"
     },
@@ -894,7 +894,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3210",
+      "provenance": "ChatPage.swift:3215",
       "anchor": "Button(\"调用指令\", systemImage: \"slash.square\") {",
       "extraction": "syntax"
     },
@@ -908,7 +908,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3214",
+      "provenance": "ChatPage.swift:3219",
       "anchor": "Button(\"引用文件或对话\", systemImage: \"at\") {",
       "extraction": "syntax"
     },
@@ -922,7 +922,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3218",
+      "provenance": "ChatPage.swift:3223",
       "anchor": "Button(\"添加图片\", systemImage: \"photo\") { showAttachmentPicker = true }",
       "extraction": "syntax"
     },
@@ -936,7 +936,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3219",
+      "provenance": "ChatPage.swift:3224",
       "anchor": "Button(voice.speaking ? \"停止朗读\" : \"朗读最近回复\", systemImage: \"speaker.wave.2\") {",
       "extraction": "syntax",
       "labelAlternatives": [
@@ -953,12 +953,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3224",
+      "provenance": "ChatPage.swift:3229",
       "anchor": "Button(\"添加文件（写入工作区）\", systemImage: \"doc.badge.plus\") {",
       "extraction": "syntax"
     },
     {
-      "id": "button-3285",
+      "id": "button-3290",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -967,12 +967,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3285",
+      "provenance": "ChatPage.swift:3290",
       "anchor": "Button {",
       "extraction": "manual"
     },
     {
-      "id": "button-3378",
+      "id": "button-3383",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -981,12 +981,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3378",
+      "provenance": "ChatPage.swift:3383",
       "anchor": "Button {",
       "extraction": "manual"
     },
     {
-      "id": "button-3388",
+      "id": "button-3393",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -995,12 +995,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3388",
+      "provenance": "ChatPage.swift:3393",
       "anchor": "Button {",
       "extraction": "manual"
     },
     {
-      "id": "button-3404",
+      "id": "button-3409",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -1009,12 +1009,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3404",
+      "provenance": "ChatPage.swift:3409",
       "anchor": "Button {",
       "extraction": "manual"
     },
     {
-      "id": "button-3528",
+      "id": "button-3533",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -1023,7 +1023,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3528",
+      "provenance": "ChatPage.swift:3533",
       "anchor": "Button { pendingAttachments.remove(at: index) } label: {",
       "extraction": "manual"
     },
@@ -1037,12 +1037,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3987",
+      "provenance": "ChatPage.swift:4006",
       "anchor": "Button(\"重试\") { Task { await model.loadCommands() } }",
       "extraction": "syntax"
     },
     {
-      "id": "button-4036",
+      "id": "button-4055",
       "label": null,
       "labelExpr": "title",
       "kind": "button",
@@ -1051,12 +1051,12 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:4036",
+      "provenance": "ChatPage.swift:4055",
       "anchor": "return Button {",
       "extraction": "manual"
     },
     {
-      "id": "button-4116",
+      "id": "button-4135",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -1065,12 +1065,12 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:4116",
+      "provenance": "ChatPage.swift:4135",
       "anchor": "Button {",
       "extraction": "manual"
     },
     {
-      "id": "button-4131",
+      "id": "button-4150",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -1079,7 +1079,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:4131",
+      "provenance": "ChatPage.swift:4150",
       "anchor": "Button {",
       "extraction": "manual"
     },
@@ -1098,7 +1098,7 @@
       "extraction": "syntax"
     },
     {
-      "id": "menu-3209",
+      "id": "menu-3214",
       "label": null,
       "labelExpr": null,
       "kind": "menu",
@@ -1107,12 +1107,12 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3209",
+      "provenance": "ChatPage.swift:3214",
       "anchor": "Menu {",
       "extraction": "manual"
     },
     {
-      "id": "menu-3265",
+      "id": "menu-3270",
       "label": null,
       "labelExpr": null,
       "kind": "menu",
@@ -1121,12 +1121,12 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3265",
+      "provenance": "ChatPage.swift:3270",
       "anchor": "Menu {",
       "extraction": "manual"
     },
     {
-      "id": "menu-3368",
+      "id": "menu-3373",
       "label": null,
       "labelExpr": null,
       "kind": "menu",
@@ -1135,7 +1135,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:3368",
+      "provenance": "ChatPage.swift:3373",
       "anchor": "Menu {",
       "extraction": "manual"
     },
@@ -1149,13 +1149,13 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:5770",
+      "provenance": "ChatPage.swift:5792",
       "anchor": ".accessibilityLabel(\"完成\")",
       "extraction": "syntax",
       "presentedBy": "sheet-692"
     },
     {
-      "id": "share-5773",
+      "id": "share-5795",
       "label": null,
       "labelExpr": null,
       "kind": "share",
@@ -1164,7 +1164,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:5773",
+      "provenance": "ChatPage.swift:5795",
       "anchor": "ShareLink(item: execution.text ?? execution.line,",
       "extraction": "manual",
       "presentedBy": "sheet-692"
@@ -1179,7 +1179,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:4941",
+      "provenance": "ChatPage.swift:4961",
       "anchor": "Button(\"刷新\", systemImage: \"arrow.clockwise\") { onRefresh() }",
       "extraction": "syntax",
       "presentedBy": "sheet-726"
@@ -1194,7 +1194,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ChatPage.swift:4893",
+      "provenance": "ChatPage.swift:4912",
       "anchor": "Button(\"刷新\", systemImage: \"arrow.clockwise\") { onRefresh() }",
       "extraction": "syntax",
       "presentedBy": "sheet-734"
@@ -1209,7 +1209,7 @@
       "writes": true,
       "destination": null,
       "condition": "pending permission card",
-      "provenance": "ChatPage.swift:5963",
+      "provenance": "ChatPage.swift:5986",
       "anchor": "Text(\"允许一次\")",
       "extraction": "manual"
     },
@@ -1223,7 +1223,7 @@
       "writes": true,
       "destination": null,
       "condition": "pending permission card",
-      "provenance": "ChatPage.swift:5991",
+      "provenance": "ChatPage.swift:6014",
       "anchor": "Text(\"拒绝\")",
       "extraction": "manual"
     },
@@ -1237,7 +1237,7 @@
       "writes": true,
       "destination": null,
       "condition": "pending permission card with a safe standing scope",
-      "provenance": "ChatPage.swift:5977",
+      "provenance": "ChatPage.swift:6000",
       "anchor": "Text(\"总是允许\")",
       "extraction": "manual"
     },
@@ -1706,31 +1706,31 @@
         {
           "renders": "没有可切换的权限。",
           "when": "model.availableAccessModes.isEmpty",
-          "provenance": "ChatPage.swift:3272",
+          "provenance": "ChatPage.swift:3277",
           "anchor": "Text(\"没有可切换的权限。\")"
         },
         {
           "renders": "没有可切换的权限。",
           "when": "modes.isEmpty",
-          "provenance": "ChatPage.swift:3276",
+          "provenance": "ChatPage.swift:3281",
           "anchor": "Text(\"没有可切换的权限。\")"
         },
         {
           "renders": "没有匹配的命令",
           "when": "matches.isEmpty",
-          "provenance": "ChatPage.swift:3992",
+          "provenance": "ChatPage.swift:4011",
           "anchor": "Text(\"没有匹配的命令\").font(.system(size: 13))"
         },
         {
           "renders": "没有匹配的文件或对话",
           "when": "referenceFiles.isEmpty && referenceSessions.isEmpty",
-          "provenance": "ChatPage.swift:4110",
+          "provenance": "ChatPage.swift:4129",
           "anchor": "Text(\"没有匹配的文件或对话\")"
         },
         {
           "renders": "没有这条命令：/\\(name)",
           "when": null,
-          "provenance": "ChatPage.swift:4169",
+          "provenance": "ChatPage.swift:4188",
           "anchor": "composerNotice = ComposerNotice(level: .error, text: \"没有这条命令：/\\(name)\")"
         }
       ],
@@ -1783,31 +1783,31 @@
         {
           "renders": "命令执行失败",
           "when": "result.name == \"compact\" || result.kind != \"success\"",
-          "provenance": "ChatPage.swift:3759",
+          "provenance": "ChatPage.swift:3778",
           "anchor": "? (result.kind == \"success\" ? \"已完成 /\\(result.name)\" : \"命令执行失败\")"
         },
         {
           "renders": "无法读取所选图片：\\(error.localizedDescription)",
           "when": null,
-          "provenance": "ChatPage.swift:3854",
+          "provenance": "ChatPage.swift:3873",
           "anchor": "attachmentError = \"无法读取所选图片：\\(error.localizedDescription)\""
         },
         {
           "renders": "重试",
           "when": "let error = model.commandsError, model.availableCommands.isEmpty",
-          "provenance": "ChatPage.swift:3987",
+          "provenance": "ChatPage.swift:4006",
           "anchor": "Button(\"重试\") { Task { await model.loadCommands() } }"
         },
         {
           "renders": "无法读取所选文件：\\(error.localizedDescription)",
           "when": null,
-          "provenance": "ChatPage.swift:4191",
+          "provenance": "ChatPage.swift:4210",
           "anchor": "attachmentError = \"无法读取所选文件：\\(error.localizedDescription)\""
         },
         {
           "renders": "导入失败：\\(error.localizedDescription)",
           "when": null,
-          "provenance": "ChatPage.swift:4260",
+          "provenance": "ChatPage.swift:4279",
           "anchor": "attachmentError = \"导入失败：\\(error.localizedDescription)\""
         }
       ],
@@ -1858,19 +1858,19 @@
         {
           "renders": "正在停止",
           "when": null,
-          "provenance": "ChatPage.swift:3160",
+          "provenance": "ChatPage.swift:3165",
           "anchor": ".accessibilityLabel(stopping ? \"正在停止\" : \"停止执行\")"
         },
         {
           "renders": "权限：正在读取",
           "when": null,
-          "provenance": "ChatPage.swift:3344",
+          "provenance": "ChatPage.swift:3349",
           "anchor": ".accessibilityLabel(model.accessModeLoading ? \"权限：正在读取\" : \"权限：\\(accessModeTitle)"
         },
         {
           "renders": "正在读取 DSH 命令…",
           "when": "model.commandsLoading && model.availableCommands.isEmpty",
-          "provenance": "ChatPage.swift:3980",
+          "provenance": "ChatPage.swift:3999",
           "anchor": "Text(\"正在读取 DSH 命令…\").font(.system(size: 13)).foregroundStyle(.secondary)"
         },
         {
@@ -1906,25 +1906,25 @@
         {
           "renders": "ProgressView",
           "when": null,
-          "provenance": "ChatPage.swift:3104",
+          "provenance": "ChatPage.swift:3109",
           "anchor": "ProgressView().controlSize(.mini)"
         },
         {
           "renders": "ProgressView",
           "when": "stopping",
-          "provenance": "ChatPage.swift:3146",
+          "provenance": "ChatPage.swift:3151",
           "anchor": "ProgressView()"
         },
         {
           "renders": "ProgressView",
           "when": "model.accessModeLoading",
-          "provenance": "ChatPage.swift:3323",
+          "provenance": "ChatPage.swift:3328",
           "anchor": "ProgressView()"
         },
         {
           "renders": "ProgressView",
           "when": "model.commandsLoading && model.availableCommands.isEmpty",
-          "provenance": "ChatPage.swift:3979",
+          "provenance": "ChatPage.swift:3998",
           "anchor": "ProgressView().controlSize(.mini)"
         }
       ]
@@ -1943,28 +1943,28 @@
   "subpages": [
     {
       "name": "RuntimeDetailsPage",
-      "line": 5649,
+      "line": 5670,
       "private": false,
       "embedded": false,
       "sections": [
         {
           "title": "本次运行",
-          "provenance": "ChatPage.swift:5695"
+          "provenance": "ChatPage.swift:5716"
         },
         {
           "title": "最近出错",
-          "provenance": "ChatPage.swift:5702"
+          "provenance": "ChatPage.swift:5723"
         }
       ],
-      "provenance": "ChatPage.swift:5649"
+      "provenance": "ChatPage.swift:5670"
     },
     {
       "name": "CommandExecutionResultPage",
-      "line": 5733,
+      "line": 5755,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "ChatPage.swift:5733"
+      "provenance": "ChatPage.swift:5755"
     }
   ],
   "unreachable": [],

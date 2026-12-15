@@ -13,7 +13,7 @@
   "source": {
     "file": "NativeDeviceConnectionPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeDeviceConnectionPage.swift",
-    "lines": 177,
+    "lines": 178,
     "structLine": 75,
     "renderedFrom": [
       "body",
