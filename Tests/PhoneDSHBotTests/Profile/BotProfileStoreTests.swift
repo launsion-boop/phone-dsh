@@ -55,6 +55,20 @@ final class BotProfileStoreTests: XCTestCase {
         (value as? NSNumber)?.int64Value
     }
 
+    func testMainBotWithRetiredDefaultNameReadsAsNewDefault() async throws {
+        let directory = try ProfileTestSupport.temporaryDirectory("legacy-name")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let index: [String: Any] = ["schemaVersion": 3, "agents": [
+            ["schema": 3, "id": "main", "name": "大肥鱼", "name_explicit": false, "created_at": 1, "updated_at": 1],
+            ["schema": 3, "id": "agent-x", "name": "大肥鱼", "name_explicit": true, "created_at": 2, "updated_at": 2],
+        ]]
+        try JSONSerialization.data(withJSONObject: index).write(to: indexURL(directory))
+        let profiles = try await store(at: directory, clock: TestClock(5)).profiles()
+        XCTAssertEqual(profiles.first(where: { $0.id == "main" })?.name, "小智")
+        // Only the main Bot is migrated; another Bot keeps its chosen name.
+        XCTAssertEqual(profiles.first(where: { $0.id == "agent-x" })?.name, "大肥鱼")
+    }
+
     func testBootstrapCreatesExplicitClassicMainAndPointer() async throws {
         let directory = try ProfileTestSupport.temporaryDirectory("bootstrap")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -63,8 +77,8 @@ final class BotProfileStoreTests: XCTestCase {
 
         let profile = try await store.bootstrapMainIfNeeded(legacyName: nil)
         XCTAssertEqual(profile.id, "main")
-        XCTAssertEqual(profile.name, "大肥鱼")
-        XCTAssertEqual(profile.fishColor, .blue)
+        XCTAssertEqual(profile.name, "小智")
+        XCTAssertEqual(profile.fishColor, .purple)
         XCTAssertEqual(profile.fishHairstyle, .long)
         XCTAssertEqual(profile.nameExplicit, false)
         XCTAssertEqual(profile.createdAt, 1_760_000_000_000)
@@ -82,8 +96,8 @@ final class BotProfileStoreTests: XCTestCase {
         let record = agents[0]
         XCTAssertEqual(number(record["schema"]), 3)
         XCTAssertEqual(record["id"] as? String, "main")
-        XCTAssertEqual(record["name"] as? String, "大肥鱼")
-        XCTAssertEqual(record["fish_color"] as? String, "blue")
+        XCTAssertEqual(record["name"] as? String, "小智")
+        XCTAssertEqual(record["fish_color"] as? String, "purple")
         XCTAssertEqual(record["fish_hairstyle"] as? String, "long")
         XCTAssertEqual(record["name_explicit"] as? Bool, false)
         XCTAssertEqual(number(record["created_at"]), 1_760_000_000_000)
@@ -127,7 +141,7 @@ final class BotProfileStoreTests: XCTestCase {
         let named = try await store.upsert(id: "main", patch: .init(name: "新名字"))
         XCTAssertEqual(named.name, "新名字")
         XCTAssertEqual(named.nameExplicit, true)
-        XCTAssertEqual(named.fishColor, .blue)
+        XCTAssertEqual(named.fishColor, .purple)
 
         clock.advance(1)
         let red = try await store.upsert(id: "main", patch: .init(fishColor: .some(.red)))
@@ -168,7 +182,7 @@ final class BotProfileStoreTests: XCTestCase {
         XCTAssertEqual(BotFishAppearance.resolve(side).hairstyle, .sideBraid)
 
         let main = try await store.profile(id: "main")
-        XCTAssertEqual(main?.fishColor, .blue)
+        XCTAssertEqual(main?.fishColor, .purple)
         let allProfiles = try await store.profiles()
         XCTAssertEqual(allProfiles.count, 2)
     }

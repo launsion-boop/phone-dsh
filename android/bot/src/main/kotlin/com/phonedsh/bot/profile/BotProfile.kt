@@ -35,10 +35,11 @@ public enum class BotFishHairstyle(
     public val displayName: String,
     public val accessibilityHint: String,
 ) {
-    LONG("long", "经典长卷发", "经典长卷发・白褶发箍"),
-    TWIN_TAIL("twin-tail", "高双马尾", "高双马尾・大蝴蝶结"),
-    BOB("bob", "短鲍伯", "短鲍伯・贝壳珍珠夹"),
-    SIDE_BRAID("side-braid", "粗侧辫", "粗侧辫・小贝雷帽"),
+    // PC-20261215-botfish-elephant-3d: elephant outfit names (wire IDs unchanged).
+    LONG("long", "经典原版", "经典原版・纯色小象"),
+    TWIN_TAIL("twin-tail", "元气蝴蝶结", "元气蝴蝶结・耳根珍珠蝴蝶结"),
+    BOB("bob", "耳机星芒夹", "耳机星芒夹・挂颈耳机与星芒发夹"),
+    SIDE_BRAID("side-braid", "贝雷帽围巾", "贝雷帽围巾・贝雷帽与针织围巾"),
     ;
 
     public companion object {
@@ -69,6 +70,10 @@ public data class BotProfile(
     public companion object {
         /** Fixed ID of the one-time pre-seeded device-steward Bot (`spec/ui/v1/pages/bot-drawer.md` §2). */
         public const val DEVICE_HUB_PRESET_ID: String = "device-hub"
+        /** Default main Bot name (小智BOT brand); mirrors `BotProfile.defaultMainName` on iOS. */
+        public const val DEFAULT_MAIN_NAME: String = "小智"
+        /** Retired default; a main Bot still carrying it reads as [DEFAULT_MAIN_NAME]. */
+        public const val LEGACY_MAIN_NAME: String = "大肥鱼"
         public const val DEVICE_HUB_DEFAULT_NAME: String = "我的设备"
         public const val DEVICE_HUB_DESCRIPTION: String = "帮你发现、配对和管理附近的智能硬件设备。"
         public const val DEVICE_HUB_STEWARD_PERSONA: String =
@@ -103,7 +108,7 @@ public data class BotFishAppearance(
 ) {
     public companion object {
         /** The historical phoneDSH look and the desktop "new Bot" default. */
-        public val CLASSIC: BotFishAppearance = BotFishAppearance(BotFishColor.BLUE, BotFishHairstyle.LONG)
+        public val CLASSIC: BotFishAppearance = BotFishAppearance(BotFishColor.PURPLE, BotFishHairstyle.LONG)
 
         /**
          * Deterministic desktop DSH seed. The hash is FNV-1a over the

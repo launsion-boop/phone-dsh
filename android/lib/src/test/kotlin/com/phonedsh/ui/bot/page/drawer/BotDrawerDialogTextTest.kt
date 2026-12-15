@@ -78,7 +78,7 @@ class BotDrawerDialogTextTest {
 
         val create = intents.filterIsInstance<BotDrawerIntent.Create>().single()
         assertEquals(60, create.name.length)
-        assertEquals(BotFishColor.BLUE, create.color)
+        assertEquals(BotFishColor.PURPLE, create.color) // bot-drawer.md: default is BotFishAppearance.CLASSIC (brand purple)
         assertEquals(BotFishHairstyle.LONG, create.hairstyle)
     }
 

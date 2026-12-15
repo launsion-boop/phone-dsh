@@ -80,7 +80,7 @@ final class BotProfileGoldenTests: XCTestCase {
         XCTAssertEqual(BotFishHairstyle.allCases.map(\.rawValue), fixture.hairstyles)
         XCTAssertEqual(fixture.hairstyles, ["long", "twin-tail", "bob", "side-braid"])
         let expectedNames: [BotFishHairstyle: String] = [
-            .long: "经典长卷发", .twinTail: "高双马尾", .bob: "短鲍伯", .sideBraid: "粗侧辫",
+            .long: "经典原版", .twinTail: "元气蝴蝶结", .bob: "耳机星芒夹", .sideBraid: "贝雷帽围巾",
         ]
         for hairstyle in BotFishHairstyle.allCases {
             XCTAssertEqual(hairstyle.displayName, expectedNames[hairstyle], hairstyle.rawValue)
@@ -144,7 +144,7 @@ final class BotProfileGoldenTests: XCTestCase {
         XCTAssertTrue(resolved.autoHairstyle)
 
         let classic = BotFishAppearance.classic
-        XCTAssertEqual(classic.color, .blue)
+        XCTAssertEqual(classic.color, .purple)
         XCTAssertEqual(classic.hairstyle, .long)
         XCTAssertFalse(classic.autoColor)
         XCTAssertFalse(classic.autoHairstyle)

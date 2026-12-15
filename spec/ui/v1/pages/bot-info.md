@@ -8,13 +8,13 @@ Bot 信息页使用 phoneDSH 现有设置页分组、列表和导航 token，展
 
 ## 外观（P26）
 
-名称下方是「外观」区，与桌面 DSH Bot 的 `NameBotDialog`/`InfoPane` 对齐，只暴露发型和颜色：
+名称下方是「外观」区，与桌面 DSH Bot 的 `NameBotDialog`/`InfoPane` 对齐，只暴露造型（wire 字段仍为 hairstyle）和颜色：
 
-- 信息页不另设预览，顶部 80pt 头像随发型 / 颜色点选即时更新，不画第二个头像。
-- 「发型」一行 4 个 40pt 静帧大肥鱼（`long`、`twin-tail`、`bob`、`side-braid`），每个以当前颜色着色；选中的外圈 44pt；accessibility label 用简体 displayName（经典长卷发、高双马尾、短鲍伯、粗侧辫）。
+- 信息页不另设预览，顶部 80pt 头像随造型 / 颜色点选即时更新，不画第二个头像。
+- 「造型」一行 4 个 40pt 静帧小象（`long`、`twin-tail`、`bob`、`side-braid`），每个以当前颜色着色；选中的外圈 44pt；accessibility label 用简体 displayName（经典原版、元气蝴蝶结、耳机星芒夹、贝雷帽围巾；PC-20261215-botfish-elephant-3d）。
 - 「颜色」15 个 24pt 色点，44pt 点击区，单行横向滚动，右侧边缘渐隐提示可滑动，打开时选中色滚到可见；选中外圈；accessibility label 用简体 displayName。
 - 该外观选择器抽成 `BotAppearancePicker`，信息页与「添加 Bot」对话框共用同一个组件（信息页 id 前缀 `bot.info.appearance`，对话框前缀 `bot.add.appearance`）；是否显示组件内预览由调用方决定。信息页关闭组件内预览；「添加 Bot」对话框没有顶部头像，保留其 104pt 预览和草稿状态，信息页仍点选即保存。
-- 点选即保存（`BotProfileStore.upsert` 只带改动字段）并全页实时生效；顶部 80pt 头像、4 个发型缩略图与 Bot 页头部/空状态/状态行同步。
+- 点选即保存（`BotProfileStore.upsert` 只带改动字段）并全页实时生效；顶部 80pt 头像、4 个造型缩略图与 Bot 页头部/空状态/状态行同步。
 - 本轮不提供「自动」选项；资料模型的 `nil` 保留给以后的多 Bot 导入。页面不显示自动外观标记，也不伪造未保存状态。
 
 - 记忆：按 `user/` 和 `agent/` 两个根分组展示文档树（分组标题为「本 Bot 的记忆」「所有 Bot 共享的记忆」，不再重复渲染 `agent`/`user` 根文件夹行），目录可展开；文档行显示文件名、当前版本、更新时间和来源条数。文档详情显示完整 Markdown、当前版本、更新时间、作者/会话类型的用户可读标签（如「对话中的你」「这个 Bot」「例行任务」「维护整理」）和 evidence（`record://` 引用）；原始 `record://` 引用、完整路径和原始版本号折叠在同一详情页的「来源」「查看详情」里，仍可查看。可查看历史版本列表和每个版本的正文/删除标记。路径、版本和 evidence 均来自宿主 `ReadMemory` 同一权威，不伪造条目或来源。删除有两个强度且文案不能混用：

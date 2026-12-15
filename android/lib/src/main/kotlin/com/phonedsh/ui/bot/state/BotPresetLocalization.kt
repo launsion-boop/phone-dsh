@@ -20,6 +20,7 @@ public fun localizedBotDisplayName(
         return "My Devices"
     }
     return when {
+        trimmed == "小智" -> "XiaoZhi"
         trimmed == "大肥鱼" -> "Big Fish"
         trimmed == "我的设备" -> "My Devices"
         trimmed == "Metalio 墨水屏" -> "Metalio E-Ink"

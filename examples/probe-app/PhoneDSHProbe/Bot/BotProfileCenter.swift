@@ -26,7 +26,7 @@ final class BotProfileCenter: ObservableObject {
     private var rosterObservation: Task<Void, Never>?
 
     init(botID: String, store: BotProfileStore? = nil,
-         legacyName: String? = nil, fallbackName: String = "大肥鱼",
+         legacyName: String? = nil, fallbackName: String = BotProfile.defaultMainName,
          appearance initialAppearance: BotFishAppearance = .classic) {
         self.botID = botID
         self.store = store

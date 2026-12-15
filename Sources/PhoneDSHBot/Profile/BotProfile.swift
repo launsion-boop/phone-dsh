@@ -27,6 +27,10 @@ public struct BotProfile: Equatable, Sendable, Identifiable {
     public var fishColor: BotFishColor?
     /// `nil` means automatic (seeded from the Bot id).
     public var fishHairstyle: BotFishHairstyle?
+    /// Default name of the main Bot (小智BOT brand). Bots created before the
+    /// rename carry `legacyMainName`; the store reads that as the new default.
+    public static let defaultMainName = "小智"
+    public static let legacyMainName = "大肥鱼"
     public var nameExplicit: Bool
     /// Milliseconds since the Unix epoch, matching dsh-bot.
     public var createdAt: Int64
@@ -265,8 +269,8 @@ public actor BotProfileStore {
         let profile = BotProfile(
             id: newBotID(existing: snapshot.agents),
             name: trimmedName,
-            fishColor: fishColor ?? .blue,
-            fishHairstyle: fishHairstyle ?? .long,
+            fishColor: fishColor ?? BotFishAppearance.classic.color,
+            fishHairstyle: fishHairstyle ?? BotFishAppearance.classic.hairstyle,
             nameExplicit: true,
             createdAt: timestamp,
             updatedAt: timestamp,
@@ -500,9 +504,9 @@ public actor BotProfileStore {
         let timestamp = now()
         let profile = BotProfile(
             id: "main",
-            name: legacyName ?? "大肥鱼",
-            fishColor: .blue,
-            fishHairstyle: .long,
+            name: legacyName ?? BotProfile.defaultMainName,
+            fishColor: BotFishAppearance.classic.color,
+            fishHairstyle: BotFishAppearance.classic.hairstyle,
             nameExplicit: legacyName != nil,
             createdAt: timestamp,
             updatedAt: timestamp
@@ -840,7 +844,10 @@ public actor BotProfileStore {
 
     private func makeProfile(from object: [String: BotJSONValue]) -> BotProfile? {
         guard let id = string(object, "id"), !id.isEmpty else { return nil }
-        let name = string(object, "name") ?? ""
+        let stored = string(object, "name") ?? ""
+        // The main Bot still named after the retired default reads as the
+        // new default; the next write persists it.
+        let name = (id == "main" && stored == BotProfile.legacyMainName) ? BotProfile.defaultMainName : stored
         let createdAt = int64(object, "created_at") ?? 0
         let unread = max(0, Int(clamping: int64(object, "unread_count") ?? 0))
         return BotProfile(

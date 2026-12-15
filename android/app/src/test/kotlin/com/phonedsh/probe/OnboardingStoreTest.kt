@@ -148,6 +148,6 @@ class OnboardingStoreTest {
         assertTrue(OnboardingStore.shouldResume(context))
         val snap = OnboardingStore.snapshot(context)
         assertEquals(4, snap.step)
-        assertEquals("大肥鱼", snap.botName)
+        assertEquals("小智", snap.botName)
     }
 }
