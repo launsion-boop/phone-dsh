@@ -266,12 +266,12 @@ struct BotChatPage: View {
                    value: model.modelProviderPrompt)
     }
 
-    /// Grok-style Bot header: drawer button, then the avatar+name capsule
-    /// left-aligned right after it (bot-chat.md §6), and the DSH page's own
-    /// 92×44 device/menu capsule on the trailing side. The capsule truncates
-    /// before it can grow under the menu. A hardware Bot shows its short name
-    /// without the model suffix. The header has no activity line of its own;
-    /// the one activity surface is the bottom bubble.
+    /// Grok-style Bot header: one centered avatar+name capsule, and the DSH
+    /// page's own 92×44 device/menu capsule on the trailing side. The leading
+    /// spacer mirrors the trailing capsule so the Bot capsule is centered on
+    /// the screen and can never grow under the menu. A hardware Bot shows its
+    /// short name without the model suffix. The header has no activity line of
+    /// its own; the one activity surface is the bottom bubble.
     private var header: some View {
         let topPad = inlineTopBar?.topPadding ?? HomeSpec.navTop
         let leadingPad = inlineTopBar?.leadingInset ?? HomeSpec.chromeInset
@@ -346,24 +346,32 @@ struct BotChatPage: View {
             .accessibilityLabel("打开 Bot 列表")
             .accessibilityIdentifier("bot.drawer.open")
         }
-        let leadingCluster = HStack(spacing: 8) {
-            if let drawerButton { drawerButton }
-            centerCapsule
-        }
 
         return Group {
             if let bar = inlineTopBar {
                 BotInlineHeaderShell(bar: bar, leadingPad: leadingPad) {
-                    leadingCluster
+                    if let drawerButton { drawerButton }
                 } center: {
-                    EmptyView()
+                    centerCapsule
                 } trailing: {
                     trailingPill
                 }
             } else {
                 HStack(spacing: 0) {
-                    leadingCluster
-                    Spacer(minLength: 8)
+                    if let drawerButton {
+                        drawerButton
+                        Color.clear
+                            .frame(width: HomeSpec.navPillWidth - HomeSpec.navButton, height: 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    } else {
+                        Color.clear
+                            .frame(width: HomeSpec.navPillWidth, height: 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    centerCapsule
+                        .frame(maxWidth: .infinity)
                     trailingPill
                 }
                 .padding(.horizontal, HomeSpec.chromeInset)
@@ -390,7 +398,7 @@ struct BotChatPage: View {
             ZStack {
                 HStack(spacing: 0) {
                     leading()
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 0)
                     trailing()
                 }
                 .padding(.leading, leadingPad)

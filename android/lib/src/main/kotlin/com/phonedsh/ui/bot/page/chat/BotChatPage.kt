@@ -569,11 +569,17 @@ private fun BotHeader(
                     contentDescription = null,
                 )
             }
-            Spacer(Modifier.width(BotChatMetrics.GAP_8_PT.dp))
+            Spacer(
+                Modifier.width(
+                    HomeMetrics.navPillWidth - HomeMetrics.navButton,
+                ),
+            )
+        } else {
+            Spacer(Modifier.width(HomeMetrics.navPillWidth))
         }
-        // Grok-style: the Bot capsule sits left-aligned right after the drawer
-        // button (bot-chat.md §6) and truncates before it reaches the menu pill.
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        // Grok-style: one centered Bot capsule (bot-chat.md §6); the leading
+        // spacer mirrors the trailing pill so it sits on the screen center.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             PdshFloatingSurfaceButton(
                 onClick = {
                     onInteraction()
@@ -626,7 +632,6 @@ private fun BotHeader(
                 }
             }
         }
-        Spacer(Modifier.width(BotChatMetrics.GAP_8_PT.dp))
         PdshHeaderActionPill(
             hasOnlineDevices = hasOnlineDevices,
             onDeviceClick = {
