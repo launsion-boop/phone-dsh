@@ -90,6 +90,9 @@ public class BotFishStateMachine(
 
     public val hasActiveReaction: Boolean get() = activeReaction != null
 
+    /** A tap wiggle (poke) is still playing. */
+    public val isPoking: Boolean get() = (time - pokeStart).let { it >= 0 && it < 420 }
+
     init {
         armIdle()
         armBlink()
