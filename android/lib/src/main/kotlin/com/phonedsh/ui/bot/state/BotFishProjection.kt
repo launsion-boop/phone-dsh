@@ -38,7 +38,7 @@ public data class BotFishProjectionInput(
  *    `fishState` (absent -> `idle`);
  * 4. `running` coerces base `idle` to `working` and never changes a non-idle base;
  * 5. not running and `idleSleeping` -> `sleeping`;
- * 6. otherwise base.
+ * 6. otherwise a turn-phase base -> idle, any other base as is.
  *
  * Pending approval outranks everything, including an unexpired one-shot.
  */
@@ -57,8 +57,20 @@ public object BotFishProjection {
             return if (base == BotFishLifecycle.IDLE) BotFishLifecycle.WORKING else base
         }
         if (input.idleSleeping) return BotFishLifecycle.SLEEPING
-        return base
+        // ui-state.md §4.7 step 6: a turn-phase pose only describes a running
+        // turn; once nothing runs the fish rests in idle (upright).
+        return if (base in TURN_PHASE_STATES) BotFishLifecycle.IDLE else base
     }
+
+    /** Lifecycles that only describe a running turn (§4.7 step 6). */
+    public val TURN_PHASE_STATES: Set<BotFishLifecycle> = setOf(
+        BotFishLifecycle.THINKING,
+        BotFishLifecycle.STREAMING,
+        BotFishLifecycle.SPEAKING,
+        BotFishLifecycle.LISTENING,
+        BotFishLifecycle.WORKING,
+        BotFishLifecycle.LOADING,
+    )
 
     private fun unexpiredOneShot(
         presentation: BotRuntimePresentation?,

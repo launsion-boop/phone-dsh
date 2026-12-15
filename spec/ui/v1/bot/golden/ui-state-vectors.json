@@ -3756,7 +3756,7 @@
   {
    "id": "line-suppressed-after-final",
    "source": "BotChatModel.swift:386-393",
-   "note": "An ended live turn with the line suppressed hides the line and the header goes idle.",
+   "note": "An ended live turn with the line suppressed hides the line and the header goes idle; the settled turn-phase fish (working) rests in idle (§4.7 step 6).",
    "input": {
     "context": {
      "botID": "main",
@@ -3820,11 +3820,11 @@
     "pendingApprovalCount": 0,
     "needsAttentionCount": 0,
     "followingCount": 0,
-    "fishState": "working",
+    "fishState": "idle",
     "header": {
      "phase": "idle",
      "line": null,
-     "fishState": "working",
+     "fishState": "idle",
      "motion": "standard",
      "workStyle": "generic",
      "lineIsQuiet": false,
@@ -5589,6 +5589,170 @@
     "checklistProgress": {},
     "runtimePresentation": {
      "fishState": "idle",
+     "runningTurnID": null,
+     "activity": null,
+     "reaction": null,
+     "oneShot": null
+    },
+    "livePresentation": null,
+    "live": null,
+    "runningTurnID": null,
+    "awaitingTurn": false,
+    "lineSuppressed": false,
+    "idleSleeping": false,
+    "streaming": {
+     "pendingDelta": "",
+     "streamingText": null,
+     "liveBuffer": ""
+    },
+    "problem": null,
+    "now": 1760000000000,
+    "drawer": {
+     "isRunning": false,
+     "lastMessageAt": null,
+     "unreadCount": 0
+    },
+    "pendingApprovalCount": 0,
+    "running": false
+   },
+   "expected": {
+    "visibleRowIDs": [],
+    "displayRowIDs": [],
+    "mutedCardIDs": [],
+    "settledRowIDs": [],
+    "settlements": [],
+    "pendingApprovalCount": 0,
+    "needsAttentionCount": 0,
+    "followingCount": 0,
+    "fishState": "idle",
+    "header": {
+     "phase": "idle",
+     "line": null,
+     "fishState": "idle",
+     "motion": "standard",
+     "workStyle": "generic",
+     "lineIsQuiet": false,
+     "lineIsProblem": false
+    },
+    "lineActivity": null,
+    "activityLine": {
+     "text": "",
+     "nextDeadline": null
+    },
+    "drawerStatus": {
+     "text": "还没有消息",
+     "color": "secondary"
+    },
+    "unreadBadge": {
+     "shown": false,
+     "text": "",
+     "accessibility": ""
+    }
+   }
+  },
+  {
+   "id": "priority-settled-listening-to-idle",
+   "source": "BotRuntimeUnit.swift:278-301, BotChatModel.swift:354-371",
+   "note": "Not running, durable presentation stuck in the turn phase `listening` (its turn-end event never reached the durable stream): the fish rests upright in idle (§4.7 step 6).",
+   "covers": [
+    "priority.idle-default"
+   ],
+   "input": {
+    "context": {
+     "botID": "main",
+     "botName": "大肥鱼",
+     "followingCount": null
+    },
+    "rows": [],
+    "actionStates": {},
+    "dismissedCardIDs": [],
+    "autoDeclinedApprovalIDs": [],
+    "answeredOptionIDs": {},
+    "checklistProgress": {},
+    "runtimePresentation": {
+     "fishState": "listening",
+     "runningTurnID": null,
+     "activity": null,
+     "reaction": null,
+     "oneShot": null
+    },
+    "livePresentation": null,
+    "live": null,
+    "runningTurnID": null,
+    "awaitingTurn": false,
+    "lineSuppressed": false,
+    "idleSleeping": false,
+    "streaming": {
+     "pendingDelta": "",
+     "streamingText": null,
+     "liveBuffer": ""
+    },
+    "problem": null,
+    "now": 1760000000000,
+    "drawer": {
+     "isRunning": false,
+     "lastMessageAt": null,
+     "unreadCount": 0
+    },
+    "pendingApprovalCount": 0,
+    "running": false
+   },
+   "expected": {
+    "visibleRowIDs": [],
+    "displayRowIDs": [],
+    "mutedCardIDs": [],
+    "settledRowIDs": [],
+    "settlements": [],
+    "pendingApprovalCount": 0,
+    "needsAttentionCount": 0,
+    "followingCount": 0,
+    "fishState": "idle",
+    "header": {
+     "phase": "idle",
+     "line": null,
+     "fishState": "idle",
+     "motion": "standard",
+     "workStyle": "generic",
+     "lineIsQuiet": false,
+     "lineIsProblem": false
+    },
+    "lineActivity": null,
+    "activityLine": {
+     "text": "",
+     "nextDeadline": null
+    },
+    "drawerStatus": {
+     "text": "还没有消息",
+     "color": "secondary"
+    },
+    "unreadBadge": {
+     "shown": false,
+     "text": "",
+     "accessibility": ""
+    }
+   }
+  },
+  {
+   "id": "priority-settled-speaking-to-idle",
+   "source": "BotRuntimeUnit.swift:278-301, BotChatModel.swift:354-371",
+   "note": "Not running, durable presentation stuck in the turn phase `speaking` (its turn-end event never reached the durable stream): the fish rests upright in idle (§4.7 step 6).",
+   "covers": [
+    "priority.idle-default"
+   ],
+   "input": {
+    "context": {
+     "botID": "main",
+     "botName": "大肥鱼",
+     "followingCount": null
+    },
+    "rows": [],
+    "actionStates": {},
+    "dismissedCardIDs": [],
+    "autoDeclinedApprovalIDs": [],
+    "answeredOptionIDs": {},
+    "checklistProgress": {},
+    "runtimePresentation": {
+     "fishState": "speaking",
      "runningTurnID": null,
      "activity": null,
      "reaction": null,

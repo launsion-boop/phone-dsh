@@ -70,7 +70,7 @@ class BotUiStateRulesTest {
             BotFishLifecycle.WORKING,
             BotFishProjection.resolve(
                 BotFishProjectionInput(
-                    running = false,
+                    running = true,
                     durablePresentation = presentation(
                         BotFishLifecycle.WORKING,
                         oneShot = BotFishOneShot(
@@ -92,6 +92,7 @@ class BotUiStateRulesTest {
             BotFishLifecycle.STREAMING,
             BotFishProjection.resolve(
                 BotFishProjectionInput(
+                    running = true,
                     livePresentation = presentation(BotFishLifecycle.STREAMING),
                     durablePresentation = presentation(BotFishLifecycle.WORKING),
                     liveTurn = true,
@@ -107,6 +108,7 @@ class BotUiStateRulesTest {
             BotFishLifecycle.WORKING,
             BotFishProjection.resolve(
                 BotFishProjectionInput(
+                    running = true,
                     livePresentation = presentation(BotFishLifecycle.STREAMING),
                     durablePresentation = presentation(BotFishLifecycle.WORKING),
                     liveTurn = false,
@@ -145,9 +147,37 @@ class BotUiStateRulesTest {
             BotFishLifecycle.THINKING,
             BotFishProjection.resolve(
                 BotFishProjectionInput(
+                    running = true,
                     livePresentation = null,
                     durablePresentation = presentation(BotFishLifecycle.THINKING),
                     liveTurn = true,
+                    now = NOW,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun fishSettledTurnPhaseRestsInIdle() {
+        // ui-state.md §4.7 step 6: nothing runs, the stale turn-phase pose is dropped.
+        for (state in BotFishProjection.TURN_PHASE_STATES) {
+            assertEquals(
+                BotFishLifecycle.IDLE,
+                BotFishProjection.resolve(
+                    BotFishProjectionInput(
+                        running = false,
+                        durablePresentation = presentation(state),
+                        now = NOW,
+                    ),
+                ),
+            )
+        }
+        assertEquals(
+            BotFishLifecycle.SAD,
+            BotFishProjection.resolve(
+                BotFishProjectionInput(
+                    running = false,
+                    durablePresentation = presentation(BotFishLifecycle.SAD),
                     now = NOW,
                 ),
             ),
