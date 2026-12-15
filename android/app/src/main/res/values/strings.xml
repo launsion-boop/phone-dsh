@@ -27,4 +27,5 @@
     <string name="pdsh_provider_saved_applying">Model provider saved and applying now.</string>
     <string name="pdsh_drawer_load_failed">Failed to load sessions and folders. Please try again.</string>
     <string name="pdsh_provider_models_load_failed">Failed to fetch model list.</string>
+    <string name="pdsh_bot_reply_channel_name">Bot replies</string>
 </resources>

@@ -89,14 +89,14 @@ public data class ProactiveSettings(
             "fuseWindowMs", "fuseMaxWakeups", "deliveryKinds",
         )
 
-        /** Production store default: delivery on, routine results only (PC §2.2). */
+        /** Production store default: delivery on, task-done (turn replies) + routine results (PC-20261215-bot-reply-notifications). */
         public fun productionDefault(): ProactiveSettings = ProactiveSettings(
             mode = ProactiveMode.ON,
             dnd = false,
             quietStart = "23:00",
             quietEnd = "08:00",
             routineQuietWeekends = false,
-            deliveryKinds = listOf(ProactiveKind.ROUTINE_RESULT),
+            deliveryKinds = listOf(ProactiveKind.TASK_DONE, ProactiveKind.ROUTINE_RESULT),
         )
 
         /** Strict shared-document decoder; returns the first frozen code/path. */

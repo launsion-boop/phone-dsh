@@ -817,6 +817,21 @@ class AppBotRuntime internal constructor(
                 headersProvider = { metalioController.firmwareBuilder.readMetalioSdkHeaders() },
                 logger = logger,
             )
+            // Turn-reply notifications (PC-20261215-bot-reply-notifications): the
+            // production ProactiveEngine with the system-notification deliverer.
+            val proactiveLog = AppProactiveEventLog(store, storeLock, clock)
+            val proactiveEngine = com.phonedsh.bot.proactive.ProactiveEngine(
+                settingsProvider = { proactiveSettings.load() },
+                nowProvider = clock,
+                deliverer = AndroidProactiveNotificationDelivery(context.applicationContext),
+                considerationSink = proactiveLog,
+            )
+            runCatching { proactiveEngine.restoreAccounting(proactiveLog.restorable()) }
+                .onFailure { logger("proactive accounting restore failed: ${it.message}") }
+            val replyNotifier = BotReplyNotifier(
+                engine = proactiveEngine,
+                botName = { id -> runCatching { profileStore.read().bots.firstOrNull { it.id == id }?.name }.getOrNull() },
+            )
             val rosterController = AppBotRosterController(
                 store = profileStore,
                 clock = clock,
@@ -853,6 +868,7 @@ class AppBotRuntime internal constructor(
                         }
                     },
                     isWakeAvailable = routineAvailable,
+                    onTurnReply = { reply -> replyNotifier.onTurnReply(reply) },
                 )
             }
             rosterRef = rosterController

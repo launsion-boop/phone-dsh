@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -1659,6 +1660,26 @@ internal fun HostShell(
     // such row), so the only entry left is the launch the device scripts already
     // use: `--ez pdsh.face.probe true`.
     var probeOpen by remember { mutableStateOf(engine.probeFaceOnLaunch()) }
+    // PC-20261215-bot-reply-notifications visibility gate: the Bot whose chat
+    // page is actually on screen (not another tab/route, the recessed Me, or the probe).
+    val botChatShowingId: String? =
+        if (nav.selectedTab == HomeTab.BOT && nav.current == HomeTab.BOT.root && !probeOpen &&
+            hostBack.meLocalOverlay == null &&
+            hostBack.revealedSide != com.phonedsh.ui.nav.PdshRevealSide.RIGHT
+        ) selectedBot else null
+    SideEffect { com.phonedsh.probe.bot.BotReplyVisibility.openBotId = botChatShowingId }
+    DisposableEffect(Unit) {
+        onDispose { com.phonedsh.probe.bot.BotReplyVisibility.openBotId = null }
+    }
+    // A reply-notification tap (`phonedsh://bot/<botId>/row/<rowId>`): open that Bot's chat.
+    val pendingBotLink by engine.pendingBotLink.collectAsState()
+    LaunchedEffect(pendingBotLink, botPlatform != null) {
+        val link = pendingBotLink ?: return@LaunchedEffect
+        if (botPlatform == null) return@LaunchedEffect
+        engine.handleBotDrawer(com.phonedsh.ui.bot.state.BotDrawerIntent.Select(link.first))
+        hostBack = hostBack.switchWorkspaceMode(HomeTab.BOT)
+        engine.consumeBotLink(link)
+    }
     val webFaceOnLaunch = remember { engine.webFaceOnLaunch() }
     // The one fact the home's onboarding card is drawn from. Re-read when this
     // host writes a model service (`settingsRevision`), because a save is what

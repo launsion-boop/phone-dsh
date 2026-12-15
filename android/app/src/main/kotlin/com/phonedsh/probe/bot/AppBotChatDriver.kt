@@ -151,6 +151,12 @@ class AppBotChatDriver(
     private val onAllTurnsIdle: () -> Unit = {},
     private val prepareBotWorkspace: (suspend (botId: String, ensureSession: () -> String) -> Unit)? = null,
     private val isWakeAvailable: () -> Boolean = { false },
+    /**
+     * Host seam for the turn-reply notification source (README §3.0 "回合回复候选"):
+     * called once per completed `turn/end` that has visible assistant text. The
+     * visibility gate and the proactive chain are the host's.
+     */
+    private val onTurnReply: (BotTurnReply) -> Unit = {},
 ) : BotChatDriver, BotDraftImporter, AutoCloseable {
     override suspend fun importDraft(messageID: String, files: List<BotDraftAttachment>) =
         withContext(Dispatchers.IO) {
@@ -879,9 +885,12 @@ class AppBotChatDriver(
                 val data = (event["data"] as? JsonObject)?.members ?: emptyMap()
                 val time = (event["time"] as? JsonNumber)?.asLongOrNull() ?: clock()
                 val eventId = (event["eventId"] as? JsonString)?.value
+                var readyTurnReply: BotTurnReply? = null
                 synchronized(lock) {
                     val seq = (event["seq"] as? JsonNumber)?.asLongOrNull()
                         ?: nextSeqLocked()
+                    var turnReply: BotTurnReply? = null
+                    var turnReplySeqs: List<Long> = emptyList()
                     val record = BotSessionLogRecord(
                         type = type,
                         seq = seq,
@@ -922,6 +931,18 @@ class AppBotChatDriver(
                         }
                         "turn/end" -> {
                             runtime.mainSessionIdentifier()?.let { onTurnBoundary(it, false) }
+                            if (((data["reason"] as? JsonObject)?.get("kind") as? JsonString)?.value == "completed") {
+                                turnReply = BotTurnReply(
+                                    botId = botId,
+                                    sessionId = runtime.mainSessionIdentifier().orEmpty(),
+                                    turn = (data["turn"] as? JsonNumber)?.asLongOrNull() ?: seq,
+                                    text = "",
+                                    rowSeq = -1,
+                                    at = time,
+                                )
+                                turnReplySeqs = openTurnRecords
+                                    .filter { it.type == "assistant/message" }.map { it.seq }
+                            }
                             activeTurnId = null
                             liveIsReasoning = false
                             liveIsTextStreaming = false
@@ -934,7 +955,28 @@ class AppBotChatDriver(
                     }
                     bumpLocked()
                     presentationState.value = currentPresentationLocked()
+                    turnReply?.let { pending ->
+                        // After bumpLocked the row history holds the projection, so
+                        // "last visible text" uses the row rules (cards/suppression).
+                        fun rowId(replySeq: Long) =
+                            com.phonedsh.bot.projection.BotSessionLogProjector.rowID(pending.sessionId, replySeq)
+                        val rows = history.history().associateBy { it.id }
+                        val replySeq = turnReplySeqs.lastOrNull { candidateSeq ->
+                            val row = rows[rowId(candidateSeq)]
+                            row != null && row.role == "assistant" &&
+                                row.body["suppressedByCardType"] == null &&
+                                ((row.body["text"] as? JsonString)?.value?.isNotBlank() == true)
+                        }
+                        if (pending.sessionId.isNotEmpty() && replySeq != null) {
+                            readyTurnReply = pending.copy(
+                                text = (rows.getValue(rowId(replySeq)).body["text"] as JsonString).value,
+                                rowSeq = replySeq,
+                            )
+                        }
+                    }
                 }
+                readyTurnReply?.let { reply -> runCatching { onTurnReply(reply) } }
+                readyTurnReply = null
                 if (type == "user/message" || type == "message/user" ||
                     type == "assistant/message" || type == "turn/end"
                 ) {
@@ -1369,3 +1411,14 @@ class AppBotChatDriver(
         }
     }
 }
+
+/** One completed Bot turn with visible reply text, for the turn-reply notification source. */
+data class BotTurnReply(
+    val botId: String,
+    val sessionId: String,
+    val turn: Long,
+    val text: String,
+    /** Seq of the chosen `assistant/message`; the row id is `e-<sessionId>-<rowSeq>`. */
+    val rowSeq: Long,
+    val at: Long,
+)

@@ -1672,6 +1672,19 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
      */
     internal val botPlatformConfig: StateFlow<BotPlatformConfig?> = _botPlatformConfig.asStateFlow()
 
+    /** The Bot chat a notification tap asked for: (botId, rowId), consumed by `HostShell`. */
+    internal val pendingBotLink = MutableStateFlow<Pair<String, String>?>(null)
+
+    /** Records a `phonedsh://bot/<botId>/row/<rowId>` launch/new-intent URI; others are ignored. */
+    internal fun openBotLink(uri: String?) {
+        val link = uri?.let(com.phonedsh.bot.proactive.ProactiveDeepLink::parse) ?: return
+        pendingBotLink.value = link
+    }
+
+    internal fun consumeBotLink(link: Pair<String, String>) {
+        pendingBotLink.compareAndSet(link, null)
+    }
+
     /** Distinguishes cold-start async initialization from permanent Bot unavailability. */
     internal val botPlatformStatus: StateFlow<BotPlatformStatus> = _botPlatformStatus.asStateFlow()
 

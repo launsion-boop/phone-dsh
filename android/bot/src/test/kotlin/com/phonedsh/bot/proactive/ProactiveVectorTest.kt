@@ -100,7 +100,7 @@ class ProactiveVectorTest {
     @Test
     fun everyDecisionStepMatchesTheReferenceChain() {
         val cases = arrayValue(fixture, "decisions", "valid")
-        assertEquals("valid decision cases", 17, cases.size)
+        assertEquals("valid decision cases", 18, cases.size)
         var steps = 0
         for ((caseIndex, entry) in cases.withIndex()) {
             val case = entry as JsonObject
@@ -133,7 +133,7 @@ class ProactiveVectorTest {
                 steps += 1
             }
         }
-        assertEquals("decision steps", 40, steps)
+        assertEquals("decision steps", 42, steps)
     }
 
     @Test
