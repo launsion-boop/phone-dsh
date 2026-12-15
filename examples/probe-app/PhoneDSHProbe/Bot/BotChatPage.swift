@@ -266,11 +266,12 @@ struct BotChatPage: View {
                    value: model.modelProviderPrompt)
     }
 
-    /// Grok-style Bot header: one centered avatar+name capsule, and the DSH
-    /// page's own 92×44 device/menu capsule on the trailing side. The leading
-    /// spacer mirrors the trailing capsule so the Bot capsule is centered on
-    /// the screen and can never grow under the menu. The header has no activity
-    /// line of its own; the one activity surface is the bottom bubble.
+    /// Grok-style Bot header: drawer button, then the avatar+name capsule
+    /// left-aligned right after it (bot-chat.md §6), and the DSH page's own
+    /// 92×44 device/menu capsule on the trailing side. The capsule truncates
+    /// before it can grow under the menu. A hardware Bot shows its short name
+    /// without the model suffix. The header has no activity line of its own;
+    /// the one activity surface is the bottom bubble.
     private var header: some View {
         let topPad = inlineTopBar?.topPadding ?? HomeSpec.navTop
         let leadingPad = inlineTopBar?.leadingInset ?? HomeSpec.chromeInset
@@ -278,6 +279,8 @@ struct BotChatPage: View {
         let bottomPad: CGFloat = inlineTopBar != nil ? 6 : 0
         let totalHeight = topPad + HomeSpec.navButton + bottomPad
 
+        let hardwareSpec = HardwareAvatarSpec.forBot(botID: model.context.botID, botName: model.botName)
+        let capsuleName = hardwareSpec == nil ? model.botName : BotHeaderName.short(model.botName)
         let centerCapsule = Button {
             model.noteInteraction()
             onOpenInfo()
@@ -286,7 +289,7 @@ struct BotChatPage: View {
                 // The only avatar on screen: its state, motion profile
                 // and work style come from the same lifecycle as the
                 // activity sentence in the bottom bubble.
-                if let hardwareSpec = HardwareAvatarSpec.forBot(botID: model.context.botID, botName: model.botName) {
+                if let hardwareSpec {
                     HardwareAvatarView(spec: hardwareSpec, size: 32, circular: true)
                 } else {
                     BotFishView(state: presence.fishState, size: 32, appearance: model.appearance,
@@ -294,7 +297,7 @@ struct BotChatPage: View {
                                 motionProfile: presence.motion,
                                 workStyle: presence.workStyle)
                 }
-                Text(model.botName)
+                Text(capsuleName)
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(HomeSpec.textPrimary)
                     .lineLimit(1)
@@ -330,53 +333,37 @@ struct BotChatPage: View {
             headerMenuItems
         }
 
+        let drawerButton = openDrawer.map { openDrawer in
+            Button(action: openDrawer) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Capsule().frame(width: 18, height: 2.4)
+                    Capsule().frame(width: 12, height: 2.4)
+                }
+                .foregroundStyle(HomeSpec.primaryButton)
+                .frame(width: HomeSpec.navButton, height: HomeSpec.navButton)
+            }
+            .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
+            .accessibilityLabel("打开 Bot 列表")
+            .accessibilityIdentifier("bot.drawer.open")
+        }
+        let leadingCluster = HStack(spacing: 8) {
+            if let drawerButton { drawerButton }
+            centerCapsule
+        }
+
         return Group {
             if let bar = inlineTopBar {
                 BotInlineHeaderShell(bar: bar, leadingPad: leadingPad) {
-                    if let openDrawer {
-                        Button(action: openDrawer) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Capsule().frame(width: 18, height: 2.4)
-                                Capsule().frame(width: 12, height: 2.4)
-                            }
-                            .foregroundStyle(HomeSpec.primaryButton)
-                            .frame(width: HomeSpec.navButton, height: HomeSpec.navButton)
-                        }
-                        .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
-                        .accessibilityLabel("打开 Bot 列表")
-                        .accessibilityIdentifier("bot.drawer.open")
-                    }
+                    leadingCluster
                 } center: {
-                    centerCapsule
+                    EmptyView()
                 } trailing: {
                     trailingPill
                 }
             } else {
                 HStack(spacing: 0) {
-                    if let openDrawer {
-                        Button(action: openDrawer) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Capsule().frame(width: 18, height: 2.4)
-                                Capsule().frame(width: 12, height: 2.4)
-                            }
-                            .foregroundStyle(HomeSpec.primaryButton)
-                            .frame(width: HomeSpec.navButton, height: HomeSpec.navButton)
-                        }
-                        .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
-                        .accessibilityLabel("打开 Bot 列表")
-                        .accessibilityIdentifier("bot.drawer.open")
-                        Color.clear
-                            .frame(width: HomeSpec.navPillWidth - HomeSpec.navButton, height: 1)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    } else {
-                        Color.clear
-                            .frame(width: HomeSpec.navPillWidth, height: 1)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                    centerCapsule
-                        .frame(maxWidth: .infinity)
+                    leadingCluster
+                    Spacer(minLength: 8)
                     trailingPill
                 }
                 .padding(.horizontal, HomeSpec.chromeInset)
@@ -403,7 +390,7 @@ struct BotChatPage: View {
             ZStack {
                 HStack(spacing: 0) {
                     leading()
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 8)
                     trailing()
                 }
                 .padding(.leading, leadingPad)
@@ -2281,5 +2268,17 @@ private struct BotDeviceWelcomeCard: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bot.chat.welcome.device_card")
+    }
+}
+
+/// Header-capsule name for a hardware Bot (bot-chat.md §6): the Bot keeps its
+/// full stored name everywhere else; the capsule drops the model/serial
+/// suffix after the first separator so the header stays short.
+enum BotHeaderName {
+    static func short(_ name: String) -> String {
+        let separators: Set<Character> = ["-", "(", "（", "·", "_", "/"]
+        let head = name.split(whereSeparator: { separators.contains($0) }).first.map(String.init) ?? name
+        let trimmed = head.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? name : trimmed
     }
 }
