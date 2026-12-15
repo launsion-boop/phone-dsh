@@ -502,9 +502,9 @@ final class BotFishRenderer {
         if params.tears > 0.01 {
             paintTears(cg, p: params, time: time)
         }
-        paintFin(cg, side: -1, amount: params.finL, wave: params.finWave,
+        paintPaw(cg, side: -1, amount: params.finL, wave: params.finWave,
                  fold: params.finFold)
-        paintFin(cg, side: 1, amount: params.finR, wave: -params.finWave,
+        paintPaw(cg, side: 1, amount: params.finR, wave: -params.finWave,
                  fold: params.finFold)
         paintDecorations(cg, p: params)
         if params.eyeArt == nil, let brows = browImage(p: params, assets: assets) {
@@ -923,42 +923,30 @@ final class BotFishRenderer {
         }
     }
 
-    private func paintFin(_ cg: CGContext, side: Double, amount: Double, wave: Double,
+    private func paintPaw(_ cg: CGContext, side: Double, amount: Double, wave: Double,
                           fold: Double) {
         guard amount >= 0.05 else { return }
         withSourceSpace(cg) {
             cg.setAlpha(CGFloat(BotFishMath.clamp((amount - 0.05) / 0.35, 0, 1)))
-            cg.translateBy(x: CGFloat((side < 0 ? 111.0 : 401.0) - side * fold * 82),
+            cg.translateBy(x: CGFloat((side < 0 ? 150.0 : 362.0) - side * fold * 82),
                            y: CGFloat(402 - amount * 12))
             cg.scaleBy(x: CGFloat(side), y: 1)
             cg.rotate(by: CGFloat(-0.42 * amount + wave * 0.45 + fold * 0.7))
+            // PC-20261215-botfish-elephant-3d (fish.md §8.4): a short plush
+            // paw in the body colour replaces the fish fin; position and the
+            // fin motion parameters are unchanged.
+            cg.rotate(by: -.pi / 4)
+            let paw = CGPath(roundedRect: CGRect(x: -6, y: -13, width: 52, height: 26),
+                             cornerWidth: 13, cornerHeight: 13, transform: nil)
             cg.setFillColor(palette.mid.cgColor)
-            cg.setStrokeColor(palette.ink.cgColor)
-            cg.setLineWidth(2.2)
-            let finPath = CGMutablePath()
-            finPath.move(to: CGPoint(x: -9, y: 7))
-            finPath.addCurve(to: CGPoint(x: 25, y: -42),
-                             control1: CGPoint(x: 9, y: -6), control2: CGPoint(x: 17, y: -22))
-            finPath.addCurve(to: CGPoint(x: 43, y: -55),
-                             control1: CGPoint(x: 29, y: -53), control2: CGPoint(x: 39, y: -59))
-            finPath.addCurve(to: CGPoint(x: 41, y: -31),
-                             control1: CGPoint(x: 48, y: -52), control2: CGPoint(x: 43, y: -37))
-            finPath.addCurve(to: CGPoint(x: 52, y: -24),
-                             control1: CGPoint(x: 51, y: -39), control2: CGPoint(x: 57, y: -34))
-            finPath.addCurve(to: CGPoint(x: 55, y: -11),
-                             control1: CGPoint(x: 61, y: -28), control2: CGPoint(x: 64, y: -20))
-            finPath.addCurve(to: CGPoint(x: -9, y: 7),
-                             control1: CGPoint(x: 35, y: 7), control2: CGPoint(x: 11, y: 18))
-            finPath.closeSubpath()
-            cg.addPath(finPath)
+            cg.addPath(paw)
             cg.fillPath()
-            cg.addPath(finPath)
+            cg.setStrokeColor(palette.ink.withAlphaComponent(0.45).cgColor)
+            cg.setLineWidth(1.6)
+            cg.addPath(paw)
             cg.strokePath()
             cg.setFillColor(palette.light.cgColor)
-            cg.move(to: CGPoint(x: 4, y: 5))
-            cg.addQuadCurve(to: CGPoint(x: 44, y: -24), control: CGPoint(x: 30, y: -16))
-            cg.addQuadCurve(to: CGPoint(x: 4, y: 5), control: CGPoint(x: 31, y: 2))
-            cg.fillPath()
+            cg.fillEllipse(in: CGRect(x: 31, y: -8, width: 14, height: 16))
             cg.setAlpha(1)
         }
     }
@@ -1149,8 +1137,10 @@ final class BotFishRenderer {
         guard let crown = assets.crown(for: crownStyle) else { return }
         let small = displaySize <= 40
         let medium = displaySize <= 64
-        let box: CGFloat = small ? 250 : (medium ? 244 : 240)
-        let baseline: CGFloat = small ? 138 : (medium ? 134 : 132)
+        // PC-20261215-botfish-elephant-3d: fitted to the elephant's crown of
+        // the head (fish.md §8.3); the fish used 250/138, 244/134, 240/132.
+        let box: CGFloat = small ? 212 : (medium ? 208 : 204)
+        let baseline: CGFloat = small ? 206 : (medium ? 202 : 200)
         cg.saveGState()
         cg.translateBy(x: 256, y: baseline)
         // The bitmap context is flipped to a top-left origin, so Core Graphics'

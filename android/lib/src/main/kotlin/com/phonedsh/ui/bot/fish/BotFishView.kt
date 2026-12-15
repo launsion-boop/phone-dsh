@@ -2,6 +2,9 @@
 package com.phonedsh.ui.bot.fish
 
 import android.content.res.AssetManager
+import com.phonedsh.lib.R
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshString
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -26,8 +29,10 @@ import androidx.compose.ui.unit.IntSize
 import com.phonedsh.bot.fish.BotFishLifecycle
 import com.phonedsh.bot.profile.BotFishAppearance
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -148,7 +153,14 @@ public fun BotFishView(
                 )
             }
             if (rendered != null) {
-                renderState.value = BotFishRenderState(next, rendered)
+                val previous = renderState.value
+                if (previous == null ||
+                    previous.layers.base !== rendered.base ||
+                    previous.layers.face !== rendered.face ||
+                    hasVisiblePoseDelta(previous.frame, next, displayScale)
+                ) {
+                    renderState.value = BotFishRenderState(next, rendered)
+                }
             }
         }
 
@@ -161,13 +173,20 @@ public fun BotFishView(
         }
 
         engine.resetClock()
-        val intervalNanos =
-            (BotFishFrameClock.intervalMilliseconds(sizePt, motionProfile) * 1_000_000).toLong()
+        val intervalMs = BotFishFrameClock.intervalMilliseconds(sizePt, motionProfile)
+        val intervalNanos = (intervalMs * 1_000_000).toLong()
+        // Sleep between target ticks instead of polling withFrameNanos at 120 Hz,
+        // so idle avatars do not keep Choreographer pinned to display refresh rate.
+        val sleepMs = (intervalMs - 4.0).toLong().coerceAtLeast(1L)
         var lastDrawNanos = 0L
         while (isActive) {
             var deltaToDraw: Double? = null
+            var skipped = false
             withFrameNanos { now ->
-                if (shouldSkipFrame()) return@withFrameNanos
+                if (shouldSkipFrame()) {
+                    skipped = true
+                    return@withFrameNanos
+                }
                 if (lastDrawNanos == 0L || now - lastDrawNanos >= intervalNanos) {
                     deltaToDraw = if (lastDrawNanos == 0L) {
                         0.0
@@ -180,6 +199,9 @@ public fun BotFishView(
             val delta = deltaToDraw
             if (delta != null) {
                 drawFrame(delta)
+                delay(sleepMs)
+            } else if (skipped) {
+                delay(sleepMs)
             }
         }
     }
@@ -188,7 +210,7 @@ public fun BotFishView(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .semantics { contentDescription = "Bot 头像" },
+            .localizedDescription(pdshString(R.string.pdsh_bot_avatar_a11y)),
     ) {
         val current = renderState.value ?: return@Canvas
         val currentFrame = current.frame
@@ -225,4 +247,21 @@ public fun BotFishView(
             )
         }
     }
+}
+
+private fun hasVisiblePoseDelta(
+    previous: BotFishFrame,
+    next: BotFishFrame,
+    displayScale: Double,
+): Boolean {
+    if (abs(previous.alpha - next.alpha) >= 1.0 / 255.0) return true
+    val sidePx = next.pixelSide.coerceAtLeast(1).toDouble()
+    val prevPose = previous.pose
+    val nextPose = next.pose
+    if (abs(prevPose.offsetX - nextPose.offsetX) * displayScale >= 0.25) return true
+    if (abs(prevPose.offsetY - nextPose.offsetY) * displayScale >= 0.25) return true
+    if (abs(prevPose.roll - nextPose.roll) >= 0.05) return true
+    if (abs(prevPose.scaleX - nextPose.scaleX) * sidePx >= 0.25) return true
+    if (abs(prevPose.scaleY - nextPose.scaleY) * sidePx >= 0.25) return true
+    return false
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.bot.fish
 
+import com.phonedsh.ui.theme.PdshTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
@@ -24,13 +25,15 @@ class BotFishViewTest {
     @Test
     fun `paused crowned view composes and keeps its frozen frame`() {
         compose.setContent {
-            BotFishView(
-                lifecycle = BotFishLifecycle.ALERTING,
-                appearance = BotFishAppearance(BotFishColor.PURPLE, BotFishHairstyle.BOB),
-                crowned = true,
-                size = 64.dp,
-                paused = true,
-            )
+            PdshTheme(languageId = "zh") {
+                BotFishView(
+                    lifecycle = BotFishLifecycle.ALERTING,
+                    appearance = BotFishAppearance(BotFishColor.PURPLE, BotFishHairstyle.BOB),
+                    crowned = true,
+                    size = 64.dp,
+                    paused = true,
+                )
+            }
         }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Bot 头像").assertExists()

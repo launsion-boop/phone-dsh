@@ -207,7 +207,7 @@
     },
     {
       "contains": "private func sliceImage(",
-      "line": 1202,
+      "line": 1192,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishRenderer.swift"
     },
     {
@@ -296,7 +296,7 @@
       "path": "examples/probe-app/project.yml"
     },
     {
-      "contains": "用户已明确授权在 phoneDSH iOS 中使用大肥鱼形象素材",
+      "contains": "用户已明确授权在 phoneDSH iOS 与 Android 中使用小智紫色小象形象素材",
       "line": 9,
       "path": "examples/probe-app/BotFish/SOURCES.md"
     }
@@ -83851,9 +83851,9 @@
         "sha256": "5eef73fad5cc3d9b64cb70d21506eea5f101c67e596488990f5a5773357143b1"
       },
       {
-        "bytes": 7059,
+        "bytes": 7311,
         "path": "Sources/PhoneDSHBot/Profile/BotFishAppearance.swift",
-        "sha256": "d7f2eab9d445d9e0ad2ec140be5e1a15c209878353a1e6548e87edb5c8203556"
+        "sha256": "4d58c610c0bfb3b3038a00c9337850074eb266e3dbe51a0e33a0cc3a6d441c4f"
       },
       {
         "bytes": 7008,
@@ -83861,9 +83861,9 @@
         "sha256": "d28bc794ff0251f507330d3fde34e0040625ed775a8b1b7a8d5541a46c4e7c1e"
       },
       {
-        "bytes": 4916,
+        "bytes": 4486,
         "path": "examples/probe-app/BotFish/SOURCES.md",
-        "sha256": "4f95d70d7916d9d3349c03d121280fb6a428fb6518d884c0386d23dd9f4da7b0"
+        "sha256": "fa42764bbfeb6a576d7938d373ad607250fb7293153daa6df6a5b037f42b8412"
       },
       {
         "bytes": 17339,
@@ -83906,9 +83906,9 @@
         "sha256": "c1740f0762292bd7e33b6fdb6d45f1495da74ab65ef0ba82e3cf10bb89e99a1b"
       },
       {
-        "bytes": 59661,
+        "bytes": 59033,
         "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishRenderer.swift",
-        "sha256": "0b8206f33877f3c6489e35f09e853cd5a367e02c0fcf815570f1d262d01496e0"
+        "sha256": "1b020468d80c2930d7dfd7f5ecc83f2120adf56f5e4717290d6dc1ebfee26702"
       },
       {
         "bytes": 9057,
@@ -83916,9 +83916,9 @@
         "sha256": "6947e8c042d7c7cfff39b1645a651f3aba4eb2f4e65b0a6dc0ac410a8d834443"
       },
       {
-        "bytes": 30045,
+        "bytes": 30096,
         "path": "spec/ui/v1/bot/fish/tools/generate_trajectory.py",
-        "sha256": "f8b5387489186361137967176ce3fa658ccc7f203f37062fcee2d41aaeb11f88"
+        "sha256": "c43d99a706d69f4c59b8504e5e5d2872a361846bf70f04f67d9130e1bb32286d"
       },
       {
         "bytes": 27006,

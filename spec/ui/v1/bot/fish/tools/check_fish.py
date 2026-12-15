@@ -137,6 +137,9 @@ EXPECTED_FRAME_CLOCK = {
     "poseTransitionMs": 320,
 }
 DEFAULT_DT = 1000.0 / 60.0
+ASSET_SOURCE = "小智BOT-多形态头像素材/02-工程分层素材包-BotFish规范/3D绒毛版"
+ASSET_REVISION = "7da0ee213afd311abde91b5bb448e1f65328ac87"
+
 REQUIRED_SOURCE_FILES = {
     "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishModel.swift",
     "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift",
@@ -1164,10 +1167,12 @@ def check_assets(root: Path, assets: dict, trajectory: dict,
     else:
         if provenance.get("provenanceSha256") != sha256_file(provenance_path):
             report.error("$.source.provenanceSha256", "SOURCES.md drifted")
-    if provenance.get("upstream") != "launsion-boop/dsh-bot":
-        report.error("$.source.upstream", "upstream repository changed")
-    if provenance.get("revision") != "bf4075b0a2e8092b04b726c59a7b085d5a37e6f6":
-        report.error("$.source.revision", "upstream revision changed")
+    # PC-20261215-botfish-elephant-3d: the artwork is the 小智 BOT 3D plush
+    # elephant delivery, pinned by its 35-file content fingerprint.
+    if provenance.get("upstream") != ASSET_SOURCE:
+        report.error("$.source.upstream", "asset source changed")
+    if provenance.get("revision") != ASSET_REVISION:
+        report.error("$.source.revision", "asset revision changed")
     grant = provenance.get("grant", {})
     scope = grant.get("scope")
     if scope not in ("ios-only", "ios+android"):

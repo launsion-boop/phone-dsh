@@ -7,7 +7,7 @@ contract: P09/P26 BotFish renderer (phone-owned, Android-port B8)
 status: partial            # iOS app implements; Android is target
 contract_revision: e477497b / fish-trajectory-1
 owner: P09 (UI projection) + P26 (Bot surface); delegate lane C5
-upstream_pin: launsion-boop/dsh-bot bf4075b0a2e8092b04b726c59a7b085d5a37e6f6
+upstream_pin: 小智BOT-多形态头像素材/02-工程分层素材包-BotFish规范/3D绒毛版 7da0ee213afd311abde91b5bb448e1f65328ac87  # PC-20261215-botfish-elephant-3d; earlier art: launsion-boop/dsh-bot bf4075b
 last_verified: 2026-11-12 (iOS Simulator 26.2 arm64; Swift 6.2.3)
 ```
 
@@ -112,8 +112,8 @@ The frozen runtime value types are:
   Actions have 16 names and fixed durations (`:28-44`); expressions have 8 names
   and a 4 000 ms TTL (`:18-23`). `durationMs` is clamped to `>= 1`.
 * `BotFishAppearance` — 15 colours (`BotFishAppearance.swift:10-26`, hex table
-  `:27-44`) × 4 hairstyles (`:72-77`). `.classic` is `blue` + `long`
-  (`:116`).
+  `:27-44`) × 4 hairstyles (`:72-77`). `.classic` is `purple` + `long`
+  (`:119`; blue before PC-20261215-botfish-elephant-3d).
 * `BotFishMotionProfile` — `standard`, `lively`; `BotFishWorkStyle` —
   `generic`, `reading`, `searching`, `running`, `writing`
   (`BotFishMotionProfile.swift:14-34`). Neither is a lifecycle state.
@@ -683,7 +683,7 @@ pose from the frame's own params and boost and requires `<= 1e-6`.
 * **base** (cached by hairstyle/colour/crowned/target): tinted body, `fixed`,
   then the crown overlay when `crowned` (`:389-428`);
 * **face** (rebuilt when the quantised face signature changes): blush, left
-  eye, right eye, mouth, tears, left fin, right fin, decorations, then brows if
+  eye, right eye, mouth, tears, left paw, right paw (§8.4), decorations, then brows if
   `eyeArt == nil` (`:480-512`).
 
 The view draws base then face in a `ZStack`, applies scale/rotation/offset
@@ -807,9 +807,23 @@ into the cached base; the crop is 448 px at (32,10) when crowned and the view
 pivot becomes 340/448.
 
 The crown box/baseline buckets are renderer detail but are recorded here for a
-faithful port: `size <= 40` → 250/138, `size <= 64` → 244/134, else 240/132;
+faithful port: `size <= 40` → 212/206, `size <= 64` → 208/202, else 204/200
+(fitted to the elephant artwork, PC-20261215-botfish-elephant-3d; the fish art
+used 250/138, 244/134, 240/132);
 shadow offset `(0,-1)` blur 2, colour `27,31,55 @ .24`
 (`BotFishRenderer.swift:1143-1162`).
+
+### 8.4 Paws (PC-20261215-botfish-elephant-3d)
+
+The fish fins are drawn as short plush paws at the elephant's shoulders.
+Motion is the fin's; only the anchor x moved in from the fish's 111/401 to the
+narrower torso: skipped below `amount 0.05`; alpha `clamp((amount-0.05)/0.35)`;
+origin `x = (side<0 ? 150 : 362) - side*fold*82`, `y = 402 - amount*12`;
+`scale(side, 1)`; rotate `-0.42*amount + wave*0.45 + fold*0.7`. Then rotate a
+further `-π/4` and draw a rounded rect `(-6,-13, 52×26)`, radius 13, filled with
+`palette.mid`, stroked 1.6 with `palette.ink @ 0.45`, plus a pad ellipse
+`(31,-8, 14×16)` in `palette.light`. Parameters (`finL/finR/finWave/finFold`)
+keep their names; the trajectory golden is unchanged by this.
 
 ## 9. Assets and the Android sharing ruling (mechanism PROPOSAL)
 
@@ -840,13 +854,14 @@ expressive sheets) + 2 atlas JSON. `SOURCES.md` is provenance, not an asset.
 * The repository's `LICENSE` is MIT for the source (line 1). `SOURCES.md` also
   starts with `SPDX-License-Identifier: MIT` (line 1), but its prose is a
   provenance/grant statement, not an MIT grant for the artwork.
-* `SOURCES.md:5-7` pins the upstream repository, commit
-  `bf4075b0a2e8092b04b726c59a7b085d5a37e6f6` and the source directory; the
-  files are unmodified copies (its §“发型图层”, §“主 Bot 皇冠图层”).
-* `SOURCES.md:9` records the 2026-11-12 extension: the rights holder grants
-  use in phoneDSH on every platform (iOS App, Android `:lib` AAR / App APK,
-  HarmonyOS, screenshot/test projects) and redistribution with phoneDSH under
-  the MIT License. It no longer names iOS only.
+* Since PC-20261215-botfish-elephant-3d the tree holds the 小智 BOT purple
+  elephant (3D plush) delivery. `SOURCES.md:5-7` pins the delivery folder, its
+  35-file content fingerprint `7da0ee213afd311abde91b5bb448e1f65328ac87` and the
+  delivery date; the files are unmodified copies.
+* `SOURCES.md:9` records the owner's grant for iOS and Android. Public
+  redistribution terms for this artwork are still to be confirmed by the
+  rights holder (change record §4); the earlier fish art's grant
+  (`launsion-boop/dsh-bot` bf4075b) is in git history.
 * `NOTICE:31-35` records the same all-platform grant and points at
   `SOURCES.md`. `NOTICE:90` still lists only the DeepSeek mascot/QR/app-icon
   as “fan artwork … not covered by the MIT licence”; the BotFish grant is the
@@ -1109,7 +1124,7 @@ in `assets.json`.
 | Fact | Evidence |
 | --- | --- |
 | 42 lifecycle cases | `Sources/PhoneDSHBot/Avatar/BotFishDirector.swift:5-14` |
-| 15 colours × 4 hairstyles, `.classic` | `Sources/PhoneDSHBot/Profile/BotFishAppearance.swift:10-26`, `:27-44`, `:72-77`, `:116` |
+| 15 colours × 4 hairstyles, `.classic` | `Sources/PhoneDSHBot/Profile/BotFishAppearance.swift:10-26`, `:27-44`, `:72-77`, `:119` |
 | 16 actions / 8 expressions / TTLs | `Sources/PhoneDSHBot/Avatar/BotFishReactions.swift:8-44`, `:74-97` |
 | Params defaults, clip table, sample + expressive | `examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishModel.swift:61-129`, `:131-181`, `:186-446`, `:449-697` |
 | Spring substep/settle | `BotFishModel.swift:702-728` |

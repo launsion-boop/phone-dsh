@@ -360,17 +360,18 @@ class BotFishRasterFramesTest {
         crowned: Boolean,
     ): Rect {
         if (amount < 0.05) return Rect()
-        val angle = -0.42 * amount + wave * 0.45 + fold * 0.7
+        // fish.md §8.4: the paw is the fin's transform plus a further -π/4.
+        val angle = -0.42 * amount + wave * 0.45 + fold * 0.7 - Math.PI / 4
         val cosA = cos(angle)
         val sinA = sin(angle)
-        val originX = (if (side < 0) 111.0 else 401.0) - side * fold * 82
+        val originX = (if (side < 0) 150.0 else 362.0) - side * fold * 82
         val originY = 402 - amount * 12
         var minX = Double.POSITIVE_INFINITY
         var minY = Double.POSITIVE_INFINITY
         var maxX = Double.NEGATIVE_INFINITY
         var maxY = Double.NEGATIVE_INFINITY
-        // Endpoints and cubic control points: a superset of the curve.
-        for ((x, y) in FIN_POINTS) {
+        // The paw's rounded-rect corners bound the shape.
+        for ((x, y) in PAW_POINTS) {
             val rx = x * cosA - y * sinA
             val ry = x * sinA + y * cosA
             val sx = originX + side * rx
@@ -414,15 +415,16 @@ class BotFishRasterFramesTest {
 
         // fish.md §8.3 / `BotFishRenderer.swift:1150-1153`: the crown tier is
         // selected by the display size, not by the pixel target.
+        // PC-20261215-botfish-elephant-3d: elephant crown anchor tiers.
         val box = when {
-            SIZE_PT <= 40 -> 250.0
-            SIZE_PT <= 64 -> 244.0
-            else -> 240.0
+            SIZE_PT <= 40 -> 212.0
+            SIZE_PT <= 64 -> 208.0
+            else -> 204.0
         }
         val baseline = when {
-            SIZE_PT <= 40 -> 138.0
-            SIZE_PT <= 64 -> 134.0
-            else -> 132.0
+            SIZE_PT <= 40 -> 206.0
+            SIZE_PT <= 64 -> 202.0
+            else -> 200.0
         }
         val plainScale = TARGET / BotFishGeometry.CROP_SIDE
         val crownedScale = TARGET / BotFishGeometry.CROWNED_CROP_SIDE
@@ -458,10 +460,22 @@ class BotFishRasterFramesTest {
         }
         assertTrue("not enough crown-only samples were checked: $checked", checked > 100)
 
-        // A crowned view uses the 448 px crop and a plain view the 416 px crop,
-        // so the whole top of the crown is above the plain artwork.
-        val crownedTop = countOpaqueInRows(crowned.base, 0, 14)
-        assertTrue("crowned base has no crown rows: $crownedTop", crownedTop > 0)
+        // The crown's top edge lands where fish.md §8.3 puts it: the first
+        // opaque crown row, mapped through the tier box/baseline and the
+        // 448 px crowned crop, must carry opaque pixels in the crowned base.
+        var firstCrownRow = -1
+        for (iy in 0 until crownPixels.height) {
+            if ((0 until crownPixels.width).any { alphaAt(crownPixels, it, iy) >= 250 }) {
+                firstCrownRow = iy
+                break
+            }
+        }
+        assertTrue("crown overlay has no opaque rows", firstCrownRow >= 0)
+        val topSource = baseline - box * 404 / 512 + firstCrownRow * box / 512
+        val topRow = ((topSource - BotFishGeometry.CROWNED_CROP_Y) * crownedScale).toInt()
+            .coerceIn(0, TARGET - 1)
+        val crownedTop = countOpaqueInRows(crowned.base, topRow, minOf(TARGET, topRow + 14))
+        assertTrue("crowned base has no crown rows at $topRow: $crownedTop", crownedTop > 0)
     }
 
     private fun decodeAsset(context: Context, path: String): Bitmap {
@@ -632,14 +646,9 @@ class BotFishRasterFramesTest {
             BotFishLifecycle.CRYING,
         )
         val TEAR_ANCHORS = listOf(345.0 to 0.0, 680.0 to 0.45)
-        val FIN_POINTS = listOf(
-            -9.0 to 7.0,
-            9.0 to -6.0, 17.0 to -22.0, 25.0 to -42.0,
-            29.0 to -53.0, 39.0 to -59.0, 43.0 to -55.0,
-            48.0 to -52.0, 43.0 to -37.0, 41.0 to -31.0,
-            51.0 to -39.0, 57.0 to -34.0, 52.0 to -24.0,
-            61.0 to -28.0, 64.0 to -20.0, 55.0 to -11.0,
-            35.0 to 7.0, 11.0 to 18.0,
+        /** fish.md §8.4 paw rounded rect `(-6,-13, 52×26)` corners. */
+        val PAW_POINTS = listOf(
+            -6.0 to -13.0, 46.0 to -13.0, 46.0 to 13.0, -6.0 to 13.0,
         )
     }
 }
