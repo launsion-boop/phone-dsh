@@ -655,7 +655,13 @@ struct BotProductionPage: View {
                             suppressFeedDegradedNotice: bannerSpec != nil)
                 .id(model.context.botID)
                 .onAppear { model.setPageActive(botPageActive) }
-                .onDisappear { model.setPageActive(false) }
+                .onDisappear {
+                    model.setPageActive(false)
+                    BotVisibleChat.shared.clear(model.context.botID)
+                }
+                .task(id: "visible:\(model.context.botID):\(botPageActive)") {
+                    BotVisibleChat.shared.set(botPageActive ? model.context.botID : nil)
+                }
                 .task(id: "watch:\(model.context.botID):\(botPageActive):\(model.driverGeneration)") {
                     guard botPageActive else {
                         model.setPageActive(false)

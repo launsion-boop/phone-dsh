@@ -300,6 +300,9 @@ final class BotRuntimeUnit {
     private var liveFish: BotLiveFishProjection
     private var liveRunning = false
     private var liveGeneration = 0
+    private var replyTracker = ProactiveTurnReplyTracker()
+    private let displayName: String
+    private let botNameProvider: (@Sendable () async -> String?)?
 
     private init(botID: String, environment: BotProductionEnvironment,
                  remote: BotDSHRemoteRuntime, scheduler: RoutineScheduler,
@@ -310,7 +313,11 @@ final class BotRuntimeUnit {
                  proactive: ProactiveEngine,
                  deviceResults: DeviceTaskResultOutbox,
                  routineActivity: BotRoutineActivityFlag,
+                 displayName: String,
+                 botNameProvider: (@Sendable () async -> String?)?,
                  nowProvider: @escaping @Sendable () -> Int64) {
+        self.displayName = displayName
+        self.botNameProvider = botNameProvider
         self.botID = botID
         self.environment = environment
         self.remote = remote
@@ -331,6 +338,7 @@ final class BotRuntimeUnit {
     static func make(runtime: BotMCPRuntime, handler: BotMCPHandler,
                      store: SQLiteDomainStore, botID: String,
                      displayName: String,
+                     botNameProvider: (@Sendable () async -> String?)? = nil,
                      recordService: BotRecordService? = nil,
                      isMainBot: @escaping @Sendable () -> Bool = { true },
                      workspaceRoot: URL = BotProductionPaths.workspaceRoot(),
@@ -375,7 +383,7 @@ final class BotRuntimeUnit {
             deliverer: BotRuntimeUnit.proactiveDelivery(),
             eventLog: store,
             feedback: feedback,
-            deliveryKinds: [.routineResult])
+            deliveryKinds: [.taskDone, .routineResult])
         let notificationScheduling = BotRuntimeUnit.notificationScheduling()
         // PLAN §2.9 I2: every scheduler state change that can move the earliest
         // routine due time re-projects one durable WakeDemand for this Bot.
@@ -501,7 +509,8 @@ final class BotRuntimeUnit {
             routineOutbox: routineOutbox, rows: rows, info: info,
             maintenance: maintenance,
             proactive: proactive, deviceResults: deviceResults,
-            routineActivity: routineActivity, nowProvider: resolvedNow)
+            routineActivity: routineActivity, displayName: displayName,
+            botNameProvider: botNameProvider, nowProvider: resolvedNow)
     }
 
     /// Invalidates every older, possibly suspended, start and returns the
@@ -868,12 +877,33 @@ final class BotRuntimeUnit {
                   let value = try? JSONValue.parse(data) else { return }
             if type == "turn/start" { liveRunning = true }
             if type == "turn/end" { liveRunning = false }
+            if let reply = replyTracker.observe(sessionId: frame.sessionId, event: event) {
+                considerTurnReply(reply)
+            }
             liveFish.receive(.event(value), now: now)
         }
         if case .streamStart = frame.kind {
             liveFish.receive(.streamStart, now: now)
         } else if case .textDelta(let text) = frame.kind {
             liveFish.receive(.textDelta(text), now: now)
+        }
+    }
+
+    /// Contract visibility gate: a reply the user is looking at produces no
+    /// candidate; everything else goes through the proactive decision chain.
+    private func considerTurnReply(_ reply: ProactiveTurnReply) {
+        guard !BotVisibleChat.shared.isViewing(botID) else { return }
+        let botID = botID
+        let fallback = displayName
+        let provider = botNameProvider
+        let proactive = proactive
+        let now = nowProvider()
+        Task {
+            let name = await provider?() ?? fallback
+            guard let candidate = ProactiveSources.turnReplyCandidate(
+                botId: botID, botName: name, sessionId: reply.sessionId, turn: reply.turn,
+                seq: reply.seq, text: reply.text, now: now) else { return }
+            _ = await proactive.consider(candidate)
         }
     }
 

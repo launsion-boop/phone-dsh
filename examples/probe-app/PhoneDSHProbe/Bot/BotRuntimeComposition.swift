@@ -897,6 +897,7 @@ final class BotRuntimeComposition {
         let unit = try await BotRuntimeUnit.make(
             runtime: runtime, handler: handler, store: domain,
             botID: botID, displayName: profile.name,
+            botNameProvider: { [profileStore] in try? await profileStore.profile(id: botID)?.name },
             recordService: recordService,
             isMainBot: { [mainBotPointer] in mainBotPointer.isMain(botID) },
             workspaceRoot: workspaceRoot,
