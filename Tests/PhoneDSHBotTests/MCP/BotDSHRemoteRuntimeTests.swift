@@ -687,6 +687,27 @@ final class BotDSHRemoteRuntimeTests: XCTestCase {
                        "final:true card leaked a later live delta: \(texts)")
     }
 
+    /// PC-20261215-bot-reply-notifications r2: the completion signal comes from
+    /// the turn collector, with no live-frame observer attached at all.
+    func testTurnCompletionFiresWithoutLiveObservers() async throws {
+        let fixture = try makeBotMCPFixture()
+        defer { fixture.cleanup() }
+        _ = try await fixture.runtime.issueSession(botId: "main", sessionId: "gb-main", kind: .chat)
+        let transport = BotScriptedRemoteTransport(scripts: [
+            "gb-main": [[.turn(), .assistant("first"), .assistant("你好，我听着呢。"), .end()]],
+        ])
+        let remote = try await BotDSHRemoteRuntime(transport: transport, runtime: fixture.runtime)
+        let box = CompletionBox()
+        _ = await remote.subscribeTurnCompletions { box.append($0) }
+        let result = try await remote.sendUserMessage("你好")
+        XCTAssertEqual(result.status, "completed")
+        let completions = box.values
+        XCTAssertEqual(completions.count, 1)
+        XCTAssertEqual(completions.first?.status, "completed")
+        XCTAssertEqual(completions.first?.finalText, "你好，我听着呢。")
+        XCTAssertNotNil(completions.first?.finalSeq)
+    }
+
     func testContentCardWithoutFinalKeepsWrapUpText() async throws {
         let fixture = try makeBotMCPFixture()
         defer { fixture.cleanup() }
@@ -2170,4 +2191,11 @@ private actor BotReadinessGate {
     func callCount() -> Int { calls }
 
     func open() { opened = true }
+}
+
+private final class CompletionBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [BotTurnCompletion] = []
+    func append(_ value: BotTurnCompletion) { lock.lock(); stored.append(value); lock.unlock() }
+    var values: [BotTurnCompletion] { lock.lock(); defer { lock.unlock() }; return stored }
 }

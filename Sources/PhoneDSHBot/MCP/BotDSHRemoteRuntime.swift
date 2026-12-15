@@ -42,6 +42,20 @@ public struct BotLiveFrameSubscription: Hashable, Sendable {
     }
 }
 
+/// A visible main-chat turn reached `turn/end` (PC-20261215-bot-reply-notifications r2).
+/// Emitted by `collectTurn` itself, so it fires for every completed turn the
+/// runtime runs — chat page, hardware voice, held wake — whether or not any
+/// live-frame (UI) observer is attached. In-process only; not persisted.
+public struct BotTurnCompletion: Sendable, Equatable {
+    public let sessionId: String
+    public let turn: String
+    /// `completed`, `cancelled` or `failed`, same as `BotRemoteTurnResult.status`.
+    public let status: String
+    /// Text of the last visible `assistant/message`, and its session `seq`.
+    public let finalText: String?
+    public let finalSeq: Int?
+}
+
 /// Marker for the transport a `BotRuntimeUnit` owns while it is not attached to
 /// a live Worker: the placeholder before its first bind, and the transport a
 /// detached unit is swapped to.
@@ -295,6 +309,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
     /// second replacement session.
     private var mainRebuildTask: Task<String, Error>?
     private var liveObservers: [BotLiveFrameSubscription: @Sendable (BotLiveTurnFrame) -> Void] = [:]
+    private var completionObservers: [BotLiveFrameSubscription: @Sendable (BotTurnCompletion) -> Void] = [:]
     /// The one compatibility observer installed by `setLiveObserver`.
     private var legacyLiveSubscription: BotLiveFrameSubscription?
     private var wakeInFlight = false
@@ -927,6 +942,19 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
 
     public func unsubscribeLiveFrames(_ subscription: BotLiveFrameSubscription) {
         liveObservers.removeValue(forKey: subscription)
+    }
+
+    /// Observes every visible main-chat turn end, independent of live frames.
+    public func subscribeTurnCompletions(
+        _ observer: @escaping @Sendable (BotTurnCompletion) -> Void
+    ) -> BotLiveFrameSubscription {
+        let subscription = BotLiveFrameSubscription()
+        completionObservers[subscription] = observer
+        return subscription
+    }
+
+    public func unsubscribeTurnCompletions(_ subscription: BotLiveFrameSubscription) {
+        completionObservers.removeValue(forKey: subscription)
     }
 
     /// Independent stream view of the same live frames. Each call gets its own
@@ -3557,6 +3585,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
         var currentUserSourceRef: String?
         var recordRefs: [String] = []
         var suppressWrapUp = false
+        var lastVisibleSeq: Int?
         var streamReasoningEmitted = false
         var streamToolName = ""
         var streamToolBytes = 0
@@ -3800,6 +3829,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
                     resultTexts.append(text)
                     if !hidden {
                         texts.append(text)
+                        lastVisibleSeq = seq
                         _ = try await appendConversation(
                             type: "conversation.assistant_message", sessionId: sessionId, seq: seq,
                             data: .object(["text": .string(text), "role": .string("assistant")]),
@@ -3907,6 +3937,13 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
                     errorReason = "cancelled"
                 } else {
                     errorReason = data["reason"]?["error"]?["message"]?.stringValue ?? reason
+                }
+                if kind == .chat, !hidden, !completionObservers.isEmpty {
+                    let completion = BotTurnCompletion(
+                        sessionId: sessionId,
+                        turn: currentTurn ?? eventTurn ?? String(seq),
+                        status: status, finalText: texts.last, finalSeq: lastVisibleSeq)
+                    for observer in Array(completionObservers.values) { observer(completion) }
                 }
                 return BotRemoteTurnResult(
                     sessionId: sessionId, turnId: currentTurn ?? eventTurn, status: status,

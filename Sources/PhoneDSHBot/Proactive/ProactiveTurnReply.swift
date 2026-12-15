@@ -8,6 +8,13 @@ public struct ProactiveTurnReply: Sendable, Equatable {
     public var turn: String
     public var seq: Int
     public var text: String
+
+    public init(sessionId: String, turn: String, seq: Int, text: String) {
+        self.sessionId = sessionId
+        self.turn = turn
+        self.seq = seq
+        self.text = text
+    }
 }
 
 /// Tracks one Bot session's live `assistant/message` events and yields the

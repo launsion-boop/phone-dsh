@@ -459,9 +459,11 @@ routine、cron、run-attempt、安静时段、silent/held/interrupt、held inbox
 **回合回复候选（turn-reply，PC-20261215-bot-reply-notifications）。** Bot 回复完成时，用户不在看这个
 Bot 的聊天就应收到系统通知。它不新增 kind、reason、schema 字段或 envelope，复用 `task-done` 候选：
 
-- **来源。** 宿主（不是聊天页 UI）按 Bot 观察该 Bot 主会话的实时帧；收到 `turn/end` 且
-  `reason.kind == "completed"` 时，取本回合**最后一条可见** `assistant/message` 的文字（只拼 `text` 块，
-  与行投影同规则；被卡片/收尾抑制的文字不算）。没有可见文字（纯卡片、失败、中止、被用户停止）不产生候选。
+- **来源（r2）。** 取宿主回合执行器自身的回合结束结果，而不是实时帧/聊天页：可见主会话（`kind == chat`、非
+  hidden）的回合收到 `turn/end` 且 `reason.kind == "completed"` 时，取本回合**最后一条可见**
+  `assistant/message` 的文字与 seq（即写入 `conversation.assistant_message` 的那条；被卡片/收尾抑制的文字不算）。
+  因此无论回合来自聊天页、硬件语音还是 held 唤醒，也无论是否有 UI 在观察，都会触发。没有可见文字（纯卡片、
+  失败、中止、被用户停止）不产生候选。
 - **可见门（宿主前置条件，不是判定原因）。** 仅当「App 在前台（iOS `scenePhase == .active`；Android
   `ProcessLifecycleOwner` 至少 STARTED 且 Activity RESUMED）**且** 当前显示的就是该 Bot 的聊天页」时不产生
   候选，也不写 `proactive.considered`。其它情况（App 在后台、锁屏、看着另一个 Bot、在别的 tab/页面）一律

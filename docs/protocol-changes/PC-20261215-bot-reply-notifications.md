@@ -41,6 +41,14 @@ P25: none — `proactive.considered` 照旧写入，`data` 形状不变。
 共享向量：`golden/proactive.json` `turn-reply-delivers-with-bot-title-and-row-link`（显式 Bot 标题 / 名字为空走缺省标题，
 两步都带 rowId 深链）；`settings.valid.production-default.deliveryKinds` 更新。
 
+## 2a. 修订 r2（同日，真机反馈）：来源改为回合执行器的结束结果
+
+真机：硬件语音触发的回合「你好 → 你好，我听着呢。」正常完成并写入 `conversation.assistant_message`，但没有任何
+`proactive.considered`——候选从未生成。r1 把来源挂在实时帧（聊天页动画用的流）上，它不是「回复完成」的权威信号。
+r2：iOS 由 `BotDSHRemoteRuntime.collectTurn` 在 `turn/end` 时发出进程内 `BotTurnCompletion`（sessionId、turn、status、
+最后可见文字与 seq），`BotRuntimeUnit` 在整个生命周期订阅它，与实时帧/UI 无关。Android 的来源本来就在执行回合的
+`AppBotChatDriver` 里，语义相同。候选、可见门与判定链不变；每次跳过或判定写一行 `reply-notify` 状态日志。
+
 ## 3. 兼容
 
 - old→new / new→old：无 wire、schema、持久化变化。旧版本读到新写的 `proactive.considered`（kind `task-done`、

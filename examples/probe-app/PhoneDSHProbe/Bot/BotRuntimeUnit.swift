@@ -300,7 +300,7 @@ final class BotRuntimeUnit {
     private var liveFish: BotLiveFishProjection
     private var liveRunning = false
     private var liveGeneration = 0
-    private var replyTracker = ProactiveTurnReplyTracker()
+    private var completionSubscription: BotLiveFrameSubscription?
     private let displayName: String
     private let botNameProvider: (@Sendable () async -> String?)?
 
@@ -671,6 +671,13 @@ final class BotRuntimeUnit {
                 lease: lease, isOuterBindCurrent: isOuterBindCurrent)
             try ensureCurrentStart(lease, isOuterBindCurrent)
         }
+        // Reply notifications follow the turn's own completion, not the live
+        // (UI) frame stream: subscribed once for the unit's lifetime.
+        if completionSubscription == nil {
+            completionSubscription = await remote.subscribeTurnCompletions { [weak self] completion in
+                Task { @MainActor [weak self] in self?.turnCompleted(completion) }
+            }
+        }
         try ensureCurrentStart(lease, isOuterBindCurrent)
         started = true
         // App-open, idle opportunity (spec/bot/v2 §4.5). It checks enabled,
@@ -877,9 +884,6 @@ final class BotRuntimeUnit {
                   let value = try? JSONValue.parse(data) else { return }
             if type == "turn/start" { liveRunning = true }
             if type == "turn/end" { liveRunning = false }
-            if let reply = replyTracker.observe(sessionId: frame.sessionId, event: event) {
-                considerTurnReply(reply)
-            }
             liveFish.receive(.event(value), now: now)
         }
         if case .streamStart = frame.kind {
@@ -891,8 +895,21 @@ final class BotRuntimeUnit {
 
     /// Contract visibility gate: a reply the user is looking at produces no
     /// candidate; everything else goes through the proactive decision chain.
+    private func turnCompleted(_ completion: BotTurnCompletion) {
+        guard completion.status == "completed",
+              let text = completion.finalText, let seq = completion.finalSeq else {
+            BotRebindDiagnostics.emit("reply-notify bot=\(botID) turn=\(completion.turn) skip=\(completion.status == "completed" ? "no-text" : completion.status)")
+            return
+        }
+        if BotVisibleChat.shared.isViewing(botID) {
+            BotRebindDiagnostics.emit("reply-notify bot=\(botID) turn=\(completion.turn) skip=viewing")
+            return
+        }
+        considerTurnReply(ProactiveTurnReply(sessionId: completion.sessionId,
+                                             turn: completion.turn, seq: seq, text: text))
+    }
+
     private func considerTurnReply(_ reply: ProactiveTurnReply) {
-        guard !BotVisibleChat.shared.isViewing(botID) else { return }
         let botID = botID
         let fallback = displayName
         let provider = botNameProvider
@@ -903,7 +920,10 @@ final class BotRuntimeUnit {
             guard let candidate = ProactiveSources.turnReplyCandidate(
                 botId: botID, botName: name, sessionId: reply.sessionId, turn: reply.turn,
                 seq: reply.seq, text: reply.text, now: now) else { return }
-            _ = await proactive.consider(candidate)
+            let decision = await proactive.consider(candidate)
+            await MainActor.run {
+                BotRebindDiagnostics.emit("reply-notify bot=\(botID) turn=\(reply.turn) decision=\(decision.decision.rawValue) reason=\(decision.reason)")
+            }
         }
     }
 
