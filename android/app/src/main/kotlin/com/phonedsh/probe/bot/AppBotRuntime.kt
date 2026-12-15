@@ -271,6 +271,7 @@ class AppBotRuntime internal constructor(
     private val onDomainChanged: (String) -> Unit = {},
     internal val deviceBotRegistry: com.phonedsh.probe.blelink.AndroidDeviceBotRegistry? = null,
     internal val metalioController: com.phonedsh.probe.metalio.MetalioTransferController? = null,
+    private val onboardingScope: CoroutineScope? = null,
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     private val routinesRunning = AtomicBoolean(false)
@@ -405,6 +406,10 @@ class AppBotRuntime internal constructor(
     fun hasAndroidTvBots(): Boolean =
         rosterController?.hasAndroidTvBots() == true
 
+    internal fun isAndroidTvBot(botId: String): Boolean =
+        (deviceBotRegistry?.isAndroidTvBot(botId) == true) ||
+            (rosterController?.isAndroidTvBot(botId) == true)
+
     val mcpUrl: String? get() = mcpServer.url
     val mcpEndpoint: BotMcpEndpoint? get() = mcpServer.endpoint
 
@@ -476,6 +481,7 @@ class AppBotRuntime internal constructor(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         stop()
+        runCatching { onboardingScope?.cancel() }
         runCatching { routines.close() }
         runCatching { mcpServer.stop() }
         if (rosterController != null) runCatching(rosterController::close)
@@ -635,6 +641,25 @@ class AppBotRuntime internal constructor(
             val events = AppBotMCPEventSink(store, clock)
             val userMessages = AppBotUserMessagePort(store, events, clock)
             var rosterRef: AppBotRosterController? = null
+            val onboardingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            fun enqueueAndWakeOnboarding(targetBotId: String) {
+                onboardingScope.launch {
+                    runCatching {
+                        inboxFor(targetBotId).enqueue(
+                            com.phonedsh.bot.wake.BotOnboarding.item(targetBotId, clock()),
+                        )
+                    }.onFailure { error ->
+                        logger("bot onboarding enqueue failed for $targetBotId: ${error.message}")
+                    }
+                    if (routineAvailable()) {
+                        runCatching {
+                            rosterRef?.driverFor(targetBotId)?.wakeHeldMessages()
+                        }.onFailure { error ->
+                            logger("bot onboarding wake failed for $targetBotId: ${error.message}")
+                        }
+                    }
+                }
+            }
             val deviceBotStorage = com.phonedsh.probe.blelink.SharedPreferencesDeviceBotMapStorage(
                 context.applicationContext.getSharedPreferences("phone-dsh-device-bots", Context.MODE_PRIVATE),
             )
@@ -663,6 +688,7 @@ class AppBotRuntime internal constructor(
                     }
                 },
                 nowMillis = clock,
+                onDeviceBotCreated = ::enqueueAndWakeOnboarding,
             )
             val tvPersona = com.phonedsh.bot.devicebot.AndroidTvGuide.decorate(
                 persona = { id, _, _ ->
@@ -700,6 +726,22 @@ class AppBotRuntime internal constructor(
                     callCtx.call.attributionId?.let { claimedCalls[it] }
                         ?: identity.resolve(callCtx.runtimeId, callCtx.sessionId, callCtx.callId)
                 }
+            val decisionContextService = com.phonedsh.bot.mcp.BotDomainDecisionContextService(
+                memoryForBot = ::memoryFor,
+                permissionRevision = { botId, _ ->
+                    val fingerprint = runCatching {
+                        grantStore.list(botId)
+                            .map { "${it.id}:${it.scope.wire}:${it.decision.wire}" }
+                            .sorted()
+                            .joinToString(",")
+                    }.getOrDefault("")
+                    "rev:" + com.phonedsh.bot.mcp.BotDomainDecisionContextService
+                        .sha256Digest(fingerprint)
+                        .removePrefix("sha256:")
+                        .take(16)
+                },
+                now = clock,
+            )
             val toolRuntime = BotMCPToolRuntime(
                 catalogProvider = catalog,
                 attribution = attributionPort,
@@ -715,6 +757,7 @@ class AppBotRuntime internal constructor(
                 grants = AppBotGrantPort(grantStore, clock),
                 modelImageReader = AppBotModelImageReader(context),
                 team = AppBotTeamStub(),
+                decisionContext = decisionContextService,
                 events = events,
                 runtimeId = BotMCPProtocolRuntimeId,
                 now = clock,
@@ -774,7 +817,12 @@ class AppBotRuntime internal constructor(
                 headersProvider = { metalioController.firmwareBuilder.readMetalioSdkHeaders() },
                 logger = logger,
             )
-            val rosterController = AppBotRosterController(profileStore, clock, preferences) { selectedId ->
+            val rosterController = AppBotRosterController(
+                store = profileStore,
+                clock = clock,
+                preferences = preferences,
+                onBotCreated = ::enqueueAndWakeOnboarding,
+            ) { selectedId ->
                 AppBotChatDriver(
                     store = store,
                     transport = transport,
@@ -804,6 +852,7 @@ class AppBotRuntime internal constructor(
                             metalioSdkMaterializer.ensureMaterialized(targetBotId, ensureSession)
                         }
                     },
+                    isWakeAvailable = routineAvailable,
                 )
             }
             rosterRef = rosterController
@@ -839,8 +888,10 @@ class AppBotRuntime internal constructor(
                         }
                     },
                     scan = {
-                        rosterController.mainBotId()?.let { id ->
-                            GmailWakeScan(context, connectorOutbox(id)).run()
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            rosterController.mainBotId()?.let { id ->
+                                GmailWakeScan(context, connectorOutbox(id)).run()
+                            }
                         }
                     },
                     refreshApprovals = { rosterController.domainChanged(botId) },
@@ -857,6 +908,7 @@ class AppBotRuntime internal constructor(
                 onDomainChanged = { changedBotId -> rosterController.domainChanged(changedBotId) },
                 deviceBotRegistry = deviceBotRegistry,
                 metalioController = metalioController,
+                onboardingScope = onboardingScope,
             )
         }
 

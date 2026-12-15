@@ -120,7 +120,7 @@ internal class AndroidDeviceDiscoveryWiring(
                     timeoutMs = BotDeviceDiscoveryRequest.DEFAULT_TIMEOUT_MS,
                 )
                 val snapshot = discoveryHost.discover(request)
-                _nearbyCandidates.value = snapshot.candidates
+                val mapped = snapshot.candidates
                     .map { item ->
                         DiscoverNearbyCandidate(
                             id = item.id,
@@ -138,6 +138,28 @@ internal class AndroidDeviceDiscoveryWiring(
                             connectedBotId = (_connectPhases.value[item.id] as? BotDeviceConnectPhase.Connected)?.botId,
                         )
                     }
+                val adbFacts = androidAdbHostProvider()?.facts?.value
+                val activeAdbHost = adbFacts?.takeIf { it.enabled && it.host.isNotBlank() }?.host
+                val bleDevices = bleDevicesProvider()?.facts?.value?.devices.orEmpty()
+                    .filter { it.phase == BluetoothDevicePhase.CONNECTED || it.state == "已连接" }
+                val connectedBleIds = bleDevices.mapTo(HashSet()) { it.id.trim().lowercase(Locale.ROOT) }
+                val connectedBleNames = (
+                    bleDevices.map { it.name } +
+                        deviceBotRegistryProvider()?.connectedBoardNames.orEmpty()
+                    ).map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.toSet()
+                val connectedIds = snapshot.connected.map { it.id.trim().lowercase(Locale.ROOT) }.toSet()
+                val connectedAddresses = snapshot.connected.mapNotNull {
+                    it.endpoint?.trim()?.substringBefore(':')?.lowercase(Locale.ROOT)?.takeIf { a -> a.isNotEmpty() }
+                }.toSet()
+                _nearbyCandidates.value = filterOutConnectedNearby(
+                    candidates = mapped,
+                    connectedIds = connectedIds,
+                    connectedAddresses = connectedAddresses,
+                    activeMetalioHost = metalioActiveHostProvider(),
+                    activeAdbHost = activeAdbHost,
+                    connectedBleIds = connectedBleIds,
+                    connectedBleNames = connectedBleNames,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (err: Throwable) {
@@ -290,6 +312,7 @@ internal class AndroidDeviceDiscoveryWiring(
             return
         }
         setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
+        removeFromNearby(candidate.id)
         withContext(Dispatchers.Main.immediate) { onConnectedBot(botId) }
     }
 
@@ -343,6 +366,7 @@ internal class AndroidDeviceDiscoveryWiring(
                     val botId = deviceBotRegistryProvider()?.ensureAndroidTvBot(deviceId, label)
                     if (!botId.isNullOrBlank()) {
                         setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
+                        removeFromNearby(candidate.id)
                         withContext(Dispatchers.Main.immediate) { onConnectedBot(botId) }
                     } else {
                         setPhase(
@@ -395,6 +419,7 @@ internal class AndroidDeviceDiscoveryWiring(
         if (!botId.isNullOrBlank()) {
             registry.markBoardConnected(candidate.name)
             setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
+            removeFromNearby(candidate.id)
             withContext(Dispatchers.Main.immediate) { onConnectedBot(botId) }
         } else {
             setPhase(candidate.id, BotDeviceConnectPhase.Failed("连接小智Link 失败"))
@@ -443,6 +468,7 @@ internal class AndroidDeviceDiscoveryWiring(
         }
         if (!botId.isNullOrBlank()) {
             setPhase(candidate.id, BotDeviceConnectPhase.Connected(botId))
+            removeFromNearby(candidate.id)
             withContext(Dispatchers.Main.immediate) { onConnectedBot(botId) }
         } else {
             clearPhase(candidate.id)
@@ -452,18 +478,31 @@ internal class AndroidDeviceDiscoveryWiring(
         }
     }
 
+    /**
+     * A device that just connected leaves 附近设备: it now lives under 我的设备
+     * (iOS `nearbyCandidates.removeAll { $0.id == candidate.id }` after `.connected`).
+     */
+    private fun removeFromNearby(candidateId: String) {
+        _nearbyCandidates.update { list -> list.filterNot { it.id == candidateId } }
+    }
+
     private fun setPhase(candidateId: String, phase: BotDeviceConnectPhase) {
         _connectPhases.update { it + (candidateId to phase) }
         _nearbyCandidates.update { list ->
-            list.map { item ->
-                if (item.id != candidateId) return@map item
-                when (phase) {
-                    is BotDeviceConnectPhase.Connecting,
-                    is BotDeviceConnectPhase.WaitingAuth,
-                    -> item.copy(connecting = true, error = null)
-                    is BotDeviceConnectPhase.Failed -> item.copy(connecting = false, error = phase.message)
-                    is BotDeviceConnectPhase.Connected ->
-                        item.copy(connecting = false, error = null, connectedBotId = phase.botId)
+            if (phase is BotDeviceConnectPhase.Connected) {
+                // Connected devices leave 附近设备 immediately; in-chat device_connect cards
+                // still read `_connectPhases` to show 去对话.
+                list.filterNot { it.id == candidateId }
+            } else {
+                list.map { item ->
+                    if (item.id != candidateId) return@map item
+                    when (phase) {
+                        is BotDeviceConnectPhase.Connecting,
+                        is BotDeviceConnectPhase.WaitingAuth,
+                        -> item.copy(connecting = true, error = null)
+                        is BotDeviceConnectPhase.Failed -> item.copy(connecting = false, error = phase.message)
+                        is BotDeviceConnectPhase.Connected -> item
+                    }
                 }
             }
         }
@@ -711,6 +750,61 @@ internal class AndroidDeviceDiscoveryWiring(
     companion object {
         /** iOS `ConnectorsPage.startAutoRescan`: 18 s between scans while 发现 is open. */
         private const val NEARBY_RESCAN_MS: Long = 18_000
+
+        /**
+         * Removes candidates that are already actively connected so 附近设备 only shows
+         * devices that still need to be connected.
+         */
+        internal fun filterOutConnectedNearby(
+            candidates: List<DiscoverNearbyCandidate>,
+            connectedIds: Set<String> = emptySet(),
+            connectedAddresses: Set<String> = emptySet(),
+            activeMetalioHost: String? = null,
+            activeAdbHost: String? = null,
+            connectedBleIds: Set<String> = emptySet(),
+            connectedBleNames: Set<String> = emptySet(),
+            onlineBoundUnits: List<BoundHardwareInstance> = emptyList(),
+        ): List<DiscoverNearbyCandidate> {
+            val metalioHost = activeMetalioHost?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            val adbHost = activeAdbHost?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            val onlineLabels = onlineBoundUnits
+                .filter { it.online }
+                .map { it.hardwareLabel.trim().lowercase(Locale.ROOT) }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            val onlineMetalio = onlineBoundUnits.any { it.online && it.device == DiscoverDevice.METALIO_EINK }
+            return candidates.filterNot { candidate ->
+                if (!candidate.connectedBotId.isNullOrBlank()) return@filterNot true
+                val id = candidate.id.trim().lowercase(Locale.ROOT)
+                val addr = candidate.address?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                val name = candidate.name.trim().lowercase(Locale.ROOT)
+                val peripheral = candidate.peripheralId?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                if (id in connectedIds) return@filterNot true
+                if (addr.isNotEmpty() && addr in connectedAddresses) return@filterNot true
+                val category = candidate.category.lowercase(Locale.ROOT)
+                when {
+                    category == "metalio" || isMetalioLanCandidate(candidate.name, candidate.address, candidate.id) -> {
+                        (metalioHost.isNotEmpty() && (
+                            addr == metalioHost ||
+                                id.contains(metalioHost) ||
+                                (addr.isNotEmpty() && metalioHost.contains(addr))
+                            )) ||
+                            (onlineMetalio && addr.isNotEmpty() && onlineLabels.any { it == addr || it.contains(addr) || addr.contains(it) })
+                    }
+                    category == "tv" -> {
+                        (adbHost.isNotEmpty() && addr == adbHost) ||
+                            (addr.isNotEmpty() && onlineLabels.any { it == addr || it.startsWith("$addr:") })
+                    }
+                    category == "ble" || category == "board" -> {
+                        (peripheral.isNotEmpty() && peripheral in connectedBleIds) ||
+                            (name.isNotEmpty() && name in connectedBleNames) ||
+                            (name.isNotEmpty() && name in onlineLabels)
+                    }
+                    else -> false
+                }
+            }
+        }
+
         /** 401/403 or a pin/token problem: the saved pairing is no longer valid. */
         internal fun metalioNeedsPairing(error: Throwable?): Boolean {
             var current = error

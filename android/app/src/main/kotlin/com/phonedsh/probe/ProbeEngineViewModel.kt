@@ -1729,6 +1729,29 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
     internal val metalioController: com.phonedsh.probe.metalio.MetalioTransferController?
         get() = appBotRuntime?.metalioController
 
+    internal fun hardwareAvatarForBot(botId: String, botName: String): com.phonedsh.ui.icon.HardwareAvatarSpec? {
+        if (!appBotRuntimeDelegate.isInitialized()) return null
+        val runtime = appBotRuntime ?: return null
+        val registry = runtime.deviceBotRegistry ?: return null
+        val keys = registry.keys(botId)
+        if (keys.isEmpty()) {
+            return if (runtime.isAndroidTvBot(botId)) {
+                com.phonedsh.ui.icon.HardwareAvatarSpec.forBot(botName = botName, deviceKey = "adb:tv")
+            } else {
+                null
+            }
+        }
+        val preferredKey = keys.firstOrNull {
+            it == "metalio" ||
+                it.startsWith("metapass:") ||
+                it.startsWith("metalio:") ||
+                it.startsWith("xiaozhi:") ||
+                it.startsWith("tonolink:") ||
+                it.startsWith("adb:")
+        } ?: registry.deviceId(botId) ?: keys.first()
+        return com.phonedsh.ui.icon.HardwareAvatarSpec.forBot(botName = botName, deviceKey = preferredKey)
+    }
+
     internal suspend fun ensureAndSelectMetalioBot(host: String, label: String? = null): Boolean {
         val registry = appBotRuntime?.deviceBotRegistry ?: return false
         val botId = registry.ensureMetalioBot(host = host, label = label) ?: return false

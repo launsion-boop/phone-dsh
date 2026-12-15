@@ -18,6 +18,7 @@ internal class AppBotRosterController(
     private val store: AppBotProfileStore,
     private val clock: () -> Long,
     private val preferences: SharedPreferences,
+    private val onBotCreated: (String) -> Unit = {},
     private val newDriver: (String) -> AppBotChatDriver,
 ) : AutoCloseable {
     private var roster = store.read()
@@ -26,70 +27,77 @@ internal class AppBotRosterController(
     private val current = MutableStateFlow(platform())
     val state = current.asStateFlow()
 
-    @Synchronized
     fun apply(intent: BotDrawerIntent) {
-        when (intent) {
-            is BotDrawerIntent.Create -> {
-                val name = checkedName(intent.name)
-                val now = clock()
-                val profile = BotProfile(
-                    id = UUID.randomUUID().toString(),
-                    name = name,
-                    fishColor = intent.color,
-                    fishHairstyle = intent.hairstyle,
-                    nameExplicit = true,
-                    createdAt = now,
-                    updatedAt = now,
-                )
-                val next = roster.copy(bots = roster.bots + profile)
-                store.write(next)
-                roster = next
-                selected = profile.id
+        val createdBotId: String? = synchronized(this) {
+            var created: String? = null
+            when (intent) {
+                is BotDrawerIntent.Create -> {
+                    val name = checkedName(intent.name)
+                    val now = clock()
+                    val profile = BotProfile(
+                        id = UUID.randomUUID().toString(),
+                        name = name,
+                        fishColor = intent.color,
+                        fishHairstyle = intent.hairstyle,
+                        nameExplicit = true,
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                    val next = roster.copy(bots = roster.bots + profile)
+                    store.write(next)
+                    roster = next
+                    selected = profile.id
+                    created = profile.id
+                }
+                is BotDrawerIntent.Select -> {
+                    if (roster.bots.none { it.id == intent.botID }) return
+                    selected = intent.botID
+                }
+                is BotDrawerIntent.Rename -> {
+                    val name = checkedName(intent.name)
+                    val next = roster.copy(bots = roster.bots.map {
+                        if (it.id == intent.botID) it.copy(name = name, nameExplicit = true, updatedAt = clock()) else it
+                    })
+                    store.write(next)
+                    roster = next
+                }
+                is BotDrawerIntent.SetHidden -> {
+                    val next = roster.copy(bots = roster.bots.map {
+                        if (it.id == intent.botID) it.copy(hiddenByUser = intent.hidden, updatedAt = clock()) else it
+                    })
+                    store.write(next)
+                    roster = next
+                }
+                is BotDrawerIntent.SetMain -> {
+                    if (roster.bots.none { it.id == intent.botID }) return
+                    val next = roster.copy(
+                        mainBotID = intent.botID,
+                        bots = roster.bots.map { if (it.id == intent.botID) it.copy(pinned = true) else it },
+                    )
+                    store.write(next)
+                    store.setMain(intent.botID)
+                    roster = next
+                }
+                is BotDrawerIntent.Delete -> {
+                    val outcome = BotRosterRules.delete(roster.bots.map { it.id }, roster.mainBotID, intent.botID)
+                    if (outcome !is BotRosterDeleteOutcome.Deleted) return
+                    val next = roster.copy(mainBotID = outcome.mainBotID, bots = roster.bots.filter { it.id != intent.botID })
+                    store.write(next)
+                    roster = next
+                    unbindAndroidTvBotLocked(intent.botID)
+                    if (selected == intent.botID) selected = checkNotNull(next.mainBotID)
+                    drivers.remove(intent.botID)?.close()
+                }
+                BotDrawerIntent.Retry -> roster = store.read()
+                else -> return
             }
-            is BotDrawerIntent.Select -> {
-                if (roster.bots.none { it.id == intent.botID }) return
-                selected = intent.botID
-            }
-            is BotDrawerIntent.Rename -> {
-                val name = checkedName(intent.name)
-                val next = roster.copy(bots = roster.bots.map {
-                    if (it.id == intent.botID) it.copy(name = name, nameExplicit = true, updatedAt = clock()) else it
-                })
-                store.write(next)
-                roster = next
-            }
-            is BotDrawerIntent.SetHidden -> {
-                val next = roster.copy(bots = roster.bots.map {
-                    if (it.id == intent.botID) it.copy(hiddenByUser = intent.hidden, updatedAt = clock()) else it
-                })
-                store.write(next)
-                roster = next
-            }
-            is BotDrawerIntent.SetMain -> {
-                if (roster.bots.none { it.id == intent.botID }) return
-                val next = roster.copy(
-                    mainBotID = intent.botID,
-                    bots = roster.bots.map { if (it.id == intent.botID) it.copy(pinned = true) else it },
-                )
-                store.write(next)
-                store.setMain(intent.botID)
-                roster = next
-            }
-            is BotDrawerIntent.Delete -> {
-                val outcome = BotRosterRules.delete(roster.bots.map { it.id }, roster.mainBotID, intent.botID)
-                if (outcome !is BotRosterDeleteOutcome.Deleted) return
-                val next = roster.copy(mainBotID = outcome.mainBotID, bots = roster.bots.filter { it.id != intent.botID })
-                store.write(next)
-                roster = next
-                unbindAndroidTvBotLocked(intent.botID)
-                if (selected == intent.botID) selected = checkNotNull(next.mainBotID)
-                drivers.remove(intent.botID)?.close()
-            }
-            BotDrawerIntent.Retry -> roster = store.read()
-            else -> return
+            preferences.edit().putString(SELECTED_BOT_KEY, selected).apply()
+            current.value = platform()
+            created
         }
-        preferences.edit().putString(SELECTED_BOT_KEY, selected).apply()
-        current.value = platform()
+        if (createdBotId != null) {
+            onBotCreated(createdBotId)
+        }
     }
 
     @Synchronized
@@ -199,51 +207,58 @@ internal class AppBotRosterController(
         return loadAndroidTvBindingsLocked().values.any { it in rosterIds }
     }
 
-    @Synchronized
     fun ensureAndroidTvBot(deviceId: String?, label: String?): String {
-        val normalized = deviceId?.let(AndroidTvGuide::normalizeDeviceId)
-        val key = if (normalized != null) "adb:tv:$normalized" else "adb:tv"
-        val bindings = loadAndroidTvBindingsLocked()
-        val rosterIds = roster.bots.mapTo(HashSet()) { it.id }
-        val existingId = bindings[key]?.takeIf { it in rosterIds }
-            ?: if (key != "adb:tv" && bindings.keys.none { it.startsWith("adb:tv:") && it != key }) {
-                bindings["adb:tv"]?.takeIf { it in rosterIds }?.also { migrated ->
-                    bindings[key] = migrated
-                    saveAndroidTvBindingsLocked(bindings)
+        var createdBotId: String? = null
+        val botId = synchronized(this) {
+            val normalized = deviceId?.let(AndroidTvGuide::normalizeDeviceId)
+            val key = if (normalized != null) "adb:tv:$normalized" else "adb:tv"
+            val bindings = loadAndroidTvBindingsLocked()
+            val rosterIds = roster.bots.mapTo(HashSet()) { it.id }
+            val existingId = bindings[key]?.takeIf { it in rosterIds }
+                ?: if (key != "adb:tv" && bindings.keys.none { it.startsWith("adb:tv:") && it != key }) {
+                    bindings["adb:tv"]?.takeIf { it in rosterIds }?.also { migrated ->
+                        bindings[key] = migrated
+                        saveAndroidTvBindingsLocked(bindings)
+                    }
+                } else {
+                    null
                 }
+            val resolvedId = if (existingId != null) {
+                existingId
             } else {
-                null
+                val baseName = AndroidTvGuide.botName(label)
+                val takenNames = roster.bots.mapTo(HashSet()) { it.name }
+                var uniqueName = baseName
+                var suffix = 2
+                while (uniqueName in takenNames) {
+                    uniqueName = "$baseName $suffix"
+                    suffix++
+                }
+                val now = clock()
+                val profile = BotProfile(
+                    id = UUID.randomUUID().toString(),
+                    name = checkedName(uniqueName),
+                    description = AndroidTvGuide.ANDROID_TV_DESCRIPTION,
+                    nameExplicit = true,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+                val next = roster.copy(bots = roster.bots + profile)
+                store.write(next)
+                roster = next
+                bindings[key] = profile.id
+                saveAndroidTvBindingsLocked(bindings)
+                createdBotId = profile.id
+                profile.id
             }
-        val botId = if (existingId != null) {
-            existingId
-        } else {
-            val baseName = AndroidTvGuide.botName(label)
-            val takenNames = roster.bots.mapTo(HashSet()) { it.name }
-            var uniqueName = baseName
-            var suffix = 2
-            while (uniqueName in takenNames) {
-                uniqueName = "$baseName $suffix"
-                suffix++
-            }
-            val now = clock()
-            val profile = BotProfile(
-                id = UUID.randomUUID().toString(),
-                name = checkedName(uniqueName),
-                description = AndroidTvGuide.ANDROID_TV_DESCRIPTION,
-                nameExplicit = true,
-                createdAt = now,
-                updatedAt = now,
-            )
-            val next = roster.copy(bots = roster.bots + profile)
-            store.write(next)
-            roster = next
-            bindings[key] = profile.id
-            saveAndroidTvBindingsLocked(bindings)
-            profile.id
+            selected = resolvedId
+            preferences.edit().putString(SELECTED_BOT_KEY, selected).apply()
+            current.value = platform()
+            resolvedId
         }
-        selected = botId
-        preferences.edit().putString(SELECTED_BOT_KEY, selected).apply()
-        current.value = platform()
+        if (createdBotId != null) {
+            onBotCreated(createdBotId!!)
+        }
         return botId
     }
 

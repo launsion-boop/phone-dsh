@@ -39,14 +39,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +78,14 @@ import com.phonedsh.bot.rows.BotApprovalDecision
 import com.phonedsh.bot.rows.BotRow
 import com.phonedsh.bot.rows.BotRowBodyType
 import com.phonedsh.ui.ChatMetrics
+import com.phonedsh.ui.ds.DsSize
+import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.ds.PdshAvatar
+import com.phonedsh.ui.ds.PdshAvatarContent
+import com.phonedsh.ui.ds.PdshAvatarSize
+import com.phonedsh.ui.ds.PdshChip
+import com.phonedsh.ui.ds.PdshChipVariant
+import com.phonedsh.ui.ds.PdshDs
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.lib.R
 import com.phonedsh.ui.i18n.PdshStrings
@@ -87,9 +97,12 @@ import com.phonedsh.ui.bot.driver.BotChatSnapshot
 import com.phonedsh.ui.bot.driver.BotDraftAttachment
 import com.phonedsh.ui.bot.driver.BotModelProviderPrompt
 import com.phonedsh.ui.bot.page.BotFishSlot
+import com.phonedsh.ui.bot.driver.BotLiveSegment
 import com.phonedsh.ui.bot.state.BotHeaderPhase
 import com.phonedsh.ui.bot.state.BotUICardContent
 import com.phonedsh.ui.bot.state.BotUIRendering
+import com.phonedsh.ui.bot.state.BotFailedTurn
+import com.phonedsh.ui.bot.state.BotFailedTurns
 import com.phonedsh.ui.bot.state.BotUiStrings
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
@@ -159,11 +172,35 @@ public fun BotChatPage(
     /** Opens the meeting transcript from the live caption dock; null hides the pill. */
     onOpenTranscript: (() -> Unit)? = null,
     languageId: String? = null,
+    /** Direct prompt submission for hardware welcome chips and welcome-card chat connect. */
+    onQuickPrompt: ((String) -> Unit)? = null,
+    /** Enables the initial device welcome card for unbound main Bot / device-hub sessions. */
+    showDeviceWelcomeCard: Boolean = false,
+    isDeviceBot: Boolean = false,
+    boundDeviceCount: Int = 0,
 ) {
     val pageActive = LocalBotPageActive.current
     val tokens = LocalUiTokens.current
     var sourceRow by remember { mutableStateOf<BotRow?>(null) }
     var documentRow by remember { mutableStateOf<BotRow?>(null) }
+    var welcomeDeviceCardDismissed by remember(state.context.botID) { mutableStateOf(false) }
+    val submitQuickPrompt: (String) -> Unit = { prompt ->
+        onInteraction()
+        if (onQuickPrompt != null) {
+            onQuickPrompt(prompt)
+        } else {
+            onDraftChange(prompt)
+            onSend()
+        }
+    }
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
+    val shouldShowDeviceWelcomeCard = showDeviceWelcomeCard &&
+        !welcomeDeviceCardDismissed &&
+        state.runningTurnID == null &&
+        state.rows.none { it.role == "user" } && (
+            state.context.botID == com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_PRESET_ID ||
+                (state.isMainBot && !isDeviceBot && boundDeviceCount == 0)
+            )
     val transcriptState = rememberLazyListState()
     val liveSplit = state.liveInsertIndex.coerceIn(0, state.rows.size)
     val beforeLiveRows = remember(state.rows, liveSplit) { state.rows.take(liveSplit) }
@@ -180,8 +217,38 @@ public fun BotChatPage(
     // composable and its key identical across the split is what keeps a
     // closing card's state (tap pending, expanded detail) while the live turn
     // hands over to its durable answer.
+    val failedTurns = remember(state.rows) { BotFailedTurns.derive(state.rows) }
+    val regeneration = remember(state.rows) { BotFailedTurns.regeneration(state.rows) }
+    val turnIdle = state.runningTurnID == null && !state.awaitingTurn && state.live == null
+    val liveHasContent = state.live?.let { live ->
+        botAnswerHasContent(live.buffer) ||
+            live.segments.any { it is BotLiveSegment.Text && botAnswerHasContent(it.text) }
+    } == true
+    val streamingHasContent = state.streamingText?.let { botAnswerHasContent(it) } == true
+    val gaps = remember(visibleRows, failedTurns, visibleLiveSplit, liveHasContent, streamingHasContent) {
+        botTranscriptGaps(
+            senders = visibleRows.map { row ->
+                when {
+                    failedTurns[row.id] != null -> BotRowSender.STATUS
+                    row.role == "user" -> BotRowSender.USER
+                    BotAgentCommRendering.presentation(row) != null -> BotRowSender.PEER
+                    else -> BotRowSender.BOT
+                }
+            },
+            liveSplit = visibleLiveSplit,
+            liveContent = liveHasContent,
+            streamingContent = streamingHasContent,
+        )
+    }
+    val rowIndexById = remember(visibleRows) { visibleRows.withIndex().associate { it.value.id to it.index } }
     val transcriptRow: @Composable (BotRow) -> Unit = { row ->
+        val regen = regeneration?.takeIf { turnIdle && it.answerRowID == row.id }
         BotTranscriptRow(
+            onRegenerate = regen?.let { target -> { submitQuickPrompt(target.userText) } },
+            gapBefore = rowIndexById[row.id]?.let { gaps.rows.getOrNull(it) } ?: DsSpace.s0,
+            failedTurn = failedTurns[row.id],
+            onRetryTurn = submitQuickPrompt,
+            onFailedSettings = onConfigureModelProvider,
             row = row,
             state = state,
             fish = fish,
@@ -214,6 +281,27 @@ public fun BotChatPage(
         delay(wait)
         onTick()
     }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Read `nearBottomState.value` only inside effects so scroll-offset ticks
+    // never trigger outer `BotChatPage` recompositions at 120Hz (BUG-AND-751).
+    val nearBottomState = remember(transcriptState) {
+        derivedStateOf {
+            val info = transcriptState.layoutInfo
+            if (info.totalItemsCount == 0) return@derivedStateOf true
+            val tail = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
+            tail.index >= info.totalItemsCount - 2
+        }
+    }
+    // Auto-scroll follows new content only while the reader was at the tail when
+    // their last scroll ended; a sent user message always follows. The jump
+    // button (not a forced scroll) is how a reader who scrolled up gets back.
+    val stickToBottom = remember(transcriptState) { mutableStateOf(true) }
+    LaunchedEffect(transcriptState) {
+        snapshotFlow { transcriptState.isScrollInProgress }.collect { inProgress ->
+            if (!inProgress) stickToBottom.value = nearBottomState.value
+        }
+    }
     // The live turn can be inserted before the closing card, so the last row
     // is no longer necessarily at `rows.lastIndex` in the LazyColumn. Count
     // the optional history/empty items and the live items explicitly.
@@ -232,7 +320,9 @@ public fun BotChatPage(
         state.hasMoreHistory,
         state.isEmpty,
     ) {
-        if (visibleRows.isNotEmpty()) {
+        if (visibleRows.isNotEmpty() &&
+            (stickToBottom.value || visibleRows.last().role == "user")
+        ) {
             val liveSplit = visibleLiveSplit.coerceIn(0, visibleRows.size)
             val lastRowIndex = leadingItems +
                 (if (liveSplit < visibleRows.size) liveItems else 0) +
@@ -241,18 +331,6 @@ public fun BotChatPage(
         }
     }
 
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    // Read `nearBottomState.value` only inside effects so scroll-offset ticks
-    // never trigger outer `BotChatPage` recompositions at 120Hz (BUG-AND-751).
-    val nearBottomState = remember(transcriptState) {
-        derivedStateOf {
-            val info = transcriptState.layoutInfo
-            if (info.totalItemsCount == 0) return@derivedStateOf true
-            val tail = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
-            tail.index >= info.totalItemsCount - 2
-        }
-    }
     PdshChatScaffold(
         modifier = modifier,
         pageColor = tokens.colors.page,
@@ -295,7 +373,7 @@ public fun BotChatPage(
                 )
                 com.phonedsh.ui.surface.LiveVoiceCaptionDock(
                     streamingOutputText = state.streamingText.orEmpty(),
-                    modifier = Modifier.padding(horizontal = 12.dp),
+                    modifier = Modifier.padding(horizontal = DsSpace.s12),
                     onOpenTranscript = onOpenTranscript,
                     languageId = languageId,
                 )
@@ -371,7 +449,16 @@ public fun BotChatPage(
                                 .fillMaxWidth(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            BotEmptyState(state, fish, pageActive)
+                            BotEmptyState(
+                                state = state,
+                                fish = fish,
+                                pageActive = pageActive,
+                                isEnglish = isEnglish,
+                                showDeviceWelcomeCard = shouldShowDeviceWelcomeCard,
+                                onQuickPrompt = submitQuickPrompt,
+                                onConnectDevice = onConnectDevice,
+                                onDismissWelcomeCard = { welcomeDeviceCardDismissed = true },
+                            )
                         }
                     }
                 }
@@ -381,7 +468,7 @@ public fun BotChatPage(
                 }
                 state.live?.let { live ->
                     item(key = "live-turn", contentType = "live-turn") {
-                        BotLiveTurnView(live)
+                        BotLiveTurnView(live, gapBefore = gaps.live)
                     }
                 }
                 state.streamingText?.takeIf { botAnswerHasContent(it) }?.let { streaming ->
@@ -391,7 +478,7 @@ public fun BotChatPage(
                             streaming = true,
                             modifier = Modifier
                                 .padding(horizontal = HomeMetrics.contentInset)
-                                .padding(vertical = HomeMetrics.BLOCK_GAP_PT.dp / 2)
+                                .padding(top = gaps.streaming)
                                 .testTag(BotChatTags.STREAMING_TEXT),
                         )
                     }
@@ -399,10 +486,33 @@ public fun BotChatPage(
                 items(visibleRows.drop(liveSplit), key = { it.id }, contentType = ::botRowContentType) { row ->
                     transcriptRow(row)
                 }
+                if (!state.isEmpty && shouldShowDeviceWelcomeCard) {
+                    item(key = "welcome-device-card", contentType = "welcome-device-card") {
+                        BotDeviceWelcomeCard(
+                            onScanNearby = onConnectDevice,
+                            onChatConnect = {
+                                submitQuickPrompt(
+                                    if (isEnglish) "Scan nearby devices I can connect" else "帮我扫描附近可以连接的设备",
+                                )
+                            },
+                            onDismiss = { welcomeDeviceCardDismissed = true },
+                            modifier = Modifier
+                                .padding(horizontal = HomeMetrics.contentInset)
+                                .padding(top = DsSpace.gapRelated),
+                        )
+                    }
+                }
                 item(key = "transcript-bottom", contentType = "transcript-bottom") {
                     Spacer(Modifier.height(BotChatMetrics.GAP_1_PT.dp))
                 }
             }
+            BotJumpToLatest(
+                state = transcriptState,
+                rowCount = visibleRows.size,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = DsSpace.s8, bottom = bottomInset + DsSpace.gapRelated),
+            )
         }
     }
 
@@ -459,15 +569,11 @@ private fun BotHeader(
                     contentDescription = null,
                 )
             }
-            Spacer(
-                Modifier.width(
-                    HomeMetrics.navPillWidth - HomeMetrics.navButton,
-                ),
-            )
-        } else {
-            Spacer(Modifier.width(HomeMetrics.navPillWidth))
+            Spacer(Modifier.width(BotChatMetrics.GAP_8_PT.dp))
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        // Grok-style: the Bot capsule sits left-aligned right after the drawer
+        // button (bot-chat.md §6) and truncates before it reaches the menu pill.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             PdshFloatingSurfaceButton(
                 onClick = {
                     onInteraction()
@@ -508,7 +614,7 @@ private fun BotHeader(
                         )
                     }
                     BasicText(
-                        text = state.botName,
+                        text = if (headerHardwareAvatar != null) botHeaderShortName(state.botName) else state.botName,
                         style = LocalUiType.current.body.copy(
                             fontSize = BotChatMetrics.HEADER_NAME_SIZE_PT.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -520,6 +626,7 @@ private fun BotHeader(
                 }
             }
         }
+        Spacer(Modifier.width(BotChatMetrics.GAP_8_PT.dp))
         PdshHeaderActionPill(
             hasOnlineDevices = hasOnlineDevices,
             onDeviceClick = {
@@ -546,6 +653,17 @@ private fun BotHeader(
     }
 }
 
+/**
+ * Header-capsule name for a hardware Bot (bot-chat.md §6): the stored name is
+ * kept everywhere else; the capsule drops the model/serial suffix after the
+ * first separator. Mirrors `BotHeaderName.short` on iOS.
+ */
+internal fun botHeaderShortName(name: String): String {
+    val separators = charArrayOf('-', '(', '（', '·', '_', '/')
+    val head = name.split(*separators).firstOrNull { it.isNotBlank() } ?: name
+    return head.trim().ifEmpty { name }
+}
+
 // --------------------------------------------------------------- empty state
 
 @Composable
@@ -553,8 +671,27 @@ private fun BotEmptyState(
     state: BotChatSnapshot,
     fish: BotFishSlot,
     pageActive: Boolean,
+    isEnglish: Boolean = false,
+    showDeviceWelcomeCard: Boolean = false,
+    onQuickPrompt: (String) -> Unit = {},
+    onConnectDevice: () -> Unit = {},
+    onDismissWelcomeCard: () -> Unit = {},
 ) {
     val tokens = LocalUiTokens.current
+    val emptyHardwareAvatar = com.phonedsh.ui.icon.LocalBotHardwareAvatarResolver.current(
+        state.context.botID,
+        state.botName,
+    )
+    val hardwareWelcome = emptyHardwareAvatar?.let { hardwareBotWelcomeContent(it, isEnglish) }
+    val deviceHubDesc = if (state.context.botID == com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_PRESET_ID) {
+        if (isEnglish) {
+            "Discover, pair, and manage your nearby smart hardware."
+        } else {
+            com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_DESCRIPTION
+        }
+    } else {
+        null
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -564,14 +701,10 @@ private fun BotEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val emptyHardwareAvatar = com.phonedsh.ui.icon.LocalBotHardwareAvatarResolver.current(
-            state.context.botID,
-            state.botName,
-        )
         if (emptyHardwareAvatar != null) {
-            com.phonedsh.ui.icon.HardwareAvatar(
-                spec = emptyHardwareAvatar,
-                size = BotChatMetrics.EMPTY_AVATAR_PT.dp,
+            PdshAvatar(
+                content = PdshAvatarContent.Hardware(emptyHardwareAvatar),
+                size = PdshAvatarSize.Hero,
                 circular = true,
             )
         } else {
@@ -584,27 +717,125 @@ private fun BotEmptyState(
                 Modifier.size(BotChatMetrics.EMPTY_AVATAR_PT.dp),
             )
         }
-        Spacer(Modifier.height(BotChatMetrics.EMPTY_GAP_PT.dp))
+        Spacer(Modifier.height(DsSpace.gapRelated))
         BasicText(
             text = pdshString(R.string.pdsh_bot_empty_title, state.botName),
-            style = LocalUiType.current.body.copy(
-                fontSize = BotChatMetrics.EMPTY_TITLE_SIZE_PT.sp,
-                lineHeight = BotChatMetrics.EMPTY_TITLE_LINE_PT.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = tokens.colors.textPrimary,
+            style = PdshDs.type.headline.copy(
+                color = PdshDs.colors.textPrimary,
                 textAlign = TextAlign.Center,
             ),
+            modifier = Modifier.semantics { heading() },
         )
-        Spacer(Modifier.height(BotChatMetrics.EMPTY_GAP_PT.dp))
+        Spacer(Modifier.height(DsSpace.gapRelated))
         BasicText(
-            text = pdshString(R.string.pdsh_bot_empty_body),
-            style = LocalUiType.current.body.copy(
-                fontSize = BotChatMetrics.EMPTY_BODY_SIZE_PT.sp,
-                lineHeight = BotChatMetrics.EMPTY_BODY_LINE_PT.sp,
-                color = tokens.colors.textSecondary,
+            text = hardwareWelcome?.description ?: deviceHubDesc ?: pdshString(R.string.pdsh_bot_empty_body),
+            style = PdshDs.type.secondary.copy(
+                color = PdshDs.colors.textSecondary,
                 textAlign = TextAlign.Center,
             ),
-            modifier = Modifier.widthIn(max = BotChatMetrics.EMPTY_TEXT_MAX_WIDTH_PT.dp),
+            modifier = Modifier.widthIn(max = DsSize.emptyStateMaxWidth),
+        )
+        if (hardwareWelcome != null && hardwareWelcome.prompts.isNotEmpty()) {
+            Spacer(Modifier.height(DsSpace.s14))
+            Column(
+                modifier = Modifier.widthIn(max = DsSize.emptyStateMaxWidth),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                var chipIndex = 0
+                hardwareWelcome.prompts.chunked(2).forEach { rowPrompts ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(DsSpace.gapRelated, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        rowPrompts.forEach { prompt ->
+                            val idx = chipIndex++
+                            PdshChip(
+                                label = prompt,
+                                onClick = { onQuickPrompt(prompt) },
+                                variant = PdshChipVariant.Action,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("pdsh.bot.empty.prompt.$idx"),
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (showDeviceWelcomeCard) {
+            Spacer(Modifier.height(DsSpace.s14))
+            BotDeviceWelcomeCard(
+                onScanNearby = onConnectDevice,
+                onChatConnect = {
+                    onQuickPrompt(
+                        if (isEnglish) "Scan nearby devices I can connect" else "帮我扫描附近可以连接的设备",
+                    )
+                },
+                onDismiss = onDismissWelcomeCard,
+            )
+        }
+    }
+}
+
+private data class HardwareBotWelcomeContent(
+    val description: String,
+    val prompts: List<String>,
+)
+
+private fun hardwareBotWelcomeContent(
+    spec: com.phonedsh.ui.icon.HardwareAvatarSpec,
+    english: Boolean,
+): HardwareBotWelcomeContent {
+    val isMetalio = spec.seedKey.contains("metalio", ignoreCase = true) ||
+        spec.label.contains("metalio", ignoreCase = true) ||
+        spec.brand == com.phonedsh.ui.icon.HardwareAvatarBrand.ESPRESSIF
+    return when {
+        isMetalio -> HardwareBotWelcomeContent(
+            description = if (english) {
+                "Connected to your Metalio E-Ink 4 Plus. Tell me what e-ink app you'd like — I'll write C, compile an ESP32 ELF offline, and install it wirelessly."
+            } else {
+                "已连上你的 Metalio 墨水屏。直接告诉我你想做的墨水屏应用，我来写 C 代码、离线编译成 ELF 并无线安装到设备。"
+            },
+            prompts = if (english) {
+                listOf("List installed Metalio apps", "Build a Pomodoro e-ink app", "Make a wooden fish counter app", "Check Metalio storage")
+            } else {
+                listOf("看看墨水屏里装了哪些应用", "帮我写个墨水屏番茄钟应用", "做一个墨水屏电子木鱼", "查看墨水屏剩余存储")
+            },
+        )
+        spec.brand == com.phonedsh.ui.icon.HardwareAvatarBrand.XIAOZHI_LINK -> HardwareBotWelcomeContent(
+            description = if (english) {
+                "Connected to your XiaoZhi Link. Wake me by voice or ask me to control lighting, inspect status, and assist on your phone."
+            } else {
+                "已连上你的小智Link 硬件。你可以直接语音唤醒我，或在对话里控制灯效、查看板子状态与联动手机。"
+            },
+            prompts = if (english) {
+                listOf("Turn on breathing LED", "Check connection status", "List board tools", "Run a voice prompt test")
+            } else {
+                listOf("打开呼吸灯效", "查一下当前连接状态", "看看板子支持哪些工具", "测试一次语音播报")
+            },
+        )
+        spec.brand == com.phonedsh.ui.icon.HardwareAvatarBrand.ANDROID_TV -> HardwareBotWelcomeContent(
+            description = if (english) {
+                "Connected to your Android TV. Ask me to open apps, change volume, or drive it with motion remote."
+            } else {
+                "已连上你的 Android 电视。可以直接让我打开应用、调整音量，或用体感遥控操作电视。"
+            },
+            prompts = if (english) {
+                listOf("Open Netflix", "Turn the volume up", "List installed TV apps", "Open motion remote")
+            } else {
+                listOf("打开 Netflix", "把音量调大一点", "看看电视上装了哪些应用", "打开体感遥控")
+            },
+        )
+        else -> HardwareBotWelcomeContent(
+            description = if (english) {
+                "I'm your dedicated hardware assistant. Ask me to check status, control your device, or run tasks on your phone."
+            } else {
+                "我是你的专属硬件助手，可以直接帮你查看设备状态、控制外设并联动手机任务。"
+            },
+            prompts = if (english) {
+                listOf("Check device status", "Reconnect the device", "What can this device do", "Manage bound devices")
+            } else {
+                listOf("查看当前设备状态", "重新连接一次", "这台设备能做什么", "帮我管理已绑定设备")
+            },
         )
     }
 }
@@ -619,6 +850,10 @@ private fun botRowContentType(row: BotRow): String = when {
 
 @Composable
 private fun BotTranscriptRow(
+    gapBefore: androidx.compose.ui.unit.Dp,
+    failedTurn: BotFailedTurn?,
+    onRetryTurn: (String) -> Unit,
+    onFailedSettings: (() -> Unit)?,
     row: BotRow,
     state: BotChatSnapshot,
     fish: BotFishSlot,
@@ -638,9 +873,20 @@ private fun BotTranscriptRow(
     peerReaction: (String) -> com.phonedsh.ui.bot.state.BotFishReaction?,
     onInteraction: () -> Unit,
     onViewSource: (BotRow) -> Unit,
+    onRegenerate: (() -> Unit)? = null,
 ) {
     val comm = remember(row) { BotAgentCommRendering.presentation(row) }
     when {
+        failedTurn != null -> {
+            BotTurnFailedRow(
+                turn = failedTurn,
+                onRetry = onRetryTurn,
+                onSettings = onFailedSettings,
+                modifier = Modifier
+                    .padding(horizontal = HomeMetrics.contentInset)
+                    .padding(top = gapBefore),
+            )
+        }
         comm != null -> {
             BotAgentCommRow(
                 presentation = comm,
@@ -651,16 +897,16 @@ private fun BotTranscriptRow(
                 onSelectBot = onSelectBot,
                 modifier = Modifier
                     .padding(horizontal = HomeMetrics.contentInset)
-                    .padding(vertical = HomeMetrics.BLOCK_GAP_PT.dp / 2),
+                    .padding(top = gapBefore),
             )
         }
         row.body.type == BotRowBodyType.TEXT -> {
-            BotMessageContextMenu(row = row, onViewSource = onViewSource) {
+            BotMessageContextMenu(row = row, onViewSource = onViewSource, onRegenerate = onRegenerate) {
                 BotTextRow(
                     row = row,
                     modifier = Modifier
                         .padding(horizontal = HomeMetrics.contentInset)
-                        .padding(vertical = HomeMetrics.BLOCK_GAP_PT.dp / 2),
+                        .padding(top = gapBefore),
                 )
             }
         }
@@ -682,31 +928,10 @@ private fun BotTranscriptRow(
                 deviceCardActions = deviceCardActions,
                 modifier = Modifier
                     .padding(horizontal = HomeMetrics.contentInset)
-                    .padding(vertical = HomeMetrics.BLOCK_GAP_PT.dp / 2),
+                    .padding(top = gapBefore),
             )
         }
     }
-}
-
-@Composable
-private fun BotMessageContextMenu(
-    row: BotRow,
-    onViewSource: (BotRow) -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val clipboard = LocalClipboardManager.current
-    PdshContextMenu(
-        surfaceId = "botMessageRow",
-        state = ContextMenuRowState.unconditional,
-        onAction = { item ->
-            when (item.label) {
-                "复制" -> clipboard.setText(AnnotatedString(BotUIRendering.copyText(row)))
-                "查看来源" -> onViewSource(row)
-            }
-        },
-        modifier = Modifier.testTag(BotChatTags.row(row.id)),
-        content = content,
-    )
 }
 
 @Composable
@@ -1025,7 +1250,7 @@ private fun BotComposer(
                 },
                 modifier = Modifier
                     .onFocusChanged { inputFocused = it.isFocused }
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = DsSpace.s12)
                     .testTag(BotChatTags.COMPOSER_INPUT),
                 textStyle = LocalUiType.current.body.copy(
                     fontSize = HomeMetrics.BODY_SIZE_PT.sp,
@@ -1139,7 +1364,7 @@ private fun BotComposerLayout(
         val controlPx = BotChatMetrics.COMPOSER_CONTROL_PT.dp.roundToPx()
         val gapPx = BotChatMetrics.COMPOSER_INPUT_GAP_PT.dp.roundToPx()
         val minHeightPx = BotChatMetrics.COMPOSER_MIN_HEIGHT_PT.dp.roundToPx()
-        val expandedPadHPx = 16.dp.roundToPx()
+        val expandedPadHPx = DsSpace.s16.roundToPx()
         val rowGapPx = 2.dp.roundToPx()
         val actionGapPx = 6.dp.roundToPx()
 
@@ -1369,7 +1594,7 @@ private fun BotModelProviderPromptBanner(
             .clip(cardShape)
             .background(tokens.colors.surface, cardShape)
             .border(0.5.dp, tokens.colors.borderList, cardShape)
-            .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+            .padding(start = 14.dp, end = DsSpace.s8, top = 10.dp, bottom = 10.dp)
             .testTag(BotChatTags.PROVIDER_PROMPT),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1424,7 +1649,7 @@ private fun BotModelProviderPromptBanner(
         ) {
             PdshIconView(
                 icon = PdshIcon.CLOSE,
-                size = 12.dp,
+                size = DsSpace.s12,
                 tint = tokens.colors.textSecondary,
                 contentDescription = null,
             )

@@ -61,7 +61,8 @@ class BotFixturesTest(
 
         val state = derive(rows, pinnedNow)
         for (row in rows) {
-            val expectedVisible = row.body.type != BotRowBodyType.NOTICE &&
+            val expectedVisible = (row.body.type != BotRowBodyType.NOTICE ||
+                BotFailedTurns.isFailure(row)) &&
                 BotUIRendering.isRenderable(row)
             assertEquals(
                 "visibility of ${row.id} in $scenarioName",

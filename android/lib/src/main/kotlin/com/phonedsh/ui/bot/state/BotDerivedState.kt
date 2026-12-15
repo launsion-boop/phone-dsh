@@ -2,6 +2,7 @@
 package com.phonedsh.ui.bot.state
 
 import com.phonedsh.agentcore.JsonArray
+import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.agentcore.JsonBool
 import com.phonedsh.agentcore.JsonNull
 import com.phonedsh.agentcore.JsonObject
@@ -671,7 +672,8 @@ public object BotCounts {
 /** The pure §4 derivations. */
 public object BotUiStateDerivation {
     public fun visibleRows(rows: List<BotRow>): List<BotRow> = rows.filter { row ->
-        BotUIRendering.isRenderable(row) && row.body.type != BotRowBodyType.NOTICE
+        BotUIRendering.isRenderable(row) &&
+            (row.body.type != BotRowBodyType.NOTICE || BotFailedTurns.isFailure(row))
     }
 
     public fun displayRows(rows: List<BotRow>, live: BotLiveTurn?): List<BotRow> {

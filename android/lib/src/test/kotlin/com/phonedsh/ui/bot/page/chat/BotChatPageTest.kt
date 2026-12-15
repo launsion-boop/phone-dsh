@@ -1020,4 +1020,93 @@ class BotChatPageTest {
         assertEquals(TextOverflow.Ellipsis, layout.layoutInput.overflow)
         assertTrue("the field bounds the width", layout.layoutInput.constraints.hasBoundedWidth)
     }
+
+    @Test
+    fun `a Metalio hardware Bot empty state shows hardware welcome copy and quick prompts`() {
+        val h = harness("empty", botName = "Metalio 墨水屏")
+        val quickPrompts = mutableListOf<String>()
+        val metalioSpec = com.phonedsh.ui.icon.HardwareAvatarSpec.forBot(
+            botName = "Metalio 墨水屏",
+            deviceKey = "metalio:192.168.1.40",
+        )
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.phonedsh.ui.icon.LocalBotHardwareAvatarResolver provides { _, _ -> metalioSpec },
+            ) {
+                PdshTheme {
+                    val state by h.model.state.collectAsState()
+                    BotChatPage(
+                        state = state,
+                        fish = fish,
+                        onDraftChange = h.model::setDraft,
+                        onSend = h.model::send,
+                        onStop = h.model::stop,
+                        onAnswer = h.model::answer,
+                        onDismiss = h.model::dismiss,
+                        onApproval = h.model::decide,
+                        onChecklistProgress = h.model::noteChecklistProgress,
+                        onChecklistSend = h.model::sendChecklist,
+                        onLoadHistory = h.model::loadHistory,
+                        onTick = h.model::tick,
+                        onInteraction = h.model::noteInteraction,
+                        onOpenInfo = {},
+                        onConnectDevice = {},
+                        onAttach = {},
+                        onRemoveAttachment = h.model::removeDraftAttachment,
+                        onDismissAttachmentNotice = h.model::dismissAttachmentNotice,
+                        onQuickPrompt = { quickPrompts += it },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("pdsh.bot.empty.prompt.0").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("看看墨水屏里装了哪些应用"), quickPrompts)
+    }
+
+    @Test
+    fun `an unbound main Bot empty state shows and dismisses BotDeviceWelcomeCard`() {
+        val h = harness("empty", botName = "主 Bot")
+        var scanClicks = 0
+        val quickPrompts = mutableListOf<String>()
+        compose.setContent {
+            PdshTheme {
+                val state by h.model.state.collectAsState()
+                BotChatPage(
+                    state = state,
+                    fish = fish,
+                    onDraftChange = h.model::setDraft,
+                    onSend = h.model::send,
+                    onStop = h.model::stop,
+                    onAnswer = h.model::answer,
+                    onDismiss = h.model::dismiss,
+                    onApproval = h.model::decide,
+                    onChecklistProgress = h.model::noteChecklistProgress,
+                    onChecklistSend = h.model::sendChecklist,
+                    onLoadHistory = h.model::loadHistory,
+                    onTick = h.model::tick,
+                    onInteraction = h.model::noteInteraction,
+                    onOpenInfo = {},
+                    onConnectDevice = { scanClicks++ },
+                    onAttach = {},
+                    onRemoveAttachment = h.model::removeDraftAttachment,
+                    onDismissAttachmentNotice = h.model::dismissAttachmentNotice,
+                    onQuickPrompt = { quickPrompts += it },
+                    showDeviceWelcomeCard = true,
+                    isDeviceBot = false,
+                    boundDeviceCount = 0,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_CARD).assertIsDisplayed()
+        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_SCAN).performClick()
+        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_CHAT).performClick()
+        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_DISMISS).performClick()
+        compose.waitForIdle()
+        assertEquals(1, scanClicks)
+        assertEquals(listOf("帮我扫描附近可以连接的设备"), quickPrompts)
+        compose.onAllNodes(hasTestTag(BotChatTags.WELCOME_DEVICE_CARD)).assertCountEquals(0)
+    }
 }

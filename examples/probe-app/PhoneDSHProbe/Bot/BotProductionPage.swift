@@ -457,7 +457,7 @@ final class BotProductionHub {
         let center = profileCenters[botID] ?? BotProfileCenter(
             botID: botID, store: composition.profileStore,
             legacyName: nil,
-            fallbackName: profile?.name ?? "大肥鱼",
+            fallbackName: profile?.name ?? BotProfile.defaultMainName,
             appearance: roster.appearance(for: botID) ?? .classic)
         await center.loadProfile()
         let unit = try await composition.ensureLocalUnit(for: botID)

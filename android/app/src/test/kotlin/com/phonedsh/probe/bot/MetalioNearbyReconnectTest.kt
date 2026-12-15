@@ -3,6 +3,10 @@ package com.phonedsh.probe.bot
 
 import com.phonedsh.probe.metalio.MetalioTransferException
 import com.phonedsh.probe.opendevice.OpenDeviceLanException
+import com.phonedsh.ui.page.BoundHardwareInstance
+import com.phonedsh.ui.page.DiscoverDevice
+import com.phonedsh.ui.page.DiscoverNearbyCandidate
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,5 +44,62 @@ class MetalioNearbyReconnectTest {
         assertFalse(needsPairing(OpenDeviceLanException("设备未响应 HTTPS 请求", errorCode = "empty_response")))
         assertFalse(needsPairing(java.net.SocketTimeoutException("connect timed out")))
         assertFalse(needsPairing(null))
+    }
+
+    @Test
+    fun `already connected devices are hidden from nearby candidates`() {
+        val metalioConnected = DiscoverNearbyCandidate(
+            id = "lan:metalio:192.168.1.40",
+            name = "Metalio E-Ink 4",
+            category = "metalio",
+            transport = "lan",
+            address = "192.168.1.40",
+        )
+        val metalioOther = DiscoverNearbyCandidate(
+            id = "lan:metalio:192.168.1.99",
+            name = "Metalio E-Ink Study",
+            category = "metalio",
+            transport = "lan",
+            address = "192.168.1.99",
+        )
+        val tvConnected = DiscoverNearbyCandidate(
+            id = "tv:192.168.1.50",
+            name = "Living Room TV",
+            category = "tv",
+            transport = "lan",
+            address = "192.168.1.50",
+        )
+        val bleConnected = DiscoverNearbyCandidate(
+            id = "ble:AA:BB:CC:DD:EE:FF",
+            name = "PhoneAgent-01",
+            category = "board",
+            transport = "ble",
+            peripheralId = "AA:BB:CC:DD:EE:FF",
+        )
+        val bleUnconnected = DiscoverNearbyCandidate(
+            id = "ble:11:22:33:44:55:66",
+            name = "PhoneAgent-02",
+            category = "board",
+            transport = "ble",
+            peripheralId = "11:22:33:44:55:66",
+        )
+
+        val visible = AndroidDeviceDiscoveryWiring.filterOutConnectedNearby(
+            candidates = listOf(metalioConnected, metalioOther, tvConnected, bleConnected, bleUnconnected),
+            activeMetalioHost = "192.168.1.40",
+            activeAdbHost = "192.168.1.50",
+            connectedBleIds = setOf("aa:bb:cc:dd:ee:ff"),
+            onlineBoundUnits = listOf(
+                BoundHardwareInstance(
+                    device = DiscoverDevice.METALIO_EINK,
+                    deviceKey = "metalio:192.168.1.40",
+                    botId = "bot-m1",
+                    displayName = "Metalio 墨水屏",
+                    hardwareLabel = "192.168.1.40",
+                    online = true,
+                ),
+            ),
+        )
+        assertEquals(listOf("lan:metalio:192.168.1.99", "ble:11:22:33:44:55:66"), visible.map { it.id })
     }
 }

@@ -13,6 +13,8 @@ public object BotChatTags {
     public const val HEADER_MENU: String = "bot.header.menu"
 
     public const val TRANSCRIPT: String = "bot.chat.transcript"
+    public const val SCROLL_LATEST: String = "bot.scroll.latest"
+    public const val SCROLL_LATEST_DOT: String = "bot.scroll.latest.dot"
     public const val EMPTY: String = "bot.chat.empty"
     public const val HISTORY_LOADER: String = "bot.history.loader"
     public const val ACTIVITY_BAND: String = "bot.activity.band"
@@ -44,6 +46,9 @@ public object BotChatTags {
     public const val WELCOME_DEVICE_CHAT: String = "pdsh.bot.welcome.device.chat"
     public const val WELCOME_DEVICE_DISMISS: String = "pdsh.bot.welcome.device.dismiss"
     public const val CARD_AUTOMATION: String = "bot.card.automation"
+    public const val TURN_FAILED: String = "bot.turn.failed"
+    public const val TURN_FAILED_RETRY: String = "bot.turn.failed.retry"
+    public const val TURN_FAILED_SETTINGS: String = "bot.turn.failed.settings"
     public const val CARD_NOTICE: String = "bot.card.notice"
 
     public const val CHOICE_DISMISS: String = "bot.choice.dismiss"

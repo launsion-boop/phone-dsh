@@ -441,7 +441,7 @@ final class BotRuntimeComposition {
                     let name = profile?.name ?? BotProfile.deviceHubDefaultName
                     return BotProfile.deviceHubPersona(name: name)
                 }
-                let name = profile?.name ?? (botId == mainBotID ? "大肥鱼" : botId)
+                let name = profile?.name ?? (botId == mainBotID ? BotProfile.defaultMainName : botId)
                 return "你的名字是\(name)。用户问起名字时如实回答。"
             }
         #if canImport(UIKit) && canImport(PhoneDSHADB)

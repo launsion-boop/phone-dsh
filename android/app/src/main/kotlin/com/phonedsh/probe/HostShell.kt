@@ -59,7 +59,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -965,8 +965,28 @@ internal fun HostShell(
         kotlinx.coroutines.flow.MutableStateFlow(com.phonedsh.probe.metalio.MetalioTransferUiState())
     }
     val discoverMetalioState by (engine.metalioController?.state ?: idleMetalioState).collectAsState()
-    val discoverBoundUnits = remember(discoverBoundUnitState, discoverMetalioState.activeHost, botPlatform?.roster) {
+    val discoverBoundUnits = remember(discoverBoundUnitState, discoverMetalioState.activeHost, botPlatform?.roster, androidAdbFacts, bluetoothFacts) {
         deviceDiscoveryWiring.boundUnits()
+    }
+    val visibleDiscoverNearbyCandidates = remember(
+        discoverNearbyCandidates,
+        discoverBoundUnits,
+        discoverMetalioState.activeHost,
+        androidAdbFacts,
+        bluetoothFacts,
+    ) {
+        val activeAdbHost = androidAdbFacts.takeIf { it.enabled && it.host.isNotBlank() }?.host
+        val connectedBle = bluetoothFacts.devices.filter {
+            it.phase == com.phonedsh.ui.page.BluetoothDevicePhase.CONNECTED || it.state == "已连接"
+        }
+        com.phonedsh.probe.bot.AndroidDeviceDiscoveryWiring.filterOutConnectedNearby(
+            candidates = discoverNearbyCandidates,
+            activeMetalioHost = discoverMetalioState.activeHost,
+            activeAdbHost = activeAdbHost,
+            connectedBleIds = connectedBle.mapTo(HashSet()) { it.id.trim().lowercase(java.util.Locale.ROOT) },
+            connectedBleNames = connectedBle.mapTo(HashSet()) { it.name.trim().lowercase(java.util.Locale.ROOT) },
+            onlineBoundUnits = discoverBoundUnits,
+        )
     }
     // Metalio pairing started from 发现 › Metalio (iOS pairs on the category page itself).
     var discoverMetalioPairingHost by remember { mutableStateOf<String?>(null) }
@@ -1705,9 +1725,20 @@ internal fun HostShell(
         }
     }
 
+    val hardwareAvatarResolver: (String, String) -> com.phonedsh.ui.icon.HardwareAvatarSpec? = remember(
+        engine,
+        botPlatform?.roster,
+        discoverBoundUnits,
+    ) {
+        { id, name -> engine.hardwareAvatarForBot(id, name) }
+    }
+
     // 外观 is a real preference here: the stored choice picks the token table for
     // every surface above the page (the probe face draws its own theme and is
     // handed the same resolved answer below). `system` follows the platform.
+    CompositionLocalProvider(
+        com.phonedsh.ui.icon.LocalBotHardwareAvatarResolver provides hardwareAvatarResolver,
+    ) {
     PdshTheme(
         darkTheme = preferences.darkTheme(systemDark),
         languageId = preferences.language?.id,
@@ -2238,6 +2269,12 @@ internal fun HostShell(
                                         hostBack = hostBack.switchWorkspaceMode(target)
                                     }
                                 } else null,
+                                // The same rows the Settings route wires (PdshNavHost below); without
+                                // them the panel showed both rows disabled.
+                                onOpenMeetingRecording = { showMeetingRecording = true },
+                                meetingRecordingSummary = meetingRecordingSummary,
+                                onOpenBuiltInBrowser = { browserHost.openBrowserUi() },
+                                builtInBrowserSummary = browserShellState.summaryLabel,
                             )
                         },
                         chatContent = {
@@ -2307,7 +2344,7 @@ internal fun HostShell(
                                 hostBack = hostBack.switchWorkspaceMode(target)
                             }
                         } else null,
-                        discoverNearbyCandidates = discoverNearbyCandidates,
+                        discoverNearbyCandidates = visibleDiscoverNearbyCandidates,
                         discoverNearbyScanning = discoverNearbyScanning,
                         onStartDiscoverNearbyScan = deviceDiscoveryWiring::startDiscoverNearbyScan,
                         onStopDiscoverNearbyScan = deviceDiscoveryWiring::stopDiscoverNearbyScan,
@@ -2414,6 +2451,7 @@ internal fun HostShell(
                             }
                         },
                         botDriver = botPlatform?.driver,
+                        botHasOnlineDevices = discoverBoundUnits.any { it.online },
                         onOpenBotDrawer = { openHostDrawer(HostDrawerKind.BOT) },
                         botModelProviderPromptProvider = {
                             val currentLaunch = ProbeLaunchConfig.active()
@@ -3017,7 +3055,7 @@ internal fun HostShell(
                 val mainBotId = mainBotEntry?.id ?: botPlatform?.context?.botID ?: "main"
                 val initialBotName = mainBotEntry?.name?.takeIf { it.isNotBlank() }
                     ?: botPlatform?.context?.botName?.takeIf { it.isNotBlank() }
-                    ?: "大肥鱼"
+                    ?: com.phonedsh.probe.bot.AppBotRoster.DEFAULT_BOT_NAME
                 val initialAppearance = mainBotEntry?.appearance
                     ?: botPlatform?.appearance
                     ?: com.phonedsh.bot.profile.BotFishAppearance.CLASSIC
@@ -3240,6 +3278,7 @@ internal fun HostShell(
                 },
             )
         }
+    }
     }
 }
 

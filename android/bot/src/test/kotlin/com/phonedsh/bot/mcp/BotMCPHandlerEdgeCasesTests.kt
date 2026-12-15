@@ -11,6 +11,7 @@ import com.phonedsh.agentcore.JsonValue
 import com.phonedsh.bot.BotJson
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -264,6 +265,46 @@ class BotMCPHandlerEdgeCasesTests {
             ),
         )
         assertEquals(JsonNumber("100"), card(result).members["percent"])
+    }
+
+    /**
+     * Regression (Android Bot persona missing): production grants deny every tool the
+     * effect table does not classify, and `BotVolatileContext` is not in that table
+     * (Swift authorizes it with an inline read-only `.auto` effect). It must still be
+     * answered, or the Worker renders no persona/memory/routines for the turn.
+     */
+    @Test
+    fun volatileContextIsAnsweredEvenWhenGrantsDenyUnclassifiedTools() = runBlocking {
+        val denyAll = object : BotGrantPort {
+            override suspend fun authorize(
+                context: BotToolCallContext,
+                name: String,
+                arguments: com.phonedsh.agentcore.JsonValue,
+            ): BotGrantDecision = BotGrantDecision(false, "missing-grant")
+        }
+        val harness = MCPHarness(grants = denyAll)
+        val principal = MCPTestSupport.principal()
+        val args = BotJson.objectOf("sessionId" to JsonString("gb-main"))
+        harness.attribution.register("volatile-deny", "BotVolatileContext", args, principal)
+        val volatile = harness.handler.rpc(
+            "tools/call",
+            BotJson.objectOf("name" to JsonString("BotVolatileContext"), "arguments" to args),
+            JsonString("volatile-deny"),
+        )
+        val result = volatile.members["result"] as JsonObject
+        assertNotEquals(JsonBool(true), result.members["isError"])
+        val structured = result.members["structuredContent"] as JsonObject
+        assertEquals(JsonNumber("1"), structured.members["schemaVersion"])
+
+        // Control: an ordinary tool really is denied by this grant port.
+        val readArgs = BotJson.objectOf("path" to JsonString("profile.md"))
+        harness.attribution.register("read-deny", "ReadMemory", readArgs, principal)
+        val read = harness.handler.rpc(
+            "tools/call",
+            BotJson.objectOf("name" to JsonString("ReadMemory"), "arguments" to readArgs),
+            JsonString("read-deny"),
+        )
+        assertEquals(JsonBool(true), (read.members["result"] as JsonObject).members["isError"])
     }
 
     @Test

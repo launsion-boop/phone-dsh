@@ -194,6 +194,23 @@ public class BotMCPToolRuntime(
         if (bare == BotToolCatalog.DECISION_CONTEXT_NAME) {
             return decisionContext(arguments, context)
         }
+        // tool-contracts §8 / Swift `BotMCPRuntime`: the Worker reads the volatile
+        // context (persona, memory, routines) once per turn. Swift authorizes it with
+        // an inline read-only `.auto` effect ("context.volatile"), which never needs a
+        // standing grant, so it is answered here, before the generic grant check —
+        // routing it through `grants.authorize` classified it as an unknown tool,
+        // returned `missing-grant`, and the model ran with no persona at all.
+        if (bare == BotToolCatalog.VOLATILE_CONTEXT_NAME) {
+            return try {
+                dispatch(bare, arguments, context)
+            } catch (error: BotMCPToolException) {
+                BotMCPCallResult.failure(error.code, error.message ?: error.code)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                BotMCPCallResult.failure("execution_failed", error.toString())
+            }
+        }
         try {
             if (isDeviceDiscovery) {
                 val host = deviceDiscovery

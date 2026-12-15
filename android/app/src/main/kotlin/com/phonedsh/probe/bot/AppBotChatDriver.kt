@@ -54,9 +54,11 @@ import com.phonedsh.ui.bot.state.BotActivityReducer
 import com.phonedsh.ui.bot.state.BotActivityStatus
 import com.phonedsh.ui.bot.state.BotRuntimePresentation
 import com.phonedsh.ui.bot.state.BotUIHistoryPage
+import com.phonedsh.bot.wake.BotOnboarding
 import com.phonedsh.bot.wake.HeldMessages
 import com.phonedsh.bot.wake.WakeInbox
 import com.phonedsh.bot.wake.WakeInboxState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -148,6 +150,7 @@ class AppBotChatDriver(
     private val onMessageActivity: (Long) -> Unit = {},
     private val onAllTurnsIdle: () -> Unit = {},
     private val prepareBotWorkspace: (suspend (botId: String, ensureSession: () -> String) -> Unit)? = null,
+    private val isWakeAvailable: () -> Boolean = { false },
 ) : BotChatDriver, BotDraftImporter, AutoCloseable {
     override suspend fun importDraft(messageID: String, files: List<BotDraftAttachment>) =
         withContext(Dispatchers.IO) {
@@ -272,6 +275,7 @@ class AppBotChatDriver(
 
     override fun watch(cursor: Long): Flow<BotRowBatch> = flow {
         requestHistoryLoad()
+        maybeWakePendingOnboarding()
         var current = cursor
         var seen = revision.value
         while (coroutineContext.isActive && !closed.get()) {
@@ -416,6 +420,22 @@ class AppBotChatDriver(
     override fun presentation(): Flow<BotRuntimePresentation> = presentationState.asStateFlow()
 
     private val heldWakeLane = Mutex()
+    private val onboardingWakeScheduled = AtomicBoolean(false)
+
+    private fun maybeWakePendingOnboarding() {
+        if (closed.get()) return
+        val inbox = heldInbox ?: return
+        if (!isWakeAvailable()) return
+        if (!BotOnboarding.hasPending(inbox)) return
+        if (!onboardingWakeScheduled.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                wakeHeldMessages()
+            } finally {
+                onboardingWakeScheduled.set(false)
+            }
+        }
+    }
 
     /**
      * A staged request keeps its rpcId on retries. Only a positive journal
@@ -424,25 +444,68 @@ class AppBotChatDriver(
     internal suspend fun wakeHeldMessages() = heldWakeLane.withLock {
         val inbox = heldInbox ?: return@withLock
         withContext(Dispatchers.IO) {
-            if (runtime.isMainTurnBusy()) return@withContext
-            val items = inbox.items()
+            if (closed.get() || runtime.isMainTurnBusy()) return@withContext
+            val items = runCatching { inbox.items() }.getOrDefault(emptyList())
             if (items.isEmpty()) return@withContext
             val old = items.firstOrNull {
                 it.state == WakeInboxState.STAGED && it.stagedKey?.startsWith("held:") == true
             }
             val key = old?.stagedKey ?: "held:${UUID.randomUUID()}"
-            val session = runInterruptible { runtime.startMainSession() }
-            if (old != null && runInterruptible { hasUserMessageReceipt(session, key) }) {
-                inbox.commit(key)
+            val session = try {
+                runInterruptible { runtime.startMainSession() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Worker not ready yet; keep the durable item pending for the next wake.
                 return@withContext
             }
-            val batch = if (old != null) items.filter { it.stagedKey == key }
+            if (old != null && runCatching { runInterruptible { hasUserMessageReceipt(session, key) } }.getOrDefault(false)) {
+                runCatching { inbox.commit(key) }
+                return@withContext
+            }
+            val pendingItems = if (old != null) items.filter { it.stagedKey == key }
+                else items.filter { it.state == WakeInboxState.PENDING }
+            if (pendingItems.isEmpty()) return@withContext
+            if (pendingItems.all { it.kind == BotOnboarding.KIND } && hasPriorConversation(session)) {
+                val dropBatch = if (old != null) pendingItems else inbox.stage(now = clock(), key = key).items
+                if (dropBatch.isNotEmpty()) runCatching { inbox.commit(key) }
+                return@withContext
+            }
+            val batch = if (old != null) pendingItems
                 else inbox.stage(now = clock(), key = key).items
             if (batch.isEmpty()) return@withContext
-            val result = runInterruptible { runtime.sendHeldInteraction(HeldMessages.block(batch), key) }
-            if (result.status == "completed" || runInterruptible { hasUserMessageReceipt(session, key) }) {
-                inbox.commit(key)
+            prepareBotWorkspace?.let { prep ->
+                runCatching { prep(botId, runtime::startMainSession) }
             }
+            val result = try {
+                runInterruptible { runtime.sendHeldInteraction(HeldMessages.block(batch), key) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the staged key so the next wake checks receipt or retries idempotently.
+                return@withContext
+            }
+            if (result.status == "completed" || runCatching { runInterruptible { hasUserMessageReceipt(session, key) } }.getOrDefault(false)) {
+                runCatching { inbox.commit(key) }
+            }
+        }
+    }
+
+    private fun hasPriorConversation(sessionId: String): Boolean {
+        val localHasConversation = synchronized(lock) {
+            history.history().any { row ->
+                row.kind == com.phonedsh.bot.rows.BotRowKind.MESSAGE &&
+                    (row.role == "assistant" ||
+                        (row.role == "user" && (row.body["text"] as? JsonString)?.value?.isNotBlank() == true))
+            }
+        }
+        if (localHasConversation) return true
+        val remote = runCatching { historyReader.load(sessionId) }.getOrDefault(emptyList())
+        return remote.any { record ->
+            record.type == "assistant/message" ||
+                ((record.type == "user/message" || record.type == "message/user") &&
+                    ((record.data["source"] as? JsonObject) != null ||
+                        ((record.data["message"] as? JsonObject)?.get("source") as? JsonObject) != null))
         }
     }
 

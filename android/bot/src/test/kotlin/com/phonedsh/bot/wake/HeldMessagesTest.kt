@@ -171,4 +171,23 @@ class HeldMessagesTest {
         assertEquals(3, block.split("\n").size)
         assertFalse(block.contains("- ["))
     }
+
+    @Test
+    fun onboardingItemUsesDeterministicRequestIdAndRendersOnboardingClause() {
+        val first = BotOnboarding.item("bot-new-1", t0)
+        val second = BotOnboarding.item("bot-new-1", t0 + 1000L)
+        assertEquals("onboarding-bot-new-1-v1", first.id)
+        assertEquals(BotOnboarding.KIND, first.kind)
+        assertEquals(first.requestId, second.requestId)
+        assertTrue(first.requestId.orEmpty().startsWith("held:"))
+
+        val zh = HeldMessages.block(listOf(first), lang = "zh", timezone = taipei)
+        assertTrue(zh.contains("、创建后的系统开场指令"))
+        assertTrue(zh.contains("- [onboarding] "))
+        assertTrue(zh.contains("show_next_steps"))
+
+        val en = HeldMessages.block(listOf(first), lang = "en", timezone = taipei)
+        assertTrue(en.contains(", one-time creation instruction"))
+        assertTrue(en.contains("- [onboarding] "))
+    }
 }

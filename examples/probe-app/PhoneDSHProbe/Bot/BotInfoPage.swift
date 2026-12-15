@@ -231,7 +231,7 @@ final class BotInfoModel: ObservableObject {
 
     init(snapshot: BotInfoSnapshot? = nil, driver: BotInfoDriver? = nil, fixtureError: String? = nil,
          appearance: BotFishAppearance = .classic, profileCenter: BotProfileCenter? = nil) {
-        let name = snapshot?.botName ?? profileCenter?.displayName ?? "大肥鱼"
+        let name = snapshot?.botName ?? profileCenter?.displayName ?? BotProfile.defaultMainName
         botName = name
         draftName = name
         memories = snapshot?.memories ?? []
