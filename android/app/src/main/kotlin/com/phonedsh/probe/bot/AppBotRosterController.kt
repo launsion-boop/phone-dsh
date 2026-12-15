@@ -43,8 +43,15 @@ internal class AppBotRosterController(
                         createdAt = now,
                         updatedAt = now,
                     )
-                    val next = roster.copy(bots = roster.bots + profile)
+                    // The first regular Bot becomes main even when the
+                    // device-hub preset was auto-picked before it.
+                    val firstRegular = roster.bots.all { it.id == BotProfile.DEVICE_HUB_PRESET_ID }
+                    val next = roster.copy(
+                        bots = roster.bots + profile,
+                        mainBotID = if (firstRegular) profile.id else roster.mainBotID,
+                    )
                     store.write(next)
+                    if (firstRegular) store.setMain(profile.id)
                     roster = next
                     selected = profile.id
                     created = profile.id

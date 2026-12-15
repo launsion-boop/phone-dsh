@@ -336,6 +336,35 @@ final class BotProfileStoreTests: XCTestCase {
         }
     }
 
+    /// bot-drawer.md §2: the device-hub preset never wins automatic main
+    /// selection while a regular Bot exists (device bug 2026-12-15: a roster
+    /// seeded with only the preset kept it as main after 小智 was created).
+    func testDeviceHubPresetIsNotAutoPickedAsMain() async throws {
+        let directory = try ProfileTestSupport.temporaryDirectory("device-hub-main")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = store(at: directory, clock: TestClock(100))
+
+        // Preset seeded on an empty roster: it is the only Bot, so it is main.
+        _ = try await store.bootstrapDeviceHubPresetIfNeeded()
+        var roster = try await store.roster()
+        XCTAssertEqual(roster.mainBotID, "device-hub")
+
+        // The first regular Bot takes over as main.
+        let xiaozhi = try await store.createBot(name: "小智", fishColor: .purple, fishHairstyle: .long, description: nil)
+        roster = try await store.roster()
+        XCTAssertEqual(roster.mainBotID, xiaozhi.id)
+
+        // Deleting the main Bot skips the preset when another regular Bot remains.
+        let other = try await store.createBot(name: "其它", fishColor: nil, fishHairstyle: nil, description: nil)
+        let deletion = try await store.deleteBot(id: xiaozhi.id)
+        XCTAssertEqual(deletion.mainBotID, other.id)
+
+        // An explicit choice of the preset is kept.
+        try await store.setMainBotID("device-hub")
+        roster = try await store.roster()
+        XCTAssertEqual(roster.mainBotID, "device-hub")
+    }
+
     func testBootstrapDeviceHubPresetSeedsOnceAfterMainAndNeverResurrectsAfterDelete() async throws {
         // 1. Brand-new install: seeds `device-hub` right after `main` and records `seededPresets`.
         let directory = try ProfileTestSupport.temporaryDirectory("device-hub-seed")

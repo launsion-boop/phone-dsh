@@ -25,12 +25,20 @@ public data class BotRoster(
 public object BotRosterRules {
     /**
      * A valid stored pointer wins; nil, dangling and empty-roster pointers fall
-     * back to the first record in insertion order.
+     * back to [automaticMain].
      */
     public fun repairMainBotID(recordIDs: List<String>, stored: String?): String? {
         if (stored != null && recordIDs.contains(stored)) return stored
-        return recordIDs.firstOrNull()
+        return automaticMain(recordIDs)
     }
+
+    /**
+     * Automatic main choice: the first regular Bot in insertion order. The
+     * device-hub preset is chosen only when it is the sole Bot
+     * (bot-drawer.md §2); mirrors `BotProfileStore.automaticMain` on iOS.
+     */
+    public fun automaticMain(recordIDs: List<String>): String? =
+        recordIDs.firstOrNull { it != BotProfile.DEVICE_HUB_PRESET_ID } ?: recordIDs.firstOrNull()
 
     /**
      * Delete one record and migrate the pointer. The store refuses the last
@@ -47,9 +55,9 @@ public object BotRosterRules {
         val oldMain = repairMainBotID(recordIDs, mainAgentID)
         val remaining = recordIDs.filterIndexed { index, _ -> index != removedIndex }
         val newMain = when {
-            oldMain == deleteID -> remaining.firstOrNull()
+            oldMain == deleteID -> automaticMain(remaining)
             oldMain != null && remaining.contains(oldMain) -> oldMain
-            else -> remaining.firstOrNull()
+            else -> automaticMain(remaining)
         }
         return BotRosterDeleteOutcome.Deleted(remaining = remaining, mainBotID = newMain)
     }

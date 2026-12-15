@@ -265,7 +265,9 @@ public actor BotProfileStore {
             guard case .object(let object) = value else { return nil }
             return makeProfile(from: object)
         }
-        let isFirst = existing.isEmpty
+        // The first regular Bot becomes main even when the device-hub preset
+        // was seeded (and auto-picked) before it.
+        let isFirst = existing.allSatisfy { $0.id == BotProfile.deviceHubPresetID }
         let profile = BotProfile(
             id: newBotID(existing: snapshot.agents),
             name: trimmedName,
@@ -327,11 +329,11 @@ public actor BotProfileStore {
         }
         let newMain: String?
         if oldMain == id {
-            newMain = remaining.first?.id
+            newMain = Self.automaticMain(in: remaining)
         } else if let oldMain, remaining.contains(where: { $0.id == oldMain }) {
             newMain = oldMain
         } else {
-            newMain = remaining.first?.id
+            newMain = Self.automaticMain(in: remaining)
         }
         if let newMain {
             _ = pinRecord(id: newMain, in: &agents)
@@ -377,7 +379,7 @@ public actor BotProfileStore {
         let oldMain = resolveMainID(in: all, stored: settings.mainAgentID)
         let newMain: String?
         if let oldMain, remaining.contains(where: { $0.id == oldMain }) { newMain = oldMain }
-        else { newMain = remaining.first?.id }
+        else { newMain = Self.automaticMain(in: remaining) }
         var agents = kept
         if let newMain { _ = pinRecord(id: newMain, in: &agents) }
         try writeIndex(snapshot, agents: agents)
@@ -709,7 +711,15 @@ public actor BotProfileStore {
         if let stored, bots.contains(where: { $0.id == stored }) {
             return stored
         }
-        return bots.first?.id
+        return Self.automaticMain(in: bots)
+    }
+
+    /// Automatic main choice (no valid stored pointer, or the main was
+    /// deleted): the first regular Bot in insertion order. The device-hub
+    /// preset is only chosen when it is the sole Bot, so seeding it on an
+    /// empty roster never makes it the main Bot (bot-drawer.md §2).
+    static func automaticMain(in bots: [BotProfile]) -> String? {
+        bots.first(where: { $0.id != BotProfile.deviceHubPresetID })?.id ?? bots.first?.id
     }
 
     /// Mutate one record in place. A `false` return means "no observable
