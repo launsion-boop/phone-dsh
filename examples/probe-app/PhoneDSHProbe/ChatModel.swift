@@ -4529,10 +4529,10 @@ final class ChatModel {
     private static func continuedTurnSubtitle(busy: Bool, minutes: Int, events: Int) -> String {
         // The system "Stop" button next to this text ends the task and the
         // engine with it; it cannot be hidden, so the copy warns against it.
-        busy ? NativeText("已运行 \(minutes) 分钟 · 做完前先别点「停止」哦",
-                          "Running \(minutes) min · Please leave it on until it's done")
-             : NativeText("已在线 \(minutes) 分钟 · 留着它，小智就一直在",
-                          "Online \(minutes) min · Leave it on and XiaoZhi stays with you")
+        busy ? NativeText("做完前先别点「停止」哦",
+                          "Please leave it on until it's done")
+             : NativeText("留着它，小智就一直在",
+                          "Leave it on and XiaoZhi stays with you")
     }
 
     /// The window closed. In the background nothing else holds the process
