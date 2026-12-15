@@ -16,7 +16,8 @@
     "Freeze notification copy defaults, trimming and 120/500-character clipping, plus the row deep link shape.",
     "Freeze that a routine-due local notification is a separate RoutineScheduledNotification path, not a ProactiveDecision, and consumes no fuse.",
     "Add connector-update to the proactive kind/deliveryKinds/dev decision enums: it uses the existing dnd/quiet-hours/fuse rules, and its candidate must carry explicit title/body (no new default copy).",
-    "Freeze the connector-update copy rule as decoder-level semantic negatives (decisions.semanticInvalid): a missing or blank title/body is rejected as proactive-candidate-missing-field before the decision chain; the schema cannot express this conditional."
+    "Freeze the connector-update copy rule as decoder-level semantic negatives (decisions.semanticInvalid): a missing or blank title/body is rejected as proactive-candidate-missing-field before the decision chain; the schema cannot express this conditional.",
+    "Production assembly delivers task-done on both platforms ([task-done, routine-result]); a completed Bot turn whose reply the user is not viewing becomes a task-done turn-reply candidate with an explicit 'XiaoZhi Bot · <Bot name>' title, the reply text as body and the reply row link (PC-20261215-bot-reply-notifications)."
   ],
   "settings": {
     "valid": {
@@ -30,6 +31,7 @@
         "fuseWindowMs": 900000,
         "fuseMaxWakeups": 4,
         "deliveryKinds": [
+          "task-done",
           "routine-result"
         ]
       },
@@ -2316,6 +2318,106 @@
                 "kind": "connector-update",
                 "botId": "bot-a",
                 "dedupeKey": "connector:gmail:4100:4180",
+                "channel": "system-notification"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "turn-reply-delivers-with-bot-title-and-row-link",
+        "settings": {
+          "mode": "on",
+          "dnd": false,
+          "quietStart": "23:00",
+          "quietEnd": "08:00",
+          "routineQuietWeekends": false,
+          "timeZone": "UTC",
+          "fuseWindowMs": 900000,
+          "fuseMaxWakeups": 4,
+          "deliveryKinds": [
+            "task-done",
+            "routine-result"
+          ]
+        },
+        "steps": [
+          {
+            "at": 1778587200000,
+            "candidate": {
+              "id": "task-done:reply:sess-1:3",
+              "kind": "task-done",
+              "botId": "bot-b",
+              "dedupeKey": "task-done:reply:sess-1:3",
+              "trigger": "turn.end",
+              "createdAt": 1778587200000,
+              "taskId": "reply:sess-1:3",
+              "status": "completed",
+              "body": "明天上海多云，18–24°C。",
+              "rowId": "e-sess-1-41",
+              "title": "XiaoZhi Bot · 小智"
+            },
+            "expect": {
+              "id": "proactive:1778587200000:1",
+              "at": 1778587200000,
+              "decision": "did",
+              "reason": "delivered",
+              "kind": "task-done",
+              "botId": "bot-b",
+              "dedupeKey": "task-done:reply:sess-1:3",
+              "mode": "on",
+              "channel": "system-notification",
+              "notification": {
+                "title": "XiaoZhi Bot · 小智",
+                "body": "明天上海多云，18–24°C。",
+                "kind": "task-done",
+                "botId": "bot-b",
+                "dedupeKey": "task-done:reply:sess-1:3",
+                "channel": "system-notification",
+                "rowId": "e-sess-1-41",
+                "deepLink": "phonedsh://bot/bot-b/row/e-sess-1-41"
+              },
+              "delivery": {
+                "delivered": true,
+                "channel": "system-notification"
+              }
+            }
+          },
+          {
+            "at": 1778587260000,
+            "candidate": {
+              "id": "task-done:reply:sess-1:4",
+              "kind": "task-done",
+              "botId": "bot-b",
+              "dedupeKey": "task-done:reply:sess-1:4",
+              "trigger": "turn.end",
+              "createdAt": 1778587260000,
+              "taskId": "reply:sess-1:4",
+              "status": "completed",
+              "body": "Done. The file is saved.",
+              "rowId": "e-sess-1-57"
+            },
+            "expect": {
+              "id": "proactive:1778587260000:2",
+              "at": 1778587260000,
+              "decision": "did",
+              "reason": "delivered",
+              "kind": "task-done",
+              "botId": "bot-b",
+              "dedupeKey": "task-done:reply:sess-1:4",
+              "mode": "on",
+              "channel": "system-notification",
+              "notification": {
+                "title": "XiaoZhi Bot · 后台任务",
+                "body": "Done. The file is saved.",
+                "kind": "task-done",
+                "botId": "bot-b",
+                "dedupeKey": "task-done:reply:sess-1:4",
+                "channel": "system-notification",
+                "rowId": "e-sess-1-57",
+                "deepLink": "phonedsh://bot/bot-b/row/e-sess-1-57"
+              },
+              "delivery": {
+                "delivered": true,
                 "channel": "system-notification"
               }
             }
