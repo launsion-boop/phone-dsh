@@ -272,6 +272,15 @@ struct BotChatPage: View {
     /// the screen and can never grow under the menu. A hardware Bot shows its
     /// short name without the model suffix. The header has no activity line of
     /// its own; the one activity surface is the bottom bubble.
+    /// The header avatar's disc: a light tint of the Bot's own colour (16%);
+    /// a white Bot gets a neutral 5% grey so the disc still shows on the
+    /// white capsule. Mirrors Android `botHeaderAvatarDisc`.
+    static func headerAvatarDisc(_ color: BotFishColor) -> Color {
+        color == .white
+            ? Color.black.opacity(0.05)
+            : BotAppearancePicker.swatch(color).opacity(0.16)
+    }
+
     private var header: some View {
         let topPad = inlineTopBar?.topPadding ?? HomeSpec.navTop
         let leadingPad = inlineTopBar?.leadingInset ?? HomeSpec.chromeInset
@@ -296,6 +305,9 @@ struct BotChatPage: View {
                                 crowned: isMainBot, reaction: model.reaction,
                                 motionProfile: presence.motion,
                                 workStyle: presence.workStyle)
+                        // Grok-style avatar disc: the circle, not the cut-out
+                        // figure, is what lines up in the capsule.
+                        .background(Circle().fill(Self.headerAvatarDisc(model.appearance.color)))
                 }
                 Text(capsuleName)
                     .font(.system(size: 17, weight: .semibold))

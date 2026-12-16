@@ -616,7 +616,14 @@ private fun BotHeader(
                             state.isMainBot,
                             BotChatMetrics.HEADER_AVATAR_PT.dp,
                             !pageActive,
-                            Modifier.size(BotChatMetrics.HEADER_AVATAR_PT.dp),
+                            // Grok-style avatar disc: the circle, not the
+                            // cut-out figure, is what lines up in the capsule.
+                            Modifier
+                                .size(BotChatMetrics.HEADER_AVATAR_PT.dp)
+                                .background(
+                                    botHeaderAvatarDisc(state.appearance.color),
+                                    androidx.compose.foundation.shape.CircleShape,
+                                ),
                         )
                     }
                     BasicText(
@@ -663,6 +670,18 @@ private fun BotHeader(
  * kept everywhere else; the capsule drops the model/serial suffix after the
  * first separator. Mirrors `BotHeaderName.short` on iOS.
  */
+/**
+ * The header avatar's disc: a light tint of the Bot's own colour (16%); a
+ * white Bot gets a neutral 5% grey so the disc still shows on the white
+ * capsule. Mirrors iOS `BotChatPage.headerAvatarDisc`.
+ */
+internal fun botHeaderAvatarDisc(color: com.phonedsh.bot.profile.BotFishColor): androidx.compose.ui.graphics.Color =
+    if (color == com.phonedsh.bot.profile.BotFishColor.WHITE) {
+        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.05f)
+    } else {
+        com.phonedsh.ui.bot.page.appearance.swatchColor(color).copy(alpha = 0.16f)
+    }
+
 internal fun botHeaderShortName(name: String): String {
     val separators = charArrayOf('-', '(', '（', '·', '_', '/')
     val head = name.split(*separators).firstOrNull { it.isNotBlank() } ?: name
