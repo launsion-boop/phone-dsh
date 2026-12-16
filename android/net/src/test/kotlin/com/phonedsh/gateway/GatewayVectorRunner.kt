@@ -171,7 +171,7 @@ class GatewayHarness(
 
 object GatewayVectorRunner {
     const val VECTOR_DIRECTORY: String = "spec/v1/golden/gateway"
-    const val EXPECTED_VECTOR_COUNT: Int = 33
+    const val EXPECTED_VECTOR_COUNT: Int = 39
     const val KIND_REQUEST: String = "request"
     const val KIND_RESPONSE: String = "response"
     const val KIND_REDIRECT_CHAIN: String = "redirect-chain"
@@ -199,6 +199,8 @@ object GatewayVectorRunner {
         "gw-redir-007", "gw-redir-008",
         "gw-egress-001", "gw-egress-002", "gw-egress-003",
         "gw-egress-004", "gw-egress-005", "gw-egress-006", "gw-egress-007",
+        // PC-20261216-private-lan-egress
+        "gw-egress-008", "gw-egress-009", "gw-egress-010", "gw-egress-011", "gw-egress-012", "gw-egress-013",
         "gw-resp-001", "gw-resp-002", "gw-resp-003",
         "gw-resp-004", "gw-resp-005", "gw-resp-006",
         "gw-fail-001", "gw-fail-002", "gw-fail-003", "gw-fail-004",

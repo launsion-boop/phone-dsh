@@ -480,6 +480,12 @@ final class GatewaySessionCoordinator: NSObject, URLSessionDataDelegate, URLSess
 
     func isAllowed(_ url: URL) -> Bool {
         if rules.contains(where: { $0.matches(url) }) { return true }
+        // gateway-security.md §5 (PC-20261216-private-lan-egress): private-LAN
+        // literals are admitted without an entry; loopback and public are not.
+        if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+           let host = url.host, PrivateNetworkAddress.isPrivateLANLiteral(host) {
+            return true
+        }
         return egressAuthorizer?.allowsEgressHost(url) ?? false
     }
 
