@@ -6,7 +6,7 @@
       "path": "examples/probe-app/BotFish/SOURCES.md"
     },
     {
-      "contains": "固定版本：`7da0ee213afd311abde91b5bb448e1f65328ac87`",
+      "contains": "固定版本：`5c7fccb4388020bdb47baa92b4dc3c078419717c`",
       "line": 6,
       "path": "examples/probe-app/BotFish/SOURCES.md"
     },
@@ -1244,14 +1244,14 @@
     },
     {
       "bitDepth": 8,
-      "bytes": 111210,
+      "bytes": 110259,
       "colorType": 6,
       "compression": 0,
       "filter": 0,
       "height": 512,
       "interlace": 0,
       "path": "base/body.png",
-      "sha256": "b19af6c70ebaaa27a14b9e19c75555bf42b15dbf6f8dfec76e3e98bc17df2157",
+      "sha256": "8c1a1b13e3dca8755dc7d1caf163bbced72f224655353e7b91dfa0870015e795",
       "width": 512
     },
     {
@@ -1328,14 +1328,14 @@
     },
     {
       "bitDepth": 8,
-      "bytes": 111210,
+      "bytes": 110259,
       "colorType": 6,
       "compression": 0,
       "filter": 0,
       "height": 512,
       "interlace": 0,
       "path": "crowned/bob/body.png",
-      "sha256": "b19af6c70ebaaa27a14b9e19c75555bf42b15dbf6f8dfec76e3e98bc17df2157",
+      "sha256": "8c1a1b13e3dca8755dc7d1caf163bbced72f224655353e7b91dfa0870015e795",
       "width": 512
     },
     {
@@ -1364,14 +1364,14 @@
     },
     {
       "bitDepth": 8,
-      "bytes": 111210,
+      "bytes": 110259,
       "colorType": 6,
       "compression": 0,
       "filter": 0,
       "height": 512,
       "interlace": 0,
       "path": "crowned/long/body.png",
-      "sha256": "b19af6c70ebaaa27a14b9e19c75555bf42b15dbf6f8dfec76e3e98bc17df2157",
+      "sha256": "8c1a1b13e3dca8755dc7d1caf163bbced72f224655353e7b91dfa0870015e795",
       "width": 512
     },
     {
@@ -1400,14 +1400,14 @@
     },
     {
       "bitDepth": 8,
-      "bytes": 111210,
+      "bytes": 110259,
       "colorType": 6,
       "compression": 0,
       "filter": 0,
       "height": 512,
       "interlace": 0,
       "path": "crowned/side-braid/body.png",
-      "sha256": "b19af6c70ebaaa27a14b9e19c75555bf42b15dbf6f8dfec76e3e98bc17df2157",
+      "sha256": "8c1a1b13e3dca8755dc7d1caf163bbced72f224655353e7b91dfa0870015e795",
       "width": 512
     },
     {
@@ -1436,14 +1436,14 @@
     },
     {
       "bitDepth": 8,
-      "bytes": 111210,
+      "bytes": 110259,
       "colorType": 6,
       "compression": 0,
       "filter": 0,
       "height": 512,
       "interlace": 0,
       "path": "crowned/twin-tail/body.png",
-      "sha256": "b19af6c70ebaaa27a14b9e19c75555bf42b15dbf6f8dfec76e3e98bc17df2157",
+      "sha256": "8c1a1b13e3dca8755dc7d1caf163bbced72f224655353e7b91dfa0870015e795",
       "width": 512
     },
     {
@@ -1501,14 +1501,14 @@
     },
     {
       "bitDepth": 8,
-      "bytes": 111210,
+      "bytes": 110259,
       "colorType": 6,
       "compression": 0,
       "filter": 0,
       "height": 512,
       "interlace": 0,
       "path": "hair/bob/body.png",
-      "sha256": "b19af6c70ebaaa27a14b9e19c75555bf42b15dbf6f8dfec76e3e98bc17df2157",
+      "sha256": "8c1a1b13e3dca8755dc7d1caf163bbced72f224655353e7b91dfa0870015e795",
       "width": 512
     },
     {
@@ -1537,14 +1537,14 @@
     },
     {
       "bitDepth": 8,
-      "bytes": 116843,
+      "bytes": 116299,
       "colorType": 6,
       "compression": 0,
       "filter": 0,
       "height": 512,
       "interlace": 0,
       "path": "hair/side-braid/body.png",
-      "sha256": "5f31044bd5f09caaef54ef06593c1234f94c0066c0e0de42abb07f4775f3c231",
+      "sha256": "e4e5510ea567f22e090a8edfbe9ececa3dafe7409439aa74cde1645c91d4cdc7",
       "width": 512
     },
     {
@@ -1573,14 +1573,14 @@
     },
     {
       "bitDepth": 8,
-      "bytes": 111210,
+      "bytes": 110259,
       "colorType": 6,
       "compression": 0,
       "filter": 0,
       "height": 512,
       "interlace": 0,
       "path": "hair/twin-tail/body.png",
-      "sha256": "b19af6c70ebaaa27a14b9e19c75555bf42b15dbf6f8dfec76e3e98bc17df2157",
+      "sha256": "8c1a1b13e3dca8755dc7d1caf163bbced72f224655353e7b91dfa0870015e795",
       "width": 512
     },
     {
@@ -1703,11 +1703,11 @@
       "androidGranted": true,
       "line": 9,
       "scope": "ios+android",
-      "text": "用户已明确授权在 phoneDSH iOS 与 Android 中使用小智紫色小象形象素材（iOS App、Android `:lib` AAR 与 App APK，以及截图/测试工程）。各平台只读取本目录（构建期复制或打包），不得另存手改副本。随 phoneDSH 公开再分发前，须由权利人确认再分发许可（见 `docs/protocol-changes/PC-20261215-botfish-elephant-3d.md` §4）。本目录供原生分层渲染器使用，文件按交付原样复制、未修改："
+      "text": "用户已明确授权在 phoneDSH iOS 与 Android 中使用小智紫色小象形象素材（iOS App、Android `:lib` AAR 与 App APK，以及截图/测试工程）。各平台只读取本目录（构建期复制或打包），不得另存手改副本。随 phoneDSH 公开再分发前，须由权利人确认再分发许可（见 `docs/protocol-changes/PC-20261215-botfish-elephant-3d.md` §4）。本目录供原生分层渲染器使用，文件按交付原样复制；唯一例外是 8 个 `body.png` 的右耳按 `PC-20261216-botfish-ear-symmetry` 对齐左耳（交付原版右耳高出 13 px，显得歪头），其余未修改："
     },
     "provenance": "examples/probe-app/BotFish/SOURCES.md",
-    "provenanceSha256": "fa42764bbfeb6a576d7938d373ad607250fb7293153daa6df6a5b037f42b8412",
-    "revision": "7da0ee213afd311abde91b5bb448e1f65328ac87",
+    "provenanceSha256": "1793a6a7cc795e7ce466ddeaf5dbfedc899fc4c365520e2433715e47f958b3d6",
+    "revision": "5c7fccb4388020bdb47baa92b4dc3c078419717c",
     "upstream": "小智BOT-多形态头像素材/02-工程分层素材包-BotFish规范/3D绒毛版"
   },
   "summary": {

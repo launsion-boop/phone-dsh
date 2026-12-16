@@ -250,7 +250,7 @@ ASSET_ANCHORS = [
     ("examples/probe-app/BotFish/SOURCES.md",
      "来源：`小智BOT-多形态头像素材/02-工程分层素材包-BotFish规范/3D绒毛版`"),
     ("examples/probe-app/BotFish/SOURCES.md",
-     "固定版本：`7da0ee213afd311abde91b5bb448e1f65328ac87`"),
+     "固定版本：`5c7fccb4388020bdb47baa92b4dc3c078419717c`"),
     ("examples/probe-app/BotFish/SOURCES.md", "交付日期：`2026-12-15`"),
     ("examples/probe-app/BotFish/SOURCES.md",
      "`body.png` 为灰度，运行时按颜色 LUT 着色"),

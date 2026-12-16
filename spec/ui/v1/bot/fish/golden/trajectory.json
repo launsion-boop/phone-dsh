@@ -62,57 +62,57 @@
     },
     {
       "contains": "let dt = BotFishMath.clamp(dtMilliseconds, 0, 100)",
-      "line": 292,
+      "line": 294,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "let stateTime = (reduced || isStatic) ? 650 : elapsed",
-      "line": 320,
+      "line": 322,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "private static let offsetQuantum: CGFloat = 0.25",
-      "line": 513,
+      "line": 515,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "private static let rollQuantum = 0.1",
-      "line": 514,
+      "line": 516,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "if blinkAge >= 0, blinkAge < 260 {",
-      "line": 402,
+      "line": 404,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "p.artMix = (reduced || isStatic) ? 1 : BotFishMath.clamp((time - artStart) / 180, 0, 1)",
-      "line": 458,
+      "line": 460,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "let poking = pokeAge >= 0 && pokeAge < 420",
-      "line": 319,
+      "line": 321,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "private static let staticActionPhase: [String: Double] = [",
-      "line": 259,
+      "line": 261,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "private static func pose(_ p: BotFishParams, size: CGFloat,",
-      "line": 643,
+      "line": 654,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "let boost = params.isLivelyMotion ? 1 : BotFishRenderer.motionBoost(for: size)",
-      "line": 572,
+      "line": 576,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "(BotFishMath.clamp(value, 0, 1) * 64).rounded() / 64",
-      "line": 666,
+      "line": 677,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
@@ -222,7 +222,7 @@
     },
     {
       "contains": "public enum BotFishHeadSlice {",
-      "line": 115,
+      "line": 122,
       "path": "Sources/PhoneDSHBot/UI/BotUIProjection.swift"
     },
     {
@@ -83856,14 +83856,14 @@
         "sha256": "4d58c610c0bfb3b3038a00c9337850074eb266e3dbe51a0e33a0cc3a6d441c4f"
       },
       {
-        "bytes": 7008,
+        "bytes": 7413,
         "path": "Sources/PhoneDSHBot/UI/BotUIProjection.swift",
-        "sha256": "d28bc794ff0251f507330d3fde34e0040625ed775a8b1b7a8d5541a46c4e7c1e"
+        "sha256": "4dcf8c92468928906e9ca029b8d079725f2ba2b809e3e69f4719ebb8dd174dc8"
       },
       {
-        "bytes": 4486,
+        "bytes": 4765,
         "path": "examples/probe-app/BotFish/SOURCES.md",
-        "sha256": "fa42764bbfeb6a576d7938d373ad607250fb7293153daa6df6a5b037f42b8412"
+        "sha256": "1793a6a7cc795e7ce466ddeaf5dbfedc899fc4c365520e2433715e47f958b3d6"
       },
       {
         "bytes": 17339,
@@ -83881,9 +83881,9 @@
         "sha256": "ae19fd6414b6c2e7b906a63fc14a53adff279d7f4c2d10d98405494bcf199d19"
       },
       {
-        "bytes": 26638,
+        "bytes": 27289,
         "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift",
-        "sha256": "5fb58664b9e57f0f538211009f5898b592f6cdd0ae9db9132f724670746ad0c2"
+        "sha256": "2bc85f5bce972d46ef5a3c19e3e18f02dcdd5de0db15f9635dde6301b4c38fd1"
       },
       {
         "bytes": 5587,
@@ -83918,7 +83918,7 @@
       {
         "bytes": 30096,
         "path": "spec/ui/v1/bot/fish/tools/generate_trajectory.py",
-        "sha256": "c43d99a706d69f4c59b8504e5e5d2872a361846bf70f04f67d9130e1bb32286d"
+        "sha256": "76d0c27697821a62160d1b29404a98c634955ed1bf83f38e3f79c6272bb5685b"
       },
       {
         "bytes": 27006,

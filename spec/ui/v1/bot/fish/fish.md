@@ -7,7 +7,7 @@ contract: P09/P26 BotFish renderer (phone-owned, Android-port B8)
 status: partial            # iOS app implements; Android is target
 contract_revision: e477497b / fish-trajectory-1
 owner: P09 (UI projection) + P26 (Bot surface); delegate lane C5
-upstream_pin: 小智BOT-多形态头像素材/02-工程分层素材包-BotFish规范/3D绒毛版 7da0ee213afd311abde91b5bb448e1f65328ac87  # PC-20261215-botfish-elephant-3d; earlier art: launsion-boop/dsh-bot bf4075b
+upstream_pin: 小智BOT-多形态头像素材/02-工程分层素材包-BotFish规范/3D绒毛版 5c7fccb4388020bdb47baa92b4dc3c078419717c  # PC-20261215-botfish-elephant-3d + PC-20261216-botfish-ear-symmetry (delivered 7da0ee213afd311abde91b5bb448e1f65328ac87); earlier art: launsion-boop/dsh-bot bf4075b
 last_verified: 2026-11-12 (iOS Simulator 26.2 arm64; Swift 6.2.3)
 ```
 
@@ -856,8 +856,10 @@ expressive sheets) + 2 atlas JSON. `SOURCES.md` is provenance, not an asset.
   provenance/grant statement, not an MIT grant for the artwork.
 * Since PC-20261215-botfish-elephant-3d the tree holds the 小智 BOT purple
   elephant (3D plush) delivery. `SOURCES.md:5-7` pins the delivery folder, its
-  35-file content fingerprint `7da0ee213afd311abde91b5bb448e1f65328ac87` and the
-  delivery date; the files are unmodified copies.
+  35-file content fingerprint `5c7fccb4388020bdb47baa92b4dc3c078419717c` and the
+  delivery date; the files are unmodified copies except the eight `body.png`
+  whose right ear was aligned to the left ear (PC-20261216-botfish-ear-symmetry; delivered fingerprint
+  `7da0ee213afd311abde91b5bb448e1f65328ac87`).
 * `SOURCES.md:9` records the owner's grant for iOS and Android. Public
   redistribution terms for this artwork are still to be confirmed by the
   rights holder (change record §4); the earlier fish art's grant

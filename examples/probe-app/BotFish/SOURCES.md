@@ -3,10 +3,10 @@
 # 小智 BOT 紫色小象（3D 绒毛版）分层素材来源
 
 来源：`小智BOT-多形态头像素材/02-工程分层素材包-BotFish规范/3D绒毛版`
-固定版本：`7da0ee213afd311abde91b5bb448e1f65328ac87`
+固定版本：`5c7fccb4388020bdb47baa92b4dc3c078419717c`
 交付日期：`2026-12-15`（项目所有者交付的小智 BOT 品牌素材）
 
-用户已明确授权在 phoneDSH iOS 与 Android 中使用小智紫色小象形象素材（iOS App、Android `:lib` AAR 与 App APK，以及截图/测试工程）。各平台只读取本目录（构建期复制或打包），不得另存手改副本。随 phoneDSH 公开再分发前，须由权利人确认再分发许可（见 `docs/protocol-changes/PC-20261215-botfish-elephant-3d.md` §4）。本目录供原生分层渲染器使用，文件按交付原样复制、未修改：
+用户已明确授权在 phoneDSH iOS 与 Android 中使用小智紫色小象形象素材（iOS App、Android `:lib` AAR 与 App APK，以及截图/测试工程）。各平台只读取本目录（构建期复制或打包），不得另存手改副本。随 phoneDSH 公开再分发前，须由权利人确认再分发许可（见 `docs/protocol-changes/PC-20261215-botfish-elephant-3d.md` §4）。本目录供原生分层渲染器使用，文件按交付原样复制；唯一例外是 8 个 `body.png` 的右耳按 `PC-20261216-botfish-ear-symmetry` 对齐左耳（交付原版右耳高出 13 px，显得歪头），其余未修改：
 
 - `base/{body,fixed,face-mask,eyes-open,eyes-white,iris-left,iris-right,blush}.png`：
   经典原版小象（`long` 槽位）512×512 RGBA 图层；`body.png` 为灰度，运行时按颜色 LUT 着色。
@@ -18,7 +18,7 @@
 - `crowned/{long,twin-tail,bob,side-braid}/{body,fixed,face-mask}.png` 与
   `overlays/{crown,crown-crystal}.png`：主 Bot 皇冠适配层与金冠/水晶冠；皇冠底缘锚定 `y=404/512`。
 
-「固定版本」是交付目录 35 个文件的内容指纹：按路径排序的 `<相对路径> <SHA-256>` 行以 `\n`
+「固定版本」是本目录 35 个文件的内容指纹（交付原版为 `7da0ee213afd311abde91b5bb448e1f65328ac87`，`PC-20261216-botfish-ear-symmetry` 修正右耳后为当前值）：按路径排序的 `<相对路径> <SHA-256>` 行以 `\n`
 连接后取 SHA-1。交付包的 `SOURCES.md` 与 `验收预览/` 不复制。替换前的大肥鱼素材来自
 `launsion-boop/dsh-bot` 固定提交 `bf4075b`，见 git 历史。
 

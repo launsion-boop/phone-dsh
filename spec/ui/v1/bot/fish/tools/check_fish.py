@@ -138,7 +138,7 @@ EXPECTED_FRAME_CLOCK = {
 }
 DEFAULT_DT = 1000.0 / 60.0
 ASSET_SOURCE = "小智BOT-多形态头像素材/02-工程分层素材包-BotFish规范/3D绒毛版"
-ASSET_REVISION = "7da0ee213afd311abde91b5bb448e1f65328ac87"
+ASSET_REVISION = "5c7fccb4388020bdb47baa92b4dc3c078419717c"
 
 REQUIRED_SOURCE_FILES = {
     "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishModel.swift",
