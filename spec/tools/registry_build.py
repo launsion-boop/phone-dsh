@@ -337,6 +337,24 @@ PATH_PROJECTIONS['P07']['ends']['Swift'].extend([
     'examples/probe-app/PhoneDSHProbe/MetalioOpenDeviceClient.swift',
     'examples/probe-app/PhoneDSHProbe/MetalioTransferClient.swift',
 ])
+# device Bot skills (PC-20261216-device-skills): the optional `device.skills` tool is P07,
+# the skill object, resolution and persona injection are P26.
+_DEVICE_SKILLS_AUTHORITY = [
+    'spec/device/v1/device-skills.md',
+    'spec/device/v1/schema/device-skill.schema.json',
+    'spec/device/v1/golden/device-skills.json',
+    'spec/device/v1/skills',
+]
+_DEVICE_SKILLS_EVIDENCE = [
+    'spec/device/v1/tools/device_skills_ref.py',
+    'Tests/PhoneDSHBotTests/DeviceSkills/DeviceSkillsGoldenTests.swift',
+    'android/bot/src/test/kotlin/com/phonedsh/bot/deviceskills/DeviceSkillsGoldenTest.kt',
+]
+for _pid in ('P07', 'P26'):
+    PATH_PROJECTIONS[_pid]['authority'].extend(_DEVICE_SKILLS_AUTHORITY)
+    PATH_PROJECTIONS[_pid]['evidence'].extend(_DEVICE_SKILLS_EVIDENCE)
+PATH_PROJECTIONS['P26']['ends'].setdefault('Kotlin', []).append('android/bot/src/main/kotlin/com/phonedsh/bot/deviceskills')
+PATH_PROJECTIONS['P07']['ends'].setdefault('Python', []).append('examples/metalio-open-device/sim_server.py')
 PATH_PROJECTIONS['P07']['ends'].setdefault('C', [])[:] = [
     'firmware/components/pdsh_link_wire',
     'firmware/esp32-reference',

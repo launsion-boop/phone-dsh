@@ -63,7 +63,7 @@ public object MetalioAuthoringGuide {
 - 必须先校验版本和字段：if (app->abi_version != XZ_APP_ABI_VERSION || !XZ_APP_HAS_FIELD(app, set_text)) return -1; 用任何可选能力前先查 XZ_APP_HAS_FIELD(app, member) 和 (app->capabilities & XZ_APP_CAP_*)。
 - 严禁调用 libc / stdlib / ESP-IDF / LVGL 函数！不要写 printf、snprintf、sprintf、malloc、free、memcpy、memset、strlen、strcmp、sin、cos 等——编译器若生成未登记导入会直接被拦截（宿主只导出 app_runtime_math.def 中的 13 个 double/u64 运算辅助符号）。请写静态局部辅助函数实现整数转字符串、字符串拷贝/清零；大数组放 static 全局，勿用变长数组或大栈帧。
 - 回调（按钮点击、定时器、返回键、退出）都在 UI 线程运行，必须快速返回、不得死循环阻塞；回调 context 必须指向 static 全局状态，禁止传 app_main 局部栈变量地址。
-- 界面布局使用 app->root、app->width、app->height（4.7 寸竖屏通常宽 684、高约 1150+，切勿写死坐标）；墨水屏适合高对比度黑白大字号（24–48px）、简洁排版、低频刷新，避免高频动画。
+- 界面布局使用 app->root、app->width、app->height（4.7 寸竖屏通常宽 684、高约 1150+，切勿写死坐标）；墨水屏适合高对比度黑白、简洁排版、低频刷新，避免高频动画；系统字库只保证 25/30px 两档字号（set_style 的 font_size 只写 25、30 或 0），版式与美学细则见下方「已加载技能」。
 - 常用控件与能力：
   - 基础 UI：app->label、app->button、app->set_text、app->set_style({font_size, text_align, radius, border_width, primary})、app->set_enabled
   - 容器与输入（XZ_APP_CAP_WIDGETS）：app->container(parent,x,y,w,h,scroll_y)、app->clear_children、app->input、app->get_text、app->keyboard、app->progress

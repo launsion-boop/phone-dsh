@@ -592,6 +592,9 @@ final class DeviceBotRegistry {
         for key in keysToUnbind {
             unbindDeviceKey(key)
         }
+        // device-skills.md §5: a forgotten device's skills leave with it.
+        let forgotten = keysToUnbind
+        Task { for key in forgotten { await DeviceSkillCache.shared.remove(device: key) } }
     }
 
 

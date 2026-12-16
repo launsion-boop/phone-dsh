@@ -708,9 +708,21 @@ class AppBotRuntime internal constructor(
                     if (facts.enabled && facts.host.isNotBlank()) "${facts.host}:${facts.port}" else null
                 },
             )
-            val decoratedPersona = com.phonedsh.bot.metalio.MetalioAuthoringGuide.decorate(
-                persona = tvPersona,
-                isMetalioBot = { id -> deviceBotRegistry.isMetalioBot(id) },
+            // device-skills.md §4: skills come after the authoring guide, in the same budget.
+            val decoratedPersona = com.phonedsh.bot.deviceskills.DeviceSkills.decorate(
+                persona = com.phonedsh.bot.metalio.MetalioAuthoringGuide.decorate(
+                    persona = tvPersona,
+                    isMetalioBot = { id -> deviceBotRegistry.isMetalioBot(id) },
+                ),
+                kind = { id ->
+                    deviceBotRegistry.metalioKey(id)
+                        ?.let(com.phonedsh.bot.deviceskills.DeviceSkills::kindForBindingKey)
+                },
+                deviceSkills = { id ->
+                    deviceBotRegistry.metalioKey(id)
+                        ?.let { com.phonedsh.bot.deviceskills.DeviceSkillCache.shared.skills(it) }
+                        .orEmpty()
+                },
             )
             val volatile = BotVolatileContextProducer(
                 BotDomainVolatileContextProvider(

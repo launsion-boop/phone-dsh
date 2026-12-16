@@ -21,6 +21,9 @@ typealias MetalioOpenDeviceTokenStore = OpenDeviceTokenStore
 struct MetalioOpenDeviceProbeResult: Sendable, Equatable {
     let snapshot: MetalioDeviceSnapshot
     let meta: MetalioOpenDeviceMeta?
+    /// Device-supplied Bot skills (`spec/device/v1/device-skills.md` §5); empty when the
+    /// firmware does not list `device.skills` or the fetch fails.
+    var skills: [DeviceSkill] = []
 }
 
 /// Active `pdsh-lan-pair-v1` pairing session (`spec/device/v1/open-device.md` §2.3.1).
@@ -953,13 +956,24 @@ final class MetalioOpenDeviceClient: Sendable {
                     apps: apps,
                     transport: .openDevice
                 )
-                return MetalioOpenDeviceProbeResult(snapshot: snap, meta: meta)
+                let skills = await Self.fetchDeviceSkills(session)
+                return MetalioOpenDeviceProbeResult(snapshot: snap, meta: meta, skills: skills)
             }
         } catch let err as MetalioTransferError {
             throw err
         } catch let err as OpenDeviceLANError {
             throw Self.mapLANError(err, context: "MCP 请求")
         }
+    }
+
+    /// `device-skills.md` §5: only when `tools/list` lists `device.skills`; any failure
+    /// yields no device skills and never fails the connection.
+    private static func fetchDeviceSkills(_ session: OpenDeviceMCPSession) async -> [DeviceSkill] {
+        guard let tools = try? await session.listTools(),
+              tools.contains(where: { ($0["name"] as? String) == DeviceSkills.deviceToolName }),
+              let result = try? await session.callTool(name: DeviceSkills.deviceToolName, arguments: [:])
+        else { return [] }
+        return DeviceSkills.parseDeviceResponse(result, kind: "metalio-eink4")
     }
 
     func fetchSnapshot(url: URL, token: String) async throws -> MetalioDeviceSnapshot {

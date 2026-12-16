@@ -608,7 +608,23 @@ def _try_rmdir_empty(path: Path) -> None:
         pass
 
 
-def mcp_tools_list() -> list[dict[str, Any]]:
+DEVICE_SKILLS_TOOL: dict[str, Any] = {
+    "name": "device.skills",
+    "description": "Return device-supplied Bot skills (spec/device/v1/device-skills.md §5).",
+    "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+}
+
+
+def load_skills_dir(path: Path) -> list[dict[str, Any]]:
+    """Reads every `*.json` skill object in `path` (sorted). The phone validates them."""
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(path.glob("*.json"))]
+
+
+def mcp_tools_list(with_skills: bool = False) -> list[dict[str, Any]]:
+    return _base_tools() + ([DEVICE_SKILLS_TOOL] if with_skills else [])
+
+
+def _base_tools() -> list[dict[str, Any]]:
     return [
         {
             "name": "device.meta",
@@ -655,6 +671,10 @@ def mcp_tools_list() -> list[dict[str, Any]]:
             },
         },
     ]
+
+
+def srv_skills_listed(server: Any) -> bool:
+    return getattr(server, "skills", None) is not None
 
 
 # ---------------- HTTPS Request Handler ----------------
@@ -861,7 +881,7 @@ class MetalioRequestHandler(BaseHTTPRequestHandler):
             return
 
         if method == "tools/list":
-            self.rpc_result(req_id, {"tools": mcp_tools_list()})
+            self.rpc_result(req_id, {"tools": mcp_tools_list(with_skills=srv_skills_listed(self.server))})
             return
 
         if method == "tools/call":
@@ -879,6 +899,13 @@ class MetalioRequestHandler(BaseHTTPRequestHandler):
         self, req_id: str | int, name: str, args: dict[str, Any], identity: DeviceIdentity
     ) -> None:
         srv: MetalioHTTPSServer = self.server  # type: ignore[assignment]
+
+        if name == "device.skills" and srv.skills is not None:
+            if args:
+                self.tool_error(req_id, "bad_request", "unexpected arguments")
+                return
+            self.tool_ok(req_id, {"v": 1, "skills": srv.skills})
+            return
 
         if name == "device.meta":
             if args:
@@ -1446,6 +1473,8 @@ class MetalioHTTPSServer(ThreadingHTTPServer):
         self.fw_version = fw_version
         self.display_title = display_title
         self.sd_mounted = sd_mounted
+        # device-skills.md §5: `None` means the firmware has no skills and does not list the tool.
+        self.skills: list[dict[str, Any]] | None = None
         self.install_lock = threading.Lock()
         self._pair_lock = threading.Lock()
         self._pair_session: PairSession | None = None
@@ -1527,6 +1556,11 @@ def main() -> None:
     parser.add_argument("--title", default="Metalio E-Ink 4 Plus", help="Display title reported in device.meta")
     parser.add_argument("--factory-reset", action="store_true", help="Erase identity in --state-dir and regenerate")
     parser.add_argument(
+        "--skills-dir",
+        help="Directory of skill JSON files served via the optional `device.skills` MCP tool "
+        "(spec/device/v1/device-skills.md §5); omitted = tool not listed",
+    )
+    parser.add_argument(
         "--publish-mdns",
         metavar="IP",
         help="Optional macOS `dns-sd -P` LAN IP to advertise `_pdsh-mcp._tcp` for real phone E2E testing",
@@ -1552,6 +1586,8 @@ def main() -> None:
         fw_version=args.fw_version,
         display_title=args.title,
     )
+    if args.skills_dir:
+        server.skills = load_skills_dir(Path(args.skills_dir))
 
     mdns_proc: subprocess.Popen[str] | None = None
     if args.publish_mdns:

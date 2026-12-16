@@ -195,7 +195,11 @@ public class AndroidDeviceBotRegistry(
         val nextBindings = store.bindings.filterKeys { it !in keysToRemove }
         val nextIntents = store.intents.filterKeys { it !in keysToRemove }
         store.write(nextBindings, nextIntents)
-        keysToRemove.forEach { gate.markDisconnected(it) }
+        keysToRemove.forEach {
+            gate.markDisconnected(it)
+            // device-skills.md §5: a forgotten device's skills leave with it.
+            com.phonedsh.bot.deviceskills.DeviceSkillCache.shared.remove(it)
+        }
         return boundBot
     }
 

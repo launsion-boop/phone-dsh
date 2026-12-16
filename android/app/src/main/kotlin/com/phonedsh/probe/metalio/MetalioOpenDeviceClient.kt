@@ -74,6 +74,8 @@ data class MetalioOpenDeviceMeta(
 data class MetalioOpenDeviceConnectResult(
     val snapshot: MetalioDeviceSnapshot,
     val meta: MetalioOpenDeviceMeta? = null,
+    /** Device-supplied Bot skills (`spec/device/v1/device-skills.md` §5); empty when absent or on failure. */
+    val skills: List<com.phonedsh.bot.deviceskills.DeviceSkill> = emptyList(),
 )
 
 /** Active `pdsh-lan-pair-v1` pairing session (`spec/device/v1/open-device.md` §2.3.1). */
@@ -215,8 +217,27 @@ internal class MetalioOpenDeviceClient(
                     transport = MetalioTransportMode.OPEN_DEVICE,
                 ),
                 meta = meta,
+                skills = fetchDeviceSkills(url, token),
             )
         }
+
+    /**
+     * `device-skills.md` §5: only when `tools/list` lists `device.skills`; any failure yields no
+     * device skills and never fails the connection.
+     */
+    private suspend fun fetchDeviceSkills(url: String, token: String): List<com.phonedsh.bot.deviceskills.DeviceSkill> {
+        val skills = com.phonedsh.bot.deviceskills.DeviceSkills
+        return try {
+            if (lanClient.listTools(url, token).none { it.name == skills.DEVICE_TOOL_NAME }) return emptyList()
+            val text = lanClient.callToolText(url, token, skills.DEVICE_TOOL_NAME, skills.MAX_RESPONSE_BYTES + 4096)
+                ?: return emptyList()
+            skills.parseDeviceResponse(text, "metalio-eink4")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     /** Convenience overload returning only [MetalioDeviceSnapshot]. */
     suspend fun fetchSnapshot(url: String, token: String): MetalioDeviceSnapshot =

@@ -460,10 +460,23 @@ final class BotRuntimeComposition {
         let personaAsync = basePersona
         #endif
         #if os(iOS) && canImport(ProbeKit) && DEBUG
-        let personaWithMetalio = MetalioAuthoringGuide.decorate(
-            persona: personaAsync,
-            isMetalioBot: { botId in
-                await MainActor.run { DeviceBotRegistry.shared.isMetalioBot(botId) }
+        // device-skills.md §4: skills come after the authoring guide, in the same budget.
+        let personaWithMetalio = DeviceSkills.decorate(
+            persona: MetalioAuthoringGuide.decorate(
+                persona: personaAsync,
+                isMetalioBot: { botId in
+                    await MainActor.run { DeviceBotRegistry.shared.isMetalioBot(botId) }
+                }
+            ),
+            kind: { botId in
+                await MainActor.run {
+                    DeviceBotRegistry.shared.metalioKey(forBot: botId).flatMap(DeviceSkills.kind(forBindingKey:))
+                }
+            },
+            deviceSkills: { botId in
+                guard let key = await MainActor.run(body: { DeviceBotRegistry.shared.metalioKey(forBot: botId) })
+                else { return [] }
+                return await DeviceSkillCache.shared.skills(forDevice: key)
             }
         )
         #else
