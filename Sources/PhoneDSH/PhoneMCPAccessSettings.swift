@@ -158,6 +158,11 @@ public final class MCPEgressPolicy: EgressHostAuthorizing, MCPEgressGating,
 
     private let lock = NSLock()
     private var routes: [String: Route] = [:]
+    /// serverNames granted by the host itself (the four Bot runtime routes).
+    /// They are not part of the user's saved MCP document, so reloading that
+    /// document (`replaceRoutes`) must keep them; otherwise every Bot tool call
+    /// fails `host_not_allowed` (403) until the next host start.
+    private var hostOwnedServerNames: Set<String> = []
     /// Host-owned credential sources (OAuth connectors) by serverName. A route
     /// with a source gets its headers from the source instead of a stored
     /// Keychain value. Never persisted; the app reinstalls them at launch.
@@ -248,6 +253,7 @@ public final class MCPEgressPolicy: EgressHostAuthorizing, MCPEgressGating,
     public func clear() {
         lock.lock()
         routes.removeAll()
+        hostOwnedServerNames.removeAll()
         lock.unlock()
     }
 
@@ -305,8 +311,14 @@ public final class MCPEgressPolicy: EgressHostAuthorizing, MCPEgressGating,
     /// document must never expose an intermediate empty route map to a
     /// concurrent gateway request.
     func replaceRoutes(_ inputs: [RouteInput]) {
-        var next: [String: Route] = [:]
+        lock.lock()
+        let hostOwned = routes.filter { hostOwnedServerNames.contains($0.key) }
+        lock.unlock()
+        // Host-owned routes survive a document reload and win any name or URL
+        // collision with a user entry.
+        var next: [String: Route] = hostOwned
         for input in inputs.sorted(by: { $0.serverName < $1.serverName }) {
+            if hostOwned[input.serverName] != nil { continue }
             guard let route = try? Self.route(serverName: input.serverName,
                                               url: input.url,
                                               headers: input.headers) else { continue }
@@ -323,6 +335,10 @@ public final class MCPEgressPolicy: EgressHostAuthorizing, MCPEgressGating,
             next[route.serverName] = route
         }
         lock.lock()
+        // A route granted by the host while this snapshot was being built is kept.
+        for name in hostOwnedServerNames where next[name] == nil {
+            if let route = routes[name] { next[name] = route }
+        }
         routes = next
         lock.unlock()
     }
@@ -330,15 +346,20 @@ public final class MCPEgressPolicy: EgressHostAuthorizing, MCPEgressGating,
     public func grantBotRuntimeEndpoint(_ endpoint: URL, token: String? = nil) throws {
         let base = endpoint.deletingLastPathComponent()
         let headers = token.map { ["authorization": "Bearer \($0)"] } ?? [:]
-        for (serverName, path) in [
-            ("dshbot", "mcp"),
-            ("dshbot-identity-register", "identity/register"),
-            ("dshbot-identity-cancel", "identity/cancel"),
-            ("dshbot-approval", "approval"),
-        ] {
+        for (serverName, path) in Self.botRuntimeRoutes {
             try grant(serverName: serverName, url: base.appendingPathComponent(path), headers: headers)
+            lock.lock()
+            hostOwnedServerNames.insert(serverName)
+            lock.unlock()
         }
     }
+
+    static let botRuntimeRoutes: [(serverName: String, path: String)] = [
+        ("dshbot", "mcp"),
+        ("dshbot-identity-register", "identity/register"),
+        ("dshbot-identity-cancel", "identity/cancel"),
+        ("dshbot-approval", "approval"),
+    ]
 
     /// Gateway admission: only the configured scheme/host/effective-port/path.
     public func allowsEgressHost(_ url: URL) -> Bool {
