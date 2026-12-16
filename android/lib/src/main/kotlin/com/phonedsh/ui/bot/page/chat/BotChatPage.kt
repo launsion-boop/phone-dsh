@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -616,14 +617,13 @@ private fun BotHeader(
                             state.isMainBot,
                             BotChatMetrics.HEADER_AVATAR_PT.dp,
                             !pageActive,
-                            // Grok-style avatar disc: the circle, not the
-                            // cut-out figure, is what lines up in the capsule.
+                            // No disc: the bust's visible bounds sit ~5.3pt
+                            // below the 32pt frame's centre; lift them onto
+                            // the capsule's centre line. Mirrors iOS
+                            // `headerAvatarLift`.
                             Modifier
                                 .size(BotChatMetrics.HEADER_AVATAR_PT.dp)
-                                .background(
-                                    botHeaderAvatarDisc(state.appearance.color),
-                                    androidx.compose.foundation.shape.CircleShape,
-                                ),
+                                .offset(y = (-BotChatMetrics.HEADER_AVATAR_LIFT_PT).dp),
                         )
                     }
                     BasicText(
@@ -670,18 +670,6 @@ private fun BotHeader(
  * kept everywhere else; the capsule drops the model/serial suffix after the
  * first separator. Mirrors `BotHeaderName.short` on iOS.
  */
-/**
- * The header avatar's disc: a light tint of the Bot's own colour (16%); a
- * white Bot gets a neutral 5% grey so the disc still shows on the white
- * capsule. Mirrors iOS `BotChatPage.headerAvatarDisc`.
- */
-internal fun botHeaderAvatarDisc(color: com.phonedsh.bot.profile.BotFishColor): androidx.compose.ui.graphics.Color =
-    if (color == com.phonedsh.bot.profile.BotFishColor.WHITE) {
-        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.05f)
-    } else {
-        com.phonedsh.ui.bot.page.appearance.swatchColor(color).copy(alpha = 0.16f)
-    }
-
 internal fun botHeaderShortName(name: String): String {
     val separators = charArrayOf('-', '(', '（', '·', '_', '/')
     val head = name.split(*separators).firstOrNull { it.isNotBlank() } ?: name

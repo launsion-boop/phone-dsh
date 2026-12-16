@@ -266,20 +266,15 @@ struct BotChatPage: View {
                    value: model.modelProviderPrompt)
     }
 
+    /// How far the header bust is lifted inside its 32pt frame.
+    static let headerAvatarLift: CGFloat = 5.3
+
     /// Grok-style Bot header: one centered avatar+name capsule, and the DSH
     /// page's own 92×44 device/menu capsule on the trailing side. The leading
     /// spacer mirrors the trailing capsule so the Bot capsule is centered on
     /// the screen and can never grow under the menu. A hardware Bot shows its
     /// short name without the model suffix. The header has no activity line of
     /// its own; the one activity surface is the bottom bubble.
-    /// The header avatar's disc: a light tint of the Bot's own colour (16%);
-    /// a white Bot gets a neutral 5% grey so the disc still shows on the
-    /// white capsule. Mirrors Android `botHeaderAvatarDisc`.
-    static func headerAvatarDisc(_ color: BotFishColor) -> Color {
-        color == .white
-            ? Color.black.opacity(0.05)
-            : BotAppearancePicker.swatch(color).opacity(0.16)
-    }
 
     private var header: some View {
         let topPad = inlineTopBar?.topPadding ?? HomeSpec.navTop
@@ -305,9 +300,11 @@ struct BotChatPage: View {
                                 crowned: isMainBot, reaction: model.reaction,
                                 motionProfile: presence.motion,
                                 workStyle: presence.workStyle)
-                        // Grok-style avatar disc: the circle, not the cut-out
-                        // figure, is what lines up in the capsule.
-                        .background(Circle().fill(Self.headerAvatarDisc(model.appearance.color)))
+                        // No disc: the bust's visible bounds sit ~5.3pt
+                        // below the 32pt frame's centre; lift them onto the
+                        // capsule's centre line. Mirrors Android
+                        // `HEADER_AVATAR_LIFT_PT`.
+                        .offset(y: -Self.headerAvatarLift)
                 }
                 Text(capsuleName)
                     .font(.system(size: 17, weight: .semibold))

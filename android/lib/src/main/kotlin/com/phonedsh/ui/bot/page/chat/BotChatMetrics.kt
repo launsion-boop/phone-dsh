@@ -41,6 +41,9 @@ public object BotChatMetrics {
 
     // ---- header (`bot-chat.md` §1/§6) -------------------------------------
     public const val HEADER_AVATAR_PT: Float = 32f
+
+    /** Lift of the header bust inside its 32pt frame (iOS `headerAvatarLift`). */
+    public const val HEADER_AVATAR_LIFT_PT: Float = 5.3f
     public const val HEADER_NAME_SIZE_PT: Float = 17f
     public const val HEADER_NAME_PAD_LEADING_PT: Float = 6f
     public const val HEADER_NAME_PAD_TRAILING_PT: Float = 14f
