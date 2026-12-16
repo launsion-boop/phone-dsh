@@ -10,6 +10,8 @@ package com.phonedsh.ui.bot.page.info
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -227,6 +229,58 @@ class BotInfoPageTest {
             intents.filterIsInstance<BotInfoIntent.Rename>().single(),
         )
         compose.onNodeWithTag(BotInfoTags.NAME).assertDoesNotExist()
+    }
+
+    @Test
+    fun `closing the page keeps a name that is still being edited`() {
+        var open by androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            PdshTheme {
+                if (open) {
+                    BotInfoPage(
+                        state = BotPageFixtures.infoModel(),
+                        appearance = BotPageFixtures.fixtureAppearance(),
+                        isMainBot = true,
+                        onIntent = { intents += it },
+                        fish = fish,
+                        onAppearanceIntent = { appearanceIntents += it },
+                        onBack = { open = false },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag(BotInfoTags.NAME_EDIT).performClick()
+        compose.onNodeWithTag(BotInfoTags.NAME).performTextReplacement("小胖鱼")
+        // 完成 closes the page without the inline check being tapped.
+        compose.runOnIdle { open = false }
+        compose.waitForIdle()
+        assertEquals(
+            BotInfoIntent.Rename("小胖鱼"),
+            intents.filterIsInstance<BotInfoIntent.Rename>().single(),
+        )
+    }
+
+    @Test
+    fun `closing the page without an edit renames nothing`() {
+        var open by androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            PdshTheme {
+                if (open) {
+                    BotInfoPage(
+                        state = BotPageFixtures.infoModel(),
+                        appearance = BotPageFixtures.fixtureAppearance(),
+                        isMainBot = true,
+                        onIntent = { intents += it },
+                        fish = fish,
+                        onAppearanceIntent = { appearanceIntents += it },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag(BotInfoTags.NAME_EDIT).performClick()
+        compose.runOnIdle { open = false }
+        compose.waitForIdle()
+        assertTrue(intents.filterIsInstance<BotInfoIntent.Rename>().isEmpty())
     }
 
     @Test

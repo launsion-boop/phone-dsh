@@ -45,10 +45,12 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -291,6 +293,14 @@ private fun BotInfoRoot(
             }
         }
     }
+    // Leaving the page (完成, back, a sub-route) keeps a valid name that is
+    // still being edited instead of silently dropping it (iOS twin).
+    val commitPendingName by rememberUpdatedState {
+        if (editingName && nameChanged && BotNameValidation.problem(draftName) == null) {
+            onIntent(BotInfoIntent.Rename(BotNameValidation.trimmed(draftName)))
+        }
+    }
+    DisposableEffect(Unit) { onDispose { commitPendingName() } }
     val showDebugTools = LocalBotInfoDebugTools.current
     val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
     // Under the name: what the device is and whether it is on.

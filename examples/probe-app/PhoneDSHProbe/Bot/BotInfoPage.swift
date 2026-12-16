@@ -963,7 +963,11 @@ struct BotInfoPage: View {
                     .accessibilityLabel("刷新")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
+                    Button {
+                        // 完成 keeps a valid name that is still being edited.
+                        if editingName { saveName() }
+                        dismiss()
+                    } label: {
                         Image(systemName: "checkmark")
                     }
                     .accessibilityLabel("完成")
@@ -985,6 +989,11 @@ struct BotInfoPage: View {
             }
             .onChange(of: isMainBot) { _, newValue in
                 model.setMainBot(newValue)
+            }
+            .onDisappear {
+                // A swipe-down dismiss or a pushed section must not drop a
+                // valid name that is still in the field (Android twin).
+                if editingName { saveName() }
             }
             .confirmationDialog("删除这个 Bot？", isPresented: $confirmDelete) {
                 Button("删除", role: .destructive) {
