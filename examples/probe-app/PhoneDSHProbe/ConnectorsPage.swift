@@ -1693,7 +1693,7 @@ private struct DiscoverDeviceGuidePage: View {
             guard !metalioLanDiscovery.scanning else { return }
             metalioLanDiscovery.start(keepingResults: true)
         case .androidTV:
-            guard !tvScanning else { return }
+            guard !tvScanning, !discovery.isConnectingAny else { return }
             startInlineCategoryScan()
         case .xiaozhiLink:
             guard !bleStore.scanning, !xiaozhiConnecting, reconnectingUnitID == nil, connectingBLEID == nil else { return }

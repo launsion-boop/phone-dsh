@@ -99,6 +99,27 @@ final class TVConnectorTests: XCTestCase {
                        Array(repeating: "192.0.2.70:5555", count: 3))
     }
 
+    /// The 21:25 log: a just-woken TV missed two 5 s TCP connects and answered
+    /// the third in ~100 ms. The connector retries inside its reach window,
+    /// reports `.probing` (never "tap Allow") and ends connected.
+    func testUnreachableIsRetriedInsideTheReachWindowThenConnects() async throws {
+        let (directory, _, _) = try makeIsolatedDirectory()
+        let checker = TVScriptedConnectionChecker(
+            failures: [ADBFailure("ADB connection timed out", kind: .unreachable),
+                       ADBFailure("ADB connection timed out", kind: .unreachable)],
+            result: sampleSummary)
+        let connector = TVConnector(checker: checker, directory: directory,
+                                    authorizeTimeout: .seconds(10),
+                                    retryInterval: .milliseconds(20),
+                                    reachRetryWindow: .seconds(5))
+
+        let phases = await collectPhases(connector.connect(host: "192.0.2.72", port: 5555))
+
+        XCTAssertEqual(phases, [.probing, .probing, .probing, .connected(sampleSummary.model)])
+        XCTAssertEqual(checker.callCount, 3)
+        XCTAssertEqual(directory.records().count, 1)
+    }
+
     func testUnreachableEndsAttemptWithoutRetry() async throws {
         let (directory, _, _) = try makeIsolatedDirectory()
         let checker = TVScriptedConnectionChecker(
@@ -106,7 +127,8 @@ final class TVConnectorTests: XCTestCase {
             result: sampleSummary)
         let connector = TVConnector(checker: checker, directory: directory,
                                     authorizeTimeout: .seconds(10),
-                                    retryInterval: .milliseconds(20))
+                                    retryInterval: .milliseconds(20),
+                                    reachRetryWindow: .zero)
 
         let phases = await collectPhases(connector.connect(host: "192.0.2.71", port: 5555))
 
@@ -118,7 +140,7 @@ final class TVConnectorTests: XCTestCase {
         }
         XCTAssertEqual(kind, .unreachable)
         XCTAssertEqual(message, "no route to host")
-        XCTAssertEqual(checker.callCount, 1, "only unauthorized failures are retried")
+        XCTAssertEqual(checker.callCount, 1, "an exhausted reach window fails on the first miss")
         XCTAssertTrue(directory.records().isEmpty)
     }
 

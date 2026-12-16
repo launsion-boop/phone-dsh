@@ -288,7 +288,7 @@ public enum DeviceBotText {
 
     /// Android TV / LAN ADB Device Bot: fixed description; no device-supplied text enters it.
     public static let androidTVDescription =
-        "管理一台通过局域网 ADB 连接的 Android 电视或设备：可以截屏、查看界面、列出/启动/安装/卸载应用、按键遥控、点按滑动、输入文字、执行 ADB Shell 命令、传输文件，并在 PlayOnTV 容器上开发部署动态电视应用与体感游戏。"
+        "管理一台通过局域网 ADB 连接的 Android 电视或设备：可以截屏、查看界面、列出/启动/安装/卸载应用、按键遥控、点按滑动、输入文字、执行 ADB Shell 命令、传输文件；还能一键安装 PlayOnTV 玩体感游戏、开发电视应用，并帮你关掉电视里的广告应用。"
 
     /// Maximum scalar length kept for a hardware suffix in a Device Bot name.
     public static let hardwareSuffixMaxScalars = 16

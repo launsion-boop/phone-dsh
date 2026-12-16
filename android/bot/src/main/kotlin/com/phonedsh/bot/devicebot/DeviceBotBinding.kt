@@ -175,7 +175,7 @@ public object DeviceBotText {
 
     /** Android TV / LAN ADB Device Bot: fixed description; no device-supplied text enters it. */
     public const val ANDROID_TV_DESCRIPTION: String =
-        "管理一台通过局域网 ADB 连接的 Android 电视或设备：可以截屏、查看界面、列出/启动/安装/卸载应用、按键遥控、点按滑动、输入文字、执行 ADB Shell 命令，并在 PlayOnTV 容器上开发部署动态电视应用与体感游戏。"
+        "管理一台通过局域网 ADB 连接的 Android 电视或设备：可以截屏、查看界面、列出/启动/安装/卸载应用、按键遥控、点按滑动、输入文字、执行 ADB Shell 命令；还能一键安装 PlayOnTV 玩体感游戏、开发电视应用，并帮你关掉电视里的广告应用。"
 
     /** `metalio-elf-app-v1` §2: raw name passed through [name]. */
     public const val METALIO_RAW_NAME: String = "Metalio 墨水屏"

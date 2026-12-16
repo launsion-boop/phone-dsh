@@ -4,11 +4,19 @@ import XCTest
 
 final class AndroidTVGuideTests: XCTestCase {
     func testGuideFitsBudgetAndIncludesPlayOnTVContract() {
+        XCTAssertEqual(AndroidTVGuide.version, 4)
         let guide = AndroidTVGuide.text(endpoint: "192.0.2.25:5555")
         XCTAssertLessThanOrEqual(guide.unicodeScalars.count, AndroidTVGuide.maxScalars)
         XCTAssertTrue(guide.contains("192.0.2.25:5555"))
         XCTAssertTrue(guide.contains("com.voicestick.tv"))
-        XCTAssertTrue(guide.contains("/sdcard/Android/data/com.voicestick.tv/files/apps/<app-id>/"))
+        XCTAssertTrue(guide.contains("com.tonoteam.playontv"))
+        XCTAssertTrue(guide.contains("/sdcard/Android/data/com.tonoteam.playontv/files/apps/<app-id>/"))
+        XCTAssertTrue(guide.contains("「帮我在电视上安装 PlayOnTV」"))
+        XCTAssertTrue(guide.contains("「帮我关掉电视上的广告」"))
+        XCTAssertTrue(guide.contains("api.github.com/repos/TonoTeam/PlayOnTV/releases/latest"))
+        XCTAssertTrue(guide.contains("pm disable-user --user 0"))
+        XCTAssertTrue(guide.contains("com.mitv.tvhome"))
+        XCTAssertTrue(guide.contains("0=默认启用"))
         XCTAssertTrue(guide.contains("playontv://open/<app-id>"))
         XCTAssertTrue(guide.contains("playontv://url?src="))
         XCTAssertTrue(guide.contains("playontv://home"))

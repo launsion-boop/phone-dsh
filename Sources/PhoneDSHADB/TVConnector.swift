@@ -129,15 +129,23 @@ public actor TVConnector {
     private nonisolated let directory: TVDeviceDirectory
     private nonisolated let authorizeTimeout: Duration
     private nonisolated let retryInterval: Duration
+    private nonisolated let reachRetryWindow: Duration
 
+    /// - Parameter reachRetryWindow: how long an `.unreachable` TCP start keeps
+    ///   being retried. A TV that just woke, or a phone whose Wi-Fi path is
+    ///   still warming up, routinely misses the first 5 s connect and answers
+    ///   the next one in ~100 ms; failing on the first miss made the user
+    ///   restart the whole connect.
     public init(checker: any TVConnectionChecking = ADBShellTVChecker(),
                 directory: TVDeviceDirectory = .shared,
                 authorizeTimeout: Duration = .seconds(90),
-                retryInterval: Duration = .seconds(2)) {
+                retryInterval: Duration = .seconds(2),
+                reachRetryWindow: Duration = .seconds(20)) {
         self.checker = checker
         self.directory = directory
         self.authorizeTimeout = authorizeTimeout
         self.retryInterval = retryInterval
+        self.reachRetryWindow = reachRetryWindow
     }
 
     /// Starts a connection attempt. Cancelling the returned stream (or dropping
@@ -147,11 +155,13 @@ public actor TVConnector {
         let directory = self.directory
         let authorizeTimeout = self.authorizeTimeout
         let retryInterval = self.retryInterval
+        let reachRetryWindow = self.reachRetryWindow
         return AsyncStream { continuation in
             let task = Task {
                 await TVConnector.run(host: host, port: port, checker: checker,
                                       directory: directory, authorizeTimeout: authorizeTimeout,
-                                      retryInterval: retryInterval, continuation: continuation)
+                                      retryInterval: retryInterval, reachRetryWindow: reachRetryWindow,
+                                      continuation: continuation)
             }
             continuation.onTermination = { _ in task.cancel() }
         }
@@ -159,7 +169,7 @@ public actor TVConnector {
 
     private static func run(host: String, port: UInt16, checker: any TVConnectionChecking,
                             directory: TVDeviceDirectory, authorizeTimeout: Duration,
-                            retryInterval: Duration,
+                            retryInterval: Duration, reachRetryWindow: Duration,
                             continuation: AsyncStream<TVConnectPhase>.Continuation) async {
         let clock = ContinuousClock()
         #if DEBUG
@@ -270,6 +280,23 @@ public actor TVConnector {
                 if Task.isCancelled {
                     finishCancelled()
                     return
+                }
+                if failure.kind == .unreachable {
+                    let elapsed = clock.now - started
+                    guard elapsed + retryInterval < min(reachRetryWindow, authorizeTimeout) else {
+                        yieldPhase(.failed(kind: failure.kind, message: failure.message))
+                        continuation.finish()
+                        return
+                    }
+                    // Not reached yet: say so honestly (never "tap Allow") and retry.
+                    yieldPhase(.probing)
+                    do {
+                        try await Task.sleep(for: retryInterval)
+                    } catch {
+                        finishCancelled()
+                        return
+                    }
+                    continue
                 }
                 guard failure.kind == .unauthorized else {
                     yieldPhase(.failed(kind: failure.kind, message: failure.message))

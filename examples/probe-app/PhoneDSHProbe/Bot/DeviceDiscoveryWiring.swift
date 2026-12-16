@@ -287,6 +287,11 @@ final class DeviceDiscoveryCoordinator {
     private(set) var connectedDevices: [BotDiscoveredConnectedDevice] = []
     private(set) var connectStates: [String: DeviceConnectPhase] = [:]
 
+    /// True while any candidate is mid-connect. Background rescans skip this
+    /// window: a 254-host × 9-port probe competing with the TV's own TCP
+    /// connect made that connect miss its 5 s window (21:25 log).
+    var isConnectingAny: Bool { connectStates.values.contains { $0.isBusy } }
+
     @ObservationIgnored private var discoverScanTask: Task<Void, Never>?
     @ObservationIgnored private var lanDiscovery = LANDeviceDiscovery()
     @ObservationIgnored private var connectTasks: [String: Task<Void, Never>] = [:]
@@ -396,8 +401,14 @@ final class DeviceDiscoveryCoordinator {
                 bonjourDuration: .milliseconds(min(tvBudget, 2_500))
             )
             let engine = TVDiscoveryEngine(config: config)
-            let remembered = Self.rememberedTVCandidates()
-            let found = await engine.scan(hosts: tvLocalSubnetHosts(), remembered: remembered)
+            let subnetHosts = tvLocalSubnetHosts()
+            // A TV remembered on another network (e.g. last week's 192.168.31.x)
+            // can never answer here; offering it only invites a 5 s timeout.
+            let localHosts = Set(subnetHosts)
+            let remembered = Self.rememberedTVCandidates().filter {
+                localHosts.isEmpty || localHosts.contains($0.host)
+            }
+            let found = await engine.scan(hosts: subnetHosts, remembered: remembered)
             for candidate in found {
                 let isLiveHit = candidate.evidence.contains { evidence in
                     switch evidence {
