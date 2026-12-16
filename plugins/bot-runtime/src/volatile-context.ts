@@ -5,6 +5,7 @@ import type { AssembleContext } from '@deepseek-ai/dsh-system-prompt'
 import { createPhoneVolatileContextSource } from './volatile-mcp.ts'
 import { PHONE_NATIVE_TOOLS } from './prompt/assemble.ts'
 import { BOT_SESSION_PREFIX } from './bot-sessions.ts'
+import { userMcpServerOf } from '../../phone-mcp/src/user-tool-mark.ts'
 import {
   MAINTAINER_AGENT_PRESET,
   MAINTAINER_SESSION_PREFIX,
@@ -131,6 +132,7 @@ interface BotToolExecution {
 
 interface BotToolRegistry {
   definitions(scope?: object): readonly BotToolDefinition[]
+  get(name: string, scope?: object): BotToolDefinition | undefined
   restrict(filter: { deny: readonly string[] }): () => void
   guard(predicate: (execution: BotToolExecution) => string | undefined): () => void
 }
@@ -148,6 +150,15 @@ function agentScopeOf(agent: Agent): BotAgentScope | undefined {
 const BOT_MCP_TOOL_PREFIX = 'mcp__phone__'
 const BOT_TOOL_DENIAL =
   'Bot sessions run the phone-bot tool surface; this tool is not part of it.'
+
+/**
+ * Whether one visible definition belongs to the Bot surface: the phone-bot
+ * native set, the App MCP namespace, or a tool `phone-mcp` mounted from the
+ * user's `mcp.json` (ownership mark, never a name-prefix guess).
+ */
+function isBotDefinition(definition: BotToolDefinition | undefined, name: string): boolean {
+  return isBotTool(name) || userMcpServerOf(definition) !== undefined
+}
 
 function isBotTool(name: string): boolean {
   return name.startsWith(BOT_MCP_TOOL_PREFIX)
@@ -188,8 +199,8 @@ export function narrowBotToolSurface(agent: Agent): string[] {
   const hidden = new Set<string>()
   const hideNew = (): string[] => {
     const fresh = tools.definitions(agent)
+      .filter(definition => !isBotDefinition(definition, definition.name) && !hidden.has(definition.name))
       .map(definition => definition.name)
-      .filter(name => !isBotTool(name) && !hidden.has(name))
     if (fresh.length > 0) {
       tools.restrict({ deny: fresh })
       for (const name of fresh) hidden.add(name)
@@ -203,7 +214,8 @@ export function narrowBotToolSurface(agent: Agent): string[] {
   }
   // The execution boundary for names that register after the visibility
   // snapshot; the listener below hides them from the next prompt as well.
-  tools.guard(execution => execution.agent === agent && !isBotTool(execution.name)
+  tools.guard(execution => execution.agent === agent
+      && !isBotDefinition(tools.get(execution.name, agent), execution.name)
     ? BOT_TOOL_DENIAL
     : undefined)
   scope.on('tools/change', () => {

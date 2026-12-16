@@ -265,11 +265,17 @@ MCP resource 等 workbench 工具。Worker 因此对每个普通 Bot agent 在�
 施加同一道运行时收窄：
 
 - 当前可见面中，只保留 `phone-bot` preset 的 native 工具（即 persona 声明的
-  `PHONE_NATIVE_TOOLS`，由测试与 preset 行保持一一对应）和 App MCP 的
-  `mcp__phone__` 命名空间；其余名字用 `tools.restrict` 从可见面移除；
+  `PHONE_NATIVE_TOOLS`，由测试与 preset 行保持一一对应）、App MCP 的
+  `mcp__phone__` 命名空间和下一条所述的用户 MCP 工具；其余名字用 `tools.restrict` 从可见面移除；
 - 以同一谓词安装 per-agent `tools.guard`：在可见面快照之后才注册的工具即使一时可见
   也不可执行；`tools/change` 会把新出现的、不在集合内的工具补进 deny，使可见面收敛；
-- App MCP 工具允许在 resume 之后重连/重新注册，不在启动快照里丢工具；
+- 用户在「设置 → MCP」里配置并启用的服务器（`phone-mcp` 按 `mcp.json` 挂载）也属于 Bot
+  工具面：这些工具的定义由 `phone-mcp` 在注册时打上进程内标记
+  `Symbol.for('phone-dsh/user-mcp-tool')`（值为 serverName），收窄谓词按标记放行，不按
+  `mcp__<server>__` 名字前缀猜测（server 名可含 `__`，前缀不能区分归属）。未带标记的其他
+  `mcp__*` 全局行仍被隐藏。调用仍走 Bot 审批门（`tool-call`）与外部结果脱敏，不新增授权路径；
+  服务器被删除或停用时工具随挂载一起注销（PC-20261216-bot-user-mcp）；
+- App MCP 工具与用户 MCP 工具都允许在 resume 之后重连/重新注册，不在启动快照里丢工具；
 - restriction 与 guard 都随 agent 作用域销毁而解除，每次恢复重新施加。主对话因此
   保持连续，Task/routine 也无需重建。若 agent 没有作用域工具 registry 或当前面为空，
   则 fail-closed：拒绝该回合，绝不在宽面上运行 Bot 回合。

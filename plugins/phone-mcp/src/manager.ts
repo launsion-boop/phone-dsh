@@ -12,6 +12,7 @@ import type { Context, Fiber, LoggerService } from '@deepseek-ai/cordis'
 import { apply as applyMcpClient, inject as mcpClientInject } from '@deepseek-ai/dsh-mcp-client'
 import type { Config as McpClientConfig } from '@deepseek-ai/dsh-mcp-client'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { markUserMcpTool } from './user-tool-mark.ts'
 import type {
   McpServerConfig,
   McpServerState,
@@ -73,7 +74,9 @@ const MCP_CLIENT_PLUGIN = Object.freeze({
       get(target, property, receiver) {
         if (property === 'register') {
           return (definition: ToolDefinition): (() => void) => {
-            const dispose = target.register(definition)
+            // Ownership mark for the Bot tool surface (spec/bot/v1 §2.8): a
+            // user-configured server's tools stay usable inside Bot sessions.
+            const dispose = target.register(markUserMcpTool(definition, config.client.serverName))
             config.tools.add(definition.name)
             let active = true
             return () => {

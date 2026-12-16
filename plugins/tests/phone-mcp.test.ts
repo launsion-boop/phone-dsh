@@ -100,6 +100,10 @@ test('phone-mcp: add, list, real tool result, reconnect, remove', { timeout: 30_
   assert.equal(listed.servers[0]?.status, 'connected')
   assert.deepEqual(listed.servers[0]?.tools, ['mcp__local__echo', 'mcp__local__ping'])
   assert.equal(listed.servers[0]?.headersFromEnv.Authorization, ENV_NAME)
+  // spec/bot/v1 §2.8: the real mount marks its definitions so Bot sessions keep them.
+  for (const name of ['mcp__local__echo', 'mcp__local__ping']) {
+    assert.equal(phoneMcp.userMcpServerOf(ctx.tools.get(name)), 'local', name)
+  }
 
   // The MCP tools are real ToolRuntime registrations: call one and observe the
   // server's actual JSON-RPC result.
