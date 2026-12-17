@@ -12,7 +12,7 @@
 // and `PdshDrawer.kt:178-191` use).
 package com.phonedsh.ui.bot.page.drawer
 
-import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.components.DsSpace
 import com.phonedsh.ui.i18n.localizedDescription
 import com.phonedsh.ui.i18n.pdshIsEnglish
 import com.phonedsh.ui.i18n.pdshLocalizeJoined
@@ -102,7 +102,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import com.phonedsh.ui.ds.pdshDrawerRowSelected
+import com.phonedsh.ui.components.pdshDrawerRowSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -758,7 +758,7 @@ private fun BotDrawerRow(
         )
     }
     val interaction = remember(entry.id) { MutableInteractionSource() }
-    val rowShape = com.phonedsh.ui.ds.DsDrawerRow.shape
+    val rowShape = com.phonedsh.ui.components.DsDrawerRow.shape
     val isEnglish = pdshIsEnglish()
     val separator = if (isEnglish) ", " else "，"
     val description = buildString {

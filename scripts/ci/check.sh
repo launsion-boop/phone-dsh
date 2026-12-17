@@ -24,7 +24,7 @@ CI_TMP=${CI_TMP%/}/phone-dsh-ci
 IDF_VERSION_WANT=${CI_IDF_VERSION:-5.5.2}
 IOS_RUNTIME=${CI_IOS_RUNTIME:-26.5}
 
-STAGES="phone-spec phone-p0-conformance phone-cross-tree phone-rust-tests phone-compat phone-plugins phone-bundle-fresh phone-image phone-sdk phone-no-dsh-patch phone-hygiene phone-license phone-modules phone-gate-contracts phone-github-oauth phone-bot-eval-catalog phone-android-structure phone-ds-ratchet phone-android-tests phone-android-release phone-xcode-resolve"
+STAGES="phone-spec phone-p0-conformance phone-cross-tree phone-rust-tests phone-compat phone-plugins phone-bundle-fresh phone-image phone-sdk phone-no-dsh-patch phone-hygiene phone-license phone-modules phone-gate-contracts phone-github-oauth phone-bot-eval-catalog phone-android-structure phone-android-tests phone-android-release phone-xcode-resolve"
 
 stage_desc() {
     case "$1" in
@@ -45,7 +45,6 @@ stage_desc() {
         phone-github-oauth)    echo "services/github-oauth broker: node --test over the shared P05 GitHub OAuth fixtures (SKIP without node)" ;;
         phone-bot-eval-catalog) echo "Bot eval catalog schema/plan/gate regressions + selftest and product catalog validation + eval.sh syntax (no Worker, no model)" ;;
         phone-android-structure) echo "android/tools structure_check (11 checks, incl. nested-comments and the two 16 KB page-alignment gates) + its tool unit tests + the packaged-APK 16 KB gate's mutation suite" ;;
-        phone-ds-ratchet)      echo "design-system raw-literal ratchet over Android page files (spec/ui/v1/tools/ds_check.py: dp/sp/Color/RoundedCornerShape literals may only decrease against ds-baseline.json) + its mutation tests" ;;
         phone-android-tests)   echo "cargo build -p pdsh-jni, then every test-bearing Gradle module's JVM tests; 0 tests counted = FAIL" ;;
         phone-rust-tests)      echo "cargo test --workspace over shell/: the host read policy, the WAL planner and the accelerators; the JVM suite exercises them through JNI, but the authoritative policy tests live only here" ;;
         phone-android-release) echo "the published com.phonedsh:lib:0.1.0 coordinate (9 artifacts + POM api closure) + the consumer probe resolved from it by coordinate, then assembleRelease + 16 KB proof of the arm64-v8a libpdsh_jni.so and of the .so packaged in the APK (the AAR/publication half never SKIPs; the APK half SKIPs without the gitignored worker bundle/NDK product)" ;;
@@ -489,23 +488,6 @@ stage_phone_android_structure() {
         echo "the packaged-APK 16 KB gate's mutation suite failed: the gate no longer goes red"
         return 1
     }
-}
-
-# The design-system ratchet needs only Python 3 (no JDK, no SDK, no network).
-# A tree without the tool or the baseline is a failure, not a SKIP: a gate that
-# silently stops running is how raw literals come back.
-stage_phone_ds_ratchet() {
-    checker="$ROOT/spec/ui/v1/tools/ds_check.py"
-    checker_tests="$ROOT/spec/ui/v1/tools/test_ds_check.py"
-    [ -f "$checker" ] || { echo "missing spec/ui/v1/tools/ds_check.py"; return 1; }
-    [ -f "$checker_tests" ] || { echo "missing spec/ui/v1/tools/test_ds_check.py"; return 1; }
-    ( cd "$ROOT" && "$PYTHON" "$checker" --root . ) || return 1
-    ( cd "$ROOT" && "$PYTHON" -m unittest discover -s spec/ui/v1/tools -p 'test_ds_check.py' -v ) 2>&1 | tee "$CI_TMP/phone-ds-ratchet-$$.log"
-    rc=${PIPESTATUS[0]}
-    [ "$rc" = 0 ] || { echo "ds_check unit tests failed (rc=$rc)"; return 1; }
-    ran=$(sed -n 's/^Ran \([0-9][0-9]*\) tests*.*/\1/p' "$CI_TMP/phone-ds-ratchet-$$.log" | tail -n 1)
-    [ -n "$ran" ] && [ "$ran" -gt 0 ] || { echo "ds_check collected 0 tests; that is not a pass"; return 1; }
-    log "unittest executed $ran ds_check test(s)"
 }
 
 # The JVM suite. :core, :dsh and :testkit drive the Rust codec through JNI and

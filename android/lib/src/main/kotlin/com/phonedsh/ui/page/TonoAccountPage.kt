@@ -46,17 +46,17 @@ import com.phonedsh.ui.i18n.PdshText
 import com.phonedsh.ui.i18n.resolve
 import com.phonedsh.ui.TonoAccountMetrics
 import com.phonedsh.ui.UiStrings
-import com.phonedsh.ui.ds.DsSpace
-import com.phonedsh.ui.ds.PdshButton
-import com.phonedsh.ui.ds.PdshButtonSize
-import com.phonedsh.ui.ds.PdshButtonVariant
-import com.phonedsh.ui.ds.PdshDialog
-import com.phonedsh.ui.ds.PdshDs
-import com.phonedsh.ui.ds.PdshKeyboard
-import com.phonedsh.ui.ds.PdshListRow
-import com.phonedsh.ui.ds.PdshListRowVariant
-import com.phonedsh.ui.ds.PdshSection
-import com.phonedsh.ui.ds.PdshTextField
+import com.phonedsh.ui.components.DsSpace
+import com.phonedsh.ui.components.PdshButton
+import com.phonedsh.ui.components.PdshButtonSize
+import com.phonedsh.ui.components.PdshButtonVariant
+import com.phonedsh.ui.components.PdshDialog
+import com.phonedsh.ui.components.PdshDs
+import com.phonedsh.ui.components.PdshKeyboard
+import com.phonedsh.ui.components.PdshListRow
+import com.phonedsh.ui.components.PdshListRowVariant
+import com.phonedsh.ui.components.PdshSection
+import com.phonedsh.ui.components.PdshTextField
 import com.phonedsh.ui.surface.SettingsFootnoteRow
 import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsHairline
@@ -353,7 +353,7 @@ public fun TonoAccountPage(
                     }
                 }
             } else {
-                // patterns.md P4: the action sits in the field it acts on; the code
+                // The action sits in the field it acts on; the code
                 // field and 登录 appear once a code was sent (iOS `challenge != nil`).
                 item(key = "login.card") {
                     val statusLine = facts.status?.toText()?.resolve()?.takeIf { it.isNotEmpty() }

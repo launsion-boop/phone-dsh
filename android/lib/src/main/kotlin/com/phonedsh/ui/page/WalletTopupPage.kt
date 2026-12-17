@@ -46,7 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import com.phonedsh.ui.AccountCardMetrics
 import com.phonedsh.ui.UiStrings
-import com.phonedsh.ui.ds.PdshButton
+import com.phonedsh.ui.components.PdshButton
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.surface.SettingsFootnoteRow

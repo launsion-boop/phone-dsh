@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// 账户与用量 › 已用用量 card and 充值记录 sheet on the design system: the P6 states and signed rows.
+// 账户与用量 › 已用用量 card and 充值记录 sheet on the shared components: the loading/empty/error states and signed rows.
 package com.phonedsh.ui.page
 
 import androidx.compose.ui.test.junit4.createComposeRule

@@ -46,7 +46,7 @@ public object BotDrawerMetrics {
     public val ROWS_TOP_GAP: Dp = 10.dp
 
     /** Gap between rows (`BotDrawer.swift:319`). */
-    public val ROW_GAP: Dp = com.phonedsh.ui.ds.DsDrawerRow.rowGap
+    public val ROW_GAP: Dp = com.phonedsh.ui.components.DsDrawerRow.rowGap
 
     /** Row list side inset (`BotDrawer.swift:334`). */
     public val ROW_LIST_INSET: Dp = 8.dp
@@ -58,7 +58,7 @@ public object BotDrawerMetrics {
     public val ROW_HEIGHT: Dp = 60.dp
 
     /** Selected-row radius (`BotDrawer.swift:454`). */
-    public val ROW_RADIUS: Dp = com.phonedsh.ui.ds.DsRadius.control
+    public val ROW_RADIUS: Dp = com.phonedsh.ui.components.DsRadius.control
 
     /** Avatar/fish size in a row (`BotDrawer.swift:424`). */
     public val ROW_FISH: Dp = 38.dp

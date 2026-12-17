@@ -24,11 +24,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import com.phonedsh.ui.AccountCardMetrics
 import com.phonedsh.ui.UiStrings
-import com.phonedsh.ui.ds.DsSpace
-import com.phonedsh.ui.ds.PdshButton
-import com.phonedsh.ui.ds.PdshButtonSize
-import com.phonedsh.ui.ds.PdshButtonVariant
-import com.phonedsh.ui.ds.PdshDs
+import com.phonedsh.ui.components.DsSpace
+import com.phonedsh.ui.components.PdshButton
+import com.phonedsh.ui.components.PdshButtonSize
+import com.phonedsh.ui.components.PdshButtonVariant
+import com.phonedsh.ui.components.PdshDs
 import com.phonedsh.ui.surface.SettingsChevron
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
