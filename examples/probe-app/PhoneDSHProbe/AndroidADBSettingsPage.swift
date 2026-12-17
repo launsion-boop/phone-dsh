@@ -27,25 +27,23 @@ struct AndroidADBSettingsPage: View {
     @State private var connectionGeneration = 0
     @State private var showTVMotionController = false
 
+    @State private var showManualAdd = false
+    @State private var pendingDelete: TVCandidate?
+    /// The manual sheet's one field: `IP`, `IP:port`, or a pasted `adb connect IP:port`.
+    @State private var manualAddress = ""
+
     var body: some View {
-        Form {
+        List {
             Section {
-                Button(NativeText("扫描局域网", "Scan local network")) { scan(trigger: "button") }
-                    .disabled(scanning || busy || connectingID != nil)
-                if scanning {
-                    Text(NativeText("正在查找局域网里的电视…", "Looking for TVs on your local network…"))
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                if !scanning && primaryCandidates.isEmpty {
-                    Text(
-                        otherCandidates.isEmpty
-                            ? NativeText("尚未发现电视", "No TVs discovered")
-                            : NativeText("尚未发现可连接的 Android 电视", "No connectable Android TVs discovered")
-                    )
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
                 ForEach(primaryCandidates) { candidate in
                     candidateRow(candidate)
+                }
+                if primaryCandidates.isEmpty {
+                    Text(scanning
+                         ? NativeText("正在找附近的设备…", "Looking for nearby devices…")
+                         : NativeText("附近没有找到设备，下拉可以重新找", "No devices nearby. Pull down to search again."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 if !otherCandidates.isEmpty {
                     DisclosureGroup(isExpanded: $showOtherCandidates) {
@@ -53,80 +51,54 @@ struct AndroidADBSettingsPage: View {
                             candidateRow(candidate)
                         }
                     } label: {
-                        Text(
-                            NativeText(
-                                "其他设备（\(otherCandidates.count)）",
-                                "Other devices (\(otherCandidates.count))"
-                            )
-                        )
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        Text(NativeText("其他设备（\(otherCandidates.count)）", "Other devices (\(otherCandidates.count))"))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                 }
-            } header: {
-                Text(NativeText("发现的电视", "Discovered TVs"))
+            } footer: {
+                if scanning && !primaryCandidates.isEmpty {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text(NativeText("正在找附近的设备…", "Looking for nearby devices…"))
+                    }
+                }
             }
             Section {
-                Toggle(NativeText("允许控制 Android", "Allow Android control"), isOn: $enabled)
-                TextField(NativeText("Android IP 地址或主机名", "Android IP address or hostname"), text: $host)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                TextField(NativeText("ADB 端口", "ADB port"), text: $port).keyboardType(.numberPad)
-                Button(busy ? NativeText("正在连接…", "Connecting…") : NativeText("测试连接", "Test connection")) { check() }
-                    .disabled(busy || connectingID != nil || host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button(NativeText("停止当前 Android 操作", "Stop Android operation"), role: .cancel) {
-                    // Same scope as the Android host: the label means the whole
-                    // Android operation, including a discovery connection or scan.
-                    cancelTasks()
-                    Task { await ADBMCPServer.shared.cancel() }
+                Button {
+                    manualAddress = host.isEmpty ? "" : "\(host):\(port)"
+                    failed = false; status = ""
+                    showManualAdd = true
+                } label: {
+                    Text(NativeText("没找到？输入 IP 添加", "Not listed? Add by IP"))
+                        .frame(maxWidth: .infinity)
                 }
-            } header: {
-                Text(NativeText("手动添加（高级）", "Manual setup (advanced)"))
+                .disabled(connectingID != nil)
             }
-            if !status.isEmpty {
-                Section(NativeText("连接状态", "Connection status")) {
-                    Text(status).foregroundStyle(failed ? .red : .primary).textSelection(.enabled)
-                }
-            }
-            if (enabled && !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                || !DeviceBotRegistry.shared.allAndroidTVBotIDs().isEmpty {
-                Section(NativeText("电视遥控", "TV Remote")) {
-                    Button(NativeText("打开当前电视对话", "Open active Android TV chat")) {
-                        let parsedPort = UInt16(port.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 5555
-                        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
-                        Task {
-                            await openTVBot(
-                                targetHost: trimmedHost.isEmpty ? nil : trimmedHost,
-                                targetPort: parsedPort,
-                                autoDismiss: true
-                            )
-                        }
-                    }
-                    .disabled(busy || connectingID != nil)
-                    Button {
-                        showTVMotionController = true
-                    } label: {
-                        Label(
-                            NativeText("电视遥控", "TV Remote"),
-                            systemImage: "appletvremote.gen4.fill"
-                        )
-                    }
+            .listRowBackground(Color.clear)
+        }
+        .refreshable { scan(trigger: "pull") }
+        .sheet(isPresented: $showManualAdd) { manualAddSheet }
+        .alert(
+            NativeText("删除 \(pendingDelete.map(displayName) ?? "")？", "Delete \(pendingDelete.map(displayName) ?? "")?"),
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
+        ) {
+            Button(NativeText("取消", "Cancel"), role: .cancel) { pendingDelete = nil }
+            Button(NativeText("删除", "Delete"), role: .destructive) {
+                if let candidate = pendingDelete {
+                    pendingDelete = nil
+                    Task { await delete(candidate) }
                 }
             }
+        } message: {
+            Text(NativeText("会断开这台设备，并删除它专属的 Bot。其他设备不受影响。",
+                            "This disconnects the device and deletes its dedicated Bot. Other devices are not affected."))
         }
         .fullScreenCover(isPresented: $showTVMotionController) {
             TVMotionControllerView(initialHost: host, initialPort: Int(port))
         }
-        .navigationTitle("Android ADB")
+        .navigationTitle(NativeText("电视", "TV"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button { save() } label: {
-                    Image(systemName: "checkmark")
-                }
-                .disabled(busy || connectingID != nil)
-                .accessibilityLabel(NativeText("保存", "Save"))
-            }
-        }
         .onAppear {
             let saved = ADBSettings.shared.load()
             enabled = saved.enabled; host = saved.host; port = String(saved.port)
@@ -136,68 +108,211 @@ struct AndroidADBSettingsPage: View {
                 host = last.host; port = String(last.port)
             }
             if candidates.isEmpty { candidates = rememberedCandidates() }
-            // Foolproof default: a fresh install starts with control enabled.
-            // A saved target (non-empty host) keeps the person's explicit
-            // on/off choice; nothing is granted until 保存 / a successful
-            // connection, so this only removes one tap from the draft.
+            // Control is on by default; connecting is the consent. The old
+            // separate "允许控制 Android" switch is gone from this page.
             if saved.host.isEmpty { enabled = true }
-            // Foolproof default: opening the page starts one foreground scan
-            // (and triggers iOS's one-time local-network prompt) instead of
-            // waiting for another tap. The button remains for a manual
-            // refresh; scan() itself refuses while a scan/connection runs.
+            // Opening the page starts one foreground scan (and triggers iOS's
+            // one-time local-network prompt); pull to refresh scans again.
             if !scanning, connectingID == nil { scan(trigger: "appear") }
         }
         .onDisappear { cancelTasks() }
         .trackDebugPage("android_adb_settings_page")
     }
 
-    // MARK: - Discovery
+    // MARK: - Rows
+
+    private func isBound(_ candidate: TVCandidate) -> Bool {
+        let deviceID = DeviceBotRegistry.shared.androidTVDeviceID(host: candidate.host, port: candidate.port)
+        return DeviceBotRegistry.shared.androidTVBotID(forDeviceID: deviceID) != nil
+            || DeviceBotRegistry.shared.androidTVBotID(forDeviceID: "\(candidate.host):\(candidate.port)") != nil
+    }
+
+    /// Answered this scan (port or Bonjour), not just remembered.
+    private func isOnline(_ candidate: TVCandidate) -> Bool {
+        candidate.evidence.contains { evidence in
+            if case .remembered = evidence { return false }
+            return true
+        }
+    }
+
+    /// One line under the name: the connection phase while connecting,
+    /// otherwise 已连接 / 离线 / 在附近.
+    private func subtitle(_ candidate: TVCandidate, bound: Bool) -> (String, Color) {
+        if let phase = connectionPhases[candidate.id] {
+            switch phase {
+            case .probing:
+                return (NativeText("正在连接…", "Connecting…"), .secondary)
+            case .awaitingAuthorization:
+                return (NativeText("请在设备屏幕上点「允许」", "Tap Allow on the device's screen"), .primary)
+            case .connected:
+                return (NativeText("已连接", "Connected"), HomeSpec.success)
+            case .failed(_, let message):
+                return (message, .red)
+            case .idle:
+                break
+            }
+        }
+        if bound {
+            return isOnline(candidate) || scanning
+                ? (NativeText("● 已连接", "● Connected"), HomeSpec.success)
+                : (NativeText("离线", "Offline"), .secondary)
+        }
+        return (NativeText("在附近", "Nearby"), .secondary)
+    }
+
+    /// `adb-<serial>` is the raw `_adb._tcp` service name; say what it is.
+    private func displayName(_ candidate: TVCandidate) -> String {
+        DeviceDiscoveryCoordinator.friendlyAndroidName(candidate.displayName)
+    }
 
     @ViewBuilder
     private func candidateRow(_ candidate: TVCandidate) -> some View {
-        let candidateDeviceID = DeviceBotRegistry.shared.androidTVDeviceID(host: candidate.host, port: candidate.port)
-        let isAlreadyBound = DeviceBotRegistry.shared.androidTVBotID(forDeviceID: candidateDeviceID) != nil
-            || DeviceBotRegistry.shared.androidTVBotID(forDeviceID: "\(candidate.host):\(candidate.port)") != nil
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(candidate.displayName).font(.headline)
-                if isAlreadyBound {
-                    Text(NativeText("已绑定 Bot", "Bot bound"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(HomeSpec.success)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(HomeSpec.success.opacity(0.12), in: Capsule())
+        let bound = isBound(candidate)
+        let inProgress = isConnectionInProgress(candidate)
+        let line = subtitle(candidate, bound: bound)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(displayName(candidate))
+                    .font(.body.weight(.semibold))
+                    .lineLimit(1)
+                Text(line.0)
+                    .font(.footnote)
+                    .foregroundStyle(line.1)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            if inProgress {
+                Button(NativeText("取消", "Cancel")) { cancelConnection() }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+            } else if bound {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            } else {
+                Button(NativeText("连接", "Connect")) { connect(candidate) }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .tint(HomeSpec.textPrimary)
+                    .disabled(busy || connectingID != nil)
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            // A connected TV opens its Bot chat; others connect on the button.
+            guard bound, !inProgress, connectingID == nil else { return }
+            Task { await openTVBot(targetHost: candidate.host, targetPort: candidate.port, autoDismiss: true) }
+        }
+        .contextMenu {
+            if bound {
+                Button {
+                    host = candidate.host; port = String(candidate.port)
+                    showTVMotionController = true
+                } label: {
+                    Label(NativeText("遥控器", "Remote"), systemImage: "appletvremote.gen4.fill")
                 }
-            }
-            // Show endpoint only when not already included in displayName;
-            // no redundant `Android TV · 可尝试连接` / `可能不是电视` tags.
-            if !candidate.displayName.contains(candidate.host) {
-                Text(verbatim: "\(candidate.host):\(candidate.port)")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            if let phase = connectionPhases[candidate.id] {
-                if case .probing = phase {
-                    Text(NativeText("正在连接…", "Connecting…")).font(.footnote)
-                } else if case .awaitingAuthorization(let elapsed) = phase {
-                    Text(NativeText("请在电视上点“允许”…（已等待 \(tvElapsedSeconds(elapsed)) 秒）", "Tap “Allow” on the TV… (waiting \(tvElapsedSeconds(elapsed)) s)"))
-                        .font(.footnote)
-                } else if case .connected(let model) = phase {
-                    Text(NativeText("已连接：\(model)", "Connected: \(model)")).font(.footnote)
-                } else if case .failed(_, let message) = phase {
-                    Text(message).font(.footnote).foregroundStyle(.red)
-                }
-            }
-            HStack {
-                Button(isAlreadyBound ? NativeText("重新连接", "Reconnect") : NativeText("连接", "Connect")) {
+                Button {
                     connect(candidate)
+                } label: {
+                    Label(NativeText("重新连接", "Reconnect"), systemImage: "arrow.clockwise")
                 }
-                .disabled(scanning || busy || connectingID != nil)
-                if isConnectionInProgress(candidate) {
-                    Button(NativeText("取消", "Cancel"), role: .cancel) { cancelConnection() }
+                .disabled(busy || connectingID != nil)
+                Button(role: .destructive) {
+                    pendingDelete = candidate
+                } label: {
+                    Label(NativeText("删除设备", "Delete device"), systemImage: "trash")
+                }
+                .disabled(busy || connectingID != nil)
+            }
+        }
+    }
+
+    private func boundBotID(_ candidate: TVCandidate) -> String? {
+        let registry = DeviceBotRegistry.shared
+        let deviceID = registry.androidTVDeviceID(host: candidate.host, port: candidate.port)
+        return registry.androidTVBotID(forDeviceID: deviceID)
+            ?? registry.androidTVBotID(forDeviceID: "\(candidate.host):\(candidate.port)")
+    }
+
+    /// Removes this device, its dedicated Bot and its remembered record; the
+    /// saved ADB target moves to another bound device or is cleared.
+    private func delete(_ candidate: TVCandidate) async {
+        let registry = DeviceBotRegistry.shared
+        if let botID = boundBotID(candidate) {
+            await registry.unbindAndDeleteBot(botID)
+        }
+        for record in TVDeviceDirectory.shared.records()
+        where record.host == candidate.host && record.port == candidate.port && !record.serial.isEmpty {
+            TVDeviceDirectory.shared.forget(serial: record.serial)
+        }
+        let saved = ADBSettings.shared.load()
+        if saved.host == candidate.host && saved.port == candidate.port {
+            let next: ADBConfiguration
+            if let nextBot = registry.allAndroidTVBotIDs().first,
+               let endpoint = registry.androidTVEndpoint(forBot: nextBot) {
+                next = ADBConfiguration(enabled: true, host: endpoint.host, port: endpoint.port)
+            } else {
+                next = ADBConfiguration(enabled: false, host: "", port: 5555)
+            }
+            try? ADBSettings.shared.save(next)
+            enabled = next.enabled; host = next.host; port = String(next.port)
+        }
+        candidates.removeAll { $0.id == candidate.id }
+        connectionPhases[candidate.id] = nil
+    }
+
+    // MARK: - Manual add
+
+    private var manualAddSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(NativeText("IP:端口，例如 192.168.1.5:5555", "IP:port, e.g. 192.168.1.5:5555"), text: $manualAddress)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                        .submitLabel(.go)
+                        .onSubmit { if !busy { check() } }
+                } footer: {
+                    Text(NativeText("可直接粘贴。不写端口就用 5555，有的设备是 4555。",
+                                    "Paste it as is. Without a port, 5555 is used; some devices use 4555."))
+                }
+                if !status.isEmpty && (busy || failed) {
+                    Section {
+                        Text(status)
+                            .font(.footnote)
+                            .foregroundStyle(failed ? .red : .secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                Section {
+                    Button {
+                        check()
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if busy { ProgressView().padding(.trailing, 6) }
+                            Text(busy ? NativeText("正在连接…", "Connecting…") : NativeText("连接", "Connect"))
+                                .fontWeight(.semibold)
+                            Spacer()
+                        }
+                    }
+                    .disabled(busy || manualAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .navigationTitle(NativeText("输入 IP 添加", "Add by IP"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(NativeText("取消", "Cancel")) {
+                        if busy { Task { await ADBMCPServer.shared.cancel() } }
+                        showManualAdd = false
+                    }
                 }
             }
         }
+        .presentationDetents([.medium])
     }
 
     private var primaryCandidates: [TVCandidate] {
@@ -290,12 +405,6 @@ struct AndroidADBSettingsPage: View {
             ])
             #endif
         }
-    }
-
-    private func tvElapsedSeconds(_ duration: Duration) -> Int {
-        let components = duration.components
-        let roundedUp = components.seconds + (components.attoseconds > 0 ? 1 : 0)
-        return max(0, Int(roundedUp))
     }
 
     // MARK: - Connection
@@ -442,16 +551,28 @@ struct AndroidADBSettingsPage: View {
         return ADBConfiguration(enabled: forceEnabled || enabled, host: endpoint.host, port: endpoint.port)
     }
 
-    private func save() {
-        busy = true
-        Task {
-            defer { busy = false }
-            do { try await ADBMCPServer.shared.configure(configuration()); status = NativeText("已保存。", "Saved."); failed = false }
-            catch { status = error.localizedDescription; failed = true }
+    /// Reads the manual field into host/port. Accepts `IP`, `IP:port`, a full-width
+    /// colon, and pasted text around it such as `adb connect 192.168.1.5:5555`.
+    nonisolated static func parseManualAddress(_ raw: String) -> (host: String, port: String) {
+        let cleaned = raw.replacingOccurrences(of: "：", with: ":")
+        let token = cleaned
+            .split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == "，" })
+            .map(String.init)
+            .last(where: { $0.contains(".") || $0.contains(":") }) ?? cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = token
+        if let scheme = text.range(of: "://") { text = String(text[scheme.upperBound...]) }
+        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if let colon = text.lastIndex(of: ":"), text.firstIndex(of: ":") == colon {
+            return (String(text[..<colon]), String(text[text.index(after: colon)...]))
         }
+        return (text, "5555")
     }
 
     private func check() {
+        if showManualAdd {
+            let parsed = Self.parseManualAddress(manualAddress)
+            host = parsed.host; port = parsed.port
+        }
         // Stop any in-flight LAN scan so the manual test does not contend for sockets.
         if scanning {
             scanGeneration += 1
@@ -547,6 +668,7 @@ struct AndroidADBSettingsPage: View {
                 status = prefix
             }
             if autoDismiss {
+                showManualAdd = false
                 if let onConnectedToBot {
                     onConnectedToBot()
                 } else {

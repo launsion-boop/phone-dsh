@@ -1509,6 +1509,7 @@ enum PreviewScreen: String, Identifiable, CaseIterable {
     case settingsPermissions = "settings.permissions"
     case settingsPermissionsTab = "settings.permissions.tab"
     case settingsAbout = "settings.about"
+    case settingsADB = "settings.adb"
     case settingsRuntime = "settings.runtime"
     case filesPreviewText = "files.preview.text"
     case filesPreviewMarkdown = "files.preview.markdown"
@@ -1569,6 +1570,7 @@ enum PreviewScreen: String, Identifiable, CaseIterable {
         case .settingsPermissions: PhonePermissionsPage(preview: true)
         case .settingsPermissionsTab: SettingsPage(initialTab: .permissions)
         case .settingsAbout: SettingsAboutPage()
+        case .settingsADB: NavigationStack { AndroidADBSettingsPage() }
         case .settingsRuntime: RuntimeDetailsPage(model: ChatModel.shared)
         case .filesPreviewText:
             PreviewDebugRoute(path: "preview-fixtures/notes.txt",

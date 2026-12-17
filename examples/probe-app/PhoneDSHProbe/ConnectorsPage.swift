@@ -227,9 +227,9 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
                 ),
                 GuideStep(
                     number: 2,
-                    title: NativeText("扫描发现并确认授权", "Scan & tap Allow on the TV"),
-                    detail: NativeText("进入设置页会自动扫描局域网电视；点「连接」后请在电视屏幕上点「允许调试」。",
-                                       "Opening the page scans the LAN automatically. Tap Connect and accept the debugging prompt on your TV.")
+                    title: NativeText("点「连接」并在设备上允许", "Tap Connect, then Allow on the device"),
+                    detail: NativeText("打开页面会自动找附近的设备；点「连接」后，在设备屏幕上点「允许」。",
+                                       "The page finds nearby devices automatically. Tap Connect, then tap Allow on the device's screen.")
                 ),
             ]
         case .sshHost:
@@ -278,8 +278,8 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
             ]
         case .androidTV:
             return [
-                NativeText("若局域网未自动发现，可在页面下方「手动添加」直接输入电视 IP 和 5555 端口测试连接。",
-                           "If discovery misses your TV, enter its IP and port 5555 under Manual Setup."),
+                NativeText("列表里没有你的设备时，点「没找到？输入 IP 添加」，填设备 IP 和网络 ADB 端口（常见 5555 或 4555）。",
+                           "If your device isn't listed, tap \"Not listed? Add by IP\" and enter its IP and network ADB port (often 5555 or 4555)."),
             ]
         case .sshHost:
             return [
@@ -532,7 +532,13 @@ struct DevicesHubPage: View {
     var body: some View {
         devicesList
             .navigationDestination(item: $pushedDevice) { device in
-                DiscoverDeviceGuidePage(device: device, onCloseSheet: onCloseSheet)
+                if device == .androidTV {
+                    // One TV page everywhere: Discover opens the same list as
+                    // Settings and Bot, not a second device page.
+                    AndroidADBSettingsPage(onConnectedToBot: onCloseSheet)
+                } else {
+                    DiscoverDeviceGuidePage(device: device, onCloseSheet: onCloseSheet)
+                }
             }
             .navigationDestination(isPresented: $pushMetalioQRConnect) {
                 MetalioConnectPage(onConnectedToBot: onCloseSheet)
@@ -753,17 +759,40 @@ struct DevicesHubPage: View {
 
     private func nearbyCandidateRow(_ candidate: BotDiscoveredCandidateDevice) -> some View {
         let phase = discovery.connectStates[candidate.id] ?? .idle
+        let name = candidate.category == "tv"
+            ? DeviceDiscoveryCoordinator.friendlyAndroidName(candidate.name)
+            : candidate.name
+        let subtitle: (text: String, color: Color)? = {
+            switch phase {
+            case .connecting(let note): return (note, HomeSpec.textSecondary)
+            case .failed(let message): return (message, NativeParityTokens.error)
+            case .idle: return (NativeText("在附近", "Nearby"), HomeSpec.textSecondary)
+            case .connected: return nil
+            }
+        }()
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
-                Image(systemName: discoverCategoryIcon(candidate.category))
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                    .frame(width: 34, height: 34)
-                    .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Text(candidate.name)
-                    .font(.system(size: HomeSpec.bodySize, weight: .medium))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                    .lineLimit(1)
+                if let device = discoverDevice(forCategory: candidate.category) {
+                    DiscoverDeviceIcon(device: device, size: 34)
+                } else {
+                    Image(systemName: discoverCategoryIcon(candidate.category))
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .frame(width: 34, height: 34)
+                        .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .font(.system(size: HomeSpec.bodySize, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .lineLimit(1)
+                    if let subtitle {
+                        Text(subtitle.text)
+                            .font(.footnote)
+                            .foregroundStyle(subtitle.color)
+                            .lineLimit(2)
+                    }
+                }
                 Spacer(minLength: 8)
                 switch phase {
                 case .connected(let botID):
@@ -814,19 +843,18 @@ struct DevicesHubPage: View {
                     .accessibilityIdentifier("discover.nearby.connect.\(candidate.id)")
                 }
             }
-            if case .connecting(let note) = phase {
-                Text(note)
-                    .font(.system(size: 12))
-                    .foregroundStyle(HomeSpec.textSecondary)
-                    .padding(.leading, 46)
-            } else if case .failed(let message) = phase {
-                Text(message)
-                    .font(.system(size: 12))
-                    .foregroundStyle(NativeParityTokens.error)
-                    .padding(.leading, 46)
-            }
         }
         .padding(.vertical, 4)
+    }
+
+    /// Nearby rows use the same icon as the category rows under 「添加设备」.
+    private func discoverDevice(forCategory category: String) -> DiscoverDevice? {
+        switch category {
+        case "tv": return .androidTV
+        case "board": return .xiaozhiLink
+        case "metalio": return .metalioEInk
+        default: return nil
+        }
     }
 
     private func discoverCategoryIcon(_ category: String) -> String {
@@ -1693,7 +1721,7 @@ private struct DiscoverDeviceGuidePage: View {
             guard !metalioLanDiscovery.scanning else { return }
             metalioLanDiscovery.start(keepingResults: true)
         case .androidTV:
-            guard !tvScanning else { return }
+            guard !tvScanning, !discovery.isConnectingAny else { return }
             startInlineCategoryScan()
         case .xiaozhiLink:
             guard !bleStore.scanning, !xiaozhiConnecting, reconnectingUnitID == nil, connectingBLEID == nil else { return }

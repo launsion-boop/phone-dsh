@@ -144,7 +144,7 @@ final class DeviceDiscoveryWiring: BotDeviceDiscoveryHost, @unchecked Sendable {
         let engine = TVDiscoveryEngine(config: config)
         let found = await engine.scan(hosts: hosts)
         return found.compactMap { candidate -> BotDiscoveredCandidateDevice? in
-            let hasADBPort = candidate.evidence.contains(.port(5555))
+            let hasADBPort = DeviceDiscoveryCoordinator.hasADBPortEvidence(candidate)
             let hasADBBonjour = candidate.evidence.contains { evidence in
                 if case .bonjour(let type) = evidence {
                     return type.lowercased().contains("adb")
@@ -287,6 +287,11 @@ final class DeviceDiscoveryCoordinator {
     private(set) var connectedDevices: [BotDiscoveredConnectedDevice] = []
     private(set) var connectStates: [String: DeviceConnectPhase] = [:]
 
+    /// True while any candidate is mid-connect. Background rescans skip this
+    /// window: a 254-host × 9-port probe competing with the TV's own TCP
+    /// connect made that connect miss its 5 s window (21:25 log).
+    var isConnectingAny: Bool { connectStates.values.contains { $0.isBusy } }
+
     @ObservationIgnored private var discoverScanTask: Task<Void, Never>?
     @ObservationIgnored private var lanDiscovery = LANDeviceDiscovery()
     @ObservationIgnored private var connectTasks: [String: Task<Void, Never>] = [:]
@@ -396,8 +401,14 @@ final class DeviceDiscoveryCoordinator {
                 bonjourDuration: .milliseconds(min(tvBudget, 2_500))
             )
             let engine = TVDiscoveryEngine(config: config)
-            let remembered = Self.rememberedTVCandidates()
-            let found = await engine.scan(hosts: tvLocalSubnetHosts(), remembered: remembered)
+            let subnetHosts = tvLocalSubnetHosts()
+            // A TV remembered on another network (e.g. last week's 192.168.31.x)
+            // can never answer here; offering it only invites a 5 s timeout.
+            let localHosts = Set(subnetHosts)
+            let remembered = Self.rememberedTVCandidates().filter {
+                localHosts.isEmpty || localHosts.contains($0.host)
+            }
+            let found = await engine.scan(hosts: subnetHosts, remembered: remembered)
             for candidate in found {
                 let isLiveHit = candidate.evidence.contains { evidence in
                     switch evidence {
@@ -706,7 +717,10 @@ final class DeviceDiscoveryCoordinator {
             case .idle, .probing:
                 connectStates[candidate.id] = .connecting(NativeText("正在连接…", "Connecting…"))
             case .awaitingAuthorization:
-                connectStates[candidate.id] = .connecting(NativeText("请在电视上点允许…", "Tap Allow on TV…"))
+                // Say "device", not "TV": the scan can offer any Android with
+                // network ADB (a phone, a box), and the prompt is on THAT screen.
+                connectStates[candidate.id] = .connecting(NativeText(
+                    "请在设备屏幕上点「允许」…", "Tap Allow on the device's screen…"))
             case .connected(let model):
                 connectedModel = model
             case .failed(_, let message):
@@ -794,11 +808,28 @@ final class DeviceDiscoveryCoordinator {
         }
     }
 
-    private static func isLikelyTV(_ candidate: TVCandidate) -> Bool {
-        let hasADBPort = candidate.evidence.contains { evidence in
-            if case .port(let p) = evidence { return p == 5555 || p == 4555 }
+    /// ADB is not always on 5555: the candidate's own port (from `_adb._tcp`
+    /// Bonjour or the port it was last connected on) counts, as do the two
+    /// common defaults the scan dials.
+    /// The name shown for a discovered Android device. Wireless-debugging
+    /// Bonjour names (`adb-<serial>`) mean nothing to a person.
+    nonisolated static func friendlyAndroidName(_ raw: String) -> String {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty || name.lowercased().hasPrefix("adb-") {
+            return NativeText("Android 设备", "Android device")
+        }
+        return name
+    }
+
+    nonisolated static func hasADBPortEvidence(_ candidate: TVCandidate) -> Bool {
+        candidate.evidence.contains { evidence in
+            if case .port(let p) = evidence { return p == candidate.port || p == 5555 || p == 4555 }
             return false
         }
+    }
+
+    private static func isLikelyTV(_ candidate: TVCandidate) -> Bool {
+        let hasADBPort = hasADBPortEvidence(candidate)
         let hasADBBonjour = candidate.evidence.contains { evidence in
             if case .bonjour(let service) = evidence {
                 let lower = service.lowercased()

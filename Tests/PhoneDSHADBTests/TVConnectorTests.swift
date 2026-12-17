@@ -36,6 +36,20 @@ private final class TVScriptedConnectionChecker: TVConnectionChecking, @unchecke
     }
 }
 
+/// Slow checker: waits, optionally reports that the key was offered (the
+/// device's Allow prompt is up), waits again, then succeeds.
+private struct TVSlowHandshakeChecker: TVConnectionChecking {
+    let offersKey: Bool
+    let result: TVDeviceSummary
+
+    func summary(host: String, port: UInt16) async throws -> TVDeviceSummary {
+        try await Task.sleep(for: .milliseconds(150))
+        if offersKey { ADBHandshakeObserver.keyOffered?() }
+        try await Task.sleep(for: .milliseconds(1_900))
+        return result
+    }
+}
+
 /// Returns one fixed shell result, recording the command it was asked to run.
 private final class TVFixedShellExecutor: ADBCommandExecuting, @unchecked Sendable {
     private let result: ADBShellResult
@@ -99,6 +113,27 @@ final class TVConnectorTests: XCTestCase {
                        Array(repeating: "192.0.2.70:5555", count: 3))
     }
 
+    /// The 21:25 log: a just-woken TV missed two 5 s TCP connects and answered
+    /// the third in ~100 ms. The connector retries inside its reach window,
+    /// reports `.probing` (never "tap Allow") and ends connected.
+    func testUnreachableIsRetriedInsideTheReachWindowThenConnects() async throws {
+        let (directory, _, _) = try makeIsolatedDirectory()
+        let checker = TVScriptedConnectionChecker(
+            failures: [ADBFailure("ADB connection timed out", kind: .unreachable),
+                       ADBFailure("ADB connection timed out", kind: .unreachable)],
+            result: sampleSummary)
+        let connector = TVConnector(checker: checker, directory: directory,
+                                    authorizeTimeout: .seconds(10),
+                                    retryInterval: .milliseconds(20),
+                                    reachRetryWindow: .seconds(5))
+
+        let phases = await collectPhases(connector.connect(host: "192.0.2.72", port: 5555))
+
+        XCTAssertEqual(phases, [.probing, .probing, .probing, .connected(sampleSummary.model)])
+        XCTAssertEqual(checker.callCount, 3)
+        XCTAssertEqual(directory.records().count, 1)
+    }
+
     func testUnreachableEndsAttemptWithoutRetry() async throws {
         let (directory, _, _) = try makeIsolatedDirectory()
         let checker = TVScriptedConnectionChecker(
@@ -106,7 +141,8 @@ final class TVConnectorTests: XCTestCase {
             result: sampleSummary)
         let connector = TVConnector(checker: checker, directory: directory,
                                     authorizeTimeout: .seconds(10),
-                                    retryInterval: .milliseconds(20))
+                                    retryInterval: .milliseconds(20),
+                                    reachRetryWindow: .zero)
 
         let phases = await collectPhases(connector.connect(host: "192.0.2.71", port: 5555))
 
@@ -118,7 +154,7 @@ final class TVConnectorTests: XCTestCase {
         }
         XCTAssertEqual(kind, .unreachable)
         XCTAssertEqual(message, "no route to host")
-        XCTAssertEqual(checker.callCount, 1, "only unauthorized failures are retried")
+        XCTAssertEqual(checker.callCount, 1, "an exhausted reach window fails on the first miss")
         XCTAssertTrue(directory.records().isEmpty)
     }
 
@@ -202,6 +238,24 @@ final class TVConnectorTests: XCTestCase {
     // MARK: Helpers
 
     /// A per-test `UserDefaults` suite; nothing is written to `.standard`.
+    /// Device log 2026-12-17: a slow / still-connecting host must never be
+    /// labelled "tap Allow"; only an offered key (prompt on screen) may.
+    func testAllowPromptIsShownOnlyAfterTheKeyIsOffered() async throws {
+        let (directory, _, _) = try makeIsolatedDirectory()
+        func waits(offersKey: Bool) async -> Int {
+            let connector = TVConnector(checker: TVSlowHandshakeChecker(offersKey: offersKey, result: sampleSummary),
+                                        directory: directory, authorizeTimeout: .seconds(10),
+                                        retryInterval: .milliseconds(20))
+            let phases = await collectPhases(connector.connect(host: "192.0.2.71", port: 5555))
+            XCTAssertEqual(phases.last, .connected(sampleSummary.model))
+            return phases.filter { if case .awaitingAuthorization = $0 { return true }; return false }.count
+        }
+        let silent = await waits(offersKey: false)
+        XCTAssertEqual(silent, 0, "no Allow hint before the device shows its prompt")
+        let prompted = await waits(offersKey: true)
+        XCTAssertGreaterThan(prompted, 0, "the Allow hint appears once the key is offered")
+    }
+
     private func makeIsolatedDirectory() throws
         -> (directory: TVDeviceDirectory, defaults: UserDefaults, suite: String) {
         let suite = "phone-dsh.tv-connector-tests." + UUID().uuidString
