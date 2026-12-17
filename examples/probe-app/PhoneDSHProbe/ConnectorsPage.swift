@@ -532,7 +532,13 @@ struct DevicesHubPage: View {
     var body: some View {
         devicesList
             .navigationDestination(item: $pushedDevice) { device in
-                DiscoverDeviceGuidePage(device: device, onCloseSheet: onCloseSheet)
+                if device == .androidTV {
+                    // One TV page everywhere: Discover opens the same list as
+                    // Settings and Bot, not a second device page.
+                    AndroidADBSettingsPage(onConnectedToBot: onCloseSheet)
+                } else {
+                    DiscoverDeviceGuidePage(device: device, onCloseSheet: onCloseSheet)
+                }
             }
             .navigationDestination(isPresented: $pushMetalioQRConnect) {
                 MetalioConnectPage(onConnectedToBot: onCloseSheet)

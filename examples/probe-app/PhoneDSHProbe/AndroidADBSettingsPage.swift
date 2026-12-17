@@ -28,6 +28,7 @@ struct AndroidADBSettingsPage: View {
     @State private var showTVMotionController = false
 
     @State private var showManualAdd = false
+    @State private var pendingDelete: TVCandidate?
 
     var body: some View {
         List {
@@ -74,6 +75,21 @@ struct AndroidADBSettingsPage: View {
         }
         .refreshable { scan(trigger: "pull") }
         .sheet(isPresented: $showManualAdd) { manualAddSheet }
+        .alert(
+            NativeText("删除 \(pendingDelete.map(displayName) ?? "")？", "Delete \(pendingDelete.map(displayName) ?? "")?"),
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
+        ) {
+            Button(NativeText("取消", "Cancel"), role: .cancel) { pendingDelete = nil }
+            Button(NativeText("删除", "Delete"), role: .destructive) {
+                if let candidate = pendingDelete {
+                    pendingDelete = nil
+                    Task { await delete(candidate) }
+                }
+            }
+        } message: {
+            Text(NativeText("会断开这台设备，并删除它专属的 Bot。其他设备不受影响。",
+                            "This disconnects the device and deletes its dedicated Bot. Other devices are not affected."))
+        }
         .fullScreenCover(isPresented: $showTVMotionController) {
             TVMotionControllerView(initialHost: host, initialPort: Int(port))
         }
@@ -204,8 +220,48 @@ struct AndroidADBSettingsPage: View {
                     Label(NativeText("重新连接", "Reconnect"), systemImage: "arrow.clockwise")
                 }
                 .disabled(busy || connectingID != nil)
+                Button(role: .destructive) {
+                    pendingDelete = candidate
+                } label: {
+                    Label(NativeText("删除设备", "Delete device"), systemImage: "trash")
+                }
+                .disabled(busy || connectingID != nil)
             }
         }
+    }
+
+    private func boundBotID(_ candidate: TVCandidate) -> String? {
+        let registry = DeviceBotRegistry.shared
+        let deviceID = registry.androidTVDeviceID(host: candidate.host, port: candidate.port)
+        return registry.androidTVBotID(forDeviceID: deviceID)
+            ?? registry.androidTVBotID(forDeviceID: "\(candidate.host):\(candidate.port)")
+    }
+
+    /// Removes this device, its dedicated Bot and its remembered record; the
+    /// saved ADB target moves to another bound device or is cleared.
+    private func delete(_ candidate: TVCandidate) async {
+        let registry = DeviceBotRegistry.shared
+        if let botID = boundBotID(candidate) {
+            await registry.unbindAndDeleteBot(botID)
+        }
+        for record in TVDeviceDirectory.shared.records()
+        where record.host == candidate.host && record.port == candidate.port && !record.serial.isEmpty {
+            TVDeviceDirectory.shared.forget(serial: record.serial)
+        }
+        let saved = ADBSettings.shared.load()
+        if saved.host == candidate.host && saved.port == candidate.port {
+            let next: ADBConfiguration
+            if let nextBot = registry.allAndroidTVBotIDs().first,
+               let endpoint = registry.androidTVEndpoint(forBot: nextBot) {
+                next = ADBConfiguration(enabled: true, host: endpoint.host, port: endpoint.port)
+            } else {
+                next = ADBConfiguration(enabled: false, host: "", port: 5555)
+            }
+            try? ADBSettings.shared.save(next)
+            enabled = next.enabled; host = next.host; port = String(next.port)
+        }
+        candidates.removeAll { $0.id == candidate.id }
+        connectionPhases[candidate.id] = nil
     }
 
     // MARK: - Manual add
