@@ -811,6 +811,16 @@ final class DeviceDiscoveryCoordinator {
     /// ADB is not always on 5555: the candidate's own port (from `_adb._tcp`
     /// Bonjour or the port it was last connected on) counts, as do the two
     /// common defaults the scan dials.
+    /// The name shown for a discovered Android device. Wireless-debugging
+    /// Bonjour names (`adb-<serial>`) mean nothing to a person.
+    nonisolated static func friendlyAndroidName(_ raw: String) -> String {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty || name.lowercased().hasPrefix("adb-") {
+            return NativeText("Android 设备", "Android device")
+        }
+        return name
+    }
+
     nonisolated static func hasADBPortEvidence(_ candidate: TVCandidate) -> Bool {
         candidate.evidence.contains { evidence in
             if case .port(let p) = evidence { return p == candidate.port || p == 5555 || p == 4555 }

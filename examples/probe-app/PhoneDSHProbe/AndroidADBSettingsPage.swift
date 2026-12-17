@@ -29,6 +29,8 @@ struct AndroidADBSettingsPage: View {
 
     @State private var showManualAdd = false
     @State private var pendingDelete: TVCandidate?
+    /// The manual sheet's one field: `IP`, `IP:port`, or a pasted `adb connect IP:port`.
+    @State private var manualAddress = ""
 
     var body: some View {
         List {
@@ -64,6 +66,8 @@ struct AndroidADBSettingsPage: View {
             }
             Section {
                 Button {
+                    manualAddress = host.isEmpty ? "" : "\(host):\(port)"
+                    failed = false; status = ""
                     showManualAdd = true
                 } label: {
                     Text(NativeText("没找到？输入 IP 添加", "Not listed? Add by IP"))
@@ -158,11 +162,7 @@ struct AndroidADBSettingsPage: View {
 
     /// `adb-<serial>` is the raw `_adb._tcp` service name; say what it is.
     private func displayName(_ candidate: TVCandidate) -> String {
-        let name = candidate.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty || name.lowercased().hasPrefix("adb-") {
-            return NativeText("Android 设备", "Android device")
-        }
-        return name
+        DeviceDiscoveryCoordinator.friendlyAndroidName(candidate.displayName)
     }
 
     @ViewBuilder
@@ -270,12 +270,13 @@ struct AndroidADBSettingsPage: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(NativeText("IP 地址", "IP address"), text: $host)
+                    TextField(NativeText("IP:端口，例如 192.168.1.5:5555", "IP:port, e.g. 192.168.1.5:5555"), text: $manualAddress)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    TextField(NativeText("端口（常见 5555 / 4555）", "Port (often 5555 / 4555)"), text: $port)
-                        .keyboardType(.numberPad)
+                        .submitLabel(.go)
+                        .onSubmit { if !busy { check() } }
                 } footer: {
-                    Text(NativeText("也可以直接粘贴「IP:端口」。", "You can paste “IP:port” directly."))
+                    Text(NativeText("可直接粘贴。不写端口就用 5555，有的设备是 4555。",
+                                    "Paste it as is. Without a port, 5555 is used; some devices use 4555."))
                 }
                 if !status.isEmpty && (busy || failed) {
                     Section {
@@ -297,7 +298,7 @@ struct AndroidADBSettingsPage: View {
                             Spacer()
                         }
                     }
-                    .disabled(busy || host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(busy || manualAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .navigationTitle(NativeText("输入 IP 添加", "Add by IP"))
@@ -550,7 +551,28 @@ struct AndroidADBSettingsPage: View {
         return ADBConfiguration(enabled: forceEnabled || enabled, host: endpoint.host, port: endpoint.port)
     }
 
+    /// Reads the manual field into host/port. Accepts `IP`, `IP:port`, a full-width
+    /// colon, and pasted text around it such as `adb connect 192.168.1.5:5555`.
+    nonisolated static func parseManualAddress(_ raw: String) -> (host: String, port: String) {
+        let cleaned = raw.replacingOccurrences(of: "：", with: ":")
+        let token = cleaned
+            .split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == "，" })
+            .map(String.init)
+            .last(where: { $0.contains(".") || $0.contains(":") }) ?? cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = token
+        if let scheme = text.range(of: "://") { text = String(text[scheme.upperBound...]) }
+        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if let colon = text.lastIndex(of: ":"), text.firstIndex(of: ":") == colon {
+            return (String(text[..<colon]), String(text[text.index(after: colon)...]))
+        }
+        return (text, "5555")
+    }
+
     private func check() {
+        if showManualAdd {
+            let parsed = Self.parseManualAddress(manualAddress)
+            host = parsed.host; port = parsed.port
+        }
         // Stop any in-flight LAN scan so the manual test does not contend for sockets.
         if scanning {
             scanGeneration += 1

@@ -759,17 +759,40 @@ struct DevicesHubPage: View {
 
     private func nearbyCandidateRow(_ candidate: BotDiscoveredCandidateDevice) -> some View {
         let phase = discovery.connectStates[candidate.id] ?? .idle
+        let name = candidate.category == "tv"
+            ? DeviceDiscoveryCoordinator.friendlyAndroidName(candidate.name)
+            : candidate.name
+        let subtitle: (text: String, color: Color)? = {
+            switch phase {
+            case .connecting(let note): return (note, HomeSpec.textSecondary)
+            case .failed(let message): return (message, NativeParityTokens.error)
+            case .idle: return (NativeText("在附近", "Nearby"), HomeSpec.textSecondary)
+            case .connected: return nil
+            }
+        }()
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
-                Image(systemName: discoverCategoryIcon(candidate.category))
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                    .frame(width: 34, height: 34)
-                    .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Text(candidate.name)
-                    .font(.system(size: HomeSpec.bodySize, weight: .medium))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                    .lineLimit(1)
+                if let device = discoverDevice(forCategory: candidate.category) {
+                    DiscoverDeviceIcon(device: device, size: 34)
+                } else {
+                    Image(systemName: discoverCategoryIcon(candidate.category))
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .frame(width: 34, height: 34)
+                        .background(HomeSpec.userBubble, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .font(.system(size: HomeSpec.bodySize, weight: .medium))
+                        .foregroundStyle(HomeSpec.textPrimary)
+                        .lineLimit(1)
+                    if let subtitle {
+                        Text(subtitle.text)
+                            .font(.footnote)
+                            .foregroundStyle(subtitle.color)
+                            .lineLimit(2)
+                    }
+                }
                 Spacer(minLength: 8)
                 switch phase {
                 case .connected(let botID):
@@ -820,19 +843,18 @@ struct DevicesHubPage: View {
                     .accessibilityIdentifier("discover.nearby.connect.\(candidate.id)")
                 }
             }
-            if case .connecting(let note) = phase {
-                Text(note)
-                    .font(.system(size: 12))
-                    .foregroundStyle(HomeSpec.textSecondary)
-                    .padding(.leading, 46)
-            } else if case .failed(let message) = phase {
-                Text(message)
-                    .font(.system(size: 12))
-                    .foregroundStyle(NativeParityTokens.error)
-                    .padding(.leading, 46)
-            }
         }
         .padding(.vertical, 4)
+    }
+
+    /// Nearby rows use the same icon as the category rows under 「添加设备」.
+    private func discoverDevice(forCategory category: String) -> DiscoverDevice? {
+        switch category {
+        case "tv": return .androidTV
+        case "board": return .xiaozhiLink
+        case "metalio": return .metalioEInk
+        default: return nil
+        }
     }
 
     private func discoverCategoryIcon(_ category: String) -> String {
