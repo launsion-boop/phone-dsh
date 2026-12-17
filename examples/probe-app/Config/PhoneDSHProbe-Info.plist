@@ -28,7 +28,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>DSH Bot</string>
+	<string>XiaoZhi Bot</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -36,7 +36,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>DSH Bot</string>
+	<string>XiaoZhi Bot</string>
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
@@ -73,10 +73,14 @@
 	     iOS 26 (PhoneDSH Background). iOS requires the concrete
 	     identifier family in BGTaskSchedulerPermittedIdentifiers; the runtime
 	     prefix is `<bundle id>.continued-processing.drain.`.
+	     `.continued-processing.turn.` is the foreground-submitted window that
+	     keeps a running turn going with lock-screen / Dynamic Island progress
+	     (ContinuedTurnWindow.swift, PC-20261215-ios-continued-turn-window).
 	     NOT_VERIFIED on a device: entitlement/scheduling behaviour. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).continued-processing.drain.*</string>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).continued-processing.turn.*</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).engine-launch.processing</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).engine-launch.refresh</string>
 	</array>
@@ -122,7 +126,7 @@
 	<key>NSFocusStatusUsageDescription</key>
 	<string>仅在你查询时读取系统 FocusStatus 的专注状态。</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>DSH Bot 仅在你请求时读取你已授权的健康数据，例如步数和运动记录。</string>
+	<string>XiaoZhi Bot 仅在你请求时读取你已授权的健康数据，例如步数和运动记录。</string>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>通过 MusicKit 播放你明确选择的音乐目录项目。</string>
 	<key>NSSupportsLiveActivities</key>

@@ -718,12 +718,16 @@ final class ChatModel {
     /// which the engine reported as gone (host/v1 §10 per-session FIFO).
     private var outboxHolds = OutboxActivationHolds()
     /// True between the background park and the foreground resume (D14).
-    private(set) var parked = false
+    private(set) var parked = false {
+        didSet { if parked != oldValue { syncContinuedTurn() } }
+    }
     /// True while the app is in the background and the silent audio session
     /// keeps the host (and, if WebKit cooperates, the Worker) running.
     private(set) var keepingAlive = false
 
-    private var host: PhoneDSHHost?
+    private var host: PhoneDSHHost? {
+        didSet { if (host == nil) != (oldValue == nil) { syncContinuedTurn() } }
+    }
     private var botLaunch: BotRuntimeComposition.Launch?
     /// The one Bot runtime preparation in flight (see `prepareBotRuntime`).
     private var botPrepareTask: Task<Bool, Never>?
@@ -749,6 +753,16 @@ final class ChatModel {
     /// Harness events handled so far; the background heartbeat logs the delta
     /// so the status log shows whether the Worker made progress while hidden.
     private var eventsHandled = 0
+    /// iOS 26 continued-processing window held while a turn runs
+    /// (`ContinuedTurnWindow`; typed `AnyObject` for the iOS 17 deployment
+    /// target). Submitted only from the foreground.
+    private var continuedTurnBox: AnyObject?
+    /// `eventsHandled` at the previous window tick (its progress signal).
+    private var continuedTurnEventMark = 0
+    /// The window was refused or expired during this stretch of turns; no new
+    /// submission until every turn has ended, so one refusal is not retried
+    /// on every state change.
+    private var continuedTurnSuppressed = false
     /// Keeps the process alive while the host drains and parks after the
     /// app left the foreground (the drain window is up to `drainDeadline`).
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
@@ -829,7 +843,7 @@ final class ChatModel {
     var executionEligible: Bool {
         ChatDeliveryPreparation.executionEligible(
             foreground: UIApplication.shared.applicationState != .background,
-            keepingAlive: keepingAlive, residentAudio: SilentAudioKeepAlive.shared.isActive,
+            keepingAlive: keepingAlive || continuedTurnRunning, residentAudio: SilentAudioKeepAlive.shared.isActive,
             leaseRemainingMs: activeWakeLease?.remainingMs(),
             leaseThresholdMs: engineLeaseThresholdMs)
     }
@@ -3611,6 +3625,10 @@ final class ChatModel {
     /// A running turn with background keep-alive holds a silent playback
     /// session and leaves the host running. An idle host still parks.
     func scenePhaseChanged(_ phase: ScenePhase) async {
+        if phase == .active {
+            continuedTurnSuppressed = false
+            syncContinuedTurn()
+        }
         // Leaving the foreground is the last guaranteed main-actor window
         // before iOS may suspend or kill a streaming WebContent. Apply the
         // pending deltas and hand the current draft to the off-main writer now;
@@ -3670,6 +3688,10 @@ final class ChatModel {
                 return
             }
             guard !parked, !keepingAlive else { return }
+            if continuedTurnRunning {
+                appendStatus("App in background: the continued-processing task keeps the turn running (progress on the lock screen / Dynamic Island)")
+                return
+            }
             beginBackgroundTask()
             // A running turn is kept alive (the user's task continues), and so are
             // any Bot's running turn, a routine due inside the keep-alive window,
@@ -4437,6 +4459,99 @@ final class ChatModel {
     /// host in the middle of a long task.
     private func syncIdleTimer() {
         UIApplication.shared.isIdleTimerDisabled = (turnRunning || botTurnsRunning) && host != nil
+        syncContinuedTurn()
+    }
+
+    private var continuedTurnRunning: Bool {
+        guard #available(iOS 26.0, *) else { return false }
+        return (continuedTurnBox as? ContinuedTurnWindow)?.isRunning ?? false
+    }
+
+    /// Standby residency (PC-20261215-ios-continued-turn-window r2): while
+    /// the engine is up, one continued-processing task keeps the process
+    /// resident so work that arrives in the background (Bot routines,
+    /// deliveries, remote tasks) still runs. It is opened from the foreground
+    /// (iOS refuses a background submission), survives turn boundaries, and
+    /// ends only when the engine stops/parks, iOS expires it, or the user
+    /// stops it from the system UI. After an expiry the next foreground
+    /// return opens a new one. The silent-audio keep-alive stays the fallback.
+    private func syncContinuedTurn() {
+        guard #available(iOS 26.0, *) else { return }
+        let window = continuedTurnBox as? ContinuedTurnWindow
+        guard host != nil, !parked else {
+            window?.finish(success: true)
+            return
+        }
+        guard window == nil, !continuedTurnSuppressed,
+              UIApplication.shared.applicationState == .active else { return }
+        let started = Date()
+        let startEvents = eventsHandled
+        continuedTurnEventMark = eventsHandled
+        let (opened, error) = ContinuedTurnWindow.begin(
+            title: Self.continuedTurnTitle(busy: turnRunning || botTurnsRunning),
+            subtitle: NativeText("已开始", "Started"),
+            probe: { [weak self] in
+                guard let self else {
+                    return ContinuedTurnLiveness(working: false, advanced: false, title: "", subtitle: "")
+                }
+                let now = self.eventsHandled
+                let advanced = now != self.continuedTurnEventMark || self.hostState == "running"
+                self.continuedTurnEventMark = now
+                let minutes = Int(Date().timeIntervalSince(started) / 60)
+                let busy = self.turnRunning || self.botTurnsRunning
+                return ContinuedTurnLiveness(
+                    working: self.host != nil && !self.parked,
+                    advanced: advanced,
+                    title: Self.continuedTurnTitle(busy: busy),
+                    subtitle: Self.continuedTurnSubtitle(busy: busy, minutes: minutes, events: now - startEvents))
+            },
+            onLaunched: { [weak self] in
+                self?.appendStatus("Continued-processing task launched; progress shows on the lock screen / Dynamic Island once the app leaves the foreground")
+            },
+            onExpired: { [weak self] in self?.continuedTurnEnded(expired: true) },
+            onFinished: { [weak self] in self?.continuedTurnEnded(expired: false) })
+        guard let opened else {
+            continuedTurnSuppressed = true
+            appendStatus("Continued-processing task refused (\(error ?? "unknown")); the audio keep-alive remains the fallback")
+            return
+        }
+        continuedTurnBox = opened
+        appendStatus("Continued-processing standby task submitted (keeps the engine resident in the background)")
+    }
+
+    /// System UI copy for the continued-processing task (i18n README §9:
+    /// iOS copy goes through `NativeText`; the brand name is the same in both).
+    private static func continuedTurnTitle(busy: Bool) -> String {
+        busy ? NativeText("XiaoZhi Bot 正在执行任务", "XiaoZhi Bot is working on a task")
+             : NativeText("XiaoZhi Bot 后台待命中", "XiaoZhi Bot is standing by")
+    }
+
+    private static func continuedTurnSubtitle(busy: Bool, minutes: Int, events: Int) -> String {
+        // The system "Stop" button next to this text ends the task and the
+        // engine with it; it cannot be hidden, so the copy warns against it.
+        NativeText("上滑收起，小智保持运行",
+                   "Swipe up to collapse, XiaoZhi keeps running")
+    }
+
+    /// The window closed. In the background nothing else holds the process
+    /// unless the audio keep-alive took over, so park the host the same way an
+    /// ordinary background entry does (a running turn is drained/cancelled).
+    private func continuedTurnEnded(expired: Bool) {
+        continuedTurnBox = nil
+        if expired {
+            // No new submission until the user brings the app back.
+            continuedTurnSuppressed = UIApplication.shared.applicationState != .active
+            appendStatus("Continued-processing task ended by iOS (stopped by the user or progress stalled)")
+        }
+        guard UIApplication.shared.applicationState == .background,
+              !keepingAlive, !parked, let host else { return }
+        Task { @MainActor [weak self] in
+            guard let self, !self.keepingAlive, !self.parked else { return }
+            self.appendStatus(expired
+                ? "Continued-processing task expired in the background; parking the host"
+                : "Continued-processing task released in the background; parking the host")
+            await self.parkHost(host)
+        }
     }
 
     private func observeHost(_ host: PhoneDSHHost) {
@@ -4450,6 +4565,7 @@ final class ChatModel {
                 switch event {
                 case .stateChanged(_, let to):
                     self.hostState = "\(to)"
+                    self.syncContinuedTurn()
                     if to == .failed {
                         self.hostDidFail(host)
                     }

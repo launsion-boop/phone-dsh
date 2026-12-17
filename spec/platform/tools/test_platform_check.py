@@ -176,7 +176,7 @@ class PlatformCheckTest(unittest.TestCase):
     def test_not_applicable_without_justification_class_is_rejected(self) -> None:
         entries = self._entries()
         for entry in entries:
-            if entry["id"] == "platform.fgs-turn-notification":
+            if entry["id"] == "platform.keystore-downgrade-chain":
                 del entry["justification_class"]
         self._write_entries(entries)
         self._expect_failure("justification_class")
