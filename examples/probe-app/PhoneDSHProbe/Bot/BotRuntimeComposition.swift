@@ -2439,6 +2439,11 @@ extension BotRuntimeComposition: BotTeamHost {
         let busy = await unit.remote.isMainTurnBusy()
         let decision = BotTeamDeliveryPolicy.decide(
             delivery: request.delivery, targetBusy: busy)
+        // The target's history shows what it was sent, with who sent it.
+        await recordIncomingAgentMessage(
+            botID: request.target.id, from: request.sender, text: request.message,
+            title: request.title, threadID: request.threadId,
+            requestID: request.requestId, delivery: request.delivery, hop: request.hop)
         switch decision {
         case .openVisibleTurn:
             agentCommTracker.setActive(
@@ -2507,6 +2512,18 @@ extension BotRuntimeComposition: BotTeamHost {
                 for: request.botID)
         }
         let enqueued = try await unit.wakeInbox.enqueue(request.item)
+        // A queued hand-off is a new message for this Bot: show it in its
+        // history now. Replies and notifications are not.
+        if request.handOff != nil, !enqueued.duplicate,
+           let fromID = request.item.fromAgentId, !fromID.isEmpty {
+            await recordIncomingAgentMessage(
+                botID: request.botID,
+                from: BotAgentRef(id: fromID, name: request.item.fromAgentName, kind: "agent"),
+                text: request.item.text, title: request.item.title,
+                threadID: request.item.threadId ?? request.item.id,
+                requestID: request.item.requestId ?? request.item.id,
+                delivery: "queued", hop: request.handOff?.depth)
+        }
         // The explicit reply to a `now` hand-off wakes the sender once,
         // best-effort. A duplicate enqueue never wakes, and a busy sender
         // simply folds the durable item into its next turn.
@@ -2610,6 +2627,27 @@ extension BotRuntimeComposition: BotTeamHost {
                 bumpUnread: BotUnreadRules.shouldIncrement(
                     recipient: recipient, selectedBotID: selected),
                 at: botProductionNowMilliseconds())
+        }
+    }
+
+    /// The target-side `incoming` row (`BotTeamAgentCommRecord`, as the team
+    /// host contract allows). One row per request: a replay of the same
+    /// request id is not shown twice.
+    private func recordIncomingAgentMessage(
+        botID: String, from sender: BotAgentRef, text: String, title: String?,
+        threadID: String, requestID: String, delivery: String, hop: Int?
+    ) async {
+        let rowID = "agent-incoming-\(requestID)"
+        guard !agentCommTracker.existingRowIDs(for: botID).contains(rowID),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let record = BotTeamAgentCommRecord(
+            rowID: rowID, botID: botID, direction: .incoming, role: "user", text: text,
+            fromAgent: sender, threadID: threadID, requestID: requestID,
+            delivery: delivery, title: title, hop: hop)
+        do {
+            try await recordAgentComm(record)
+        } catch {
+            print("[BotRuntimeComposition] incoming agent row failed for \(botID): \(error)")
         }
     }
 
@@ -2805,5 +2843,134 @@ struct BotRecordPhoneAdapter: PhoneRecordQuerying {
         return PhoneRecordCommandResult(stdout: output.stdout,
                                         stderr: output.stderr,
                                         exitCode: output.exitCode)
+    }
+}
+
+// MARK: - Xiaozhi access
+
+/// What the Xiaozhi access tools read about one Bot in a single pass over the
+/// event log (`docs/protocol-changes/PC-20261213-xiaozhi-mcp-access.md`).
+struct BotXiaozhiApproval {
+    var id: String
+    var digest: String?
+    var alwaysScope: String?
+    /// Short "action detail" text.
+    var text: String
+}
+
+struct BotXiaozhiSnapshot {
+    var busy: Bool
+    /// Approvals still waiting, oldest first.
+    var pendingApprovals: [BotXiaozhiApproval]
+    var lastReply: String?
+    var lastReplyAt: Int64?
+}
+
+extension BotRuntimeComposition {
+    /// The native directory that mirrors the Bot's VFS root.
+    func xiaozhiWorkspaceDirectory(for botID: String) -> URL {
+        workspaceRoot
+            .appendingPathComponent("materialized/workspace/.dshbot/agents", isDirectory: true)
+            .appendingPathComponent(BotWorkspaceLayout.safePathComponent(botID), isDirectory: true)
+    }
+
+    /// Busy state for every listed Bot plus, when `detailFor` is set, that
+    /// Bot's approvals and last reply. A Bot without a started unit is idle.
+    func xiaozhiSnapshots(_ botIDs: [String], detailFor: String? = nil) async -> [String: BotXiaozhiSnapshot] {
+        let wanted = Set(botIDs)
+        var requested: [String: [BotXiaozhiApproval]] = [:]
+        var decided = Set<String>()
+        var lastReply: [String: (text: String, at: Int64)] = [:]
+        let now = botProductionNowMilliseconds()
+        for event in (try? await BotProductionEventReader.all(domain: domain)) ?? [] {
+            guard let botID = event.principal.botId, wanted.contains(botID) else { continue }
+            switch event.type {
+            case "approval.requested":
+                guard let id = event.data["approvalID"]?.stringValue else { continue }
+                if let expires = event.data["expiresAt"]?.intValue, expires > 0, Int64(expires) < now {
+                    continue
+                }
+                let text = [event.data["action"]?.stringValue, event.data["detail"]?.stringValue]
+                    .compactMap { $0?.isEmpty == false ? $0 : nil }
+                    .joined(separator: " ")
+                if !(requested[botID] ?? []).contains(where: { $0.id == id }) {
+                    requested[botID, default: []].append(BotXiaozhiApproval(
+                        id: id, digest: event.data["digest"]?.stringValue,
+                        alwaysScope: event.data["alwaysScope"]?.stringValue,
+                        text: text.isEmpty ? "一项操作" : text))
+                }
+            case "approval.decided":
+                if let id = event.data["approvalID"]?.stringValue { decided.insert(id) }
+            case "conversation.assistant_message" where botID == detailFor:
+                if let text = event.data["text"]?.stringValue, !text.isEmpty {
+                    lastReply[botID] = (text, event.time)
+                }
+            default:
+                break
+            }
+        }
+        var result: [String: BotXiaozhiSnapshot] = [:]
+        for botID in botIDs {
+            var busy = false
+            if let unit = units[botID], unit.started {
+                busy = await unit.remote.isMainTurnBusy()
+            }
+            let approvals = (requested[botID] ?? []).filter { !decided.contains($0.id) }
+            result[botID] = BotXiaozhiSnapshot(
+                busy: busy, pendingApprovals: approvals,
+                lastReply: lastReply[botID]?.text, lastReplyAt: lastReply[botID]?.at)
+        }
+        return result
+    }
+
+    /// Answers the Bot's `index`-th waiting approval (1 = oldest) through the
+    /// Bot's own chat driver, the same path the user's tap takes. Returns the
+    /// approval's text.
+    func xiaozhiAnswerApproval(botID: String, index: Int,
+                               decision: BotUIApprovalDecision) async throws -> String {
+        let approvals = await xiaozhiSnapshots([botID])[botID]?.pendingApprovals ?? []
+        guard index >= 1, index <= approvals.count else {
+            throw XiaozhiWorkspaceError("没有找到这项等待确认的操作，可能已经处理过了。")
+        }
+        let approval = approvals[index - 1]
+        guard let digest = approval.digest, !digest.isEmpty else {
+            throw XiaozhiWorkspaceError("这项确认只能在手机上处理。")
+        }
+        let effective = BotApprovalOffer.effectiveDecision(decision.rawValue,
+                                                           alwaysScope: approval.alwaysScope)
+        let resolved = BotUIApprovalDecision(rawValue: effective) ?? decision
+        let unit = try await ensureUnit(for: botID, reason: "xiaozhi-approval")
+        let driver = await unit.rows.chatDriver()
+        let result = await driver.perform(.approval(
+            nonce: UUID().uuidString, botID: botID, approvalID: approval.id,
+            decision: resolved, digest: digest))
+        switch result {
+        case .accepted, .duplicate:
+            return approval.text
+        case .stale(let reason), .rejected(let reason):
+            throw XiaozhiWorkspaceError("没能处理这项确认：\(reason)")
+        }
+    }
+
+    /// One device scan for Xiaozhi, capped at the tool's default timeout so the
+    /// voice turn gets its answer in time.
+    func xiaozhiScanDevices(categories: [BotDeviceDiscoveryCategory],
+                            query: String?) async throws -> BotDeviceDiscoverySnapshot {
+        let host = deviceDiscoveryHost ?? DeviceDiscoveryWiring(profileStore: profileStore)
+        return try await host.discover(request: BotDeviceDiscoveryRequest(
+            query: query,
+            categories: categories.isEmpty ? BotDeviceDiscoveryCategory.allCases : categories,
+            timeoutMilliseconds: BotDeviceDiscoveryRequest.defaultTimeoutMilliseconds))
+    }
+
+    /// Sends Xiaozhi's task exactly as the user typing it into the Bot's chat:
+    /// the same chat action through the Bot's own chat driver, so permissions,
+    /// queueing behind a busy turn, the durable outbox and the history row are
+    /// the user's. Only the nonce is marked (`xiaozhi-…`), which is how the
+    /// history captions the bubble 「来自 小智」.
+    func xiaozhiSendAsUser(botID: String, text: String, nonce: String) async throws -> BotUIActionResult {
+        let unit = try await ensureUnit(for: botID, reason: "xiaozhi-chat")
+        let driver = await unit.rows.chatDriver()
+        return await driver.perform(.chat(nonce: nonce, botID: botID, text: text, attachments: nil))
     }
 }

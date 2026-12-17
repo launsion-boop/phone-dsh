@@ -18,6 +18,17 @@ struct BotAgentCommPresentation: Equatable {
 }
 
 enum BotAgentCommRendering {
+    /// A message another agent sent this Bot (`incoming`): who sent it, for
+    /// the caption under the message bubble. `nil` for every other
+    /// agent-comm row.
+    static func incomingSender(for row: BotUIRow) -> String? {
+        let comm = row.body["agentComm"]?.object
+        let direction = comm?["direction"]?.string ?? row.body["direction"]?.string
+        guard direction == "incoming" else { return nil }
+        let name = comm?["fromAgentName"]?.string ?? row.body["fromAgent"]?.object?["name"]?.string
+        return (name?.isEmpty == false ? name : nil) ?? "队友"
+    }
+
     static func presentation(for row: BotUIRow) -> BotAgentCommPresentation? {
         let comm = row.body["agentComm"]?.object
         let fromAgent = row.body["fromAgent"]?.object
