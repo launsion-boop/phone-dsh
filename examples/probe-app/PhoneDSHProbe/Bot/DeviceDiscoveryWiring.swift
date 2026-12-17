@@ -144,7 +144,7 @@ final class DeviceDiscoveryWiring: BotDeviceDiscoveryHost, @unchecked Sendable {
         let engine = TVDiscoveryEngine(config: config)
         let found = await engine.scan(hosts: hosts)
         return found.compactMap { candidate -> BotDiscoveredCandidateDevice? in
-            let hasADBPort = candidate.evidence.contains(.port(5555))
+            let hasADBPort = DeviceDiscoveryCoordinator.hasADBPortEvidence(candidate)
             let hasADBBonjour = candidate.evidence.contains { evidence in
                 if case .bonjour(let type) = evidence {
                     return type.lowercased().contains("adb")
@@ -718,7 +718,7 @@ final class DeviceDiscoveryCoordinator {
                 connectStates[candidate.id] = .connecting(NativeText("正在连接…", "Connecting…"))
             case .awaitingAuthorization:
                 // Say "device", not "TV": the scan can offer any Android with
-                // ADB on 5555 (a phone, a box), and the prompt is on THAT screen.
+                // network ADB (a phone, a box), and the prompt is on THAT screen.
                 connectStates[candidate.id] = .connecting(NativeText(
                     "请在设备屏幕上点「允许」…", "Tap Allow on the device's screen…"))
             case .connected(let model):
@@ -808,11 +808,18 @@ final class DeviceDiscoveryCoordinator {
         }
     }
 
-    private static func isLikelyTV(_ candidate: TVCandidate) -> Bool {
-        let hasADBPort = candidate.evidence.contains { evidence in
-            if case .port(let p) = evidence { return p == 5555 || p == 4555 }
+    /// ADB is not always on 5555: the candidate's own port (from `_adb._tcp`
+    /// Bonjour or the port it was last connected on) counts, as do the two
+    /// common defaults the scan dials.
+    nonisolated static func hasADBPortEvidence(_ candidate: TVCandidate) -> Bool {
+        candidate.evidence.contains { evidence in
+            if case .port(let p) = evidence { return p == candidate.port || p == 5555 || p == 4555 }
             return false
         }
+    }
+
+    private static func isLikelyTV(_ candidate: TVCandidate) -> Bool {
+        let hasADBPort = hasADBPortEvidence(candidate)
         let hasADBBonjour = candidate.evidence.contains { evidence in
             if case .bonjour(let service) = evidence {
                 let lower = service.lowercased()

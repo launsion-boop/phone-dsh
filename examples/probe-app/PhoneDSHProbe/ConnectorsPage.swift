@@ -278,8 +278,8 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
             ]
         case .androidTV:
             return [
-                NativeText("若局域网未自动发现，可在页面下方「手动添加」直接输入电视 IP 和 5555 端口测试连接。",
-                           "If discovery misses your TV, enter its IP and port 5555 under Manual Setup."),
+                NativeText("若局域网未自动发现，可在页面下方「手动添加」输入设备 IP 和网络 ADB 端口（常见 5555 或 4555）测试连接。",
+                           "If discovery misses your device, enter its IP and network ADB port (often 5555 or 4555) under Manual Setup."),
             ]
         case .sshHost:
             return [
