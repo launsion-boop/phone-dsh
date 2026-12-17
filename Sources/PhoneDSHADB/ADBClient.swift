@@ -14,6 +14,15 @@ public struct ADBEndpoint: Codable, Equatable, Sendable {
     }
 }
 
+/// In-process observer for the one handshake moment the UI cares about: this
+/// client has offered its public key, so Android is now showing its "Allow USB
+/// debugging?" prompt and the socket waits for the user. Bound as a task-local
+/// by ``TVConnector`` so "tap Allow" is never shown for a host that has not
+/// even accepted the TCP connection.
+enum ADBHandshakeObserver {
+    @TaskLocal static var keyOffered: (@Sendable () -> Void)?
+}
+
 public protocol ADBCommandExecuting: Sendable {
     func transfer(endpoint: ADBEndpoint, command: String, input: FileHandle?, output: FileHandle?, byteLimit: Int, timeout: TimeInterval) async throws -> ADBShellResult
     func shell(endpoint: ADBEndpoint, command: String, timeout: TimeInterval, outputLimit: Int) async throws -> ADBShellResult
@@ -212,6 +221,7 @@ public struct ADBClient: ADBCommandExecuting, Sendable {
             let data = authStep == 0 ? try identity.sign(packet.payload) : try identity.publicKey()
             try await transport.write(ADBPacket(command: ADBPacket.auth, arg0: authStep == 0 ? 2 : 3, payload: data).encoded)
             authStep += 1
+            if authStep == 2 { ADBHandshakeObserver.keyOffered?() }
         }
         try Task.checkCancellation()
         try await transport.write(ADBPacket(command: ADBPacket.open, arg0: 1,

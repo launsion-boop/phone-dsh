@@ -243,15 +243,17 @@ public actor TVConnector {
                 return
             }
             let remainingSeconds = Self.seconds(of: remaining)
-            // Keep ONE TCP connection open while the TV shows its "Allow USB
+            // Keep ONE TCP connection open while the device shows its "Allow USB
             // debugging?" dialog (adbd holds the socket open until the user
             // accepts, and tearing down the socket every 4 s cancels the prompt).
-            // A lightweight ticker surfaces `.awaitingAuthorization` once the
-            // handshake pauses waiting on the user, without closing the socket.
+            // The ticker starts only once the client has really offered its key,
+            // i.e. the prompt is on screen. A host that is still connecting (TCP
+            // timeout 5 s) or unreachable keeps showing `.probing`.
+            let (keyOffered, keyOfferedSignal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
             let ticker = Task {
-                let initialDelay = min(Duration.milliseconds(1500), max(.milliseconds(200), remaining / 2))
+                var signals = keyOffered.makeAsyncIterator()
+                guard await signals.next() != nil else { return }
                 do {
-                    try await Task.sleep(for: initialDelay)
                     while !Task.isCancelled {
                         let waited = clock.now - started
                         guard waited < authorizeTimeout else { return }
@@ -260,9 +262,12 @@ public actor TVConnector {
                     }
                 } catch {}
             }
+            defer { keyOfferedSignal.finish() }
             do {
-                let summary = try await checker.summary(host: endpoint.host, port: endpoint.port,
-                                                        timeout: remainingSeconds)
+                let summary = try await ADBHandshakeObserver.$keyOffered.withValue({ keyOfferedSignal.yield(()) }) {
+                    try await checker.summary(host: endpoint.host, port: endpoint.port,
+                                              timeout: remainingSeconds)
+                }
                 ticker.cancel()
                 guard !Task.isCancelled else {
                     finishCancelled()

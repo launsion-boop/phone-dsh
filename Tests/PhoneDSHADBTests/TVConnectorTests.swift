@@ -36,6 +36,20 @@ private final class TVScriptedConnectionChecker: TVConnectionChecking, @unchecke
     }
 }
 
+/// Slow checker: waits, optionally reports that the key was offered (the
+/// device's Allow prompt is up), waits again, then succeeds.
+private struct TVSlowHandshakeChecker: TVConnectionChecking {
+    let offersKey: Bool
+    let result: TVDeviceSummary
+
+    func summary(host: String, port: UInt16) async throws -> TVDeviceSummary {
+        try await Task.sleep(for: .milliseconds(150))
+        if offersKey { ADBHandshakeObserver.keyOffered?() }
+        try await Task.sleep(for: .milliseconds(1_900))
+        return result
+    }
+}
+
 /// Returns one fixed shell result, recording the command it was asked to run.
 private final class TVFixedShellExecutor: ADBCommandExecuting, @unchecked Sendable {
     private let result: ADBShellResult
@@ -224,6 +238,24 @@ final class TVConnectorTests: XCTestCase {
     // MARK: Helpers
 
     /// A per-test `UserDefaults` suite; nothing is written to `.standard`.
+    /// Device log 2026-12-17: a slow / still-connecting host must never be
+    /// labelled "tap Allow"; only an offered key (prompt on screen) may.
+    func testAllowPromptIsShownOnlyAfterTheKeyIsOffered() async throws {
+        let (directory, _, _) = try makeIsolatedDirectory()
+        func waits(offersKey: Bool) async -> Int {
+            let connector = TVConnector(checker: TVSlowHandshakeChecker(offersKey: offersKey, result: sampleSummary),
+                                        directory: directory, authorizeTimeout: .seconds(10),
+                                        retryInterval: .milliseconds(20))
+            let phases = await collectPhases(connector.connect(host: "192.0.2.71", port: 5555))
+            XCTAssertEqual(phases.last, .connected(sampleSummary.model))
+            return phases.filter { if case .awaitingAuthorization = $0 { return true }; return false }.count
+        }
+        let silent = await waits(offersKey: false)
+        XCTAssertEqual(silent, 0, "no Allow hint before the device shows its prompt")
+        let prompted = await waits(offersKey: true)
+        XCTAssertGreaterThan(prompted, 0, "the Allow hint appears once the key is offered")
+    }
+
     private func makeIsolatedDirectory() throws
         -> (directory: TVDeviceDirectory, defaults: UserDefaults, suite: String) {
         let suite = "phone-dsh.tv-connector-tests." + UUID().uuidString
