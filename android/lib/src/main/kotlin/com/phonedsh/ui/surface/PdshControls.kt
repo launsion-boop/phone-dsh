@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import com.phonedsh.ui.ds.PdshIconButtonFrame
 import com.phonedsh.ui.theme.LocalUiTokens
 
 /**
@@ -83,18 +84,13 @@ public fun PdshIconButton(
     contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .then(if (size != null) Modifier.size(size) else Modifier)
-            .clip(shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .then(
-                if (contentDescription != null) {
-                    Modifier.semantics { this.contentDescription = contentDescription }
-                } else {
-                    Modifier
-                },
-            ),
+    PdshIconButtonFrame(
+        onClick = onClick,
+        modifier = modifier,
+        size = size,
+        shape = shape,
+        enabled = enabled,
+        contentDescription = contentDescription,
         contentAlignment = contentAlignment,
         content = content,
     )

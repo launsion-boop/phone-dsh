@@ -94,4 +94,11 @@ public object BotChatCopy {
 
     /** `BotCardSettledLine` suffix; the model owns the values. */
     public const val SETTLEMENT_DETAIL_SEPARATOR: String = " · "
+
+    /** PC-20261215-bot-message-actions: long-press 「分享」/「重新生成」 and the jump button. */
+    public const val MESSAGE_SHARE: String = "分享"
+    public const val MESSAGE_REGENERATE: String = "重新生成"
+    public const val SCROLL_LATEST: String = "回到最新"
+    public const val SCROLL_LATEST_EN: String = "Jump to latest"
+    public const val MESSAGE_REGENERATE_EN: String = "Regenerate"
 }

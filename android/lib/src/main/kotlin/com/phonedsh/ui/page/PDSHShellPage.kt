@@ -29,6 +29,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,12 +53,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -159,7 +161,7 @@ internal fun PDSHShellPage(
                 // `ios-shell.png` separates the last row from the footnote with a
                 // third inset hairline.
                 ShellHairline()
-                ShellFootnote(text = UiStrings.SHELL_READ_ONLY, tag = UiPageTags.SHELL_READ_ONLY)
+                ShellFootnote(text = pdshLocalize(UiStrings.SHELL_READ_ONLY), tag = UiPageTags.SHELL_READ_ONLY)
             }
 
             if (state.isEmpty) {
@@ -213,7 +215,7 @@ private fun ShellTopBar(title: String, onBack: () -> Unit) {
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .clickable(role = Role.Button, onClick = onBack)
-                .semantics { contentDescription = UiStrings.BACK }
+                .localizedDescription(UiStrings.BACK)
                 .padding(tokens.spacing.iconText),
         )
         BasicText(
@@ -453,7 +455,7 @@ private fun ShellUnavailableCard() {
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.jsonChevronGap),
         ) {
             BasicText(
-                text = UiStrings.SHELL_EMPTY,
+                text = pdshLocalize(UiStrings.SHELL_EMPTY),
                 // iOS draws this inside `ContentUnavailableView`, whose title is
                 // ~20 pt (ios-shell.png ink 19.7) — not a 17 pt headline.
                 style = type.pageTitle.copy(
@@ -464,7 +466,7 @@ private fun ShellUnavailableCard() {
                 modifier = Modifier.fillMaxWidth(),
             )
             BasicText(
-                text = UiStrings.SHELL_EMPTY_HINT,
+                text = pdshLocalize(UiStrings.SHELL_EMPTY_HINT),
                 // `ios-shell.png`: the description ink is 14.7 pt high and wraps
                 // to two lines — `.subheadline` = 15 pt, not the 17 pt body and
                 // not the 13 pt footnote. Its measured line 1 is 17 CJK cells
@@ -525,7 +527,7 @@ private fun ShellRunSection(
                 horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
             ) {
                 BasicText(
-                    text = UiStrings.SHELL_COMMAND,
+                    text = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_bridge_command_field),
                     style = type.body.copy(color = tokens.colors.textPrimary),
                     modifier = Modifier.weight(1f),
                 )
@@ -552,7 +554,7 @@ private fun ShellRunSection(
         if (state.needsApp) {
             // `:43`–`:46`: phone/ctx need the app itself.
             ShellHairline()
-            ShellFootnote(text = UiStrings.SHELL_NEEDS_APP, tag = UiPageTags.SHELL_NEEDS_APP)
+            ShellFootnote(text = pdshLocalize(UiStrings.SHELL_NEEDS_APP), tag = UiPageTags.SHELL_NEEDS_APP)
         }
         ShellHairline()
         ShellField(

@@ -35,6 +35,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +46,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
@@ -483,7 +484,7 @@ private fun WebSurfaceChrome(
                     )
                 }
                 item(key = "websurface.failure.hint") {
-                    WebSurfaceNoteRow(text = UiStrings.WEB_SURFACE_FAILED_HINT)
+                    WebSurfaceNoteRow(text = pdshLocalize(UiStrings.WEB_SURFACE_FAILED_HINT))
                 }
             }
 
@@ -615,7 +616,7 @@ private fun WebSurfacePanel(state: WebSurfaceScreenState) {
             style = type.secondary.copy(color = tokens.colors.secondary),
         )
         BasicText(
-            text = UiStrings.WEB_SURFACE_SURFACE_LABEL,
+            text = pdshLocalize(UiStrings.WEB_SURFACE_SURFACE_LABEL),
             style = type.caption.copy(color = tokens.colors.tertiary),
         )
     }

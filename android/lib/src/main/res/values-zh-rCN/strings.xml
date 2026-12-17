@@ -100,7 +100,7 @@
     <string name="pdsh_pc_fingerprint_footer">本机指纹用于核对这台手机；扫码或手动码本身就是配对确认，电脑不会再要求输入指纹。</string>
 
     <!-- Settings & Me Tab -->
-    <string name="pdsh_brand_name">DSH Bot</string>
+    <string name="pdsh_brand_name">XiaoZhi Bot</string>
     <string name="pdsh_settings_title">设置</string>
     <string name="pdsh_settings_setup_required">需要设置</string>
     <string name="pdsh_settings_model_setup_required">待配置模型服务</string>
@@ -112,7 +112,7 @@
     <string name="pdsh_settings_system">跟随系统</string>
     <string name="pdsh_settings_appearance_light">浅色</string>
     <string name="pdsh_settings_appearance_dark">深色</string>
-    <string name="pdsh_settings_about_app">关于 DSH Bot</string>
+    <string name="pdsh_settings_about_app">关于 XiaoZhi Bot</string>
     <string name="pdsh_settings_version">版本</string>
     <string name="pdsh_settings_build">构建</string>
     <string name="pdsh_settings_licenses">开源许可</string>

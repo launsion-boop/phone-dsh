@@ -51,6 +51,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.clickable
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,7 +63,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -385,7 +386,7 @@ public fun ChatPreferencesPage(
                             modifier = Modifier.testTag(UiPageTags.CHAT_PREFERENCES_ROW_PREFIX + "appearance"),
                         )
                         SettingsFootnoteRow(
-                            text = UiStrings.CHAT_PREFERENCES_FOOTER_APPEARANCE,
+                            text = pdshLocalize(UiStrings.CHAT_PREFERENCES_FOOTER_APPEARANCE),
                             dividerBelow = false,
                         )
                     }
@@ -429,7 +430,7 @@ public fun ChatPreferencesPage(
                             modifier = Modifier.testTag(UiPageTags.CHAT_PREFERENCES_STEPPER_PREFIX + "code"),
                         )
                         SettingsFootnoteRow(
-                            text = UiStrings.CHAT_PREFERENCES_FOOTER_FONT,
+                            text = pdshLocalize(UiStrings.CHAT_PREFERENCES_FOOTER_FONT),
                             dividerBelow = false,
                         )
                     }
@@ -465,7 +466,7 @@ public fun ChatPreferencesPage(
                             ),
                         )
                         SettingsFootnoteRow(
-                            text = UiStrings.CHAT_PREFERENCES_FOOTER_COLLAPSE,
+                            text = pdshLocalize(UiStrings.CHAT_PREFERENCES_FOOTER_COLLAPSE),
                             dividerBelow = false,
                         )
                     }
@@ -511,7 +512,7 @@ public fun ChatPreferencesPage(
                 item(key = "read-only") {
                     SettingsGroupCard {
                         SettingsFootnoteRow(
-                            text = UiStrings.HOST_READ_ONLY_HINT,
+                            text = pdshLocalize(UiStrings.HOST_READ_ONLY_HINT),
                             dividerBelow = false,
                         )
                     }

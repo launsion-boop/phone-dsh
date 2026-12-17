@@ -72,8 +72,10 @@
 // baseline's `PageSection` uses. Nothing here re-types a dp, an sp or a colour.
 package com.phonedsh.ui.page
 
-import com.phonedsh.ui.bot.state.BotNextStepsMetrics
 import androidx.compose.foundation.background
+import com.phonedsh.lib.R
+import com.phonedsh.ui.i18n.resolve
+import com.phonedsh.ui.i18n.PdshText
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -93,8 +95,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
@@ -111,13 +112,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.bot.state.BotNextStepsMetrics
 import com.phonedsh.ui.i18n.pdshIsEnglish
 import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.theme.LocalUiTokens
-import com.phonedsh.ui.theme.materialDialogColors
 import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.UiTokens
 import com.phonedsh.ui.theme.generated.UiTokenNames
+import com.phonedsh.ui.theme.materialDialogColors
 import java.util.Locale
 import kotlin.math.max
 
@@ -571,7 +575,8 @@ public data class PhoneCapabilityRowState(
     public val showsLimitedPhotos: Boolean,
 ) {
     /** The a11y label of this row's switch (never the row's own title). */
-    public val toggleDescription: String get() = "启用${capability.title}"
+    public val toggleDescription: PdshText
+        get() = PdshText.Res(R.string.pdsh_phone_permission_toggle_a11y, listOf(PdshText.Legacy(capability.title)))
 }
 
 /** One group section: caption plus its rows. */
@@ -902,19 +907,18 @@ private fun PhonePermissionsBody(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .testTag(UiPageTags.PHONE_PERMISSIONS_LIST)
-            .padding(horizontal = tokens.geometry.pageOuterMarginH),
+            .testTag(UiPageTags.PHONE_PERMISSIONS_LIST),
         // unverified geometry: `spec/ui/v1/tokens.json` declares no page-level card
         // gap, so the approval card's outer vertical margin carries the gap between
         // this page's cards (and the list's own top/bottom inset).
         verticalArrangement = Arrangement.spacedBy(tokens.geometry.cardOuterMarginV),
         contentPadding = PaddingValues(vertical = tokens.geometry.cardOuterMarginV),
     ) {
+        // iOS `.homeGroupedList()`: each section is the settings label over a filled
+        // grouped card, the same look as 更多设置 (was bare rows on the page fill).
         state.groups.forEach { group ->
-            item(key = "group-${group.id}") {
-                SessionSectionLabel(group.title)
-            }
             item(key = "card-${group.id}") {
+                SettingsSectionLabel(group.title)
                 CapabilityGroupCard(
                     rows = group.rows,
                     onTapCapability = onTapCapability,
@@ -926,22 +930,16 @@ private fun PhonePermissionsBody(
         }
         // PhonePermissionsPage.swift `permissionList`: capability groups, then the
         // DSH standing approvals, the next-steps usage, and last the audit.
-        item(key = "dsh-approvals-header") {
-            SessionSectionLabel(UiStrings.PHONE_PERMISSIONS_DSH_APPROVALS_SECTION)
-        }
         item(key = "dsh-approvals") {
+            SettingsSectionLabel(UiStrings.PHONE_PERMISSIONS_DSH_APPROVALS_SECTION)
             DshApprovalsCard(state.dshApprovals, onClear = onClearDshApprovals)
         }
-        item(key = "next-steps-header") {
-            SessionSectionLabel(UiStrings.PHONE_PERMISSIONS_NEXT_STEPS_SECTION)
-        }
         item(key = "next-steps") {
+            SettingsSectionLabel(UiStrings.PHONE_PERMISSIONS_NEXT_STEPS_SECTION)
             NextStepsUsageCard(state.nextStepsUsage, onClear = onClearNextStepsUsage)
         }
-        item(key = "audit-header") {
-            SessionSectionLabel(UiStrings.PHONE_PERMISSIONS_AUDIT_SECTION)
-        }
         item(key = "audit") {
+            SettingsSectionLabel(UiStrings.PHONE_PERMISSIONS_AUDIT_SECTION)
             AuditCard(state.audit)
         }
     }
@@ -957,10 +955,11 @@ private fun CapabilityGroupCard(
     onManagePhotos: () -> Unit,
 ) {
     val tokens = LocalUiTokens.current
+    SettingsGroupCard {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(tokens.spacing.cardInset),
+            .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.cardInset),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
     ) {
         rows.forEachIndexed { index, row ->
@@ -980,6 +979,7 @@ private fun CapabilityGroupCard(
                 onManagePhotos = onManagePhotos,
             )
         }
+    }
     }
 }
 
@@ -1111,6 +1111,7 @@ private fun CapabilitySwitch(
     row: PhoneCapabilityRowState,
     onToggleCapability: (PhoneCapability, Boolean) -> Unit,
 ) {
+    val toggleDescription = row.toggleDescription.resolve()
     Box {
         Switch(
             checked = row.enabled,
@@ -1120,7 +1121,7 @@ private fun CapabilitySwitch(
                 !row.requesting,
             modifier = Modifier
                 .testTag(UiPageTags.PHONE_PERMISSIONS_TOGGLE_PREFIX + row.capability.id)
-                .semantics { contentDescription = row.toggleDescription },
+                .semantics { contentDescription = toggleDescription },
         )
     }
 }
@@ -1130,16 +1131,11 @@ private fun CapabilitySwitch(
 private fun AuditCard(audit: List<PhoneCapabilityAuditRowState>?) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    SettingsGroupCard(modifier = Modifier.testTag(UiPageTags.PHONE_PERMISSIONS_AUDIT)) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag(UiPageTags.PHONE_PERMISSIONS_AUDIT)
-            .border(
-                width = tokens.stroke.hairline,
-                color = tokens.colors.border,
-                shape = RoundedCornerShape(tokens.radius.card),
-            )
-            .padding(tokens.spacing.cardInset),
+            .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.cardInset),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
     ) {
         when {
@@ -1157,6 +1153,7 @@ private fun AuditCard(audit: List<PhoneCapabilityAuditRowState>?) {
 
             else -> audit.forEach { record -> AuditRow(record) }
         }
+    }
     }
 }
 
@@ -1279,19 +1276,15 @@ private fun NextStepsUsageCard(usage: BotNextStepsMetrics.Snapshot?, onClear: ()
 @Composable
 private fun PermissionsInfoCard(tag: String, content: @Composable () -> Unit) {
     val tokens = LocalUiTokens.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(tag)
-            .border(
-                width = tokens.stroke.hairline,
-                color = tokens.colors.border,
-                shape = RoundedCornerShape(tokens.radius.card),
-            )
-            .padding(tokens.spacing.cardInset),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
-    ) {
-        content()
+    SettingsGroupCard(modifier = Modifier.testTag(tag)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.cardInset),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
+        ) {
+            content()
+        }
     }
 }
 
@@ -1342,7 +1335,7 @@ private fun ConfirmationDialog(
         onDismissRequest = onCancel,
         title = {
             BasicText(
-                text = UiStrings.PHONE_PERMISSIONS_CONFIRM_TITLE,
+                text = pdshLocalize(UiStrings.PHONE_PERMISSIONS_CONFIRM_TITLE),
                 style = type.headline.copy(color = tokens.colors.primary),
             )
         },
@@ -1386,7 +1379,7 @@ private fun DisableNoticeDialog(
         onDismissRequest = onDismiss,
         title = {
             BasicText(
-                text = UiStrings.PHONE_PERMISSIONS_DISABLE_TITLE,
+                text = pdshLocalize(UiStrings.PHONE_PERMISSIONS_DISABLE_TITLE),
                 style = type.headline.copy(color = tokens.colors.primary),
             )
         },
@@ -1476,7 +1469,6 @@ internal object PhonePermissionsPageTokens {
         UiTokenNames.SPACING_ICON_TEXT,
         UiTokenNames.SPACING_BADGE_INSET_V,
         UiTokenNames.SPACING_CARD_INSET,
-        UiTokenNames.RADIUS_CARD,
         UiTokenNames.STROKE_HAIRLINE,
         UiTokenNames.GEOMETRY_PAGE_OUTER_MARGIN_H,
         UiTokenNames.GEOMETRY_PAGE_ROW_MIN_HEIGHT,

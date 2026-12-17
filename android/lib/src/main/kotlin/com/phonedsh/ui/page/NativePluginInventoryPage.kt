@@ -27,6 +27,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +53,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -315,7 +317,7 @@ private fun PluginInventoryBody(
         when {
             state.loading -> item(key = "loading") {
                 BasicText(
-                    text = UiStrings.PLUGIN_INVENTORY_LOADING,
+                    text = pdshLocalize(UiStrings.PLUGIN_INVENTORY_LOADING),
                     style = type.caption.copy(color = tokens.colors.tertiary),
                     modifier = Modifier
                         .testTag(UiPageTags.PLUGIN_INVENTORY_LOADING)
@@ -325,7 +327,7 @@ private fun PluginInventoryBody(
 
             state.empty -> item(key = "empty") {
                 BasicText(
-                    text = UiStrings.PLUGIN_INVENTORY_EMPTY,
+                    text = pdshLocalize(UiStrings.PLUGIN_INVENTORY_EMPTY),
                     style = type.caption.copy(color = tokens.colors.secondary),
                     modifier = Modifier
                         .testTag(UiPageTags.PLUGIN_INVENTORY_EMPTY)
@@ -335,7 +337,7 @@ private fun PluginInventoryBody(
 
             state.rows == null -> item(key = "unread") {
                 BasicText(
-                    text = UiStrings.PLUGIN_INVENTORY_UNREAD,
+                    text = pdshLocalize(UiStrings.PLUGIN_INVENTORY_UNREAD),
                     style = type.caption.copy(color = tokens.colors.tertiary),
                     modifier = Modifier
                         .testTag(UiPageTags.PLUGIN_INVENTORY_UNREAD)
@@ -405,12 +407,12 @@ private fun PluginSearchField(query: String, onQueryChange: (String) -> Unit) {
             .background(tokens.colors.selector)
             .padding(horizontal = tokens.spacing.cardInset)
             .testTag(UiPageTags.PLUGIN_INVENTORY_SEARCH)
-            .semantics { contentDescription = UiStrings.PLUGIN_INVENTORY_SEARCH },
+            .localizedDescription(UiStrings.PLUGIN_INVENTORY_SEARCH),
         decorationBox = { inner ->
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (query.isEmpty()) {
                     BasicText(
-                        text = UiStrings.PLUGIN_INVENTORY_SEARCH,
+                        text = pdshLocalize(UiStrings.PLUGIN_INVENTORY_SEARCH),
                         style = type.body.copy(color = tokens.colors.tertiary),
                     )
                 }

@@ -26,6 +26,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +44,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -732,7 +734,7 @@ private fun MemoryLevelRow(
                     .size(tokens.geometry.statusDotDiameter)
                     .testTag(UiPageTags.MEMORY_RUNNING)
                     .background(tokens.colors.accent, CircleShape)
-                    .semantics { contentDescription = UiStrings.MEMORY_RUNNING_LABEL },
+                    .localizedDescription(UiStrings.MEMORY_RUNNING_LABEL),
             )
         }
     }
@@ -781,7 +783,7 @@ private fun MemoryCancelAction(enabled: Boolean, onCancel: () -> Unit) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     BasicText(
-        text = UiStrings.MEMORY_CANCEL,
+        text = pdshLocalize(UiStrings.MEMORY_CANCEL),
         style = type.body.copy(
             color = if (enabled) tokens.colors.danger else tokens.colors.tertiary,
         ),

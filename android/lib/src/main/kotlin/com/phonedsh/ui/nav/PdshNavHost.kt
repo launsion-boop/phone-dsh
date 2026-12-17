@@ -18,6 +18,7 @@
 package com.phonedsh.ui.nav
 
 import androidx.compose.animation.AnimatedContent
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -37,7 +38,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -888,6 +889,10 @@ public fun PdshNavHost(
                         onConfigureModelProvider = { onNavigate(PdshRoute.ModelProvider) },
                         onDismissModelProviderPrompt = model::dismissModelProviderPrompt,
                         onOpenSettings = { onNavigate(PdshRoute.MeTab) },
+                        onQuickPrompt = { prompt -> model.send(prompt) },
+                        showDeviceWelcomeCard = true,
+                        isDeviceBot = discoverBoundUnits.any { it.botId == snapshot.context.botID },
+                        boundDeviceCount = discoverBoundUnits.size,
                     )
                 }
             }
@@ -1805,7 +1810,7 @@ private fun ChatRoute(
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
             ) {
                 BasicText(
-                    text = UiStrings.PREVIEW_UNAVAILABLE,
+                    text = pdshLocalize(UiStrings.PREVIEW_UNAVAILABLE),
                     style = type.subheadline.copy(color = tokens.colors.textPrimary),
                 )
                 BasicText(
@@ -1817,7 +1822,7 @@ private fun ChatRoute(
                     style = type.caption.copy(color = tokens.colors.textTertiary),
                 )
                 BasicText(
-                    text = UiStrings.FILES_PREVIEW_DONE,
+                    text = pdshLocalize(UiStrings.FILES_PREVIEW_DONE),
                     style = type.secondary.copy(color = tokens.colors.accent),
                     modifier = Modifier.clickable { unavailableResource = null },
                 )
@@ -2264,6 +2269,11 @@ public fun PdshRecessedMePanel(
     connectedComputerValue: String? = null,
     currentWorkspaceIsBot: Boolean? = null,
     onSelectWorkspaceMode: ((HomeTab) -> Unit)? = null,
+    /** 会议录音与纪要 and Agent 浏览器: null leaves the row disabled (no host wiring). */
+    onOpenMeetingRecording: (() -> Unit)? = null,
+    meetingRecordingSummary: String? = null,
+    onOpenBuiltInBrowser: (() -> Unit)? = null,
+    builtInBrowserSummary: String? = null,
 ) {
     val settings = facts.settings
     SettingsPage(
@@ -2307,6 +2317,10 @@ public fun PdshRecessedMePanel(
         onSelectWorkspaceMode = onSelectWorkspaceMode,
         onSelectDefaultPermission = { tier -> onSettingsWrite(SettingsWrite.DefaultPermissionTier(tier)) },
         onToggleDeveloperTools = onToggleDeveloperTools,
+        onOpenMeetingRecording = onOpenMeetingRecording,
+        meetingRecordingSummary = meetingRecordingSummary,
+        onOpenBuiltInBrowser = onOpenBuiltInBrowser,
+        builtInBrowserSummary = builtInBrowserSummary,
         onBack = onClose,
     )
 }

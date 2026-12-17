@@ -23,6 +23,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import com.phonedsh.ui.i18n.pdshString
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -215,7 +217,7 @@ public fun AboutPage(
     onOpenDeveloper: (() -> Unit)? = null,
 ) {
     SettingsSubPageFrame(
-        title = com.phonedsh.ui.i18n.pdshText("关于 DSH Bot", "About DSH Bot"),
+        title = com.phonedsh.ui.i18n.pdshText("关于 XiaoZhi Bot", "About XiaoZhi Bot"),
         backGlyph = PAGE_BACK_GLYPH,
         showSheetHandle = false,
         onBack = onBack,
@@ -259,7 +261,7 @@ public fun AboutPage(
                                 .testTag("pdsh.about.brand-logo"),
                         )
                         BasicText(
-                            text = "DSH Bot",
+                            text = "XiaoZhi Bot",
                             style = type.pageTitle.copy(
                                 fontSize = HomeMetrics.NAV_TITLE_SIZE_PT.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -267,7 +269,7 @@ public fun AboutPage(
                             ),
                         )
                         BasicText(
-                            text = "运行在手机上的 DeepSeek Harness",
+                            text = pdshString(R.string.pdsh_about_tagline),
                             style = type.secondary.copy(
                                 fontSize = HomeMetrics.NAV_SUBTITLE_SIZE_PT.sp,
                                 color = tokens.colors.textPlaceholder,
@@ -332,7 +334,7 @@ public fun AboutPage(
                             // A SwiftUI Section footer sits on the list background,
                             // below the white rows card, rather than inside it.
                             if (section.id == AboutScreenState.VERSION_SECTION_ID) {
-                                SettingsFootnoteRow(text = UiStrings.ABOUT_LOCAL_NOTE)
+                                SettingsFootnoteRow(text = pdshLocalize(UiStrings.ABOUT_LOCAL_NOTE))
                             }
                         }
                     }

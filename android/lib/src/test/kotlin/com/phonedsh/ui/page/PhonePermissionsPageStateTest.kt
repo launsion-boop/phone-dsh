@@ -15,6 +15,8 @@
 package com.phonedsh.ui.page
 
 import org.junit.Assert.assertEquals
+import com.phonedsh.lib.R
+import com.phonedsh.ui.i18n.PdshText
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -276,6 +278,9 @@ class PhonePermissionsPageStateTest {
     @Test
     fun `the toggle keeps its own name, not the row title`() {
         val camera = row(state(), PhoneCapability.CAMERA)
-        assertEquals("启用相机", camera.toggleDescription)
+        assertEquals(
+            PdshText.Res(R.string.pdsh_phone_permission_toggle_a11y, listOf(PdshText.Legacy("相机"))),
+            camera.toggleDescription,
+        )
     }
 }

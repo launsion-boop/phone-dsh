@@ -11,12 +11,13 @@
 package com.phonedsh.ui.surface
 
 import androidx.compose.foundation.clickable
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,7 +130,7 @@ public fun FailLoudBanner(
         ) {
             if (onRetry != null) {
                 BasicText(
-                    text = UiStrings.RETRY,
+                    text = pdshLocalize(UiStrings.RETRY),
                     style = type.caption.copy(color = labelInk),
                     modifier = Modifier
                         .clickable(role = Role.Button, onClick = onRetry)
@@ -139,7 +140,7 @@ public fun FailLoudBanner(
             }
             if (onDismiss != null) {
                 BasicText(
-                    text = UiStrings.DISMISS,
+                    text = pdshLocalize(UiStrings.DISMISS),
                     style = type.caption.copy(color = tokens.colors.secondary),
                     modifier = Modifier
                         .clickable(role = Role.Button, onClick = onDismiss)

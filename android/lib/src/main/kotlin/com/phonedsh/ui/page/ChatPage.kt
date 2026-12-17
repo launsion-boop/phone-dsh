@@ -41,6 +41,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,12 +78,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -646,7 +647,7 @@ private fun RenameSessionOverlay(
                 .clip(dialogShape)
                 .background(tokens.colors.surface, dialogShape)
                 .border(tokens.stroke.hairline, tokens.colors.borderLight, dialogShape)
-                .semantics { contentDescription = UiStrings.RENAME_DIALOG_TITLE }
+                .localizedDescription(UiStrings.RENAME_DIALOG_TITLE)
                 .padding(tokens.geometry.cardPadding),
             verticalArrangement = Arrangement.spacedBy(tokens.geometry.bannerGap),
         ) {
@@ -1098,7 +1099,7 @@ private fun TopFailureBanner(
         )
         if (onRetry != null) {
             BasicText(
-                text = UiStrings.RETRY,
+                text = pdshLocalize(UiStrings.RETRY),
                 style = type.caption.copy(fontSize = ChatMetrics.FAILURE_TEXT_SIZE_PT.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = tokens.colors.accent),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onRetry)
@@ -1108,7 +1109,7 @@ private fun TopFailureBanner(
         }
         if (onRestart != null) {
             BasicText(
-                text = UiStrings.ENGINE_RESTART,
+                text = pdshLocalize(UiStrings.ENGINE_RESTART),
                 style = type.caption.copy(fontSize = ChatMetrics.FAILURE_TEXT_SIZE_PT.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = tokens.colors.accent),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onRestart)
@@ -1119,7 +1120,7 @@ private fun TopFailureBanner(
         Box(
             modifier = Modifier
                 .clickable(role = Role.Button, onClick = onDismiss)
-                .semantics { contentDescription = UiStrings.CLOSE_HINT }
+                .localizedDescription(UiStrings.CLOSE_HINT)
                 .testTag(UiTags.BANNER_DISMISS)
                 .padding(tokens.spacing.iconText),
             contentAlignment = Alignment.Center,
@@ -1278,7 +1279,7 @@ private fun PermissionRequestCard(
                 .background(if (approve != null && !busy) tokens.colors.accent else tokens.colors.selector, primaryShape)
                 .clickable(enabled = approve != null && !busy, role = Role.Button) { approve?.invoke(request) }
                 .testTag(UiTags.APPROVAL_PRIMARY)
-                .semantics { contentDescription = UiStrings.ALLOW_ONCE },
+                .localizedDescription(UiStrings.ALLOW_ONCE),
             contentAlignment = Alignment.Center,
         ) {
             BasicText(UiStrings.ALLOW_ONCE, style = type.pageTitle.copy(color = if (approve != null && !busy) tokens.colors.onAccent else tokens.colors.tertiary))
@@ -1292,7 +1293,7 @@ private fun PermissionRequestCard(
                     .clip(secondaryShape)
                     .clickable(enabled = !busy, role = Role.Button) { always(request) }
                     .testTag(UiTags.APPROVAL_ALWAYS)
-                    .semantics { contentDescription = UiStrings.ALLOW_ALWAYS },
+                    .localizedDescription(UiStrings.ALLOW_ALWAYS),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(UiStrings.ALLOW_ALWAYS, style = type.subheadline.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = if (!busy) tokens.colors.accent else tokens.colors.tertiary))
@@ -1303,7 +1304,7 @@ private fun PermissionRequestCard(
                 .clip(secondaryShape)
                 .clickable(enabled = deny != null && !busy, role = Role.Button) { deny?.invoke(request) }
                 .testTag(UiTags.APPROVAL_SECONDARY)
-                .semantics { contentDescription = UiStrings.DENY },
+                .localizedDescription(UiStrings.DENY),
             contentAlignment = Alignment.Center,
         ) {
             BasicText(UiStrings.DENY, style = type.subheadline.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, color = if (deny != null && !busy) tokens.colors.secondary else tokens.colors.tertiary))
@@ -1353,7 +1354,7 @@ private fun QuestionCard(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(tokens.geometry.bannerGap)) {
                 BasicText(
-                    text = UiStrings.QUESTION_CARD_TITLE,
+                    text = pdshLocalize(UiStrings.QUESTION_CARD_TITLE),
                     style = type.subheadline.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = tokens.colors.primary),
                     modifier = Modifier.semantics { heading() },
                 )
@@ -1426,7 +1427,7 @@ private fun QuestionCard(
                 )
                 if (question.multiple) {
                     BasicText(
-                        text = UiStrings.QUESTION_MULTIPLE_HINT,
+                        text = pdshLocalize(UiStrings.QUESTION_MULTIPLE_HINT),
                         style = type.caption.copy(color = tokens.colors.secondary),
                     )
                 }
@@ -1449,7 +1450,7 @@ private fun QuestionCard(
             contentAlignment = Alignment.Center,
         ) {
             BasicText(
-                text = UiStrings.QUESTION_SUBMIT,
+                text = pdshLocalize(UiStrings.QUESTION_SUBMIT),
                 style = type.headline.copy(
                     color = if (canSubmit) tokens.colors.onAccent else tokens.colors.tertiary,
                 ),
@@ -2259,7 +2260,7 @@ private fun ChatTranscript(
                         contentDescription = null,
                     )
                     BasicText(
-                        text = UiStrings.BACK_TO_LATEST,
+                        text = pdshLocalize(UiStrings.BACK_TO_LATEST),
                         style = latestLabelStyle,
                     )
                 }
@@ -2341,7 +2342,7 @@ private fun TranscriptChrome(
                     modifier = Modifier.size(tokens.geometry.disclosureRowHeight),
                 )
                 BasicText(
-                    text = UiStrings.TRANSCRIPT_CACHED,
+                    text = pdshLocalize(UiStrings.TRANSCRIPT_CACHED),
                     style = type.caption.copy(color = tokens.colors.secondary),
                 )
             }
@@ -2366,12 +2367,12 @@ private fun FailureLine(
         horizontalArrangement = Arrangement.spacedBy(ChatMetrics.FAILURE_LINE_GAP_PT.dp, Alignment.End),
     ) {
         BasicText(
-            text = UiStrings.SEND_FAILED_LINE,
+            text = pdshLocalize(UiStrings.SEND_FAILED_LINE),
             style = type.caption.copy(fontSize = ChatMetrics.FAILURE_TEXT_SIZE_PT.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = tokens.colors.danger),
         )
         if (reason.isNotEmpty()) {
             BasicText(
-                text = UiStrings.DOT_SEPARATOR,
+                text = pdshLocalize(UiStrings.DOT_SEPARATOR),
                 style = type.caption.copy(fontSize = ChatMetrics.FAILURE_TEXT_SIZE_PT.sp, color = tokens.colors.secondary),
             )
             BasicText(
@@ -2381,11 +2382,11 @@ private fun FailureLine(
         }
         if (retry != null) {
             BasicText(
-                text = UiStrings.DOT_SEPARATOR,
+                text = pdshLocalize(UiStrings.DOT_SEPARATOR),
                 style = type.caption.copy(fontSize = ChatMetrics.FAILURE_TEXT_SIZE_PT.sp, color = tokens.colors.secondary),
             )
             BasicText(
-                text = UiStrings.RETRY,
+                text = pdshLocalize(UiStrings.RETRY),
                 style = type.caption.copy(fontSize = ChatMetrics.FAILURE_TEXT_SIZE_PT.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = tokens.colors.accent),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = retry)
@@ -2917,7 +2918,7 @@ private fun ComposerDock(
             }
             if (composer.running && composer.steering && composer.attachments.isNotEmpty()) {
                 BasicText(
-                    text = UiStrings.COMPOSER_STEER_ATTACHMENT,
+                    text = pdshLocalize(UiStrings.COMPOSER_STEER_ATTACHMENT),
                     style = type.caption.copy(color = tokens.colors.warning),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -2929,7 +2930,7 @@ private fun ComposerDock(
                 NoticeLine(text = notice, onClose = onDismissQueueEditNotice)
             }
             if (truncated) {
-                NoticeLine(text = UiStrings.COMPOSER_TRUNCATED, onClose = { truncated = false })
+                NoticeLine(text = pdshLocalize(UiStrings.COMPOSER_TRUNCATED), onClose = { truncated = false })
             }
             slashMenu?.let { menu ->
                 SlashMenuView(
@@ -3098,7 +3099,7 @@ private fun GoalBarView(
         }
         if (goal.phase == PHASE_ACTIVE && onPause != null) {
             BasicText(
-                text = UiStrings.GOAL_PAUSE,
+                text = pdshLocalize(UiStrings.GOAL_PAUSE),
                 style = type.caption.copy(fontSize = ChatMetrics.GOAL_BAR_ACTION_SIZE_PT.sp, color = tokens.colors.secondary),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onPause)
@@ -3107,7 +3108,7 @@ private fun GoalBarView(
             )
         } else if ((goal.phase == PHASE_PAUSED || goal.phase == PHASE_BLOCKED) && onResume != null) {
             BasicText(
-                text = UiStrings.GOAL_RESUME,
+                text = pdshLocalize(UiStrings.GOAL_RESUME),
                 style = type.caption.copy(fontSize = ChatMetrics.GOAL_BAR_ACTION_SIZE_PT.sp, color = tokens.colors.secondary),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onResume)
@@ -3118,7 +3119,7 @@ private fun GoalBarView(
         Box(
             modifier = Modifier
                 .clickable(enabled = onClear != null, role = Role.Button, onClick = { onClear?.invoke() })
-                .semantics { contentDescription = UiStrings.GOAL_CLEAR_TARGET }
+                .localizedDescription(UiStrings.GOAL_CLEAR_TARGET)
                 .testTag(UiPageTags.GOAL_CLEAR)
                 .padding(tokens.spacing.iconText),
         ) {
@@ -3283,7 +3284,7 @@ private fun PendingQueueSubmissionRows(rows: List<ManagedQueueItemState>) {
                     modifier = Modifier.size(ChatMetrics.CHAT_QUEUE_PENDING_SPINNER_PT.dp),
                 )
                 BasicText(
-                    text = UiStrings.CHAT_QUEUE_SENDING,
+                    text = pdshLocalize(UiStrings.CHAT_QUEUE_SENDING),
                     style = type.secondary.copy(fontSize = ChatMetrics.CHAT_QUEUE_PENDING_TEXT_PT.sp, color = tokens.colors.secondary),
                 )
                 BasicText(
@@ -3402,7 +3403,7 @@ private fun QueueDockHeader(
     ) {
         PdshIconView(PdshIcon.LIST, ChatMetrics.CHAT_QUEUE_HEADER_ICON_PT.dp, tokens.colors.secondary, null)
         BasicText(
-            text = UiStrings.CHAT_QUEUE_HEADER_COUNT.format(rows.size),
+            text = pdshLocalize(UiStrings.CHAT_QUEUE_HEADER_COUNT).format(rows.size),
             style = type.secondary.copy(
                 fontSize = ChatMetrics.CHAT_QUEUE_HEADER_FONT_PT.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
@@ -3685,7 +3686,7 @@ private fun NoticeLine(
             modifier = Modifier.weight(1f),
         )
         BasicText(
-            text = UiStrings.COMPOSER_NOTICE_CLOSE,
+            text = pdshLocalize(UiStrings.COMPOSER_NOTICE_CLOSE),
             style = type.caption.copy(color = tokens.colors.accent),
             modifier = Modifier
                 .clickable(role = Role.Button, onClick = onClose)
@@ -3728,7 +3729,7 @@ private fun SlashMenuView(
                     modifier = Modifier.size(tokens.geometry.composerControlSize),
                 )
                 BasicText(
-                    text = UiStrings.COMPOSER_SLASH_LOADING,
+                    text = pdshLocalize(UiStrings.COMPOSER_SLASH_LOADING),
                     style = type.secondary.copy(color = tokens.colors.secondary),
                 )
             }
@@ -3746,7 +3747,7 @@ private fun SlashMenuView(
                     modifier = Modifier.weight(1f),
                 )
                 BasicText(
-                    text = UiStrings.RETRY,
+                    text = pdshLocalize(UiStrings.RETRY),
                     style = type.secondary.copy(color = tokens.colors.accent),
                     modifier = Modifier
                         .clickable(role = Role.Button, onClick = onRetry)
@@ -3764,7 +3765,7 @@ private fun SlashMenuView(
             }
 
             is SlashMenu.Empty -> BasicText(
-                text = UiStrings.COMPOSER_SLASH_EMPTY,
+                text = pdshLocalize(UiStrings.COMPOSER_SLASH_EMPTY),
                 style = type.secondary.copy(color = tokens.colors.secondary),
                 modifier = Modifier.padding(tokens.spacing.cardInset),
             )
@@ -3823,7 +3824,7 @@ private fun ReferenceMenuView(
     ) {
         if (menu.isEmpty) {
             BasicText(
-                text = UiStrings.COMPOSER_REFERENCE_EMPTY,
+                text = pdshLocalize(UiStrings.COMPOSER_REFERENCE_EMPTY),
                 style = type.secondary.copy(color = tokens.colors.secondary),
                 modifier = Modifier.padding(tokens.spacing.cardInset),
             )
@@ -4058,7 +4059,7 @@ private fun AccessModeMenuButton(
                 // iOS `Section("暂不可用") { Text(error) }`: a group title and the
                 // read failure's own words. There is no page banner; opening this
                 // menu already started another read.
-                ChatMenuSectionLabel(text = UiStrings.ACCESS_MODE_UNAVAILABLE)
+                ChatMenuSectionLabel(text = pdshLocalize(UiStrings.ACCESS_MODE_UNAVAILABLE))
                 BasicText(
                     text = error,
                     style = type.caption.copy(color = tokens.colors.warning),
@@ -4193,7 +4194,7 @@ private fun ModelMenuButton(
                 )
             } else {
                 if (menu.efforts.isNotEmpty()) {
-                    ChatMenuSectionLabel(text = UiStrings.MODEL_SECTION_EFFORT)
+                    ChatMenuSectionLabel(text = pdshLocalize(UiStrings.MODEL_SECTION_EFFORT))
                     menu.efforts.forEach { effort ->
                         ComposerMenuOption(
                             title = effort.title,
@@ -4215,7 +4216,7 @@ private fun ModelMenuButton(
                         },
                     )
                 }
-                ChatMenuSectionLabel(text = UiStrings.MODEL_SECTION_MODEL)
+                ChatMenuSectionLabel(text = pdshLocalize(UiStrings.MODEL_SECTION_MODEL))
                 menu.models.forEach { model ->
                     ComposerMenuOption(
                         title = model,
@@ -4641,7 +4642,7 @@ public fun CommandExecutionResultPage(
                     )
                 } else {
                     BasicText(
-                        text = UiStrings.CHAT_COMMAND_RESULT_EMPTY,
+                        text = pdshLocalize(UiStrings.CHAT_COMMAND_RESULT_EMPTY),
                         style = type.secondary.copy(color = tokens.colors.secondary),
                         modifier = Modifier
                             .fillMaxWidth()

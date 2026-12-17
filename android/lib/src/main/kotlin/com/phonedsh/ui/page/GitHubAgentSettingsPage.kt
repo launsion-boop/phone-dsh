@@ -14,6 +14,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.clickable
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -182,7 +183,7 @@ public fun GitHubAgentSettingsPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BasicText(
-                        text = UiStrings.GITHUB_AGENT_ALLOW_WRITES,
+                        text = pdshLocalize(UiStrings.GITHUB_AGENT_ALLOW_WRITES),
                         modifier = Modifier.weight(1f),
                         style = settingsValueStyle().copy(color = LocalUiTokens.current.colors.primary),
                     )
@@ -239,7 +240,7 @@ private fun TokenField(value: String, onValueChange: (String) -> Unit) {
         decorationBox = { inner ->
             if (value.isEmpty()) {
                 BasicText(
-                    text = UiStrings.GITHUB_AGENT_TOKEN_PLACEHOLDER,
+                    text = pdshLocalize(UiStrings.GITHUB_AGENT_TOKEN_PLACEHOLDER),
                     style = settingsValueStyle().copy(color = tokens.colors.tertiary),
                 )
             }

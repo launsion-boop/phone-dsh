@@ -147,6 +147,12 @@ public data class UiRadius(
     public val codeBlock: Dp,
     public val bubble: Dp,
     public val composer: Dp,
+    /** Grouped list card (`radius.listCard`, 18). */
+    public val listCard: Dp,
+    /** Small chip / badge corner (`radius.chip`, 8; design-system role `radius.chip`). */
+    public val chip: Dp,
+    /** Ordinary card corner (`radius.cardLarge`, 16; design-system role `radius.card`). */
+    public val cardLarge: Dp,
 )
 
 /** Stroke tokens, in dp. */
@@ -184,6 +190,9 @@ public data class UiMotion(
     public val folderCollapseCurve: String,
     public val chevronMs: Int,
     public val chevronCurve: String,
+    /** `motion.standard` (design-system v1): content switch, bubble appearance. */
+    public val standardMs: Int,
+    public val standardCurve: String,
 ) {
     /**
      * Maps a spec curve name to a Compose easing.
@@ -210,6 +219,7 @@ public data class UiMotion(
     public val pressedEasing: androidx.compose.animation.core.Easing get() = easing(pressedCurve)
     public val folderCollapseEasing: androidx.compose.animation.core.Easing get() = easing(folderCollapseCurve)
     public val chevronEasing: androidx.compose.animation.core.Easing get() = easing(chevronCurve)
+    public val standardEasing: androidx.compose.animation.core.Easing get() = easing(standardCurve)
 
     public companion object {
         public const val LINEAR: String = "linear"
@@ -286,6 +296,17 @@ public data class UiGeometry(
     public val defaultMinListRowHeight: Dp,
     /** HomeSpec primary capsule height (50). */
     public val homePrimaryButtonHeight: Dp,
+    // Design-system v1 component metrics (page tier, see tokens.json provenance).
+    /** `PdshButton.small` height (32). */
+    public val dsButtonSmallHeight: Dp,
+    /** `PdshButton.inline` height (38). */
+    public val dsButtonInlineHeight: Dp,
+    /** `PdshTextField` field height (52). */
+    public val dsTextFieldHeight: Dp,
+    /** `PdshEmptyState` description max width (296). */
+    public val dsEmptyStateMaxWidth: Dp,
+    /** `PdshEmptyState` icon size (48). */
+    public val dsEmptyStateIcon: Dp,
 )
 
 /** Computes the PR22 bubble maximum from the actual container width. */
@@ -448,6 +469,9 @@ public data class UiTokens(
                 codeBlock = UiTokenData.radiusCodeBlock.dp(),
                 bubble = UiTokenData.radiusBubble.dp(),
                 composer = UiTokenData.radiusComposer.dp(),
+                listCard = UiTokenData.radiusListCard.dp(),
+                chip = UiTokenData.radiusChip.dp(),
+                cardLarge = UiTokenData.radiusCardLarge.dp(),
             ),
             stroke = UiStroke(hairline = UiTokenData.strokeHairline.dp()),
             motion = UiMotion(
@@ -472,6 +496,8 @@ public data class UiTokens(
                 folderCollapseCurve = UiTokenData.motionFolderCollapse.curve,
                 chevronMs = UiTokenData.motionChevron.durationMs,
                 chevronCurve = UiTokenData.motionChevron.curve,
+                standardMs = UiTokenData.motionStandard.durationMs,
+                standardCurve = UiTokenData.motionStandard.curve,
             ),
             geometry = UiGeometry(
                 disclosureRowHeight = UiTokenData.geometryDisclosureRowHeight.dp(),
@@ -524,6 +550,11 @@ public data class UiTokens(
                 bubbleMaxWidthRatio = UiTokenData.geometryBubbleMaxWidthRatio.ratio(),
                 defaultMinListRowHeight = UiTokenData.geometryDefaultMinListRowHeight.dp(),
                 homePrimaryButtonHeight = UiTokenData.geometryHomePrimaryButtonHeight.dp(),
+                dsButtonSmallHeight = UiTokenData.geometryDsButtonSmallHeight.dp(),
+                dsButtonInlineHeight = UiTokenData.geometryDsButtonInlineHeight.dp(),
+                dsTextFieldHeight = UiTokenData.geometryDsTextFieldHeight.dp(),
+                dsEmptyStateMaxWidth = UiTokenData.geometryDsEmptyStateMaxWidth.dp(),
+                dsEmptyStateIcon = UiTokenData.geometryDsEmptyStateIcon.dp(),
             ),
             shadow = UiShadow(
                 floatingOpacity = HomeSpecData.Shadow.FLOATING_OPACITY,

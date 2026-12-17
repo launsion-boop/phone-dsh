@@ -42,6 +42,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.BorderStroke
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +52,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -59,7 +60,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -481,7 +482,7 @@ private fun LazyListScope.matrixCellSection(
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             Text(
-                text = UiStrings.BACKGROUND_LABEL_SCENARIO_EN,
+                text = pdshLocalize(UiStrings.BACKGROUND_LABEL_SCENARIO_EN),
                 style = type.caption.copy(color = tokens.colors.secondary),
             )
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -518,13 +519,13 @@ private fun LazyListScope.matrixCellSection(
             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             Text(
-                text = UiStrings.BACKGROUND_LABEL_CONTINUED_EN,
+                text = pdshLocalize(UiStrings.BACKGROUND_LABEL_CONTINUED_EN),
                 style = type.secondary.copy(color = tokens.colors.primary),
                 modifier = Modifier.weight(1f),
             )
             if (state.continuedProcessing == FactState.UNKNOWN) {
                 Text(
-                    text = UiStrings.UNKNOWN,
+                    text = pdshLocalize(UiStrings.UNKNOWN),
                     style = type.caption.copy(color = tokens.colors.tertiary),
                 )
             }
@@ -537,7 +538,7 @@ private fun LazyListScope.matrixCellSection(
             )
         }
         ProbeNote(
-            text = UiStrings.BACKGROUND_CONTINUED_PROCESSING_NOTE,
+            text = pdshLocalize(UiStrings.BACKGROUND_CONTINUED_PROCESSING_NOTE),
             ink = ProbeInk.TERTIARY,
             modifier = Modifier.padding(
                 horizontal = LocalUiTokens.current.geometry.pageOuterMarginH,
@@ -562,7 +563,7 @@ private fun LazyListScope.matrixCellSection(
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
             Text(
-                text = UiStrings.BACKGROUND_LABEL_REQUIRED_EN,
+                text = pdshLocalize(UiStrings.BACKGROUND_LABEL_REQUIRED_EN),
                 style = type.caption.copy(color = tokens.colors.secondary),
             )
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -585,7 +586,7 @@ private fun LazyListScope.matrixCellSection(
             }
         }
         ProbeNote(
-            text = UiStrings.BACKGROUND_REQUIRED_NOTE,
+            text = pdshLocalize(UiStrings.BACKGROUND_REQUIRED_NOTE),
             ink = ProbeInk.TERTIARY,
             modifier = Modifier.padding(
                 horizontal = LocalUiTokens.current.geometry.pageOuterMarginH,
@@ -629,7 +630,7 @@ private fun LazyListScope.runSection(
                     disabledContentColor = tokens.colors.tertiary,
                 ),
             ) {
-                Text(text = UiStrings.BACKGROUND_ACTION_START_EN, style = type.secondary)
+                Text(text = pdshLocalize(UiStrings.BACKGROUND_ACTION_START_EN), style = type.secondary)
             }
             if (onCancel != null) {
                 OutlinedButton(
@@ -642,7 +643,7 @@ private fun LazyListScope.runSection(
                         disabledContentColor = tokens.colors.tertiary,
                     ),
                 ) {
-                    Text(text = UiStrings.BACKGROUND_ACTION_CANCEL_EN, style = type.secondary)
+                    Text(text = pdshLocalize(UiStrings.BACKGROUND_ACTION_CANCEL_EN), style = type.secondary)
                 }
             }
         }
@@ -775,7 +776,7 @@ private fun LazyListScope.observationSection(state: BackgroundScreenState) {
 private fun LazyListScope.cellsSection(state: BackgroundScreenState) {
     item(key = "background.cells.label") {
         SessionSectionLabel(
-            text = UiStrings.BACKGROUND_SECTION_CELLS_EN,
+            text = pdshLocalize(UiStrings.BACKGROUND_SECTION_CELLS_EN),
             modifier = Modifier.testTag(UiPageTags.BACKGROUND_CELLS),
         )
     }
@@ -792,7 +793,7 @@ private fun LazyListScope.cellsSection(state: BackgroundScreenState) {
     }
     item(key = "background.cells.note") {
         ProbeNote(
-            text = UiStrings.BACKGROUND_SIMULATOR_NOTE,
+            text = pdshLocalize(UiStrings.BACKGROUND_SIMULATOR_NOTE),
             ink = ProbeInk.TERTIARY,
             modifier = Modifier
                 .padding(horizontal = LocalUiTokens.current.geometry.pageOuterMarginH)
@@ -874,7 +875,7 @@ private fun CellBlock(cell: BackgroundCell, modifier: Modifier = Modifier) {
 private fun LazyListScope.transitionsSection(state: BackgroundScreenState) {
     item(key = "background.transitions.label") {
         SessionSectionLabel(
-            text = UiStrings.BACKGROUND_SECTION_TRANSITIONS_EN,
+            text = pdshLocalize(UiStrings.BACKGROUND_SECTION_TRANSITIONS_EN),
             modifier = Modifier.testTag(UiPageTags.BACKGROUND_TRANSITIONS),
         )
     }
@@ -882,7 +883,7 @@ private fun LazyListScope.transitionsSection(state: BackgroundScreenState) {
     when {
         transitions == null -> item(key = "background.transitions.unknown") {
             ProbeNote(
-                text = UiStrings.UNKNOWN,
+                text = pdshLocalize(UiStrings.UNKNOWN),
                 ink = ProbeInk.TERTIARY,
                 modifier = Modifier
                     .padding(horizontal = LocalUiTokens.current.geometry.pageOuterMarginH)
@@ -892,7 +893,7 @@ private fun LazyListScope.transitionsSection(state: BackgroundScreenState) {
 
         transitions.isEmpty() -> item(key = "background.transitions.empty") {
             ProbeNote(
-                text = UiStrings.BACKGROUND_TRANSITION_EMPTY,
+                text = pdshLocalize(UiStrings.BACKGROUND_TRANSITION_EMPTY),
                 ink = ProbeInk.TERTIARY,
                 modifier = Modifier
                     .padding(horizontal = LocalUiTokens.current.geometry.pageOuterMarginH)

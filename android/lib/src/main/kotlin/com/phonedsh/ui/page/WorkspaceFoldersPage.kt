@@ -25,6 +25,8 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +44,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -480,7 +482,7 @@ private fun EmptyWorkspace(
         verticalArrangement = Arrangement.Top,
     ) {
         BasicText(
-            text = UiStrings.WORKSPACE_EMPTY,
+            text = pdshLocalize(UiStrings.WORKSPACE_EMPTY),
             // `NativeShell.swift:347`: 17 pt semibold primary.
             style = type.headline.copy(
                 color = tokens.colors.primary,
@@ -489,7 +491,7 @@ private fun EmptyWorkspace(
             modifier = Modifier.fillMaxWidth(),
         )
         BasicText(
-            text = UiStrings.WORKSPACE_EMPTY_HINT,
+            text = pdshLocalize(UiStrings.WORKSPACE_EMPTY_HINT),
             // `NativeShell.swift:349`: 13 pt secondary, centred.
             style = type.secondary.copy(
                 color = tokens.colors.secondary,
@@ -516,11 +518,11 @@ private fun EmptyWorkspace(
                 .background(tokens.colors.pageAccent, ctaShape)
                 .clickable(enabled = canWrite, role = Role.Button, onClick = onCreate)
                 .testTag(UiPageTags.WORKSPACE_ADD_FOLDER)
-                .semantics { contentDescription = UiStrings.WORKSPACE_ADD_FOLDER },
+                .localizedDescription(UiStrings.WORKSPACE_ADD_FOLDER),
             contentAlignment = Alignment.Center,
         ) {
             BasicText(
-                text = UiStrings.WORKSPACE_ADD_FOLDER,
+                text = pdshLocalize(UiStrings.WORKSPACE_ADD_FOLDER),
                 style = type.headline.copy(color = tokens.colors.onAccent),
             )
         }
@@ -542,7 +544,7 @@ private fun WorkspaceCreateDialog(
         modifier = Modifier.testTag(UiPageTags.WORKSPACE_CREATE_ROW),
         title = {
             BasicText(
-                text = UiStrings.SESSIONS_NEW_WORKSPACE,
+                text = pdshLocalize(UiStrings.SESSIONS_NEW_WORKSPACE),
                 style = type.headline.copy(color = tokens.colors.primary),
             )
         },
@@ -563,11 +565,11 @@ private fun WorkspaceCreateDialog(
                         .fillMaxWidth()
                         .heightIn(min = tokens.geometry.pageRowMinHeight)
                         .testTag(UiPageTags.WORKSPACE_NAME_FIELD)
-                        .semantics { contentDescription = UiStrings.WORKSPACE_NAME },
+                        .localizedDescription(UiStrings.WORKSPACE_NAME),
                     decorationBox = { inner ->
                         if (state.draft.isEmpty()) {
                             BasicText(
-                                text = UiStrings.WORKSPACE_NAME,
+                                text = pdshLocalize(UiStrings.WORKSPACE_NAME),
                                 style = type.body.copy(color = tokens.colors.tertiary),
                             )
                         }
@@ -575,7 +577,7 @@ private fun WorkspaceCreateDialog(
                     },
                 )
                 BasicText(
-                    text = UiStrings.SESSIONS_WORKSPACE_CREATE_DETAIL,
+                    text = pdshLocalize(UiStrings.SESSIONS_WORKSPACE_CREATE_DETAIL),
                     style = type.caption.copy(color = tokens.colors.secondary),
                 )
                 val error = state.nameError
@@ -595,14 +597,14 @@ private fun WorkspaceCreateDialog(
                 modifier = Modifier.testTag(UiPageTags.WORKSPACE_CREATE),
             ) {
                 BasicText(
-                    text = UiStrings.WORKSPACE_CREATE,
+                    text = pdshLocalize(UiStrings.WORKSPACE_CREATE),
                     style = type.body.copy(color = if (state.canCreate) tokens.colors.accent else tokens.colors.tertiary),
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onCancel) {
-                BasicText(text = UiStrings.CANCEL, style = type.body.copy(color = tokens.colors.secondary))
+                BasicText(text = pdshLocalize(UiStrings.CANCEL), style = type.body.copy(color = tokens.colors.secondary))
             }
         },
         containerColor = tokens.colors.input,
@@ -614,6 +616,7 @@ private fun WorkspaceCreateDialog(
 @Composable
 private fun FolderRow(folder: WorkspaceFolderView, onOpenFiles: (WorkspaceFolderView) -> Unit) {
     val tokens = LocalUiTokens.current
+    val english = com.phonedsh.ui.i18n.pdshIsEnglish()
     val type = LocalUiType.current
     Row(
         modifier = Modifier
@@ -638,15 +641,18 @@ private fun FolderRow(folder: WorkspaceFolderView, onOpenFiles: (WorkspaceFolder
         // iOS's HStack places the measured count on the same line before the
         // navigation chevron (`NativeShell.swift:279-290`).
         BasicText(
-            text = folder.sessionCount?.let { UiStrings.WORKSPACE_SESSION_COUNT.format(it) }
-                ?: UiStrings.UNKNOWN,
+            text = folder.sessionCount?.let { count ->
+                if (english) {
+                    if (count == 1L) "1 session" else "$count sessions"
+                } else {
+                    UiStrings.WORKSPACE_SESSION_COUNT.format(count)
+                }
+            } ?: com.phonedsh.ui.i18n.pdshLocalize(UiStrings.UNKNOWN),
             style = type.subheadline.copy(color = tokens.colors.secondary),
             maxLines = 1,
         )
-        BasicText(
-            text = WORKSPACE_ROW_CHEVRON,
-            style = type.caption.copy(color = tokens.colors.tertiary),
-        )
+        // The same chevron every other settings row draws (was a caption-size "›").
+        com.phonedsh.ui.surface.SettingsChevron(tint = tokens.colors.textPlaceholder)
     }
 }
 
@@ -671,11 +677,11 @@ private fun DeleteConfirmRow(
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
     ) {
         BasicText(
-            text = UiStrings.WORKSPACE_DELETE_CONFIRM,
+            text = pdshLocalize(UiStrings.WORKSPACE_DELETE_CONFIRM),
             style = type.secondary.copy(color = tokens.colors.primary),
         )
         BasicText(
-            text = UiStrings.WORKSPACE_DELETE_DETAIL,
+            text = pdshLocalize(UiStrings.WORKSPACE_DELETE_DETAIL),
             style = type.caption.copy(color = tokens.colors.tertiary),
         )
         Row(
@@ -706,7 +712,7 @@ private fun ReadOnlyHint(tag: String) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     BasicText(
-        text = UiStrings.HOST_READ_ONLY_HINT,
+        text = pdshLocalize(UiStrings.HOST_READ_ONLY_HINT),
         style = type.caption.copy(color = tokens.colors.tertiary),
         modifier = Modifier
             .fillMaxWidth()
@@ -737,11 +743,11 @@ private fun UnknownBlock() {
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
     ) {
         BasicText(
-            text = UiStrings.UNKNOWN,
+            text = pdshLocalize(UiStrings.UNKNOWN),
             style = type.body.copy(color = tokens.colors.tertiary),
         )
         BasicText(
-            text = UiStrings.WORKSPACE_UNKNOWN_HINT,
+            text = pdshLocalize(UiStrings.WORKSPACE_UNKNOWN_HINT),
             style = type.caption.copy(color = tokens.colors.tertiary),
         )
     }
@@ -753,7 +759,7 @@ private fun UnmeasuredHint() {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     BasicText(
-        text = UiStrings.WORKSPACE_UNMEASURED_HINT,
+        text = pdshLocalize(UiStrings.WORKSPACE_UNMEASURED_HINT),
         style = type.caption.copy(color = tokens.colors.tertiary),
         modifier = Modifier
             .fillMaxWidth()
@@ -798,7 +804,6 @@ private const val PATH_SEPARATOR: Char = '/'
 private const val DEFAULT_FOLDER_NAME: String = "workspace"
 /** `NativeShell.swift:327`: folder name/count spacing in the navigation row. */
 private const val WORKSPACE_ROW_GAP_PT: Float = 12f
-private const val WORKSPACE_ROW_CHEVRON: String = "›"
 
 /**
  * The token inventory of this page.
@@ -813,6 +818,8 @@ internal object WorkspaceFoldersPageTokens {
         UiTokenNames.COLORS_PRIMARY,
         UiTokenNames.COLORS_SECONDARY,
         UiTokenNames.COLORS_TERTIARY,
+        // The row chevron (`SettingsChevron`), shared with every settings row.
+        UiTokenNames.COLORS_TEXT_PLACEHOLDER,
         UiTokenNames.COLORS_ACCENT,
         UiTokenNames.COLORS_PAGE_ACCENT,
         UiTokenNames.COLORS_ON_ACCENT,

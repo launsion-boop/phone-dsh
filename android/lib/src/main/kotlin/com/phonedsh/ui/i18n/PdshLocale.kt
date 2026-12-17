@@ -7,12 +7,14 @@ import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import java.util.Locale
 
@@ -141,4 +143,12 @@ public fun pdshString(@StringRes resId: Int, vararg formatArgs: Any): String {
         else resources.getString(resId, *formatArgs)
     }
     return if (formatArgs.isEmpty()) stringResource(resId) else stringResource(resId, *formatArgs)
+}
+
+/** Reads a `<plurals>` resource for [count] from the locale-pinned `PdshTheme` resources. */
+@Composable
+public fun pdshPlural(@PluralsRes id: Int, count: Int, vararg args: Any): String {
+    val resources = LocalLocalizedResources.current ?: LocalContext.current.resources
+    return if (args.isEmpty()) resources.getQuantityString(id, count)
+    else resources.getQuantityString(id, count, *args)
 }

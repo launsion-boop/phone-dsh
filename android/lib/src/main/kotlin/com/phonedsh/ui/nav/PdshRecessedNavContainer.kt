@@ -14,6 +14,9 @@
 package com.phonedsh.ui.nav
 
 import androidx.compose.animation.core.CubicBezierEasing
+import com.phonedsh.lib.R
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshString
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -701,7 +704,7 @@ public fun PdshRecessedNavContainer(
                                     role = Role.Button,
                                     onClick = dismissToChat,
                                 )
-                                .semantics { contentDescription = "返回对话" }
+                                .localizedDescription(pdshString(R.string.pdsh_nav_back_to_chat_a11y))
                                 .testTag(PdshRecessedNavTags.PEEK_SHIELD),
                         )
                     }

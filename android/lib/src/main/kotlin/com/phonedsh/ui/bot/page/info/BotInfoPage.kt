@@ -13,6 +13,8 @@
 package com.phonedsh.ui.bot.page.info
 
 import androidx.compose.foundation.Image
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,12 +36,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
@@ -323,7 +325,7 @@ private fun BotInfoRoot(
                         .background(tokens.colors.surface, CircleShape)
                         .border(0.5.dp, tokens.colors.borderList, CircleShape)
                         .clickable(role = Role.Button, onClick = onRefresh)
-                        .semantics { contentDescription = BotInfoCopy.REFRESH },
+                        .localizedDescription(BotInfoCopy.REFRESH),
                     contentAlignment = Alignment.Center,
                 ) {
                     PdshIconView(PdshIcon.REFRESH, BotInfoMetrics.ENTRY_ICON_SIZE, tokens.colors.textPrimary, null)
@@ -408,6 +410,15 @@ private fun BotInfoRoot(
             ) {
                 item(key = "xiaozhiLinkConsole") {
                     BotInfoXiaoZhiLinkConsoleSection(botId = botId)
+                }
+            }
+            // Design-system gallery: Debug builds only (LocalBotInfoDebugTools is
+            // BuildConfig.DEBUG); the release source set's entry is a no-op.
+            if (showDebugTools && com.phonedsh.ui.ds.PDSH_DS_GALLERY_AVAILABLE) {
+                item(key = "dsGallery") {
+                    com.phonedsh.ui.ds.PdshSection(title = "DEBUG") {
+                        com.phonedsh.ui.ds.PdshDsGalleryEntry()
+                    }
                 }
             }
             item(key = "presence") {
@@ -556,7 +567,7 @@ private fun BotInfoHeader(
                         .clip(RoundedCornerShape(BotInfoMetrics.NAME_EDIT_RADIUS))
                         .background(tokens.colors.surface)
                         .focusRequester(focus)
-                        .semantics { contentDescription = BotInfoCopy.NAME_PLACEHOLDER }
+                        .localizedDescription(BotInfoCopy.NAME_PLACEHOLDER)
                         .testTag(BotInfoTags.NAME),
                     decorationBox = { inner ->
                         Box(
@@ -582,7 +593,7 @@ private fun BotInfoHeader(
                         .clip(CircleShape)
                         .background(tokens.colors.primaryButton, CircleShape)
                         .clickable(role = Role.Button, onClick = onSave)
-                        .semantics { contentDescription = BotInfoCopy.SAVE_NAME }
+                        .localizedDescription(BotInfoCopy.SAVE_NAME)
                         .testTag(BotInfoTags.RENAME),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -668,7 +679,7 @@ private fun BotInfoPresenceSection(presence: com.phonedsh.ui.bot.state.RoutinePr
         ) {
             if (presence == null) {
                 BasicText(
-                    text = BotUiStrings.INFO_READFAILED,
+                    text = pdshLocalize(BotUiStrings.INFO_READFAILED),
                     style = LocalUiType.current.secondary.copy(color = tokens.colors.danger),
                     modifier = Modifier.padding(vertical = 6.dp).testTag(BotInfoTags.PRESENCE_LEVEL),
                 )
@@ -1263,7 +1274,7 @@ private fun BotInfoEntryRow(
                 color = tokens.colors.textSecondary,
             )
             is BotInfoLoadState.Failed -> BasicText(
-                text = BotUiStrings.INFO_READFAILED,
+                text = pdshLocalize(BotUiStrings.INFO_READFAILED),
                 style = type.homeBody.copy(
                     fontSize = BotInfoMetrics.ENTRY_STATUS_SIZE,
                     color = tokens.colors.danger,
@@ -1349,7 +1360,7 @@ internal fun BotInfoConfirmDialog(
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 BasicText(
-                    text = UiStrings.CANCEL,
+                    text = pdshLocalize(UiStrings.CANCEL),
                     style = type.secondary.copy(color = tokens.colors.textSecondary),
                     modifier = Modifier
                         .clickable(role = Role.Button, onClick = onDismiss)

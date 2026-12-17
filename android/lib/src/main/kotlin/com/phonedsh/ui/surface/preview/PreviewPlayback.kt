@@ -37,6 +37,7 @@
 package com.phonedsh.ui.surface.preview
 
 import com.phonedsh.ui.HomeMetrics
+import com.phonedsh.ui.i18n.pdshLocalize
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
@@ -61,7 +62,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -188,7 +189,7 @@ internal fun AudioBody(file: Path?, fileName: String, onFailure: (String) -> Uni
                     modifier = Modifier.size(tokens.geometry.composerControlSize),
                 )
                 BasicText(
-                    text = UiStrings.PREVIEW_VIDEO_PREPARING,
+                    text = pdshLocalize(UiStrings.PREVIEW_VIDEO_PREPARING),
                     style = type.listItem.copy(color = tokens.colors.textSecondary),
                 )
             }
@@ -582,7 +583,7 @@ private fun MediaTransport(state: PreviewPlaybackState, onToggle: () -> Unit) {
         if (state.focusPaused) {
             // The source of the pause, not a generic "paused": the user did not do it.
             BasicText(
-                text = UiStrings.PREVIEW_PLAYBACK_FOCUS_PAUSED,
+                text = pdshLocalize(UiStrings.PREVIEW_PLAYBACK_FOCUS_PAUSED),
                 style = type.listItem.copy(
                     color = tokens.colors.textSecondary,
                     textAlign = TextAlign.Center,

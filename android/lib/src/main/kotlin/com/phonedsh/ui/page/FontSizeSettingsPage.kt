@@ -3,6 +3,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.Canvas
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -295,7 +296,7 @@ private fun FontFamilyField(rowId: String, value: String?, onChange: ((String) -
         )
         if (value == null) {
             BasicText(
-                text = UiStrings.UNAVAILABLE,
+                text = pdshLocalize(UiStrings.UNAVAILABLE),
                 style = settingsLabelStyle().copy(color = tokens.colors.textTertiary),
             )
         }

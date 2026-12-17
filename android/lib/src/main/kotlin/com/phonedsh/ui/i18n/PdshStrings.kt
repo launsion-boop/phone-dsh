@@ -443,9 +443,10 @@ public object PdshStrings {
     private val CONTEXT_GROUP_COUNT_RE = Regex("^·\\s*(\\d+)\\s*条$")
 
     /** Comprehensive exact Chinese -> English map covering all high-frequency UI surfaces. */
-    private val EXACT_ZH_TO_EN: Map<String, String> = mapOf(
+    private val HAND_ZH_TO_EN: Map<String, String> = mapOf(
         // Common actions & states
         "保存" to "Save",
+        "关闭抽屉" to "Close drawer",
         "取消" to "Cancel",
         "完成" to "Done",
         "返回" to "Back",
@@ -473,6 +474,44 @@ public object PdshStrings {
         "否" to "No",
         "更多" to "More",
         "刷新" to "Refresh",
+        "读取不到这项状态，未做任何假设" to "Couldn't read this status; nothing is assumed",
+        "通知权限" to "Notifications",
+        "前台服务通知可见，后台回合能显示进度" to "The foreground-service notification is visible; background turns can show progress",
+        "降级" to "Degraded",
+        "通知不可见：后台回合降级为仅前台，被杀或中断的下次打开时报告" to "Notifications hidden: background turns run in the foreground only; killed or interrupted turns are reported next launch",
+        "电池优化" to "Battery optimization",
+        "已豁免" to "Exempt",
+        "后台回合不受电池优化限制" to "Background turns are not limited by battery optimization",
+        "未豁免" to "Not exempt",
+        "后台回合可能被系统中断；分发政策只引导用户关闭，不申请豁免" to "Background turns may be interrupted by the system; the app only guides you to turn it off and does not request an exemption",
+        "返回手势" to "Back gesture",
+        "系统预测性返回" to "System predictive back",
+        "返回由系统手势承载，页面栈逐级出栈" to "Back follows the system gesture, one page at a time",
+        "返回按系统默认处理" to "Back uses the system default",
+        "白名单为空：任何出网请求都会被拒绝。这是当前生效的策略，不是读取失败，也不是没有数据。" to "The allow list is empty: every outbound request is denied. This is the policy in effect, not a read failure or missing data.",
+        "规则包含 *：任何 http(s) 目标都会被放行，白名单不再限制出网" to "The rules include *: any http(s) destination is allowed; the allow list no longer limits outbound traffic",
+        "宿主没有报告出网白名单，无法判断放行还是拒绝" to "The host did not report an allow list, so allow or deny can't be determined",
+        "地址" to "Addresses",
+        "%d 个地址" to "%d addresses",
+        "当前策略" to "Current policy",
+        "全部拒绝" to "Deny all",
+        "全部放行" to "Allow all",
+        "白名单状态未知" to "Allow list status unknown",
+        "出网白名单读取失败" to "Couldn't read the network allow list",
+        "规则语法" to "Rule syntax",
+        "允许连任何网站" to "Allow any website",
+        "打开之后,下面这些地址就不起作用了。" to "When on, the addresses below don't apply.",
+        "现在不起作用" to "Not in effect",
+        "恢复成默认的" to "Restore defaults",
+        "添加地址" to "Add address",
+        "添加" to "Add",
+        "删除这个地址" to "Delete this address",
+        "删除这个地址？" to "Delete this address?",
+        "删掉之后,这个地址就连不上了。" to "Once deleted, this address can't be reached.",
+        "只写域名,不用写 http://" to "Domain only, no http://",
+        "还没有定时任务" to "No scheduled tasks yet",
+        "到点让它自己跑,结果回到原会话。" to "Runs on its own at the set time; results come back to the original chat.",
+        "新建任务" to "New task",
         "知道了" to "Got it",
         "继续" to "Continue",
         "允许" to "Allow",
@@ -525,7 +564,7 @@ public object PdshStrings {
         "会话" to "Sessions",
         "会话列表" to "Sessions",
         "会话抽屉" to "Session drawer",
-        "工作文件夹" to "Workspace files",
+        "工作文件夹" to "Workspace folders",
         "文件夹" to "Folders",
         "默认文件夹" to "Default folder",
         "手机工作区" to "Phone Workspace",
@@ -546,6 +585,18 @@ public object PdshStrings {
         "设为主 Bot" to "Set as main Bot",
         "改名" to "Rename",
         "外观" to "Appearance",
+        // Bot appearance picker (PC-20261215-botfish-elephant-3d): outfit
+        // label, the four elephant outfits and their accessibility hints.
+        "造型" to "Style",
+        "颜色" to "Color",
+        "经典原版" to "Classic",
+        "元气蝴蝶结" to "Bow",
+        "耳机星芒夹" to "Headphones",
+        "贝雷帽围巾" to "Beret & scarf",
+        "经典原版・纯色小象" to "Classic · plain elephant",
+        "元气蝴蝶结・耳根珍珠蝴蝶结" to "Bow · pearl bows by the ears",
+        "耳机星芒夹・挂颈耳机与星芒发夹" to "Headphones · neck headphones and star clip",
+        "贝雷帽围巾・贝雷帽与针织围巾" to "Beret & scarf · beret and knit scarf",
         "修改外观" to "Edit appearance",
         "隐藏" to "Hide",
         "取消隐藏" to "Unhide",
@@ -991,6 +1042,9 @@ public object PdshStrings {
         BotUiStrings.ACTIVITY_GENERIC_ROTATION_1 to "In progress…",
         BotUiStrings.ACTIVITY_GENERIC_ROTATION_2 to "Almost ready…",
     )
+
+    /** Phase B bridge entries first, so the hand-written table above wins on any overlap. */
+    private val EXACT_ZH_TO_EN: Map<String, String> = PdshBridgeEntries.ALL + HAND_ZH_TO_EN
 }
 
 /** Composable shorthand: translates known Chinese UI copy when [LocalAppLocale] is English. */

@@ -33,6 +33,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,11 +41,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -344,7 +345,7 @@ private fun LazyListScope.reportBlock(
                 modifier = Modifier.testTag(UiPageTags.EXPORT_WRITE),
             ) {
                 Text(
-                    text = UiStrings.EXPORT_WRITE,
+                    text = pdshLocalize(UiStrings.EXPORT_WRITE),
                     style = LocalUiType.current.secondary,
                 )
             }
@@ -354,7 +355,7 @@ private fun LazyListScope.reportBlock(
                     modifier = Modifier.testTag(UiPageTags.EXPORT_SHARE),
                 ) {
                     Text(
-                        text = UiStrings.EXPORT_SHARE,
+                        text = pdshLocalize(UiStrings.EXPORT_SHARE),
                         style = LocalUiType.current.secondary,
                     )
                 }
@@ -399,7 +400,7 @@ private fun LazyListScope.previewBlock(state: ExportScreenState) {
     if (!state.previewReported) {
         item(key = "export.preview.unknown") {
             ProbeNote(
-                text = UiStrings.UNKNOWN,
+                text = pdshLocalize(UiStrings.UNKNOWN),
                 ink = ProbeInk.TERTIARY,
                 modifier = Modifier
                     .padding(horizontal = LocalUiTokens.current.geometry.pageOuterMarginH)
@@ -440,7 +441,7 @@ private fun PreviewBlock(lines: List<String>, hiddenLines: Int) {
                 )
                 if (hiddenLines > 0) {
                     BasicText(
-                        text = UiStrings.EXPORT_PREVIEW_MORE.format(hiddenLines),
+                        text = pdshLocalize(UiStrings.EXPORT_PREVIEW_MORE).format(hiddenLines),
                         style = type.caption.copy(color = tokens.colors.tertiary),
                         modifier = Modifier.testTag(UiPageTags.EXPORT_PREVIEW_MORE),
                     )

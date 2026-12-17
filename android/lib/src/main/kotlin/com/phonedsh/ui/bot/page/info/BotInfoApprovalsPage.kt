@@ -7,6 +7,7 @@
 package com.phonedsh.ui.bot.page.info
 
 import androidx.compose.foundation.clickable
+import com.phonedsh.ui.i18n.localizedDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -59,7 +60,7 @@ internal fun BotInfoApprovalsPage(
                 style = type.secondary.copy(color = tokens.colors.primaryButton),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = { onIntent(BotInfoIntent.Load) })
-                    .semantics { contentDescription = BotInfoCopy.REFRESH }
+                    .localizedDescription(BotInfoCopy.REFRESH)
                     .padding(horizontal = BotInfoMetrics.ENTRY_GAP),
             )
         },

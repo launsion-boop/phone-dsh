@@ -12,6 +12,10 @@
 // and `PdshDrawer.kt:178-191` use).
 package com.phonedsh.ui.bot.page.drawer
 
+import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.i18n.pdshIsEnglish
+import com.phonedsh.ui.i18n.pdshLocalizeJoined
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animate
@@ -53,10 +57,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -98,6 +102,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import com.phonedsh.ui.ds.pdshDrawerRowSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -465,12 +470,12 @@ private fun BotDrawerPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
+                .padding(start = DsSpace.s16, end = DsSpace.s16, top = DsSpace.s12, bottom = DsSpace.s12)
                 .heightIn(min = 36.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicText(
-                text = BotUiStrings.DRAWER_TITLE,
+                text = pdshLocalize(BotUiStrings.DRAWER_TITLE),
                 style = type.body.copy(
                     fontSize = 21.sp,
                     lineHeight = 26.sp,
@@ -509,7 +514,7 @@ private fun BotDrawerPanel(
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
                 .padding(
-                    top = 4.dp,
+                    top = DsSpace.s4,
                     bottom = if (footer != null) BotDrawerMetrics.ROW_GAP else drawerNavigationBarInset() + 24.dp,
                 ),
         ) {
@@ -753,12 +758,14 @@ private fun BotDrawerRow(
         )
     }
     val interaction = remember(entry.id) { MutableInteractionSource() }
-    val rowShape = RoundedCornerShape(BotDrawerMetrics.ROW_RADIUS)
+    val rowShape = com.phonedsh.ui.ds.DsDrawerRow.shape
+    val isEnglish = pdshIsEnglish()
+    val separator = if (isEnglish) ", " else "，"
     val description = buildString {
         append(entry.name)
-        if (entry.isMainBot) append("，").append(BotDrawerCopy.MAIN_BOT)
-        append("，").append(status.text)
-        if (badge.shown) append("，").append(badge.accessibility)
+        if (entry.isMainBot) append(separator).append(pdshLocalize(BotDrawerCopy.MAIN_BOT))
+        append(separator).append(pdshLocalizeJoined(status.text))
+        if (badge.shown) append(separator).append(pdshLocalize(badge.accessibility))
     }
 
     PdshContextMenu(
@@ -774,15 +781,7 @@ private fun BotDrawerRow(
                 .fillMaxWidth()
                 .height(BotDrawerMetrics.ROW_HEIGHT)
                 .clip(rowShape)
-                .then(
-                    if (selected) {
-                        Modifier
-                            .background(tokens.colors.surface, rowShape)
-                            .border(tokens.stroke.hairline, tokens.colors.borderList, rowShape)
-                    } else {
-                        Modifier
-                    },
-                )
+                .pdshDrawerRowSelected(selected)
                 .rowPressed(interaction, shape = rowShape)
                 .padding(horizontal = BotDrawerMetrics.ROW_INNER_INSET)
                 .semantics {
@@ -819,7 +818,7 @@ private fun BotDrawerRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 BasicText(
-                    text = pdshLocalize(status.text),
+                    text = pdshLocalizeJoined(status.text),
                     style = type.caption.copy(
                         fontSize = BotDrawerMetrics.STATUS_SIZE,
                         color = if (status.color == BotDrawerStatusColor.WARNING) {
@@ -840,7 +839,7 @@ private fun BotDrawerRow(
                         .clip(CircleShape)
                         .background(tokens.colors.danger)
                         .padding(horizontal = BotDrawerMetrics.UNREAD_PADDING_H)
-                        .semantics { contentDescription = badge.accessibility }
+                        .localizedDescription(badge.accessibility)
                         .testTag(BotDrawerTags.unread(entry.id)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1067,8 +1066,8 @@ private fun BotAddDialog(
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
     var name by remember { mutableStateOf("") }
-    var color by remember { mutableStateOf(BotFishColor.BLUE) }
-    var hairstyle by remember { mutableStateOf(BotFishHairstyle.LONG) }
+    var color by remember { mutableStateOf(BotFishAppearance.CLASSIC.color) }
+    var hairstyle by remember { mutableStateOf(BotFishAppearance.CLASSIC.hairstyle) }
     var error by remember { mutableStateOf<String?>(null) }
     val appearance = BotFishAppearance(color, hairstyle, autoColor = false, autoHairstyle = false)
     val valid = BotNameValidation.isValid(name)
@@ -1100,11 +1099,11 @@ private fun BotAddDialog(
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp)
                 .testTag(BotDrawerTags.ADD_PANEL),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(DsSpace.s16),
         ) {
             Box(Modifier.fillMaxWidth()) {
                 com.phonedsh.ui.surface.SettingsNavAction(
-                    text = UiStrings.CANCEL,
+                    text = pdshLocalize(UiStrings.CANCEL),
                     onClick = onDismiss,
                     tag = BotDrawerTags.ADD_CANCEL,
                     description = UiStrings.CANCEL,
@@ -1122,7 +1121,7 @@ private fun BotAddDialog(
                         .semantics { heading() },
                 )
                 com.phonedsh.ui.surface.SettingsNavAction(
-                    text = UiStrings.SAVE,
+                    text = pdshLocalize(UiStrings.SAVE),
                     onClick = {
                         val problem = BotNameValidation.problem(name)
                         if (problem != null) {
@@ -1146,7 +1145,7 @@ private fun BotAddDialog(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = DsSpace.s8)
                         .testTag(BotDrawerTags.ADD_PREVIEW),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1234,7 +1233,7 @@ private fun BotRenameDialog(
             horizontalArrangement = Arrangement.End,
         ) {
             BasicText(
-                text = UiStrings.CANCEL,
+                text = pdshLocalize(UiStrings.CANCEL),
                 style = type.secondary.copy(color = tokens.colors.textSecondary),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onDismiss)
@@ -1274,13 +1273,13 @@ private fun BotDeleteDialog(
         onDismiss = onDismiss,
     ) {
         BasicText(
-            text = BotUiStrings.DRAWER_DELETE_CONFIRM,
+            text = pdshLocalize(BotUiStrings.DRAWER_DELETE_CONFIRM),
             style = type.secondary.copy(color = tokens.colors.textSecondary),
             modifier = Modifier.testTag(BotDrawerTags.DELETE_MESSAGE),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             BasicText(
-                text = UiStrings.CANCEL,
+                text = pdshLocalize(UiStrings.CANCEL),
                 style = type.secondary.copy(color = tokens.colors.textSecondary),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onDismiss)
@@ -1594,7 +1593,7 @@ private fun BotListAvatar(
                 Image(
                     imageVector = iconVector,
                     contentDescription = null,
-                    modifier = Modifier.size(8.dp),
+                    modifier = Modifier.size(DsSpace.s8),
                 )
             }
         }

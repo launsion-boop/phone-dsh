@@ -9,7 +9,6 @@
 // calls the Alipay SDK's `PayTask.payV2` off the main thread.
 package com.phonedsh.ui.page
 
-import androidx.compose.runtime.Stable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,15 +24,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import com.phonedsh.ui.AccountCardMetrics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.ds.PdshButton
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.surface.SettingsFootnoteRow
@@ -212,17 +212,17 @@ internal fun WalletTopupSection(
             modifier = Modifier.padding(horizontal = AccountCardMetrics.pagePadding),
             verticalArrangement = Arrangement.spacedBy(AccountCardMetrics.spacing),
         ) {
-            AccountCardButton(
-                text = when {
+            PdshButton(
+                title = when {
                     state.payState == WalletTopupPayState.CONNECTING -> native("正在连接服务器…", "Connecting to server…")
                     selectedTier != null -> native("立即支付 ¥${selectedTier.priceYuan}", "Pay ¥${selectedTier.priceYuan}")
                     else -> native("立即支付", "Pay now")
                 },
-                filled = true,
-                tag = WalletTopupTags.PAY,
-                enabled = selectedTier != null && facts.signedIn && state.payState != WalletTopupPayState.CONNECTING,
-                modifier = Modifier.fillMaxWidth(),
-            ) { state.attempt += 1 }
+                onClick = { state.attempt += 1 },
+                isEnabled = selectedTier != null && facts.signedIn && state.payState != WalletTopupPayState.CONNECTING,
+                isLoading = state.payState == WalletTopupPayState.CONNECTING,
+                modifier = Modifier.testTag(WalletTopupTags.PAY),
+            )
             if (state.payState != WalletTopupPayState.IDLE) ConnectingNotice(state.payState, native)
         }
         SettingsFootnoteRow(

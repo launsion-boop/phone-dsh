@@ -41,6 +41,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,7 +53,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,7 +61,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import com.phonedsh.ui.i18n.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -583,7 +584,7 @@ private fun runActions(
                 disabledContentColor = tokens.colors.tertiary,
             ),
         ) {
-            Text(text = UiStrings.PROBES_ACTION_RUN_ALL_EN, style = type.secondary)
+            Text(text = pdshLocalize(UiStrings.PROBES_ACTION_RUN_ALL_EN), style = type.secondary)
         }
         Box(modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
@@ -597,7 +598,7 @@ private fun runActions(
                     tokens.colors.border,
                 ),
             ) {
-                Text(text = UiStrings.PROBES_ACTION_RUN_GROUP_EN, style = type.secondary)
+                Text(text = pdshLocalize(UiStrings.PROBES_ACTION_RUN_GROUP_EN), style = type.secondary)
             }
             // The baseline's `Menu`: one entry per runnable probe group.
             DropdownMenu(
@@ -633,7 +634,7 @@ private fun runActions(
         }
         if (!state.running && state.summary?.g0Passed == false) {
             ProbeNote(
-                text = UiStrings.PROBES_G0_FAILED_LIST.format(
+                text = pdshLocalize(UiStrings.PROBES_G0_FAILED_LIST).format(
                     state.summary.failedGatingProbes.joinToString(", "),
                 ),
                 ink = ProbeInk.DANGER,
@@ -684,7 +685,7 @@ private fun ProbeRowView(row: ProbeRow, modifier: Modifier = Modifier) {
             ProbeNote(text = threshold.lineText(), ink = ProbeInk.TERTIARY)
         }
         if (row.gating == false) {
-            ProbeNote(text = UiStrings.PROBES_NON_GATING_ROW, ink = ProbeInk.TERTIARY)
+            ProbeNote(text = pdshLocalize(UiStrings.PROBES_NON_GATING_ROW), ink = ProbeInk.TERTIARY)
         }
         row.detail?.takeUnless { it.isBlank() }?.let { detail ->
             ProbeNote(text = detail, ink = ProbeInk.SECONDARY)
@@ -858,7 +859,7 @@ private fun LazyListScope.environmentSection(state: ProbesScreenState) {
     }
     item(key = "probes.environment.note") {
         ProbeNote(
-            text = UiStrings.PROBES_ENVIRONMENT_NOTE,
+            text = pdshLocalize(UiStrings.PROBES_ENVIRONMENT_NOTE),
             ink = ProbeInk.TERTIARY,
             modifier = Modifier.testTag(UiPageTags.PROBES_ENVIRONMENT_NOTE),
         )
@@ -870,13 +871,13 @@ private fun LazyListScope.rowsSection(state: ProbesScreenState) {
     if (state.rows.isEmpty()) {
         item(key = "probes.rows.label") {
             SessionSectionLabel(
-                text = UiStrings.PROBES_SECTION_ROWS_EN,
+                text = pdshLocalize(UiStrings.PROBES_SECTION_ROWS_EN),
                 modifier = Modifier.testTag(UiPageTags.PROBES_ROWS),
             )
         }
         item(key = "probes.rows.empty") {
             ProbeNote(
-                text = UiStrings.PROBES_EMPTY_NOTE,
+                text = pdshLocalize(UiStrings.PROBES_EMPTY_NOTE),
                 ink = ProbeInk.SECONDARY,
                 modifier = Modifier.testTag(UiPageTags.PROBES_EMPTY),
             )
@@ -890,7 +891,7 @@ private fun LazyListScope.rowsSection(state: ProbesScreenState) {
             // measured count instead of showing the baseline's interpolation source.
             // `PROBES_SECTION_ROWS_COUNT_EN` is that source copied verbatim and must
             // never be rendered; it stays because this lane only appends copy.
-            text = UiStrings.PROBES_SECTION_ROWS_COUNT.format(state.rows.size),
+            text = pdshLocalize(UiStrings.PROBES_SECTION_ROWS_COUNT).format(state.rows.size),
             modifier = Modifier.testTag(UiPageTags.PROBES_ROWS),
         )
     }
@@ -935,7 +936,7 @@ private fun LazyListScope.rowsSection(state: ProbesScreenState) {
 private fun LazyListScope.thresholdsSection(state: ProbesScreenState) {
     item(key = "probes.thresholds.label") {
         SessionSectionLabel(
-            text = UiStrings.PROBES_SECTION_THRESHOLDS_EN,
+            text = pdshLocalize(UiStrings.PROBES_SECTION_THRESHOLDS_EN),
             modifier = Modifier.testTag(UiPageTags.PROBES_THRESHOLDS),
         )
     }

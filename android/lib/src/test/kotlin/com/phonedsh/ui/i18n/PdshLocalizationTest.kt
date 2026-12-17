@@ -3,6 +3,7 @@
 package com.phonedsh.ui.i18n
 
 import androidx.compose.material3.Text
+import com.phonedsh.ui.page.phonePermissionSummaryText
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -127,7 +128,7 @@ class PdshLocalizationTest {
         val facts = SettingsFacts(
             preferences = SettingsPreferences(language = SettingsLanguage.EN),
             providerSetupRequired = true,
-            phonePermissionSummary = "1 / 5 已允许",
+            phonePermissionSummary = phonePermissionSummaryText(1, 5),
             engineLifecycle = EngineLifecycleFacts(status = EngineLifecycleStatus.RUNNING),
         )
         compose.setContent {

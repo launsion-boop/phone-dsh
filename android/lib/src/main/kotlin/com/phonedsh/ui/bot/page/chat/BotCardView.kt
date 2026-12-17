@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.bot.page.chat
 
+import com.phonedsh.ui.ds.PdshButton
+import com.phonedsh.ui.i18n.localizedDescription
+import com.phonedsh.ui.ds.PdshButtonSize
+import com.phonedsh.ui.ds.PdshButtonVariant
+import com.phonedsh.ui.ds.PdshCard
+import com.phonedsh.ui.ds.PdshIconButton
+import com.phonedsh.ui.ds.PdshIconButtonSize
+import com.phonedsh.ui.ds.PdshIconButtonVariant
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -169,7 +178,7 @@ private fun BotChoiceCardView(
                                 .clickable(enabled = !locked, role = Role.Button) {
                                     onDismiss(row.id)
                                 }
-                                .semantics { contentDescription = BotChatCopy.DISMISS_CARD }
+                                .localizedDescription(BotChatCopy.DISMISS_CARD)
                                 .testTag(BotChatTags.CHOICE_DISMISS),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -939,4 +948,54 @@ private fun deviceCategoryIcon(category: String): PdshIcon = when (category.lowe
     "metalio" -> PdshIcon.DEVICE
     "lan" -> PdshIcon.DESKTOP_COMPUTER
     else -> PdshIcon.DEVICE_RADIO
+}
+
+/**
+ * Main Bot / device-hub initial welcome card (`spec/ui/v1/pages/bot-chat.md`,
+ * iOS `BotDeviceWelcomeCard`). Rendered strictly inside the transcript/empty
+ * state, never as a floating banner.
+ */
+@Composable
+internal fun BotDeviceWelcomeCard(
+    onScanNearby: () -> Unit,
+    onChatConnect: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
+    BotContentWidth(modifier = modifier) {
+        PdshCard(
+            title = if (isEnglish) "Connect your devices" else "连接你的设备",
+            leadingIcon = PdshIcon.DEVICE_RADIO,
+            tag = {
+                PdshIconButton(
+                    icon = PdshIcon.CLOSE,
+                    contentDescription = BotChatCopy.DISMISS_CARD,
+                    onClick = onDismiss,
+                    size = PdshIconButtonSize.Small,
+                    variant = PdshIconButtonVariant.Filled,
+                    modifier = Modifier.testTag(BotChatTags.WELCOME_DEVICE_DISMISS),
+                )
+            },
+            actions = {
+                PdshButton(
+                    title = if (isEnglish) "Open device list" else "打开设备列表",
+                    onClick = onScanNearby,
+                    variant = PdshButtonVariant.Primary,
+                    size = PdshButtonSize.Compact,
+                    fullWidth = true,
+                    modifier = Modifier.weight(1f).testTag(BotChatTags.WELCOME_DEVICE_SCAN),
+                )
+                PdshButton(
+                    title = if (isEnglish) "Chat to connect" else "对话连接",
+                    onClick = onChatConnect,
+                    variant = PdshButtonVariant.Secondary,
+                    size = PdshButtonSize.Compact,
+                    fullWidth = true,
+                    modifier = Modifier.weight(1f).testTag(BotChatTags.WELCOME_DEVICE_CHAT),
+                )
+            },
+            modifier = Modifier.testTag(BotChatTags.WELCOME_DEVICE_CARD),
+        ) {}
+    }
 }

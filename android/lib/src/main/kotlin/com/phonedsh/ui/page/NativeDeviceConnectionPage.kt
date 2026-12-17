@@ -22,6 +22,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.background
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -212,7 +213,7 @@ public fun NativeDeviceConnectionPage(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 BasicText(
-                                    text = UiStrings.DEVICE_FORGET_MAPPING,
+                                    text = pdshLocalize(UiStrings.DEVICE_FORGET_MAPPING),
                                     style = type.listItem.copy(color = tokens.colors.textPrimary),
                                     maxLines = 1,
                                 )
@@ -269,7 +270,7 @@ public fun NativeDeviceConnectionPage(
             }
             item(key = "transport-footer") {
                 BasicText(
-                    text = UiStrings.DEVICE_TRANSPORT_FOOTER,
+                    text = pdshLocalize(UiStrings.DEVICE_TRANSPORT_FOOTER),
                     style = type.listItem.copy(color = tokens.colors.textTertiary),
                     modifier = Modifier
                         .fillMaxWidth()

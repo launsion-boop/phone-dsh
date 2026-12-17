@@ -55,21 +55,19 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
-import com.phonedsh.ui.icon.PdshIcon
-import com.phonedsh.ui.icon.PdshIconView
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
@@ -95,12 +93,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.SettingsMetrics
+import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.disclosure.PdshDisclosureTags
 import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.page.PageTone
-import com.phonedsh.ui.UiStrings
-import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 
@@ -393,14 +392,13 @@ public fun SettingsNavBar(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    Box(
+    PdshBarLayout(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .defaultMinSize(minHeight = tokens.geometry.pageHeaderMinHeight)
             .padding(horizontal = tokens.geometry.pageOuterMarginH),
-    ) {
-        Box(modifier = Modifier.align(Alignment.CenterStart)) {
+        leading = {
             when {
                 leading != null -> leading()
                 onBack != null -> {
@@ -412,23 +410,63 @@ public fun SettingsNavBar(
                     )
                 }
             }
-        }
-        if (title != null) {
-            BasicText(
-                text = pdshLocalize(title),
-                // An inline navigation title is UIKit's .label, i.e. #000000; the
-                // theme's #111114 leaves a 17/255 delta on every glyph core. Measured
-                // on `ios-settings.png` 通用设置 (2,101 px of #000000).
-                style = type.pageTitle.copy(color = tokens.colors.textPrimary),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .semantics { heading() },
-            )
-        }
-        Box(modifier = Modifier.align(Alignment.CenterEnd)) {
-            trailing?.invoke()
+        },
+        title = {
+            if (title != null) {
+                BasicText(
+                    text = pdshLocalize(title),
+                    // An inline navigation title is UIKit's .label, i.e. #000000; the
+                    // theme's #111114 leaves a 17/255 delta on every glyph core. Measured
+                    // on `ios-settings.png` 通用设置 (2,101 px of #000000).
+                    style = type.pageTitle.copy(color = tokens.colors.textPrimary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+        },
+        trailing = { trailing?.invoke() },
+    )
+}
+
+/**
+ * A navigation bar's three slots, laid out like a UIKit bar: the side slots take
+ * their own width, the title is centred on the bar and given only the width both
+ * sides leave free (the wider side mirrored), so it ellipsises instead of sliding
+ * under a wide side control (「Refresh」+「+」 on 定时任务 covered the title).
+ */
+@Composable
+public fun PdshBarLayout(
+    modifier: Modifier = Modifier,
+    leading: @Composable () -> Unit,
+    title: @Composable () -> Unit,
+    trailing: @Composable () -> Unit,
+) {
+    val gap = LocalUiTokens.current.spacing.iconText
+    androidx.compose.ui.layout.Layout(
+        contents = listOf(leading, title, trailing),
+        modifier = modifier,
+    ) { (leadingM, titleM, trailingM), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val leadingP = leadingM.map { it.measure(loose) }
+        val trailingP = trailingM.map { it.measure(loose) }
+        val leadingW = leadingP.maxOfOrNull { it.width } ?: 0
+        val trailingW = trailingP.maxOfOrNull { it.width } ?: 0
+        val width = constraints.maxWidth
+        val side = maxOf(leadingW, trailingW)
+        val gapPx = gap.roundToPx()
+        val titleMax = (width - 2 * (side + if (side > 0) gapPx else 0)).coerceAtLeast(0)
+        val titleP = titleM.map { it.measure(loose.copy(maxWidth = titleMax)) }
+        val height = maxOf(
+            constraints.minHeight,
+            leadingP.maxOfOrNull { it.height } ?: 0,
+            trailingP.maxOfOrNull { it.height } ?: 0,
+            titleP.maxOfOrNull { it.height } ?: 0,
+        )
+        layout(width, height) {
+            leadingP.forEach { it.placeRelative(0, (height - it.height) / 2) }
+            trailingP.forEach { it.placeRelative(width - it.width, (height - it.height) / 2) }
+            titleP.forEach { it.placeRelative((width - it.width) / 2, (height - it.height) / 2) }
         }
     }
 }
@@ -553,8 +591,11 @@ public fun SettingsSegmentedPicker(
             .semantics(mergeDescendants = false) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val expandedLabel = pdshLocalize(UiStrings.EXPANDED)
+        val collapsedLabel = pdshLocalize(UiStrings.COLLAPSED)
         labels.forEachIndexed { index, label ->
             val isSelected = index == selected
+            val selectedStateLabel = if (isSelected) expandedLabel else collapsedLabel
             val segmentShape = RoundedCornerShape(SettingsSegmentRadius - SETTINGS_SEGMENT_INSET_INNER)
             Box(
                 modifier = Modifier
@@ -574,12 +615,12 @@ public fun SettingsSegmentedPicker(
                     .clickable(role = Role.Button) { onSelect(index) }
                     .then(if (tag != null) Modifier.testTag("$tag-segment-$index") else Modifier)
                     .semantics {
-                        stateDescription = if (isSelected) UiStrings.EXPANDED else UiStrings.COLLAPSED
+                        stateDescription = selectedStateLabel
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
-                    text = label,
+                    text = pdshLocalize(label),
                     style = settingsFootnoteStyle().copy(
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (isSelected) tokens.colors.textPrimary else tokens.colors.textSecondary,
@@ -734,7 +775,7 @@ public fun SettingsBodyRow(
     val tokens = LocalUiTokens.current
     Box(modifier = modifier.fillMaxWidth()) {
         BasicText(
-            text = text,
+            text = pdshLocalize(text),
             style = settingsLabelStyle().copy(color = tokens.colors.textSecondary),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1189,7 +1230,7 @@ public fun SettingsGlassPill(
             BasicText(text = glyph, style = settingsLabelStyle().copy(color = tokens.colors.textPrimary))
         }
         BasicText(
-            text = label,
+            text = pdshLocalize(label),
             style = settingsLabelStyle().copy(color = if (enabled) tokens.colors.textPrimary else tokens.colors.textTertiary),
         )
     }
@@ -1208,7 +1249,7 @@ private val SETTINGS_PILL_HEIGHT: Dp = 30.dp
 public fun SettingsLargeTitle(text: String, modifier: Modifier = Modifier) {
     val tokens = LocalUiTokens.current
     BasicText(
-        text = text,
+        text = pdshLocalize(text),
         style = settingsLargeTitleStyle().copy(color = tokens.colors.textPrimary),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -1247,6 +1288,7 @@ public fun SettingsRowFrame(
     trailingInset: Dp = SettingsValueTrailingInset,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val spokenState = stateValue?.let { pdshLocalize(it) }
     val tokens = LocalUiTokens.current
     val clickable = if (onClick != null) {
         Modifier.clickable(enabled = enabled, role = role, onClick = onClick)
@@ -1258,7 +1300,7 @@ public fun SettingsRowFrame(
             .fillMaxWidth()
             .then(clickable)
             .semantics(mergeDescendants = true) {
-                if (stateValue != null) stateDescription = stateValue
+                if (spokenState != null) stateDescription = spokenState
             },
     ) {
         Row(
@@ -1289,7 +1331,7 @@ public fun SettingsRowFrame(
 public fun SettingsRowLabel(text: String, enabled: Boolean = true, modifier: Modifier = Modifier) {
     val tokens = LocalUiTokens.current
     BasicText(
-        text = text,
+        text = pdshLocalize(text),
         style = settingsLabelStyle().copy(
             color = if (enabled) settingsLabelInk() else tokens.colors.textTertiary,
         ),
@@ -1307,7 +1349,7 @@ public fun SettingsRowValue(
 ) {
     val tokens = LocalUiTokens.current
     BasicText(
-        text = text,
+        text = pdshLocalize(text),
         style = (style ?: settingsValueStyle()).copy(color = ink ?: settingsValueInk()),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

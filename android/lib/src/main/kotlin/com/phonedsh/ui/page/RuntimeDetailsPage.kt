@@ -40,6 +40,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.clickable
+import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,7 +49,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.BasicText
+import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -968,7 +969,7 @@ private fun RuntimeContent(
             item(key = "runtime.unmeasured") {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     RuntimeNoteRow(
-                        text = UiStrings.RUNTIME_UNMEASURED_GROUPS.format(
+                        text = pdshLocalize(UiStrings.RUNTIME_UNMEASURED_GROUPS).format(
                             state.unmeasuredGroups.joinToString(
                                 UiStrings.RUNTIME_UNMEASURED_GROUPS_SEPARATOR,
                             ),
@@ -977,7 +978,7 @@ private fun RuntimeContent(
                         tag = UiPageTags.RUNTIME_UNMEASURED,
                     )
                     RuntimeNoteRow(
-                        text = UiStrings.RUNTIME_UNMEASURED_HINT,
+                        text = pdshLocalize(UiStrings.RUNTIME_UNMEASURED_HINT),
                         tone = PageTone.UNKNOWN,
                     )
                 }
@@ -1095,7 +1096,7 @@ private fun RuntimeActionBlock(
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
         ) {
             BasicText(
-                text = UiStrings.RUNTIME_STOP_CONFIRM,
+                text = pdshLocalize(UiStrings.RUNTIME_STOP_CONFIRM),
                 style = type.body.copy(color = tokens.colors.primary),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1105,7 +1106,7 @@ private fun RuntimeActionBlock(
                     ),
             )
             BasicText(
-                text = UiStrings.RUNTIME_STOP_CONFIRM_DETAIL,
+                text = pdshLocalize(UiStrings.RUNTIME_STOP_CONFIRM_DETAIL),
                 style = type.caption.copy(color = tokens.colors.tertiary),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1149,7 +1150,7 @@ private fun RuntimeActionBlock(
     // The baseline's footer belongs to the action's Section, not to the stop
     // branch: it renders under 启动本地引擎 too (`ChatPage.swift:4231-4234`).
     if (state.action != RuntimeAction.NONE) {
-        RuntimeNoteRow(text = UiStrings.RUNTIME_STOP_FOOTER, tone = PageTone.NORMAL)
+        RuntimeNoteRow(text = pdshLocalize(UiStrings.RUNTIME_STOP_FOOTER), tone = PageTone.NORMAL)
     }
 }
 
