@@ -316,6 +316,33 @@ internal class OpenDeviceLanClient(
     }
 
     /**
+     * Calls MCP `tools/call` and returns the first `result.content[].text` unparsed, so the
+     * caller sees the device's exact JSON lexemes (`device-skills.md` §5 rejects `"v":1.0`).
+     * Returns `null` when the result carries no text.
+     */
+    suspend fun callToolText(
+        url: String,
+        token: String,
+        toolName: String,
+        maxResponseBytes: Int = MAX_RESPONSE_BYTES,
+    ): String? = withContext(Dispatchers.IO) {
+        val endpoint = requireCanonicalEndpoint(url)
+        val cleanToken = requireValidToken(token)
+        val payload = JSONObject()
+            .put("jsonrpc", "2.0")
+            .put("id", rpcId.getAndIncrement())
+            .put("method", "tools/call")
+            .put("params", JSONObject().put("name", toolName).put("arguments", JSONObject()))
+        val resp = mcpRpc(endpoint, cleanToken, payload, maxResponseBytes)
+        val result = resp.optJSONObject("result")
+        if (resp.has("error") || result == null || result.optBoolean("isError", false)) {
+            null
+        } else {
+            extractFirstContentText(result)
+        }
+    }
+
+    /**
      * Fetches and strictly validates `device.meta` (`pdsh-device-meta/1`) via `tools/call`.
      * Rejects payloads exceeding 32 KiB or violating `spec/device/v1/open-device.md` §4.2.
      */

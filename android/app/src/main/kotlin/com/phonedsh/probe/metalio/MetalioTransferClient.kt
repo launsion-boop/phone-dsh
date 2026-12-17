@@ -934,6 +934,7 @@ class MetalioTransferController internal constructor(
                 connecting = false,
                 errorText = "",
             )
+            cacheDeviceSkills(result, bundle.host)
             lanDiscovery.refreshEnrolledFlags()
             refreshBoundDevices()
             result.snapshot
@@ -945,6 +946,13 @@ class MetalioTransferController internal constructor(
                 errorText = sanitized,
             )
         }
+    }
+
+    /** `device-skills.md` §5: caches under every binding key this device may be bound by. */
+    private fun cacheDeviceSkills(result: MetalioOpenDeviceConnectResult, host: String) {
+        listOfNotNull(result.meta?.deviceId, host)
+            .mapNotNull { com.phonedsh.bot.devicebot.DeviceBotKey.metalio(it) }
+            .forEach { com.phonedsh.bot.deviceskills.DeviceSkillCache.shared.store(result.skills, it) }
     }
 
     /** Reconnects an already-enrolled `open-device-v1` endpoint using its stored SPKI pin & SecureStore token. */
@@ -992,6 +1000,7 @@ class MetalioTransferController internal constructor(
                 connecting = false,
                 errorText = "",
             )
+            cacheDeviceSkills(result, enrolled.host)
             lanDiscovery.refreshEnrolledFlags()
             refreshBoundDevices()
             result.snapshot

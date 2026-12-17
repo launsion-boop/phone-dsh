@@ -133,6 +133,7 @@
 - **纯蓝牙模式**：按 [ble-link.md](ble-link.md) 承载 `tools/list` 与工具调用（单条 JSON RPC ≤ 4096 B，含写操作幂等回执）；
 - **Wi-Fi 模式**：在 `https://H[:port]/mcp` 提供 Streamable HTTP JSON-RPC 2.0 服务（ESP-IDF 可直接引入 `espressif/mcp-c-sdk`）。强制 TLS 1.2+、校验 `SNI == H` 与 HTTP `Host`、所有请求验证 `Authorization: Bearer <token>`，不发 HTTP 重定向；
 - **基本边界**：未鉴权连接空闲超时 ≤ 5 s；`device.meta` 响应体上限 BLE ≤ 4096 B / LAN ≤ 32 KiB；`tools/list` 工具总数 ≤ 64 个。
+- **可选 `device.skills`**：设备可在 `tools/list` 中列出 `device.skills`，向绑定的设备 Bot 提供带版本号的编写技能；格式、与 App 内置技能的版本取舍和信任边界见 [device-skills.md](device-skills.md)。不要为此在 `device.meta.caps` 中新增取值（`caps` 是封闭集合）。
 
 ---
 

@@ -13,7 +13,7 @@ A phone user runs either the stock unmodified [Metalio-E-INK4-Plus](https://gith
   - **`open-device-v1` enrollment is strictly native App-to-Host only (never an LLM tool argument).** Parsing and persisting `pdsh-enroll-v1` bundles (§3.2) and executing `pdsh-lan-pair-v1` pairing (§3.3) happen exclusively in native phone UI/host code (`MetalioAppBinding.parseEnrollmentBundle`). Enrollment JSON and Bearer tokens MUST NEVER be accepted on `MetalioConnect` or any other LLM tool surface, so secrets never enter LLM context, `tool/call` events, or the WAL. TLS verification is fail-closed against the enrolled SPKI pins; the Bearer token is kept solely in native host-private storage and is **never** logged, echoed in errors, or returned in Bot tool output.
 - **Once-only confirmation for device writes and deletes.** Both `MetalioAppInstall` and `MetalioAppRemove` are `destructive` / `ask` with no standing grant (`alwaysScope: "none"`). Preconditions are checked read-only before raising the approval card. Non-user/verifier/maintainer sessions are denied.
 - **Strict ELF symbol allowlist.** Compiled `.elf` binaries are validated against `app_runtime_math.def` (the 13 soft-float / 64-bit integer helpers exported by stock v2.0.89) before returning a build result; any unregistered undefined dynamic symbol fails the build immediately.
-- **Device text is untrusted.** Directory names, metadata, or error messages reported by the device never enter Bot identity or system instructions.
+- **Device text is untrusted.** Directory names, metadata, or error messages reported by the device never enter Bot identity or system instructions. The single exception is device-supplied **skills** ([device-skills.md](device-skills.md) §4–§5): length-bounded, labelled `来源：设备`, fetched only from an enrolled SPKI-pinned `open-device-v1` device, and unable to change tools, approvals or identity.
 
 ## 2. Device Bot (`device-bot.md` §3–§5)
 
@@ -21,7 +21,7 @@ A phone user runs either the stock unmodified [Metalio-E-INK4-Plus](https://gith
 - **Trigger:** User taps 「Metalio 墨水屏」 in 「发现 › 设备」 and connects to a Metalio E-Ink 4 Plus in Wi-Fi / AP transfer mode (`DeviceBotBinder.ensure`, idempotent).
 - **Name:** `Metalio 墨水屏` (or `Metalio 墨水屏 (<label>)` when multiple units exist, passed through `DeviceBotText.name`).
 - **Description:** `管理一台运行原版 2.0.89 固件的 Metalio E-Ink 4 Plus（ESP32-S31，4.7 寸墨水屏）：可以通过对话编写 C 语言原生应用、在手机本地编译（RISC-V ilp32f），并通过设备自带的 Wi-Fi / 热点网页传输无线安装、查看或删除应用。安装和删除前都会先问你确认。`
-- A `metalio:`-bound Bot lists only the §4 `Metalio*` tools (never `DeviceApp*` or `Xiaozhi*` tools) and receives `MetalioAuthoringGuide` in its persona context.
+- A `metalio:`-bound Bot lists only the §4 `Metalio*` tools (never `DeviceApp*` or `Xiaozhi*` tools) and receives `MetalioAuthoringGuide` in its persona context, followed by its resolved skills (device kind `metalio-eink4`, [device-skills.md](device-skills.md): built-in `eink-app-design` plus any newer or additional skills the device serves via `device.skills`).
 
 ## 3. Device Transports
 
@@ -75,6 +75,7 @@ Streamable HTTP JSON-RPC 2.0 (`initialize`, `notifications/initialized`, `tools/
 | `metalio.list_apps` | `{}` | `{"apps":[{"name":"<str>","dir":<bool>,"size":<u64>,"appId":"<opt>","version":"<opt>"}]}` |
 | `metalio.install_app` | `{"appId","name","nameEn"?,"version","description"?,"sha256","elfBase64","iconBase64"?}` | Validates metadata, ELF32 LE `ET_DYN` `EM_RISCV(243)` header, and SHA-256; atomically commits `<apps_root>/<name>/<name>.elf` + v2.0.89-compatible `manifest.json`; returns `{"ok":true,"appId":"...","name":"...","bytes":<N>,"sha256":"..."}` |
 | `metalio.remove_app` | `{"name"}` | Validates safe single path component `name`; recursively removes `<apps_root>/<name>`; returns `{"ok":true,"name":"...","deleted":<N>}` |
+| `device.skills` *(optional)* | `{}` | `{"v":1,"skills":[…]}` — device-supplied Bot skills ([device-skills.md](device-skills.md) §5); listed in `tools/list` only when the firmware has skills |
 
 #### Binary streaming endpoint (`POST /metalio/apps/upload`)
 Mounted on the same pinned HTTPS server (same SPKI pin, `Host` check, and `Authorization: Bearer <token>`):

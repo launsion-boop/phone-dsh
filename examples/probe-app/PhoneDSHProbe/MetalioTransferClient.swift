@@ -1057,6 +1057,11 @@ final class MetalioTransferClient: Sendable {
             map[devID.lowercased()] = urlString
             deviceURLsByID = map
         }
+        // device-skills.md §5: cache under every binding key this device may be bound by.
+        let skillKeys = [probe.meta?.deviceId, endpoint.host].compactMap { $0.flatMap(DeviceBotKey.metalio(deviceID:)) }
+        for key in skillKeys {
+            await DeviceSkillCache.shared.store(probe.skills, forDevice: key)
+        }
         return probe.snapshot
     }
 

@@ -66,6 +66,7 @@ class SettingsPageTest {
         onOpenPluginsTools: (() -> Unit)? = null,
         onOpenFolders: (() -> Unit)? = null,
         onOpenArchivedSessions: (() -> Unit)? = null,
+        meetingRecordingSummary: String? = null,
         tab: SettingsTab = SettingsTab.GENERAL,
         tabContent: (@Composable (SettingsTab) -> Unit)? = null,
     ) {
@@ -86,6 +87,7 @@ class SettingsPageTest {
                     onOpenPluginsTools = onOpenPluginsTools,
                     onOpenFolders = onOpenFolders,
                     onOpenArchivedSessions = onOpenArchivedSessions,
+                    meetingRecordingSummary = meetingRecordingSummary,
                     licenseEntries = licenseEntries,
                     tab = tab,
                     tabContent = tabContent,
@@ -240,8 +242,8 @@ class SettingsPageTest {
         )
         scrollTo("模型服务")
         compose.onNodeWithText("需要设置").assertIsDisplayed()
-        scrollTo("2 / 4 已允许")
-        compose.onNodeWithText("2 / 4 已允许").assertIsDisplayed()
+        // The 手机权限 row carries no "X / Y 已允许" count (matches iOS).
+        compose.onNodeWithText("2 / 4 已允许").assertDoesNotExist()
         scrollTo("文件夹")
         compose.onNodeWithText("3", substring = false).assertIsDisplayed()
         scrollTo("已归档会话")
@@ -253,33 +255,34 @@ class SettingsPageTest {
     @Test
     // Legacy Robolectric text measures one dp per glyph; native metrics reproduce the device's value width.
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `a long permission summary moves under the title whole and leaves the title visible`() {
-        val summary = "1 of 9 measured permissions available"
+    fun `a long row value moves under the title whole and leaves the title visible`() {
+        // The 手机权限 row has no value any more; the wrap rule is exercised on
+        // another row whose value the host supplies.
+        val summary = "Recording now · 12 minutes into the weekly planning meeting"
         show(
             facts = SettingsFacts(
                 preferences = SettingsPreferences(language = SettingsLanguage.EN),
-                phonePermissionSummary = PdshText.Raw(summary),
             ),
-            onOpenPhonePermissions = {},
+            meetingRecordingSummary = summary,
         )
-        scrollTo("Phone permissions")
-        val rowTag = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.phonePermissions"
+        scrollTo("Meeting recording")
+        val rowTag = com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "me.meetingRecording"
         val row = compose.onNodeWithTag(rowTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
         val value = compose.onNodeWithTag(
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + "me.phonePermissions",
+            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + "me.meetingRecording",
             useUnmergedTree = true,
         ).getUnclippedBoundsInRoot()
-        val title = compose.onNodeWithText("Phone permissions", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val title = compose.onNodeWithText("Meeting recording", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val rowHeight = row.bottom - row.top
         val titleWidth = title.right - title.left
         compose.onNodeWithTag(rowTag).assertTextContains(summary)
-        compose.onNodeWithTag(rowTag).assertTextContains("Phone permissions")
+        compose.onNodeWithTag(rowTag).assertTextContains("Meeting recording")
         // A value that does not fit beside the title goes under it (iOS LabeledContent
         // wraps), so neither is cut: the value line starts below the title, inside the row.
         assertTrue("value top ${value.top} must sit under the title bottom ${title.bottom}", value.top >= title.bottom - 1.dp)
         assertTrue("value must stay inside the row", value.right <= row.right && value.bottom <= row.bottom + 1.dp)
         val valueNode = compose.onNodeWithTag(
-            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + "me.phonePermissions",
+            com.phonedsh.ui.page.UiPageTags.SETTINGS_INDEX_VALUE_PREFIX + "me.meetingRecording",
             useUnmergedTree = true,
         ).fetchSemanticsNode()
         val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()

@@ -293,7 +293,7 @@ struct SettingsPage: View {
                 .accessibilityIdentifier("settings.row.schedules")
             }
             routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
-                      value: phonePermissionSummary, route: .phonePermissions)
+                      route: .phonePermissions)
                 .accessibilityIdentifier("settings.row.phonePermissions")
             routeLink(NativeText("设备", "Devices"), icon: "dot.radiowaves.left.and.right", route: .devices)
                 .accessibilityIdentifier("settings.devices")
@@ -320,7 +320,7 @@ struct SettingsPage: View {
 
     private var phonePermissionsLink: some View {
         routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
-                  value: phonePermissionSummary, route: .phonePermissions)
+                  route: .phonePermissions)
     }
 
     private var archivedLink: some View {
@@ -456,16 +456,6 @@ struct SettingsPage: View {
     private var permissionTitle: String {
         guard let id = configuration.defaultPermissionMode else { return NativeText("未设置", "Not set") }
         return nativePermissionModeTitle(id: id)
-    }
-
-    private var phonePermissionSummary: String {
-        let granted = phonePermissions.statuses.values.filter { status in
-            if case .authorized = status { return true }
-            if case .limited = status { return true }
-            return false
-        }.count
-        return String(format: NativeText("%d / %d 已允许", "%d / %d allowed"),
-                      granted, PhoneCapability.available.count)
     }
 }
 

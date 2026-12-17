@@ -122,6 +122,9 @@ struct MeetingRecordingHubView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                audioSourceButton
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     openASRSettings()
                 } label: {
@@ -170,11 +173,11 @@ struct MeetingRecordingHubView: View {
         .sheet(isPresented: $showAudioSourcePicker) {
             NavigationStack {
                 audioSourcePickerSheet
-                    .navigationTitle("选择录音音源")
+                    .navigationTitle(NativeText("麦克风", "Microphone"))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { showAudioSourcePicker = false }
+                            Button(NativeText("完成", "Done")) { showAudioSourcePicker = false }
                         }
                     }
             }
@@ -196,38 +199,43 @@ struct MeetingRecordingHubView: View {
 
     // MARK: - Top Compact Audio Source Selector Strip
 
-    private var topStatusStrip: some View {
+    /// The microphone picker, on the navigation title's line (top right).
+    private var audioSourceButton: some View {
         let source = store.activeRecordingSource ?? store.selectedAudioSource
-        return HStack(spacing: 10) {
-            Button {
-                store.refreshAudioSources()
-                showAudioSourcePicker = true
-            } label: {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(source.isAvailable ? Color.green : (attachingCtrl ? Color.orange : Color.secondary.opacity(0.6)))
-                        .frame(width: 7, height: 7)
-                    Image(systemName: source.sfSymbolName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                    Text(source.name)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                        .lineLimit(1)
-                    if !store.isLiveSessionActive {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                    }
+        return Button {
+            store.refreshAudioSources()
+            showAudioSourcePicker = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: source.sfSymbolName)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(source.name)
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(1)
+                    .frame(maxWidth: 120)
+                    .fixedSize(horizontal: true, vertical: false)
+                if !store.isLiveSessionActive {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(Color(.systemBackground), in: Capsule())
             }
-            .buttonStyle(.plain)
-            .disabled(store.isLiveSessionActive)
-            .accessibilityIdentifier("meeting.btn.audioSource")
+            .foregroundStyle(source.isAvailable ? HomeSpec.textPrimary : Color.secondary)
+        }
+        .disabled(store.isLiveSessionActive)
+        .accessibilityLabel(NativeText("麦克风：\(source.name)", "Microphone: \(source.name)"))
+        .accessibilityIdentifier("meeting.btn.audioSource")
+    }
 
+    @ViewBuilder
+    private var topStatusStrip: some View {
+        if (!store.isBoardConnected && connectedLinkBLEDevice != nil) || store.isLiveSessionActive {
+            topStatusStripContent
+        }
+    }
+
+    private var topStatusStripContent: some View {
+        HStack(spacing: 10) {
             Spacer()
 
             if !store.isBoardConnected, let liveBoard = connectedLinkBLEDevice {
@@ -517,37 +525,18 @@ struct MeetingRecordingHubView: View {
     // MARK: - Universal Audio Source Picker Sheet
 
     private var audioSourcePickerSheet: some View {
-        let systemSources = store.availableAudioSources.filter { $0.kind.isSystemOSRoute }
-        let hardwareSources = store.availableAudioSources.filter { !$0.kind.isSystemOSRoute }
         let selectedID = store.selectedAudioSource.id
-
         return List {
             Section {
-                ForEach(systemSources) { src in
+                ForEach(store.availableAudioSources) { src in
                     audioSourceRow(src, isSelected: src.id == selectedID)
                 }
-            } header: {
-                Text("手机与蓝牙音频输入")
-            } footer: {
-                Text("支持手机内置麦克风、AirPods / 蓝牙耳机（HFP）与 USB-C / 有线麦克风；连接新蓝牙设备后点击刷新即可切换。")
             }
 
             Section {
-                if hardwareSources.isEmpty {
-                    HStack(spacing: 10) {
-                        Image(systemName: "waveform.badge.magnifyingglass")
-                            .foregroundStyle(.secondary)
-                        Text("暂未发现外接硬件麦克风")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    ForEach(hardwareSources) { src in
-                        audioSourceRow(src, isSelected: src.id == selectedID)
-                    }
-                }
-
                 Button {
+                    store.refreshAudioSources()
+                    attachConnectedBoardIfNeeded(force: true)
                     store.scanForOmiBLEDevices()
                 } label: {
                     HStack(spacing: 8) {
@@ -555,25 +544,17 @@ struct MeetingRecordingHubView: View {
                             ProgressView()
                                 .controlSize(.small)
                         } else {
-                            Image(systemName: "dot.radiowaves.left.and.right")
+                            Image(systemName: "arrow.clockwise")
                         }
-                        Text(store.isScanningOmiBLE ? "正在扫描 BLE 音频外设…" : "扫描开放硬件 BLE 麦克风（Omi GATT）")
+                        Text(store.isScanningOmiBLE
+                             ? NativeText("正在查找…", "Searching…")
+                             : NativeText("查找其它麦克风", "Find other microphones"))
                     }
                 }
                 .disabled(store.isScanningOmiBLE)
-            } header: {
-                Text("开放硬件与专用录音设备（open-device-audio-v1）")
             } footer: {
-                Text("自动发现已绑定局域网硬件（HTTPS /audio/stream）、开源 Omi BLE 音频外设（19B10000）与已连接 TonoLink 硬件。")
-            }
-
-            Section {
-                Button {
-                    store.refreshAudioSources()
-                    attachConnectedBoardIfNeeded(force: true)
-                } label: {
-                    Label("刷新全部可用音源", systemImage: "arrow.clockwise")
-                }
+                Text(NativeText("连上蓝牙耳机或录音设备后，点这里刷新。",
+                                "Connect a Bluetooth headset or recorder, then tap here to refresh."))
             }
         }
         .onAppear {
@@ -591,14 +572,9 @@ struct MeetingRecordingHubView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(isSelected ? Color.accentColor : HomeSpec.textPrimary)
                     .frame(width: 24)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(src.name)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                    Text(src.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text(src.name)
+                    .font(.body)
+                    .foregroundStyle(HomeSpec.textPrimary)
                 Spacer()
                 if isSelected {
                     Image(systemName: "checkmark")

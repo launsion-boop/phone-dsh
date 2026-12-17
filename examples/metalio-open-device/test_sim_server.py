@@ -13,6 +13,7 @@ import socket
 import ssl
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -379,6 +380,34 @@ class MetalioOpenDeviceSimTest(unittest.TestCase):
         self.assertEqual(rm_again["code"], "app_not_found")
 
     # ---------------- 4. Streaming POST /metalio/apps/upload ----------------
+
+    def test_device_skills_listed_only_when_configured_and_parse_on_phone_model(self) -> None:
+        # No skills configured: the optional tool is absent (device-skills.md §5).
+        _, list_resp = self._mcp("tools/list", {}, req_id=2)
+        assert list_resp is not None
+        self.assertNotIn("device.skills", [t["name"] for t in list_resp["result"]["tools"]])
+
+        repo = Path(__file__).resolve().parents[2]
+        builtin = json.loads((repo / "spec/device/v1/skills/eink-app-design.json").read_text(encoding="utf-8"))
+        newer = dict(builtin, version="1.2.0", title="设备版墨水屏美学")
+        other = dict(builtin, id="tv-layout", targets=["android-tv"])
+        self.server.skills = [newer, other]
+
+        _, list_resp = self._mcp("tools/list", {}, req_id=3)
+        assert list_resp is not None
+        self.assertEqual([t["name"] for t in list_resp["result"]["tools"]][-1], "device.skills")
+        result, is_err = self._mcp_tool("device.skills")
+        self.assertFalse(is_err)
+        self.assertEqual(result["v"], 1)
+
+        sys.path.insert(0, str(repo / "spec/device/v1/tools"))
+        import device_skills_ref as ref  # noqa: PLC0415
+
+        device = ref.parse_device_response(result, "metalio-eink4")
+        self.assertEqual([(s["id"], s["version"]) for s in device], [("eink-app-design", "1.2.0")])
+        resolved = ref.resolve([ref.parse_skill(builtin)], device, "metalio-eink4")
+        self.assertEqual([(s["id"], s["version"], s["source"]) for s in resolved],
+                         [("eink-app-design", "1.2.0", "device")])
 
     def test_binary_upload_success_and_manifest_verification(self) -> None:
         elf = make_valid_metalio_elf(8192)

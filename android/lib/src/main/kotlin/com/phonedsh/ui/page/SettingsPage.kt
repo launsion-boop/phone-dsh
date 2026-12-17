@@ -1652,7 +1652,7 @@ private fun SettingsIndexList(
             id = "me.phonePermissions",
             title = native("手机权限", "Phone permissions"),
             icon = com.phonedsh.ui.icon.PdshIcon.HAND,
-            value = permissionSummary,
+            // No "X / Y 已允许" count on the row (matches iOS).
             enabled = onOpenPhonePermissions != null,
             callback = onOpenPhonePermissions,
         )

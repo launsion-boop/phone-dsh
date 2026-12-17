@@ -733,7 +733,11 @@
         "spec/device/v1/schema/open-device-lan-pair-poll.schema.json",
         "spec/device/v1/schema/open-device-lan-pair-response.schema.json",
         "spec/device/v1/golden/open-device-enrollment.json",
-        "spec/device/v1/golden/open-device-lan-pair.json"
+        "spec/device/v1/golden/open-device-lan-pair.json",
+        "spec/device/v1/device-skills.md",
+        "spec/device/v1/schema/device-skill.schema.json",
+        "spec/device/v1/golden/device-skills.json",
+        "spec/device/v1/skills"
       ],
       "ends": {
         "Swift": [
@@ -813,6 +817,9 @@
         "spec/device/v1/tools/check_open_device_vectors.py",
         "Tests/PhoneDSHLANTests/OpenDeviceGoldenTests.swift",
         "android/app/src/test/kotlin/com/phonedsh/probe/opendevice/OpenDeviceGoldenTest.kt",
+        "spec/device/v1/tools/device_skills_ref.py",
+        "Tests/PhoneDSHBotTests/DeviceSkills/DeviceSkillsGoldenTests.swift",
+        "android/bot/src/test/kotlin/com/phonedsh/bot/deviceskills/DeviceSkillsGoldenTest.kt",
         "examples/metalio-open-device/test_sim_server.py"
       ],
       "source": {
@@ -1843,11 +1850,18 @@
       "owner_role": "BotToolSurface／memory／wake／observability owner",
       "authority": [
         "spec/bot/v1",
-        "spec/bot/v2"
+        "spec/bot/v2",
+        "spec/device/v1/device-skills.md",
+        "spec/device/v1/schema/device-skill.schema.json",
+        "spec/device/v1/golden/device-skills.json",
+        "spec/device/v1/skills"
       ],
       "ends": {
         "Swift": [
           "Sources/PhoneDSHBot"
+        ],
+        "Kotlin": [
+          "android/bot/src/main/kotlin/com/phonedsh/bot/deviceskills"
         ]
       },
       "triggers": [
@@ -1914,7 +1928,10 @@
       ],
       "evidence": [
         "spec/bot/v1/tools/validate_vectors.py",
-        "spec/bot/v2/tools/validate_vectors.py"
+        "spec/bot/v2/tools/validate_vectors.py",
+        "spec/device/v1/tools/device_skills_ref.py",
+        "Tests/PhoneDSHBotTests/DeviceSkills/DeviceSkillsGoldenTests.swift",
+        "android/bot/src/test/kotlin/com/phonedsh/bot/deviceskills/DeviceSkillsGoldenTest.kt"
       ],
       "source": {
         "authority": "工具面与观察：[bot/v1/README.md](bot/v1/README.md)、`spec/bot/v1/{tool-catalog,card-payload,volatile-context,tool-effects,approval-patterns,llm-ledger,model-purpose-policy,watchdog,fish-director,context-profiles,context-lint,bot-profile,record-reference,observation-envelope,record-query,verifier-output,verification-report}.schema.json` 與 golden；记忆、后台整理（maintainer）、唤醒标记、主动提醒、routine 预定通知：[bot/v2/README.md](bot/v2/README.md)、`spec/bot/v2/{memory-document,memory-write-request,memory-write-result,memory-read-result,memory-injection,memory-recall,memory-legacy-fact,memory-maintenance,memory-maintenance-start,memory-maintenance-rollback,wake-routine,held-inbox-item,routine,routine-notification,source-revision,source-status,derivation,derivation-view,decision-material,feedback,decision-tool-result,decision-internal-tool,proactive-decision,proactive-settings}.schema.json`、`spec/bot/v2/provenance.md`、`spec/bot/v2/maintenance-quality-gate.json` 與 golden（2026-11-10 起由 phoneDSH 作准，不跟 dsh-bot 钉版）；来源版本/派生/当前状态/维护核验见 [bot/v2/provenance.md](bot/v2/provenance.md)",

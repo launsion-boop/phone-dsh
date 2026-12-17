@@ -7,14 +7,14 @@
   "sectionNote": null,
   "title": {
     "text": "已归档会话",
-    "provenance": "SettingsPage.swift:914",
+    "provenance": "SettingsPage.swift:904",
     "anchor": ".navigationTitle(NativeText(\"已归档会话\", \"Archived sessions\"))"
   },
   "source": {
     "file": "SettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SettingsPage.swift",
-    "lines": 991,
-    "structLine": 875,
+    "lines": 981,
+    "structLine": 865,
     "renderedFrom": [
       "body"
     ],
@@ -27,7 +27,7 @@
   },
   "sections": [
     {
-      "id": "section-881",
+      "id": "section-871",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -47,22 +47,22 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:882",
+          "provenance": "SettingsPage.swift:872",
           "anchor": "Text(NativeText(\"没有已归档的会话\", \"No archived sessions\"))",
           "extraction": "syntax"
         }
       ],
-      "provenance": "SettingsPage.swift:881",
+      "provenance": "SettingsPage.swift:871",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "没有已归档的会话",
-        "provenance": "SettingsPage.swift:882"
+        "provenance": "SettingsPage.swift:872"
       }
     },
     {
-      "id": "section-888",
+      "id": "section-878",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -72,7 +72,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-892",
+          "id": "text-882",
           "label": null,
           "labelExpr": "DrawerTitles.sessionTitle(session.title, index: 1)",
           "kind": "text",
@@ -82,13 +82,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:892",
+          "provenance": "SettingsPage.swift:882",
           "anchor": "Text(DrawerTitles.sessionTitle(session.title, index: 1))",
           "extraction": "manual",
           "collection": "management.archivedSessions"
         },
         {
-          "id": "text-896",
+          "id": "text-886",
           "label": null,
           "labelExpr": "SessionTime.relative(session.updatedAt)",
           "kind": "text",
@@ -98,7 +98,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "SettingsPage.swift:896",
+          "provenance": "SettingsPage.swift:886",
           "anchor": "Text(SessionTime.relative(session.updatedAt))",
           "extraction": "manual",
           "collection": "management.archivedSessions"
@@ -114,19 +114,19 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "SettingsPage.swift:901",
+          "provenance": "SettingsPage.swift:891",
           "anchor": "Button(NativeText(\"恢复\", \"Restore\")) {",
           "extraction": "syntax",
           "collection": "management.archivedSessions"
         }
       ],
-      "provenance": "SettingsPage.swift:888",
+      "provenance": "SettingsPage.swift:878",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "恢复",
-        "provenance": "SettingsPage.swift:901"
+        "provenance": "SettingsPage.swift:891"
       }
     }
   ],
@@ -141,7 +141,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SettingsPage.swift:901",
+      "provenance": "SettingsPage.swift:891",
       "anchor": "Button(NativeText(\"恢复\", \"Restore\")) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -156,15 +156,15 @@
         {
           "renders": "没有已归档的会话",
           "when": "management.archivedSessions.isEmpty",
-          "provenance": "SettingsPage.swift:882",
+          "provenance": "SettingsPage.swift:872",
           "anchor": "Text(NativeText(\"没有已归档的会话\", \"No archived sessions\"))"
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 881 | untitled section at 888",
+          "renders": "untitled section at 871 | untitled section at 878",
           "when": null,
-          "provenance": "SettingsPage.swift:875",
+          "provenance": "SettingsPage.swift:865",
           "anchor": "private struct ArchivedSessionsPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -197,147 +197,147 @@
     },
     {
       "name": "MoreSettingsHubPage",
-      "line": 505,
+      "line": 495,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "智能体与工具",
-          "provenance": "SettingsPage.swift:525"
+          "provenance": "SettingsPage.swift:515"
         },
         {
           "title": "数据与权限",
-          "provenance": "SettingsPage.swift:542"
+          "provenance": "SettingsPage.swift:532"
         },
         {
           "title": "开发与引擎",
-          "provenance": "SettingsPage.swift:556"
+          "provenance": "SettingsPage.swift:546"
         },
         {
           "title": "开发者（仅 DEBUG）",
-          "provenance": "SettingsPage.swift:578"
+          "provenance": "SettingsPage.swift:568"
         }
       ],
-      "provenance": "SettingsPage.swift:505"
+      "provenance": "SettingsPage.swift:495"
     },
     {
       "name": "RemoteConnectionsSettingsPage",
-      "line": 594,
+      "line": 584,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "协议与主机",
-          "provenance": "SettingsPage.swift:597"
+          "provenance": "SettingsPage.swift:587"
         },
         {
           "title": "开发与跨端桥接",
-          "provenance": "SettingsPage.swift:611"
+          "provenance": "SettingsPage.swift:601"
         }
       ],
-      "provenance": "SettingsPage.swift:594"
+      "provenance": "SettingsPage.swift:584"
     },
     {
       "name": "GeneralDisplaySettingsPage",
-      "line": 632,
+      "line": 622,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "界面与语言",
-          "provenance": "SettingsPage.swift:637"
+          "provenance": "SettingsPage.swift:627"
         },
         {
           "title": "对话体验",
-          "provenance": "SettingsPage.swift:660"
+          "provenance": "SettingsPage.swift:650"
         }
       ],
-      "provenance": "SettingsPage.swift:632"
+      "provenance": "SettingsPage.swift:622"
     },
     {
       "name": "EngineRuntimeSettingsPage",
-      "line": 680,
+      "line": 670,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "核心引擎",
-          "provenance": "SettingsPage.swift:685"
+          "provenance": "SettingsPage.swift:675"
         }
       ],
-      "provenance": "SettingsPage.swift:680"
+      "provenance": "SettingsPage.swift:670"
     },
     {
       "name": "AboutHubSettingsPage",
-      "line": 720,
+      "line": 710,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "应用信息",
-          "provenance": "SettingsPage.swift:730"
+          "provenance": "SettingsPage.swift:720"
         }
       ],
-      "provenance": "SettingsPage.swift:720"
+      "provenance": "SettingsPage.swift:710"
     },
     {
       "name": "DeveloperFirmwareSettingsPage",
-      "line": 761,
+      "line": 751,
       "private": true,
       "embedded": false,
       "sections": [
         {
           "title": "硬件板子工具",
-          "provenance": "SettingsPage.swift:764"
+          "provenance": "SettingsPage.swift:754"
         }
       ],
-      "provenance": "SettingsPage.swift:761"
+      "provenance": "SettingsPage.swift:751"
     },
     {
       "name": "FontSizeSettingsPage",
-      "line": 789,
+      "line": 779,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:789"
+      "provenance": "SettingsPage.swift:779"
     },
     {
       "name": "ConversationSettingsPage",
-      "line": 828,
+      "line": 818,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "工作步骤",
-          "provenance": "SettingsPage.swift:833"
+          "provenance": "SettingsPage.swift:823"
         },
         {
           "title": "发送与用量",
-          "provenance": "SettingsPage.swift:852"
+          "provenance": "SettingsPage.swift:842"
         }
       ],
-      "provenance": "SettingsPage.swift:828"
+      "provenance": "SettingsPage.swift:818"
     },
     {
       "name": "PermissionDefaultsPage",
-      "line": 930,
+      "line": 920,
       "private": true,
       "embedded": true,
       "sections": [
         {
           "title": "默认权限",
-          "provenance": "SettingsPage.swift:935"
+          "provenance": "SettingsPage.swift:925"
         }
       ],
-      "provenance": "SettingsPage.swift:930"
+      "provenance": "SettingsPage.swift:920"
     },
     {
       "name": "LicensesPage",
-      "line": 973,
+      "line": 963,
       "private": true,
       "embedded": true,
       "sections": [],
-      "provenance": "SettingsPage.swift:973"
+      "provenance": "SettingsPage.swift:963"
     }
   ],
   "unreachable": [],
