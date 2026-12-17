@@ -21,7 +21,7 @@ internal enum class OnboardingAuthMode(val wire: String) {
 internal data class OnboardingResumeSnapshot(
     val step: Int = 0,
     val authMode: OnboardingAuthMode = OnboardingAuthMode.SIGN_IN,
-    val botName: String = "大肥鱼",
+    val botName: String = com.phonedsh.probe.bot.AppBotRoster.DEFAULT_BOT_NAME,
     val appearance: BotFishAppearance = BotFishAppearance.CLASSIC,
     val isDark: Boolean = true,
 )
@@ -84,8 +84,8 @@ internal object OnboardingStore {
         val p = prefs(context)
         val step = p.getInt(KEY_STEP, 0).coerceIn(0, 4)
         val authMode = OnboardingAuthMode.fromWire(p.getString(KEY_AUTH_MODE, null))
-        val botName = p.getString(KEY_BOT_NAME, null)?.takeIf { it.isNotBlank() } ?: "大肥鱼"
-        val color = p.getString(KEY_FISH_COLOR, null)?.let { BotFishColor.fromWire(it) } ?: BotFishColor.BLUE
+        val botName = p.getString(KEY_BOT_NAME, null)?.takeIf { it.isNotBlank() } ?: com.phonedsh.probe.bot.AppBotRoster.DEFAULT_BOT_NAME
+        val color = p.getString(KEY_FISH_COLOR, null)?.let { BotFishColor.fromWire(it) } ?: BotFishAppearance.CLASSIC.color
         val hair = p.getString(KEY_FISH_HAIR, null)?.let { BotFishHairstyle.fromWire(it) } ?: BotFishHairstyle.LONG
         val isDark = if (p.contains(KEY_IS_DARK)) p.getBoolean(KEY_IS_DARK, true) else true
         return OnboardingResumeSnapshot(

@@ -32,7 +32,10 @@ internal class AppBotProfileStore(directory: File, private val clock: () -> Long
             val id = text("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
             BotProfile(
                 id = id,
-                name = text("name") ?: id,
+                name = (text("name") ?: id).let {
+                    // The main Bot still named after the retired default reads as the new one.
+                    if (id == AppBotRoster.DEFAULT_BOT_ID && it == BotProfile.LEGACY_MAIN_NAME) BotProfile.DEFAULT_MAIN_NAME else it
+                },
                 fishColor = BotProfileNormalizer.fishColor(text("fish_color")),
                 fishHairstyle = BotProfileNormalizer.fishHairstyle(text("fish_hairstyle")),
                 nameExplicit = flag("name_explicit"),

@@ -14,6 +14,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
@@ -76,6 +79,7 @@ class BotChatPageTest {
         scenario: String,
         results: List<BotActionResult> = emptyList(),
         approvalScope: String? = null,
+        botName: String = "主 Bot",
     ): Harness {
         val driver = FixtureBotChatDriver.fromJson(
             fixtures = approvalScope?.let(::fixturesWithApprovalScope) ?: fixtures,
@@ -83,7 +87,7 @@ class BotChatPageTest {
             actionResults = results,
         )
         val model = BotChatModel(
-            context = BotUiContext(botID = "main", botName = "主 Bot"),
+            context = BotUiContext(botID = "main", botName = botName),
             driver = driver,
             clock = { now },
             scope = CoroutineScope(Dispatchers.Unconfined),
@@ -995,5 +999,114 @@ class BotChatPageTest {
         assertEquals(listOf("card-dev-ui-1"), rescannedRowIds)
         assertEquals(0, manualIpClicks)
         assertTrue("Client-local actions must NEVER send an LLM chat turn", driver.performed.isEmpty())
+    }
+
+    @Test
+    fun `a long Bot name keeps the composer placeholder on one line with a tail ellipsis`() {
+        val longName = "Metalio 墨水屏-Metalio E-Ink 4 Plus 客厅书桌上的那一台"
+        show(harness("question", botName = longName))
+
+        val node = compose.onNodeWithTag(BotChatTags.COMPOSER_PLACEHOLDER, useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+
+        // Robolectric's stand-in fonts do not measure real glyph widths, so the
+        // ellipsis itself is a device check; this pins the layout contract that
+        // produces it: one line, tail ellipsis, inside a bounded field width.
+        assertEquals("the placeholder never wraps", 1, layout.lineCount)
+        assertEquals(1, layout.layoutInput.maxLines)
+        assertEquals(TextOverflow.Ellipsis, layout.layoutInput.overflow)
+        assertTrue("the field bounds the width", layout.layoutInput.constraints.hasBoundedWidth)
+    }
+
+    @Test
+    fun `a Metalio hardware Bot empty state shows hardware welcome copy and quick prompts`() {
+        val h = harness("empty", botName = "Metalio 墨水屏")
+        val quickPrompts = mutableListOf<String>()
+        val metalioSpec = com.phonedsh.ui.icon.HardwareAvatarSpec.forBot(
+            botName = "Metalio 墨水屏",
+            deviceKey = "metalio:192.168.1.40",
+        )
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.phonedsh.ui.icon.LocalBotHardwareAvatarResolver provides { _, _ -> metalioSpec },
+            ) {
+                PdshTheme {
+                    val state by h.model.state.collectAsState()
+                    BotChatPage(
+                        state = state,
+                        fish = fish,
+                        onDraftChange = h.model::setDraft,
+                        onSend = h.model::send,
+                        onStop = h.model::stop,
+                        onAnswer = h.model::answer,
+                        onDismiss = h.model::dismiss,
+                        onApproval = h.model::decide,
+                        onChecklistProgress = h.model::noteChecklistProgress,
+                        onChecklistSend = h.model::sendChecklist,
+                        onLoadHistory = h.model::loadHistory,
+                        onTick = h.model::tick,
+                        onInteraction = h.model::noteInteraction,
+                        onOpenInfo = {},
+                        onConnectDevice = {},
+                        onAttach = {},
+                        onRemoveAttachment = h.model::removeDraftAttachment,
+                        onDismissAttachmentNotice = h.model::dismissAttachmentNotice,
+                        onQuickPrompt = { quickPrompts += it },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("pdsh.bot.empty.prompt.0").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("看看墨水屏里装了哪些应用"), quickPrompts)
+    }
+
+    @Test
+    fun `an unbound main Bot empty state shows and dismisses BotDeviceWelcomeCard`() {
+        val h = harness("empty", botName = "主 Bot")
+        var scanClicks = 0
+        val quickPrompts = mutableListOf<String>()
+        compose.setContent {
+            PdshTheme {
+                val state by h.model.state.collectAsState()
+                BotChatPage(
+                    state = state,
+                    fish = fish,
+                    onDraftChange = h.model::setDraft,
+                    onSend = h.model::send,
+                    onStop = h.model::stop,
+                    onAnswer = h.model::answer,
+                    onDismiss = h.model::dismiss,
+                    onApproval = h.model::decide,
+                    onChecklistProgress = h.model::noteChecklistProgress,
+                    onChecklistSend = h.model::sendChecklist,
+                    onLoadHistory = h.model::loadHistory,
+                    onTick = h.model::tick,
+                    onInteraction = h.model::noteInteraction,
+                    onOpenInfo = {},
+                    onConnectDevice = { scanClicks++ },
+                    onAttach = {},
+                    onRemoveAttachment = h.model::removeDraftAttachment,
+                    onDismissAttachmentNotice = h.model::dismissAttachmentNotice,
+                    onQuickPrompt = { quickPrompts += it },
+                    showDeviceWelcomeCard = true,
+                    isDeviceBot = false,
+                    boundDeviceCount = 0,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_CARD).assertIsDisplayed()
+        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_SCAN).performClick()
+        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_CHAT).performClick()
+        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_DISMISS).performClick()
+        compose.waitForIdle()
+        assertEquals(1, scanClicks)
+        assertEquals(listOf("帮我扫描附近可以连接的设备"), quickPrompts)
+        compose.onAllNodes(hasTestTag(BotChatTags.WELCOME_DEVICE_CARD)).assertCountEquals(0)
     }
 }

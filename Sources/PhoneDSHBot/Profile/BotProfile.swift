@@ -27,6 +27,10 @@ public struct BotProfile: Equatable, Sendable, Identifiable {
     public var fishColor: BotFishColor?
     /// `nil` means automatic (seeded from the Bot id).
     public var fishHairstyle: BotFishHairstyle?
+    /// Default name of the main Bot (小智BOT brand). Bots created before the
+    /// rename carry `legacyMainName`; the store reads that as the new default.
+    public static let defaultMainName = "小智"
+    public static let legacyMainName = "大肥鱼"
     public var nameExplicit: Bool
     /// Milliseconds since the Unix epoch, matching dsh-bot.
     public var createdAt: Int64
@@ -261,12 +265,14 @@ public actor BotProfileStore {
             guard case .object(let object) = value else { return nil }
             return makeProfile(from: object)
         }
-        let isFirst = existing.isEmpty
+        // The first regular Bot becomes main even when the device-hub preset
+        // was seeded (and auto-picked) before it.
+        let isFirst = existing.allSatisfy { $0.id == BotProfile.deviceHubPresetID }
         let profile = BotProfile(
             id: newBotID(existing: snapshot.agents),
             name: trimmedName,
-            fishColor: fishColor ?? .blue,
-            fishHairstyle: fishHairstyle ?? .long,
+            fishColor: fishColor ?? BotFishAppearance.classic.color,
+            fishHairstyle: fishHairstyle ?? BotFishAppearance.classic.hairstyle,
             nameExplicit: true,
             createdAt: timestamp,
             updatedAt: timestamp,
@@ -323,11 +329,11 @@ public actor BotProfileStore {
         }
         let newMain: String?
         if oldMain == id {
-            newMain = remaining.first?.id
+            newMain = Self.automaticMain(in: remaining)
         } else if let oldMain, remaining.contains(where: { $0.id == oldMain }) {
             newMain = oldMain
         } else {
-            newMain = remaining.first?.id
+            newMain = Self.automaticMain(in: remaining)
         }
         if let newMain {
             _ = pinRecord(id: newMain, in: &agents)
@@ -373,7 +379,7 @@ public actor BotProfileStore {
         let oldMain = resolveMainID(in: all, stored: settings.mainAgentID)
         let newMain: String?
         if let oldMain, remaining.contains(where: { $0.id == oldMain }) { newMain = oldMain }
-        else { newMain = remaining.first?.id }
+        else { newMain = Self.automaticMain(in: remaining) }
         var agents = kept
         if let newMain { _ = pinRecord(id: newMain, in: &agents) }
         try writeIndex(snapshot, agents: agents)
@@ -500,9 +506,9 @@ public actor BotProfileStore {
         let timestamp = now()
         let profile = BotProfile(
             id: "main",
-            name: legacyName ?? "大肥鱼",
-            fishColor: .blue,
-            fishHairstyle: .long,
+            name: legacyName ?? BotProfile.defaultMainName,
+            fishColor: BotFishAppearance.classic.color,
+            fishHairstyle: BotFishAppearance.classic.hairstyle,
             nameExplicit: legacyName != nil,
             createdAt: timestamp,
             updatedAt: timestamp
@@ -705,7 +711,15 @@ public actor BotProfileStore {
         if let stored, bots.contains(where: { $0.id == stored }) {
             return stored
         }
-        return bots.first?.id
+        return Self.automaticMain(in: bots)
+    }
+
+    /// Automatic main choice (no valid stored pointer, or the main was
+    /// deleted): the first regular Bot in insertion order. The device-hub
+    /// preset is only chosen when it is the sole Bot, so seeding it on an
+    /// empty roster never makes it the main Bot (bot-drawer.md §2).
+    static func automaticMain(in bots: [BotProfile]) -> String? {
+        bots.first(where: { $0.id != BotProfile.deviceHubPresetID })?.id ?? bots.first?.id
     }
 
     /// Mutate one record in place. A `false` return means "no observable
@@ -840,7 +854,10 @@ public actor BotProfileStore {
 
     private func makeProfile(from object: [String: BotJSONValue]) -> BotProfile? {
         guard let id = string(object, "id"), !id.isEmpty else { return nil }
-        let name = string(object, "name") ?? ""
+        let stored = string(object, "name") ?? ""
+        // The main Bot still named after the retired default reads as the
+        // new default; the next write persists it.
+        let name = (id == "main" && stored == BotProfile.legacyMainName) ? BotProfile.defaultMainName : stored
         let createdAt = int64(object, "created_at") ?? 0
         let unread = max(0, Int(clamping: int64(object, "unread_count") ?? 0))
         return BotProfile(

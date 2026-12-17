@@ -13,7 +13,7 @@
   "source": {
     "file": "ConnectedComputerPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/ConnectedComputerPage.swift",
-    "lines": 169,
+    "lines": 170,
     "structLine": 10,
     "renderedFrom": [
       "body",
@@ -52,7 +52,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:64",
+          "provenance": "ConnectedComputerPage.swift:65",
           "anchor": "row(\"电脑名称\", record.peerName)",
           "extraction": "syntax",
           "template": "row"
@@ -68,7 +68,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:65",
+          "provenance": "ConnectedComputerPage.swift:66",
           "anchor": "row(\"DSH 版本\", dshVersionText)",
           "extraction": "syntax",
           "template": "row"
@@ -84,12 +84,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:67",
+          "provenance": "ConnectedComputerPage.swift:68",
           "anchor": "Text(\"在线状态\")",
           "extraction": "syntax"
         },
         {
-          "id": "custom-70",
+          "id": "custom-71",
           "label": null,
           "labelExpr": "Circle",
           "kind": "custom",
@@ -99,13 +99,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:70",
+          "provenance": "ConnectedComputerPage.swift:71",
           "anchor": "Circle()",
           "extraction": "manual",
           "template": "Circle"
         },
         {
-          "id": "text-73",
+          "id": "text-74",
           "label": null,
           "labelExpr": "connectionText",
           "kind": "text",
@@ -115,12 +115,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:73",
+          "provenance": "ConnectedComputerPage.swift:74",
           "anchor": "Text(connectionText)",
           "extraction": "manual"
         },
         {
-          "id": "text-79",
+          "id": "text-80",
           "label": null,
           "labelExpr": "PCLinkWorkspaceText.longOffline",
           "kind": "text",
@@ -130,19 +130,19 @@
           "destination": null,
           "writes": false,
           "condition": "models.pcLink.longOffline",
-          "provenance": "ConnectedComputerPage.swift:79",
+          "provenance": "ConnectedComputerPage.swift:80",
           "anchor": "Text(PCLinkWorkspaceText.longOffline)",
           "extraction": "manual"
         }
       ],
-      "provenance": "ConnectedComputerPage.swift:85",
+      "provenance": "ConnectedComputerPage.swift:86",
       "anchor": "Text(\"电脑\")",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": null,
         "labelExpr": "warning.message",
-        "provenance": "ConnectedComputerPage.swift:90",
+        "provenance": "ConnectedComputerPage.swift:91",
         "anchor": "Text(warning.message)"
       }
     },
@@ -167,7 +167,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:101",
+          "provenance": "ConnectedComputerPage.swift:102",
           "anchor": "row(\"本机指纹\", models.pcLink.ownFingerprint)",
           "extraction": "syntax",
           "template": "row"
@@ -183,7 +183,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:102",
+          "provenance": "ConnectedComputerPage.swift:103",
           "anchor": "row(\"配对方式\", PCLinkWorkspaceText.pairingMode(record.pairingMode))",
           "extraction": "syntax",
           "template": "row"
@@ -199,7 +199,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:103",
+          "provenance": "ConnectedComputerPage.swift:104",
           "anchor": "row(\"配对时间\", PCLinkWorkspaceText.pairedAtDisplay(record.pairedAt))",
           "extraction": "syntax",
           "template": "row"
@@ -215,25 +215,25 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:104",
+          "provenance": "ConnectedComputerPage.swift:105",
           "anchor": "row(\"中继\", record.relayOrigin)",
           "extraction": "syntax",
           "template": "row"
         }
       ],
-      "provenance": "ConnectedComputerPage.swift:106",
+      "provenance": "ConnectedComputerPage.swift:107",
       "anchor": "Text(\"本机\")",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "本机指纹用于核对这台手机；扫码或手动码本身就是配对确认，电脑不会再要求输入指纹。",
         "labelExpr": null,
-        "provenance": "ConnectedComputerPage.swift:108",
+        "provenance": "ConnectedComputerPage.swift:109",
         "anchor": "Text(\"本机指纹用于核对这台手机；扫码或手动码本身就是配对确认，电脑不会再要求输入指纹。\")"
       }
     },
     {
-      "id": "section-113",
+      "id": "section-114",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -253,7 +253,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:114",
+          "provenance": "ConnectedComputerPage.swift:115",
           "anchor": "Button(\"配对新电脑\") {",
           "extraction": "syntax"
         },
@@ -268,22 +268,22 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:118",
+          "provenance": "ConnectedComputerPage.swift:119",
           "anchor": "Button(\"解除配对\", role: .destructive) {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "ConnectedComputerPage.swift:113",
+      "provenance": "ConnectedComputerPage.swift:114",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "配对新电脑",
-        "provenance": "ConnectedComputerPage.swift:114"
+        "provenance": "ConnectedComputerPage.swift:115"
       }
     },
     {
-      "id": "section-126",
+      "id": "section-127",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -303,7 +303,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:128",
+          "provenance": "ConnectedComputerPage.swift:129",
           "anchor": "Text(\"还没有连接电脑\")",
           "extraction": "syntax"
         },
@@ -318,7 +318,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:130",
+          "provenance": "ConnectedComputerPage.swift:131",
           "anchor": "Text(\"在电脑上运行 pclink pair 打开配对，然后用这台手机扫码或粘贴配对链接。\")",
           "extraction": "syntax"
         },
@@ -333,18 +333,18 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ConnectedComputerPage.swift:134",
+          "provenance": "ConnectedComputerPage.swift:135",
           "anchor": "Button(\"连接电脑\") { showPairing = true }",
           "extraction": "syntax"
         }
       ],
-      "provenance": "ConnectedComputerPage.swift:126",
+      "provenance": "ConnectedComputerPage.swift:127",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "连接电脑",
-        "provenance": "ConnectedComputerPage.swift:134"
+        "provenance": "ConnectedComputerPage.swift:135"
       }
     }
   ],
@@ -359,7 +359,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ConnectedComputerPage.swift:114",
+      "provenance": "ConnectedComputerPage.swift:115",
       "anchor": "Button(\"配对新电脑\") {",
       "extraction": "syntax",
       "labelAlternatives": [],
@@ -375,7 +375,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ConnectedComputerPage.swift:118",
+      "provenance": "ConnectedComputerPage.swift:119",
       "anchor": "Button(\"解除配对\", role: .destructive) {",
       "extraction": "syntax",
       "labelAlternatives": [],
@@ -391,7 +391,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ConnectedComputerPage.swift:134",
+      "provenance": "ConnectedComputerPage.swift:135",
       "anchor": "Button(\"连接电脑\") { showPairing = true }",
       "extraction": "syntax",
       "labelAlternatives": [],
@@ -549,13 +549,13 @@
         {
           "renders": "还没有连接电脑",
           "when": null,
-          "provenance": "ConnectedComputerPage.swift:128",
+          "provenance": "ConnectedComputerPage.swift:129",
           "anchor": "Text(\"还没有连接电脑\")"
         }
       ],
       "data": [
         {
-          "renders": "电脑 | 本机 | untitled section at 113 | untitled section at 126",
+          "renders": "电脑 | 本机 | untitled section at 114 | untitled section at 127",
           "when": null,
           "provenance": "ConnectedComputerPage.swift:10",
           "anchor": "struct ConnectedComputerPage: View {",
@@ -567,7 +567,7 @@
         {
           "renders": "—",
           "when": null,
-          "provenance": "ConnectedComputerPage.swift:146",
+          "provenance": "ConnectedComputerPage.swift:147",
           "anchor": "Text(value.isEmpty ? \"—\" : value)"
         }
       ],

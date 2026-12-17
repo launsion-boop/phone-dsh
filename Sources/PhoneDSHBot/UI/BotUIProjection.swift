@@ -61,8 +61,15 @@ public enum BotFishLifecycleProjection {
         if idleSleeping {
             return .sleeping
         }
-        return base
+        // ui-state.md §4.7 step 6: a turn-phase pose only describes a running
+        // turn; once nothing runs the fish rests in idle (upright).
+        return turnPhaseStates.contains(base) ? .idle : base
     }
+
+    /// Lifecycles that only describe a running turn (§4.7 step 6).
+    public static let turnPhaseStates: Set<BotFishLifecycle> = [
+        .thinking, .streaming, .speaking, .listening, .working, .loading,
+    ]
 
     private static func unexpiredOneShot(_ presentation: BotFishLifecyclePresentation?,
                                          now: Int64) -> BotFishOneShot? {

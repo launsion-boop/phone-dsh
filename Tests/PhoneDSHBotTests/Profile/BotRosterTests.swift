@@ -113,7 +113,7 @@ final class BotRosterTests: XCTestCase {
         XCTAssertNotNil(first.id.range(of: "^agent-[0-9a-f]{16}$", options: .regularExpression),
                         "unexpected id \(first.id)")
         XCTAssertEqual(first.name, "小鱼")
-        XCTAssertEqual(first.fishColor, .blue)
+        XCTAssertEqual(first.fishColor, .purple)
         XCTAssertEqual(first.fishHairstyle, .long)
         XCTAssertEqual(first.nameExplicit, true)
         XCTAssertEqual(first.description, "简介")

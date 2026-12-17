@@ -36,7 +36,10 @@ class ProactiveEngineTest {
         assertFalse(production.dnd)
         assertEquals("23:00", production.quietStart)
         assertEquals("08:00", production.quietEnd)
-        assertEquals(listOf(ProactiveKind.ROUTINE_RESULT), production.deliveryKinds)
+        assertEquals(
+            listOf(ProactiveKind.TASK_DONE, ProactiveKind.ROUTINE_RESULT),
+            production.deliveryKinds,
+        )
     }
 
     @Test

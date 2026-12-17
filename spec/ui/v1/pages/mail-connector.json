@@ -9,8 +9,8 @@
   "source": {
     "file": "MailConnectorPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/MailConnectorPage.swift",
-    "lines": 207,
-    "structLine": 106,
+    "lines": 218,
+    "structLine": 116,
     "renderedFrom": [
       "body"
     ],
@@ -33,7 +33,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-120",
+          "id": "text-130",
           "label": null,
           "labelExpr": "account.address",
           "kind": "text",
@@ -43,7 +43,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MailConnectorPage.swift:120",
+          "provenance": "MailConnectorPage.swift:130",
           "anchor": "Label(account.address, systemImage: \"checkmark.circle\")",
           "extraction": "manual",
           "collection": "connected"
@@ -59,20 +59,20 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "MailConnectorPage.swift:122",
+          "provenance": "MailConnectorPage.swift:132",
           "anchor": "Button(NativeText(\"断开\", \"Disconnect\"), role: .destructive) { pendingRemoval = ac",
           "extraction": "syntax",
           "collection": "connected"
         }
       ],
-      "provenance": "MailConnectorPage.swift:127",
+      "provenance": "MailConnectorPage.swift:137",
       "anchor": "Text(NativeText(\"已连接\", \"Connected\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": "对话里的 DSH 可以搜索、阅读这些邮箱的邮件；发信前会在手机上请你确认。",
         "labelExpr": null,
-        "provenance": "MailConnectorPage.swift:129",
+        "provenance": "MailConnectorPage.swift:139",
         "anchor": "Text(NativeText(\"对话里的 DSH 可以搜索、阅读这些邮箱的邮件；发信前会在手机上请你确认。\","
       }
     },
@@ -97,12 +97,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "MailConnectorPage.swift:135",
+          "provenance": "MailConnectorPage.swift:145",
           "anchor": "TextField(NativeText(\"邮箱地址\", \"Email address\"), text: $address)",
           "extraction": "syntax"
         },
         {
-          "id": "input-141",
+          "id": "input-151",
           "label": null,
           "labelExpr": null,
           "kind": "input",
@@ -112,7 +112,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "MailConnectorPage.swift:141",
+          "provenance": "MailConnectorPage.swift:151",
           "anchor": "SecureField(provider.secretName, text: $secret)",
           "extraction": "manual"
         },
@@ -127,12 +127,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "MailConnectorPage.swift:156",
+          "provenance": "MailConnectorPage.swift:166",
           "anchor": "Label(NativeText(\"连接\", \"Connect\"), systemImage: \"person.crop.circle.badge.plus\")",
           "extraction": "syntax"
         }
       ],
-      "provenance": "MailConnectorPage.swift:162",
+      "provenance": "MailConnectorPage.swift:172",
       "anchor": "Text(connected.isEmpty ? NativeText(\"连接邮箱\", \"Connect a mailbox\")",
       "extraction": "syntax",
       "suppressed": true,
@@ -141,7 +141,7 @@
       "footer": {
         "text": null,
         "labelExpr": "Self.help(provider)",
-        "provenance": "MailConnectorPage.swift:166",
+        "provenance": "MailConnectorPage.swift:176",
         "anchor": "Text(Self.help(provider))"
       }
     }
@@ -157,11 +157,11 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MailConnectorPage.swift:122",
+      "provenance": "MailConnectorPage.swift:132",
       "anchor": "Button(NativeText(\"断开\", \"Disconnect\"), role: .destructive) { pendingRemoval = ac",
       "extraction": "syntax",
       "labelAlternatives": [],
-      "presents": "confirmationDialog-178"
+      "presents": "confirmationDialog-188"
     },
     {
       "id": "连接",
@@ -173,7 +173,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MailConnectorPage.swift:156",
+      "provenance": "MailConnectorPage.swift:166",
       "anchor": "Label(NativeText(\"连接\", \"Connect\"), systemImage: \"person.crop.circle.badge.plus\")",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -188,7 +188,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MailConnectorPage.swift:181",
+      "provenance": "MailConnectorPage.swift:191",
       "anchor": "Button(NativeText(\"断开\", \"Disconnect\"), role: .destructive) {",
       "extraction": "syntax"
     },
@@ -202,14 +202,14 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MailConnectorPage.swift:185",
+      "provenance": "MailConnectorPage.swift:195",
       "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {",
       "extraction": "syntax"
     }
   ],
   "presentations": [
     {
-      "id": "confirmationDialog-178",
+      "id": "confirmationDialog-188",
       "kind": "confirmationDialog",
       "title": "断开这个邮箱？",
       "destination": null,
@@ -217,10 +217,10 @@
         "pendingRemoval"
       ],
       "span": [
-        178,
-        188
+        188,
+        198
       ],
-      "provenance": "MailConnectorPage.swift:178",
+      "provenance": "MailConnectorPage.swift:188",
       "anchor": ".confirmationDialog(NativeText(\"断开这个邮箱？\", \"Disconnect this mailbox?\"),",
       "triggered": true
     }
@@ -234,7 +234,7 @@
         {
           "renders": "已连接 | 连接邮箱",
           "when": null,
-          "provenance": "MailConnectorPage.swift:106",
+          "provenance": "MailConnectorPage.swift:116",
           "anchor": "struct MailConnectorPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -245,13 +245,13 @@
         {
           "renders": "正在验证…",
           "when": "model.verifying",
-          "provenance": "MailConnectorPage.swift:154",
+          "provenance": "MailConnectorPage.swift:164",
           "anchor": "HStack(spacing: 10) { ProgressView(); Text(NativeText(\"正在验证…\", \"Verifying…\")) }"
         },
         {
           "renders": "ProgressView",
           "when": "model.verifying",
-          "provenance": "MailConnectorPage.swift:154",
+          "provenance": "MailConnectorPage.swift:164",
           "anchor": "HStack(spacing: 10) { ProgressView(); Text(NativeText(\"正在验证…\", \"Verifying…\")) }"
         }
       ]

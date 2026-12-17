@@ -324,7 +324,7 @@ struct NativeShell: View {
             // rising 1:1 only when the left sidebar opens and staying hidden on
             // main chat & right "我的".
             .overlay(alignment: .bottomLeading) {
-                if !usesSidebar {
+                if !usesSidebar && ProductSurface.showsDSHWorkspace {
                     let tabBarProgress: CGFloat = currentX > 0.5 ? min(1, currentX / sidebarMaxX) : 0
                     let pillBottomMargin = max(proxy.safeAreaInsets.bottom, 20) + 6
                     HStack(spacing: 0) {
@@ -1689,7 +1689,7 @@ struct SettingsAboutPage: View {
                         .scaledToFit()
                         .frame(width: 64, height: 64)
                         .accessibilityHidden(true)
-                    Text("DSH Bot")
+                    Text("XiaoZhi Bot")
                         .font(.system(size: HomeSpec.navTitleSize, weight: .semibold))
                     Text(NativeText("运行在手机上的 DeepSeek Harness", "DeepSeek Harness on your phone"))
                         .font(.system(size: 14))
@@ -1705,7 +1705,7 @@ struct SettingsAboutPage: View {
             }
         }
         .homeGroupedList()
-        .navigationTitle(NativeText("关于 DSH Bot", "About DSH Bot"))
+        .navigationTitle(NativeText("关于 XiaoZhi Bot", "About XiaoZhi Bot"))
         .navigationBarTitleDisplayMode(.inline)
         .trackDebugPage("native_settings_about_page")
     }

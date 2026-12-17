@@ -243,15 +243,15 @@ TRAJECTORY_ANCHORS = [
     ("examples/probe-app/BotFish/expressive/atlas.json", '"grid": ['),
     ("examples/probe-app/project.yml", "- path: BotFish"),
     ("examples/probe-app/BotFish/SOURCES.md",
-     "用户已明确授权在 phoneDSH iOS 中使用大肥鱼形象素材"),
+     "用户已明确授权在 phoneDSH iOS 与 Android 中使用小智紫色小象形象素材"),
 ]
 
 ASSET_ANCHORS = [
-    ("examples/probe-app/BotFish/SOURCES.md", "来源仓库：`launsion-boop/dsh-bot`"),
     ("examples/probe-app/BotFish/SOURCES.md",
-     "固定提交：`bf4075b0a2e8092b04b726c59a7b085d5a37e6f6`"),
+     "来源：`小智BOT-多形态头像素材/02-工程分层素材包-BotFish规范/3D绒毛版`"),
     ("examples/probe-app/BotFish/SOURCES.md",
-     "源目录：`src/renderer/public/assets/fish/`"),
+     "固定版本：`5c7fccb4388020bdb47baa92b4dc3c078419717c`"),
+    ("examples/probe-app/BotFish/SOURCES.md", "交付日期：`2026-12-15`"),
     ("examples/probe-app/BotFish/SOURCES.md",
      "`body.png` 为灰度，运行时按颜色 LUT 着色"),
     ("examples/probe-app/BotFish/SOURCES.md",
@@ -392,9 +392,9 @@ def build_assets_manifest() -> dict:
     grant_text = provenance_lines[grant_index - 1].strip()
     grant_scope = "ios+android" if "Android" in grant_text else "ios-only"
 
-    revision_match = re.search(r"固定提交：`([0-9a-f]{40})`",
+    revision_match = re.search(r"固定版本：`([0-9a-f]{40})`",
                                provenance_path.read_text(encoding="utf-8"))
-    repo_match = re.search(r"来源仓库：`([^`]+)`",
+    repo_match = re.search(r"来源：`([^`]+)`",
                            provenance_path.read_text(encoding="utf-8"))
     if not revision_match or not repo_match:
         raise GenerationFailed("SOURCES.md provenance header changed")

@@ -104,8 +104,8 @@ internal class BotFishFacePainter(private val renderer: BotFishRenderer) {
         paintEye(1.0, params)
         paintMouthCrossfade(params)
         if (params.tears > 0.01) paintTears(params, timeMs)
-        paintFin(-1.0, params.finL, params.finWave, params.finFold)
-        paintFin(1.0, params.finR, -params.finWave, params.finFold)
+        paintPaw(-1.0, params.finL, params.finWave, params.finFold)
+        paintPaw(1.0, params.finR, -params.finWave, params.finFold)
         paintDecorations(params)
         if (params.eyeArt == null) paintBrows(params)
     }
@@ -564,10 +564,12 @@ internal class BotFishFacePainter(private val renderer: BotFishRenderer) {
         }
     }
 
-    // MARK: - Fins (BotFishRenderer.swift:926-964)
+    // MARK: - Paws (BotFishRenderer.swift paintPaw)
 
-    /** Port of `paintFin` (`BotFishRenderer.swift:926-964`). */
-    private fun paintFin(side: Double, amount: Double, wave: Double, fold: Double) {
+    private val pawRect = android.graphics.RectF()
+
+    /** Port of `paintPaw` (`BotFishRenderer.swift`). */
+    private fun paintPaw(side: Double, amount: Double, wave: Double, fold: Double) {
         if (amount < 0.05) return
         withSourceSpace {
             setAlpha(
@@ -575,32 +577,25 @@ internal class BotFishFacePainter(private val renderer: BotFishRenderer) {
             )
             canvas.save()
             canvas.translate(
-                ((if (side < 0) 111.0 else 401.0) - side * fold * 82).toFloat(),
+                ((if (side < 0) 150.0 else 362.0) - side * fold * 82).toFloat(),
                 (402 - amount * 12).toFloat(),
             )
             canvas.scale(side.toFloat(), 1f)
             canvas.rotate(
                 Math.toDegrees(-0.42 * amount + wave * 0.45 + fold * 0.7).toFloat(),
             )
+            // PC-20261215-botfish-elephant-3d (fish.md §8.4): plush paw.
+            canvas.rotate(-45f)
+            pawRect.set(-6f, -13f, 46f, 13f)
             path.reset()
-            path.moveTo(-9f, 7f)
-            path.cubicTo(9f, -6f, 17f, -22f, 25f, -42f)
-            path.cubicTo(29f, -53f, 39f, -59f, 43f, -55f)
-            path.cubicTo(48f, -52f, 43f, -37f, 41f, -31f)
-            path.cubicTo(51f, -39f, 57f, -34f, 52f, -24f)
-            path.cubicTo(61f, -28f, 64f, -20f, 55f, -11f)
-            path.cubicTo(35f, 7f, 11f, 18f, -9f, 7f)
-            path.close()
+            path.addRoundRect(pawRect, 13f, 13f, android.graphics.Path.Direction.CW)
             fillStyle(rgb(palette.mid))
             canvas.drawPath(path, shapePaint)
-            strokeStyle(2.2, rgb(palette.ink))
+            strokeStyle(1.6, (rgb(palette.ink) and 0x00FFFFFF) or (0x73 shl 24))
             canvas.drawPath(path, shapePaint)
             fillStyle(rgb(palette.light))
-            path.reset()
-            path.moveTo(4f, 5f)
-            path.quadTo(30f, -16f, 44f, -24f)
-            path.quadTo(31f, 2f, 4f, 5f)
-            canvas.drawPath(path, shapePaint)
+            pawRect.set(31f, -8f, 45f, 8f)
+            canvas.drawOval(pawRect, shapePaint)
             canvas.restore()
             setAlpha(255)
         }

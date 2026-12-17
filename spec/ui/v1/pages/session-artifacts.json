@@ -13,7 +13,7 @@
   "source": {
     "file": "SessionArtifactsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SessionArtifactsPage.swift",
-    "lines": 342,
+    "lines": 344,
     "structLine": 7,
     "renderedFrom": [
       "body",
@@ -271,7 +271,7 @@
       "presents": "alert-97"
     },
     {
-      "id": "button-108",
+      "id": "button-109",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -280,7 +280,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "SessionArtifactsPage.swift:108",
+      "provenance": "SessionArtifactsPage.swift:109",
       "anchor": "Button {",
       "extraction": "manual"
     },
@@ -294,7 +294,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "SessionArtifactsPage.swift:306",
+      "provenance": "SessionArtifactsPage.swift:307",
       "anchor": "Label(\"分享\", systemImage: \"square.and.arrow.up\")",
       "extraction": "syntax",
       "presentedBy": "navigationDestination-94"
@@ -383,7 +383,7 @@
         {
           "renders": "无法读取产物：\\(error.localizedDescription)",
           "when": null,
-          "provenance": "SessionArtifactsPage.swift:161",
+          "provenance": "SessionArtifactsPage.swift:162",
           "anchor": "loadError = \"无法读取产物：\\(error.localizedDescription)\""
         }
       ],
@@ -404,7 +404,7 @@
         {
           "renders": "ProgressView",
           "when": "openingID == artifact.artifactID",
-          "provenance": "SessionArtifactsPage.swift:130",
+          "provenance": "SessionArtifactsPage.swift:131",
           "anchor": "ProgressView().controlSize(.small)"
         }
       ]
@@ -423,11 +423,11 @@
   "subpages": [
     {
       "name": "SessionArtifactPreviewPage",
-      "line": 289,
+      "line": 290,
       "private": true,
       "embedded": false,
       "sections": [],
-      "provenance": "SessionArtifactsPage.swift:289"
+      "provenance": "SessionArtifactsPage.swift:290"
     }
   ],
   "unreachable": [],

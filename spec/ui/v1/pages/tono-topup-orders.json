@@ -1,0 +1,181 @@
+{
+  "schema": "pdsh.ui.page-structure/1",
+  "page": "TonoTopupOrdersPage",
+  "pageId": "tono-topup-orders",
+  "structure": "swiftui-view",
+  "sectionModel": "regions",
+  "sectionNote": null,
+  "title": {
+    "text": "充值记录",
+    "provenance": "TonoTopupOrdersPage.swift:55",
+    "anchor": ".navigationTitle(\"充值记录\")"
+  },
+  "source": {
+    "file": "TonoTopupOrdersPage.swift",
+    "path": "examples/probe-app/PhoneDSHProbe/TonoTopupOrdersPage.swift",
+    "lines": 409,
+    "structLine": 16,
+    "renderedFrom": [
+      "body",
+      "emptyCard",
+      "orderRow"
+    ],
+    "sectionOrder": "declaration order inside the page struct"
+  },
+  "android": {
+    "screen": "TonoTopupOrdersPage",
+    "file": null,
+    "match": "missing"
+  },
+  "sections": [
+    {
+      "id": "tonocreditpresentation-credits-order-creditsmicrocredits-积分",
+      "kind": "region",
+      "title": "\\(TonoCreditPresentation.credits(order.creditsMicroCredits)) 积分",
+      "titleTemplate": null,
+      "titleSource": "header-text",
+      "condition": null,
+      "collection": null,
+      "rows": [],
+      "provenance": "TonoTopupOrdersPage.swift:77",
+      "anchor": "Text(\"\\(TonoCreditPresentation.credits(order.creditsMicroCredits)) 积分\")",
+      "extraction": "syntax",
+      "note": "header Text only; its rows are the following siblings in the same stack"
+    }
+  ],
+  "actions": [
+    {
+      "id": "正在加载",
+      "label": "正在加载…",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { await load(more: true) }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoTopupOrdersPage.swift:43",
+      "anchor": "Text(loading ? \"正在加载…\" : \"加载更多\")",
+      "extraction": "syntax"
+    },
+    {
+      "id": "button-70",
+      "label": null,
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ detailOrder = order",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoTopupOrdersPage.swift:70",
+      "anchor": "Button {",
+      "extraction": "manual",
+      "presents": "sheet-58"
+    },
+    {
+      "id": "重新读取",
+      "label": "重新读取",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { await load() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoTopupOrdersPage.swift:112",
+      "anchor": "Button(\"重新读取\") { Task { await load() } }",
+      "extraction": "syntax"
+    }
+  ],
+  "presentations": [
+    {
+      "id": "sheet-58",
+      "kind": "sheet",
+      "title": null,
+      "destination": "TonoOrderDetailSheet",
+      "triggerBindings": [
+        "detailOrder"
+      ],
+      "span": [
+        58,
+        62
+      ],
+      "provenance": "TonoTopupOrdersPage.swift:58",
+      "anchor": ".sheet(item: $detailOrder) { order in",
+      "triggered": true
+    }
+  ],
+  "states": {
+    "advisory": true,
+    "note": "advisory only: marker-based; row placeholders (未配置/未设置/—) are not page states, so the checker never compares this object",
+    "sites": {
+      "empty": [
+        {
+          "renders": "当前环境暂无充值记录",
+          "when": null,
+          "provenance": "TonoTopupOrdersPage.swift:103",
+          "anchor": "Text(errorText ?? (loadedOnce ? \"当前环境暂无充值记录\" : \"正在读取充值记录…\"))"
+        }
+      ],
+      "data": [
+        {
+          "renders": "\\(TonoCreditPresentation.credits(order.creditsMicroCredits)) 积分",
+          "when": null,
+          "provenance": "TonoTopupOrdersPage.swift:16",
+          "anchor": "struct TonoTopupOrdersPage: View {",
+          "note": "structural default: the sections above, when no condition overrides them"
+        }
+      ],
+      "failure": [
+        {
+          "renders": "充值记录格式无法识别，请稍后再试。",
+          "when": null,
+          "provenance": "TonoTopupOrdersPage.swift:166",
+          "anchor": "errorText = \"充值记录格式无法识别，请稍后再试。\""
+        },
+        {
+          "renders": "暂时无法读取充值记录，请稍后再试。",
+          "when": null,
+          "provenance": "TonoTopupOrdersPage.swift:168",
+          "anchor": "errorText = \"暂时无法读取充值记录，请稍后再试。\""
+        }
+      ],
+      "unknown": [],
+      "loading": [
+        {
+          "renders": "正在加载…",
+          "when": "nextCursor != nil",
+          "provenance": "TonoTopupOrdersPage.swift:43",
+          "anchor": "Text(loading ? \"正在加载…\" : \"加载更多\")"
+        },
+        {
+          "renders": "正在读取充值记录…",
+          "when": null,
+          "provenance": "TonoTopupOrdersPage.swift:103",
+          "anchor": "Text(errorText ?? (loadedOnce ? \"当前环境暂无充值记录\" : \"正在读取充值记录…\"))"
+        }
+      ]
+    },
+    "absent": [
+      "unknown"
+    ],
+    "coverage": {
+      "empty": 1,
+      "data": 1,
+      "failure": 2,
+      "unknown": 0,
+      "loading": 2
+    }
+  },
+  "subpages": [],
+  "unreachable": [],
+  "extraction": {
+    "tool": "extract_ios_pages.py",
+    "mode": "syntax",
+    "sectionKeywordsInPage": 0,
+    "regionsExtracted": 1,
+    "sectionsExtracted": 1,
+    "warnings": []
+  }
+}

@@ -110,6 +110,11 @@ public class BotFishEngine(
             )
         }
 
+        // No conversation running: the avatar stays upright (no head tilt
+        // from gaze drift or idle clips). One-shot reactions (wave, nod…) and
+        // a tap wiggle keep their motion. Mirrors iOS `uprightStates`.
+        if (state in UPRIGHT_STATES && !machine.hasActiveReaction && !machine.isPoking) amplified.roll = 0.0
+
         val pixelSide = BotFishGeometry.pixelSide(sizePt, displayScale)
         val pose = BotFishGeometry.pose(amplified, sizePt, pixelSide, crowned)
         val frame = BotFishFrame(
@@ -167,5 +172,11 @@ public class BotFishEngine(
 
     public fun resetClock() {
         lastTimestampMs = null
+    }
+
+    private companion object {
+        /** Lifecycles with no conversation in progress; the pose roll is 0. */
+        val UPRIGHT_STATES: Set<BotFishLifecycle> =
+            setOf(BotFishLifecycle.IDLE, BotFishLifecycle.SLEEPING, BotFishLifecycle.STANDBY)
     }
 }

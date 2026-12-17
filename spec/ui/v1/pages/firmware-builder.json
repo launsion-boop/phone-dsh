@@ -7,14 +7,14 @@
   "sectionNote": null,
   "title": {
     "text": "固件构建",
-    "provenance": "FirmwareBuilderPage.swift:510",
+    "provenance": "FirmwareBuilderPage.swift:522",
     "anchor": ".navigationTitle(NativeText(\"固件构建\", \"Firmware builder\"))"
   },
   "source": {
     "file": "FirmwareBuilderPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/FirmwareBuilderPage.swift",
-    "lines": 555,
-    "structLine": 445,
+    "lines": 568,
+    "structLine": 457,
     "renderedFrom": [
       "body"
     ],
@@ -27,7 +27,7 @@
   },
   "sections": [
     {
-      "id": "section-451",
+      "id": "section-463",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -47,18 +47,18 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "FirmwareBuilderPage.swift:452",
+          "provenance": "FirmwareBuilderPage.swift:464",
           "anchor": "Text(NativeText(\"在这台 iPhone 上把工程源码编译、链接成 ESP32 固件，全程不联网、不需要电脑。目标芯片、预编译的 ESP-IDF ",
           "extraction": "syntax"
         }
       ],
-      "provenance": "FirmwareBuilderPage.swift:451",
+      "provenance": "FirmwareBuilderPage.swift:463",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "在这台 iPhone 上把工程源码编译、链接成 ESP32 固件，全程不联网、不需要电脑。目标芯片、预编译的 ESP-IDF 库和编译清单都来自随应用安装的 SDK 包，所以只能重编包里已有的源文件。构建期间请保持应用在前台。",
-        "provenance": "FirmwareBuilderPage.swift:452"
+        "provenance": "FirmwareBuilderPage.swift:464"
       }
     },
     {
@@ -71,7 +71,7 @@
       "condition": null,
       "collection": null,
       "rows": [],
-      "provenance": "FirmwareBuilderPage.swift:456",
+      "provenance": "FirmwareBuilderPage.swift:468",
       "anchor": "Section(NativeText(\"工具链和 SDK 包\", \"Toolchain and SDK pack\")) {",
       "extraction": "syntax"
     },
@@ -96,7 +96,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "FirmwareBuilderPage.swift:468",
+          "provenance": "FirmwareBuilderPage.swift:480",
           "anchor": "Stepper(NativeText(\"并行编译：\\(model.workers) 路\", \"Parallel compiles: \\(model.worker",
           "extraction": "manual",
           "template": "Stepper",
@@ -113,12 +113,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "FirmwareBuilderPage.swift:469",
+          "provenance": "FirmwareBuilderPage.swift:481",
           "anchor": "Button(NativeText(\"构建固件\", \"Build firmware\")) { Task { await model.build() } }",
           "extraction": "syntax"
         },
         {
-          "id": "loading-473",
+          "id": "loading-485",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -128,12 +128,12 @@
           "destination": null,
           "writes": false,
           "condition": "model.stage == \"compile\", model.total > 0",
-          "provenance": "FirmwareBuilderPage.swift:473",
+          "provenance": "FirmwareBuilderPage.swift:485",
           "anchor": "ProgressView(value: Double(model.done), total: Double(model.total)) { Text(Nativ",
           "extraction": "manual"
         },
         {
-          "id": "loading-475",
+          "id": "loading-487",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -143,12 +143,12 @@
           "destination": null,
           "writes": false,
           "condition": "!(model.stage == \"compile\", model.total > 0)",
-          "provenance": "FirmwareBuilderPage.swift:475",
+          "provenance": "FirmwareBuilderPage.swift:487",
           "anchor": "ProgressView { Text(model.stage == \"link\" ? NativeText(\"链接中…\", \"Linking…\") : Nat",
           "extraction": "manual"
         },
         {
-          "id": "text-478",
+          "id": "text-490",
           "label": null,
           "labelExpr": "model.result",
           "kind": "text",
@@ -158,12 +158,12 @@
           "destination": null,
           "writes": false,
           "condition": "!model.result.isEmpty",
-          "provenance": "FirmwareBuilderPage.swift:478",
+          "provenance": "FirmwareBuilderPage.swift:490",
           "anchor": "if !model.result.isEmpty { Text(model.result).font(.callout) }",
           "extraction": "manual"
         }
       ],
-      "provenance": "FirmwareBuilderPage.swift:467",
+      "provenance": "FirmwareBuilderPage.swift:479",
       "anchor": "Section(NativeText(\"构建\", \"Build\")) {",
       "extraction": "syntax"
     },
@@ -188,7 +188,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "FirmwareBuilderPage.swift:482",
+          "provenance": "FirmwareBuilderPage.swift:494",
           "anchor": "LabeledContent(NativeText(\"大小\", \"Size\"), value: \"\\(image.data.count) B\")",
           "extraction": "syntax"
         },
@@ -203,7 +203,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "FirmwareBuilderPage.swift:483",
+          "provenance": "FirmwareBuilderPage.swift:495",
           "anchor": "LabeledContent(NativeText(\"版本\", \"Version\"), value: image.version)",
           "extraction": "syntax"
         },
@@ -218,7 +218,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "FirmwareBuilderPage.swift:484",
+          "provenance": "FirmwareBuilderPage.swift:496",
           "anchor": "LabeledContent(\"ELF SHA-256\", value: String(image.elfSHA256.prefix(16)) + \"…\")",
           "extraction": "syntax"
         },
@@ -233,7 +233,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "FirmwareBuilderPage.swift:485",
+          "provenance": "FirmwareBuilderPage.swift:497",
           "anchor": "LabeledContent(NativeText(\"镜像 SHA-256\", \"Image SHA-256\"), value: String(model.im",
           "extraction": "syntax"
         },
@@ -248,7 +248,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "FirmwareBuilderPage.swift:486",
+          "provenance": "FirmwareBuilderPage.swift:498",
           "anchor": "LabeledContent(NativeText(\"耗时\", \"Time\"), value: String(format: \"%.0f s\", model.s",
           "extraction": "syntax"
         },
@@ -263,7 +263,7 @@
           "destination": null,
           "writes": false,
           "condition": "let matches = model.matchesReference",
-          "provenance": "FirmwareBuilderPage.swift:488",
+          "provenance": "FirmwareBuilderPage.swift:500",
           "anchor": "Label(matches ? NativeText(\"与电脑上的参考构建逐字节一致\", \"Byte-identical to the reference bu",
           "extraction": "syntax"
         },
@@ -278,7 +278,7 @@
           "destination": "TonoLinkUSBOTAPage",
           "writes": false,
           "condition": "(try? FirmwareBuilderModel.pack().get())?.flashableOverUSB == true",
-          "provenance": "FirmwareBuilderPage.swift:494",
+          "provenance": "FirmwareBuilderPage.swift:506",
           "anchor": "NavigationLink(NativeText(\"刷到板子（USB）\", \"Flash to the board (USB)\")) { TonoLinkUS",
           "extraction": "syntax"
         },
@@ -293,12 +293,12 @@
           "destination": null,
           "writes": false,
           "condition": "!((try? FirmwareBuilderModel.pack().get())?.flashableOverUSB == true)",
-          "provenance": "FirmwareBuilderPage.swift:498",
+          "provenance": "FirmwareBuilderPage.swift:510",
           "anchor": "Text(NativeText(\"镜像已存到“文件 › Phone DSH › firmware-builder”。这个芯片的板子不能从本页刷写，请用电脑上的 ",
           "extraction": "syntax"
         }
       ],
-      "provenance": "FirmwareBuilderPage.swift:481",
+      "provenance": "FirmwareBuilderPage.swift:493",
       "anchor": "Section(NativeText(\"产物\", \"Output\")) {",
       "extraction": "syntax"
     },
@@ -313,7 +313,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-506",
+          "id": "text-518",
           "label": null,
           "labelExpr": "$0.element",
           "kind": "text",
@@ -323,13 +323,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "FirmwareBuilderPage.swift:506",
+          "provenance": "FirmwareBuilderPage.swift:518",
           "anchor": "ForEach(Array(model.log.enumerated()), id: \\.offset) { Text($0.element).font(.ca",
           "extraction": "manual",
           "collection": "Array(model.log.enumerated()), id: \\.offset"
         }
       ],
-      "provenance": "FirmwareBuilderPage.swift:505",
+      "provenance": "FirmwareBuilderPage.swift:517",
       "anchor": "Section(NativeText(\"过程\", \"Steps\")) {",
       "extraction": "syntax"
     }
@@ -345,7 +345,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "FirmwareBuilderPage.swift:469",
+      "provenance": "FirmwareBuilderPage.swift:481",
       "anchor": "Button(NativeText(\"构建固件\", \"Build firmware\")) { Task { await model.build() } }",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -360,7 +360,7 @@
       "writes": false,
       "destination": "TonoLinkUSBOTAPage",
       "condition": null,
-      "provenance": "FirmwareBuilderPage.swift:494",
+      "provenance": "FirmwareBuilderPage.swift:506",
       "anchor": "NavigationLink(NativeText(\"刷到板子（USB）\", \"Flash to the board (USB)\")) { TonoLinkUS",
       "extraction": "syntax"
     }
@@ -373,9 +373,9 @@
       "empty": [],
       "data": [
         {
-          "renders": "untitled section at 451 | 工具链和 SDK 包 | 构建 | 产物 | 过程",
+          "renders": "untitled section at 463 | 工具链和 SDK 包 | 构建 | 产物 | 过程",
           "when": null,
-          "provenance": "FirmwareBuilderPage.swift:445",
+          "provenance": "FirmwareBuilderPage.swift:457",
           "anchor": "struct FirmwareBuilderPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -386,7 +386,7 @@
         {
           "renders": "ProgressView",
           "when": "model.stage == \"compile\", model.total > 0",
-          "provenance": "FirmwareBuilderPage.swift:473",
+          "provenance": "FirmwareBuilderPage.swift:485",
           "anchor": "ProgressView(value: Double(model.done), total: Double(model.total)) { Text(Nativ"
         }
       ]
@@ -413,7 +413,7 @@
     "regionsExtracted": 0,
     "sectionsExtracted": 5,
     "warnings": [
-      "unsupported control flow at FirmwareBuilderPage.swift:457: switch FirmwareBuilderModel.pack() { case .success(let pack)"
+      "unsupported control flow at FirmwareBuilderPage.swift:469: switch FirmwareBuilderModel.pack() { case .success(let pack)"
     ]
   }
 }

@@ -6,15 +6,15 @@
   "sectionModel": "section",
   "sectionNote": "flat List: one version row + one sentence; no group header",
   "title": {
-    "text": "关于 DSH Bot",
-    "provenance": "NativeShell.swift:1633",
-    "anchor": ".navigationTitle(NativeText(\"关于 DSH Bot\", \"About DSH Bot\"))"
+    "text": "关于 XiaoZhi Bot",
+    "provenance": "NativeShell.swift:1708",
+    "anchor": ".navigationTitle(NativeText(\"关于 XiaoZhi Bot\", \"About XiaoZhi Bot\"))"
   },
   "source": {
     "file": "NativeShell.swift",
     "path": "examples/probe-app/PhoneDSHProbe/NativeShell.swift",
-    "lines": 1885,
-    "structLine": 1607,
+    "lines": 1961,
+    "structLine": 1682,
     "renderedFrom": [
       "body"
     ],
@@ -27,7 +27,7 @@
   },
   "sections": [
     {
-      "id": "section-1610",
+      "id": "section-1685",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -37,8 +37,8 @@
       "collection": null,
       "rows": [
         {
-          "id": "dsh-bot",
-          "label": "DSH Bot",
+          "id": "xiaozhi-bot",
+          "label": "XiaoZhi Bot",
           "labelExpr": null,
           "kind": "text",
           "value": null,
@@ -47,8 +47,8 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeShell.swift:1617",
-          "anchor": "Text(\"DSH Bot\")",
+          "provenance": "NativeShell.swift:1692",
+          "anchor": "Text(\"XiaoZhi Bot\")",
           "extraction": "syntax"
         },
         {
@@ -62,22 +62,22 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeShell.swift:1619",
+          "provenance": "NativeShell.swift:1694",
           "anchor": "Text(NativeText(\"运行在手机上的 DeepSeek Harness\", \"DeepSeek Harness on your phone\"))",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeShell.swift:1610",
+      "provenance": "NativeShell.swift:1685",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
-        "label": "DSH Bot",
-        "provenance": "NativeShell.swift:1617"
+        "label": "XiaoZhi Bot",
+        "provenance": "NativeShell.swift:1692"
       }
     },
     {
-      "id": "section-1627",
+      "id": "section-1702",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -97,7 +97,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeShell.swift:1628",
+          "provenance": "NativeShell.swift:1703",
           "anchor": "LabeledContent(NativeText(\"版本\", \"Version\"), value: Bundle.main.infoDictionary?[\"",
           "extraction": "syntax"
         },
@@ -112,18 +112,18 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "NativeShell.swift:1629",
+          "provenance": "NativeShell.swift:1704",
           "anchor": "LabeledContent(NativeText(\"构建\", \"Build\"), value: Bundle.main.infoDictionary?[\"CF",
           "extraction": "syntax"
         }
       ],
-      "provenance": "NativeShell.swift:1627",
+      "provenance": "NativeShell.swift:1702",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "版本",
-        "provenance": "NativeShell.swift:1628"
+        "provenance": "NativeShell.swift:1703"
       }
     }
   ],
@@ -136,9 +136,9 @@
       "empty": [],
       "data": [
         {
-          "renders": "untitled section at 1610 | untitled section at 1627",
+          "renders": "untitled section at 1685 | untitled section at 1702",
           "when": null,
-          "provenance": "NativeShell.swift:1607",
+          "provenance": "NativeShell.swift:1682",
           "anchor": "struct SettingsAboutPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -148,13 +148,13 @@
         {
           "renders": "—",
           "when": null,
-          "provenance": "NativeShell.swift:1628",
+          "provenance": "NativeShell.swift:1703",
           "anchor": "LabeledContent(NativeText(\"版本\", \"Version\"), value: Bundle.main.infoDictionary?[\""
         },
         {
           "renders": "—",
           "when": null,
-          "provenance": "NativeShell.swift:1629",
+          "provenance": "NativeShell.swift:1704",
           "anchor": "LabeledContent(NativeText(\"构建\", \"Build\"), value: Bundle.main.infoDictionary?[\"CF"
         }
       ],
@@ -176,24 +176,24 @@
   "subpages": [
     {
       "name": "WorkspaceFoldersPage",
-      "line": 1023,
+      "line": 1096,
       "private": false,
       "embedded": false,
       "sections": [],
-      "provenance": "NativeShell.swift:1023"
+      "provenance": "NativeShell.swift:1096"
     },
     {
       "name": "EgressAllowListPage",
-      "line": 1143,
+      "line": 1217,
       "private": false,
       "embedded": false,
       "sections": [
         {
           "title": "地址",
-          "provenance": "NativeShell.swift:1170"
+          "provenance": "NativeShell.swift:1244"
         }
       ],
-      "provenance": "NativeShell.swift:1143"
+      "provenance": "NativeShell.swift:1217"
     }
   ],
   "unreachable": [],

@@ -271,6 +271,7 @@ class AppBotRuntime internal constructor(
     private val onDomainChanged: (String) -> Unit = {},
     internal val deviceBotRegistry: com.phonedsh.probe.blelink.AndroidDeviceBotRegistry? = null,
     internal val metalioController: com.phonedsh.probe.metalio.MetalioTransferController? = null,
+    private val onboardingScope: CoroutineScope? = null,
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     private val routinesRunning = AtomicBoolean(false)
@@ -405,6 +406,10 @@ class AppBotRuntime internal constructor(
     fun hasAndroidTvBots(): Boolean =
         rosterController?.hasAndroidTvBots() == true
 
+    internal fun isAndroidTvBot(botId: String): Boolean =
+        (deviceBotRegistry?.isAndroidTvBot(botId) == true) ||
+            (rosterController?.isAndroidTvBot(botId) == true)
+
     val mcpUrl: String? get() = mcpServer.url
     val mcpEndpoint: BotMcpEndpoint? get() = mcpServer.endpoint
 
@@ -476,6 +481,7 @@ class AppBotRuntime internal constructor(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         stop()
+        runCatching { onboardingScope?.cancel() }
         runCatching { routines.close() }
         runCatching { mcpServer.stop() }
         if (rosterController != null) runCatching(rosterController::close)
@@ -612,13 +618,19 @@ class AppBotRuntime internal constructor(
                 now = clock,
             )
             val tokenPort = AppBotTokenPrincipalPort(tokens)
+            // A claimed call leaves the identity registry, so the structural approval
+            // port (Metalio install/remove, RequestApproval) resolves it from here.
+            val claimedCalls = ConcurrentHashMap<String, com.phonedsh.bot.authz.BotResolvedToolCall>()
             val attributionPort = object : BotAttributionPort {
                 override suspend fun claim(
                     runtimeId: String,
                     name: String,
                     arguments: JsonValue,
                 ): McpResolvedToolCall? {
+                    val nowMs = clock()
+                    claimedCalls.entries.removeIf { it.value.attribution.expiresAt <= nowMs }
                     val call = identity.claim(runtimeId, name, arguments) ?: return null
+                    claimedCalls[call.attribution.id] = call
                     return McpResolvedToolCall(
                         principal = call.principal.toMcp(),
                         callId = call.callId,
@@ -629,6 +641,25 @@ class AppBotRuntime internal constructor(
             val events = AppBotMCPEventSink(store, clock)
             val userMessages = AppBotUserMessagePort(store, events, clock)
             var rosterRef: AppBotRosterController? = null
+            val onboardingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            fun enqueueAndWakeOnboarding(targetBotId: String) {
+                onboardingScope.launch {
+                    runCatching {
+                        inboxFor(targetBotId).enqueue(
+                            com.phonedsh.bot.wake.BotOnboarding.item(targetBotId, clock()),
+                        )
+                    }.onFailure { error ->
+                        logger("bot onboarding enqueue failed for $targetBotId: ${error.message}")
+                    }
+                    if (routineAvailable()) {
+                        runCatching {
+                            rosterRef?.driverFor(targetBotId)?.wakeHeldMessages()
+                        }.onFailure { error ->
+                            logger("bot onboarding wake failed for $targetBotId: ${error.message}")
+                        }
+                    }
+                }
+            }
             val deviceBotStorage = com.phonedsh.probe.blelink.SharedPreferencesDeviceBotMapStorage(
                 context.applicationContext.getSharedPreferences("phone-dsh-device-bots", Context.MODE_PRIVATE),
             )
@@ -657,6 +688,7 @@ class AppBotRuntime internal constructor(
                     }
                 },
                 nowMillis = clock,
+                onDeviceBotCreated = ::enqueueAndWakeOnboarding,
             )
             val tvPersona = com.phonedsh.bot.devicebot.AndroidTvGuide.decorate(
                 persona = { id, _, _ ->
@@ -689,9 +721,34 @@ class AppBotRuntime internal constructor(
                 ),
             )
             val catalog = loadCatalog(context, logger)
+            val resolveClaimedCall: (com.phonedsh.bot.mcp.BotToolCallContext) -> com.phonedsh.bot.authz.BotResolvedToolCall? =
+                { callCtx ->
+                    callCtx.call.attributionId?.let { claimedCalls[it] }
+                        ?: identity.resolve(callCtx.runtimeId, callCtx.sessionId, callCtx.callId)
+                }
+            val decisionContextService = com.phonedsh.bot.mcp.BotDomainDecisionContextService(
+                memoryForBot = ::memoryFor,
+                permissionRevision = { botId, _ ->
+                    val fingerprint = runCatching {
+                        grantStore.list(botId)
+                            .map { "${it.id}:${it.scope.wire}:${it.decision.wire}" }
+                            .sorted()
+                            .joinToString(",")
+                    }.getOrDefault("")
+                    "rev:" + com.phonedsh.bot.mcp.BotDomainDecisionContextService
+                        .sha256Digest(fingerprint)
+                        .removePrefix("sha256:")
+                        .take(16)
+                },
+                now = clock,
+            )
             val toolRuntime = BotMCPToolRuntime(
                 catalogProvider = catalog,
                 attribution = attributionPort,
+                // The in-app confirmation card for structural approvals (Metalio
+                // install/remove, RequestApproval). Without it the runtime falls back to
+                // UnavailableBotApprovalPort and every such call fails with 「审批服务尚未接入」.
+                approvals = AppBotApprovalPort(approvals, identity, BotMCPProtocolRuntimeId, resolveClaimedCall),
                 volatileContext = volatile,
                 memory = memoryLookup,
                 routines = routineLookup,
@@ -700,6 +757,7 @@ class AppBotRuntime internal constructor(
                 grants = AppBotGrantPort(grantStore, clock),
                 modelImageReader = AppBotModelImageReader(context),
                 team = AppBotTeamStub(),
+                decisionContext = decisionContextService,
                 events = events,
                 runtimeId = BotMCPProtocolRuntimeId,
                 now = clock,
@@ -710,14 +768,14 @@ class AppBotRuntime internal constructor(
                 context = context,
                 firmwareBuilder = com.phonedsh.probe.metalio.AndroidFirmwareBuilder(context),
             ).also { controller ->
-                if (com.phonedsh.probe.BuildConfig.DEBUG) {
-                    toolRuntime.setMetalioAppTools(
-                        com.phonedsh.probe.metalio.MetalioAppWiring.makeHost(
-                            deviceBotRegistry = deviceBotRegistry,
-                            controller = controller,
-                        ),
-                    )
-                }
+                // metalio-elf-app-v1 §4 (PC-20261214-metalio-release-builds): every build
+                // installs the host; a `metalio:`-bound Bot is the only caller that sees it.
+                toolRuntime.setMetalioAppTools(
+                    com.phonedsh.probe.metalio.MetalioAppWiring.makeHost(
+                        deviceBotRegistry = deviceBotRegistry,
+                        controller = controller,
+                    ),
+                )
             }
             val mcpHandler = BotMCPHandler(
                 catalog = catalog,
@@ -759,7 +817,27 @@ class AppBotRuntime internal constructor(
                 headersProvider = { metalioController.firmwareBuilder.readMetalioSdkHeaders() },
                 logger = logger,
             )
-            val rosterController = AppBotRosterController(profileStore, clock, preferences) { selectedId ->
+            // Turn-reply notifications (PC-20261215-bot-reply-notifications): the
+            // production ProactiveEngine with the system-notification deliverer.
+            val proactiveLog = AppProactiveEventLog(store, storeLock, clock)
+            val proactiveEngine = com.phonedsh.bot.proactive.ProactiveEngine(
+                settingsProvider = { proactiveSettings.load() },
+                nowProvider = clock,
+                deliverer = AndroidProactiveNotificationDelivery(context.applicationContext),
+                considerationSink = proactiveLog,
+            )
+            runCatching { proactiveEngine.restoreAccounting(proactiveLog.restorable()) }
+                .onFailure { logger("proactive accounting restore failed: ${it.message}") }
+            val replyNotifier = BotReplyNotifier(
+                engine = proactiveEngine,
+                botName = { id -> runCatching { profileStore.read().bots.firstOrNull { it.id == id }?.name }.getOrNull() },
+            )
+            val rosterController = AppBotRosterController(
+                store = profileStore,
+                clock = clock,
+                preferences = preferences,
+                onBotCreated = ::enqueueAndWakeOnboarding,
+            ) { selectedId ->
                 AppBotChatDriver(
                     store = store,
                     transport = transport,
@@ -789,6 +867,8 @@ class AppBotRuntime internal constructor(
                             metalioSdkMaterializer.ensureMaterialized(targetBotId, ensureSession)
                         }
                     },
+                    isWakeAvailable = routineAvailable,
+                    onTurnReply = { reply -> replyNotifier.onTurnReply(reply) },
                 )
             }
             rosterRef = rosterController
@@ -824,8 +904,10 @@ class AppBotRuntime internal constructor(
                         }
                     },
                     scan = {
-                        rosterController.mainBotId()?.let { id ->
-                            GmailWakeScan(context, connectorOutbox(id)).run()
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            rosterController.mainBotId()?.let { id ->
+                                GmailWakeScan(context, connectorOutbox(id)).run()
+                            }
                         }
                     },
                     refreshApprovals = { rosterController.domainChanged(botId) },
@@ -842,6 +924,7 @@ class AppBotRuntime internal constructor(
                 onDomainChanged = { changedBotId -> rosterController.domainChanged(changedBotId) },
                 deviceBotRegistry = deviceBotRegistry,
                 metalioController = metalioController,
+                onboardingScope = onboardingScope,
             )
         }
 

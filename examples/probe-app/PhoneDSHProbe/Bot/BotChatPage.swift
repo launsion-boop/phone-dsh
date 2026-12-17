@@ -214,10 +214,18 @@ struct BotChatPage: View {
     private var topChrome: some View {
         VStack(spacing: 0) {
             header
+            CloudCreditsBanner() // tono-account.md §11
+        }
+        // The runtime banner (e.g. "正在重新同步…" after returning from the
+        // background) floats under the chrome instead of joining the safe-area
+        // inset: as part of the inset its show/hide changed the transcript's
+        // top inset by ~60pt and the rows visibly jumped up and back.
+        .overlay(alignment: .bottom) {
             if let topBanner {
                 topBanner
+                    .alignmentGuide(.bottom) { $0[.top] }
+                    .transition(.opacity)
             }
-            CloudCreditsBanner() // tono-account.md §11
         }
         .background {
             HomeChromeEdgeFade(edge: .top)
@@ -266,11 +274,16 @@ struct BotChatPage: View {
                    value: model.modelProviderPrompt)
     }
 
+    /// How far the header bust is lifted inside its 32pt frame.
+    static let headerAvatarLift: CGFloat = 5.3
+
     /// Grok-style Bot header: one centered avatar+name capsule, and the DSH
     /// page's own 92×44 device/menu capsule on the trailing side. The leading
     /// spacer mirrors the trailing capsule so the Bot capsule is centered on
-    /// the screen and can never grow under the menu. The header has no activity
-    /// line of its own; the one activity surface is the bottom bubble.
+    /// the screen and can never grow under the menu. A hardware Bot shows its
+    /// short name without the model suffix. The header has no activity line of
+    /// its own; the one activity surface is the bottom bubble.
+
     private var header: some View {
         let topPad = inlineTopBar?.topPadding ?? HomeSpec.navTop
         let leadingPad = inlineTopBar?.leadingInset ?? HomeSpec.chromeInset
@@ -278,6 +291,8 @@ struct BotChatPage: View {
         let bottomPad: CGFloat = inlineTopBar != nil ? 6 : 0
         let totalHeight = topPad + HomeSpec.navButton + bottomPad
 
+        let hardwareSpec = HardwareAvatarSpec.forBot(botID: model.context.botID, botName: model.botName)
+        let capsuleName = hardwareSpec == nil ? model.botName : BotHeaderName.short(model.botName)
         let centerCapsule = Button {
             model.noteInteraction()
             onOpenInfo()
@@ -286,15 +301,20 @@ struct BotChatPage: View {
                 // The only avatar on screen: its state, motion profile
                 // and work style come from the same lifecycle as the
                 // activity sentence in the bottom bubble.
-                if let hardwareSpec = HardwareAvatarSpec.forBot(botID: model.context.botID, botName: model.botName) {
+                if let hardwareSpec {
                     HardwareAvatarView(spec: hardwareSpec, size: 32, circular: true)
                 } else {
                     BotFishView(state: presence.fishState, size: 32, appearance: model.appearance,
                                 crowned: isMainBot, reaction: model.reaction,
                                 motionProfile: presence.motion,
                                 workStyle: presence.workStyle)
+                        // No disc: the bust's visible bounds sit ~5.3pt
+                        // below the 32pt frame's centre; lift them onto the
+                        // capsule's centre line. Mirrors Android
+                        // `HEADER_AVATAR_LIFT_PT`.
+                        .offset(y: -Self.headerAvatarLift)
                 }
-                Text(model.botName)
+                Text(capsuleName)
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(HomeSpec.textPrimary)
                     .lineLimit(1)
@@ -330,22 +350,24 @@ struct BotChatPage: View {
             headerMenuItems
         }
 
+        let drawerButton = openDrawer.map { openDrawer in
+            Button(action: openDrawer) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Capsule().frame(width: 18, height: 2.4)
+                    Capsule().frame(width: 12, height: 2.4)
+                }
+                .foregroundStyle(HomeSpec.primaryButton)
+                .frame(width: HomeSpec.navButton, height: HomeSpec.navButton)
+            }
+            .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
+            .accessibilityLabel("打开 Bot 列表")
+            .accessibilityIdentifier("bot.drawer.open")
+        }
+
         return Group {
             if let bar = inlineTopBar {
                 BotInlineHeaderShell(bar: bar, leadingPad: leadingPad) {
-                    if let openDrawer {
-                        Button(action: openDrawer) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Capsule().frame(width: 18, height: 2.4)
-                                Capsule().frame(width: 12, height: 2.4)
-                            }
-                            .foregroundStyle(HomeSpec.primaryButton)
-                            .frame(width: HomeSpec.navButton, height: HomeSpec.navButton)
-                        }
-                        .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
-                        .accessibilityLabel("打开 Bot 列表")
-                        .accessibilityIdentifier("bot.drawer.open")
-                    }
+                    if let drawerButton { drawerButton }
                 } center: {
                     centerCapsule
                 } trailing: {
@@ -353,18 +375,8 @@ struct BotChatPage: View {
                 }
             } else {
                 HStack(spacing: 0) {
-                    if let openDrawer {
-                        Button(action: openDrawer) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Capsule().frame(width: 18, height: 2.4)
-                                Capsule().frame(width: 12, height: 2.4)
-                            }
-                            .foregroundStyle(HomeSpec.primaryButton)
-                            .frame(width: HomeSpec.navButton, height: HomeSpec.navButton)
-                        }
-                        .buttonStyle(HomeFloatingSurfaceButtonStyle(shape: Circle()))
-                        .accessibilityLabel("打开 Bot 列表")
-                        .accessibilityIdentifier("bot.drawer.open")
+                    if let drawerButton {
+                        drawerButton
                         Color.clear
                             .frame(width: HomeSpec.navPillWidth - HomeSpec.navButton, height: 1)
                             .allowsHitTesting(false)
@@ -509,7 +521,9 @@ struct BotChatPage: View {
                     // transcript starts one block gap below the chrome; no
                     // empty band is reserved for a floating line any more.
                     .padding(.top, HomeSpec.blockGap)
-                    .padding(.bottom, 16)
+                    // The 16pt bottom gap lives inside the stack, above the
+                    // tail probe (see `transcriptContent`), so the probe is the
+                    // true end of the content.
             }
             .coordinateSpace(name: "bot-transcript")
             // A short transcript (first send, a one-line reply) must sit at
@@ -518,6 +532,13 @@ struct BotChatPage: View {
             // the "message pushed up / empty page" report; the short-content
             // scroll guard above is the other half.
             .defaultScrollAnchor(.bottom)
+            // Relaunch jitter (2026-12-17 sim recording): a restored row above
+            // the tail (routine card / Markdown) settles ~13pt taller after the
+            // initial tail placement; without a size-change anchor the rows
+            // dropped, then the follow pass animated them back in two steps.
+            // While following the tail, keep the bottom edge fixed across
+            // content size changes; reading history keeps the default anchor.
+            .modifier(BotTranscriptSizeChangeAnchor(pinnedToTail: followsTail))
             .scrollDismissesKeyboard(.interactively)
             .modifier(BotTranscriptViewportReader(metrics: scrollMetrics) { height in
                 // The keyboard is the dominant viewport change: it does not
@@ -831,6 +852,11 @@ struct BotChatPage: View {
                 .transition(.opacity)
             }
         }
+        // The transcript's bottom gap sits *above* the probe. With the gap as
+        // outer padding, `scrollTo(tail, .bottom)` stopped 16pt short of the
+        // real end that `defaultScrollAnchor(.bottom)` had used, so every
+        // relaunch dropped the rows 16pt a moment after they appeared.
+        Color.clear.frame(height: 15)
         // One-point tail probe: its minY in the scroll container's coordinate
         // space tells the page whether the reader is still at the tail. It
         // writes a plain value in the preference callback, never view state.
@@ -1359,12 +1385,27 @@ private struct BotComposerDock: View {
                     if !isExpanded {
                         attachMenu
                     }
-                    TextField("向 \(model.botName) 提问", text: $draft, axis: .vertical)
+                    // bot-chat.md 输入区: the placeholder stays on one line with a tail
+                    // ellipsis. A vertical-axis TextField wraps its own placeholder, so it
+                    // is drawn as an overlay; the full text stays the field's label.
+                    TextField("", text: $draft, axis: .vertical)
                         .font(.system(size: HomeSpec.bodySize))
                         .textFieldStyle(.plain)
                         .lineLimit(1...5)
                         .focused(focus)
                         .id(composerResetID)
+                        .overlay(alignment: .leading) {
+                            if draft.isEmpty {
+                                Text("向 \(model.botName) 提问")
+                                    .font(.system(size: HomeSpec.bodySize))
+                                    .foregroundStyle(HomeSpec.inputPlaceholder)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityLabel(Text("向 \(model.botName) 提问"))
                         .padding(.vertical, isExpanded ? 12 : 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("bot.composer.input")
@@ -2266,5 +2307,30 @@ private struct BotDeviceWelcomeCard: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("bot.chat.welcome.device_card")
+    }
+}
+
+/// Header-capsule name for a hardware Bot (bot-chat.md §6): the Bot keeps its
+/// full stored name everywhere else; the capsule drops the model/serial
+/// suffix after the first separator so the header stays short.
+enum BotHeaderName {
+    static func short(_ name: String) -> String {
+        let separators: Set<Character> = ["-", "(", "（", "·", "_", "/"]
+        let head = name.split(whereSeparator: { separators.contains($0) }).first.map(String.init) ?? name
+        let trimmed = head.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? name : trimmed
+    }
+}
+
+/// iOS 18+ `defaultScrollAnchor(_:for: .sizeChanges)`; a no-op on iOS 17.
+private struct BotTranscriptSizeChangeAnchor: ViewModifier {
+    let pinnedToTail: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.defaultScrollAnchor(pinnedToTail ? .bottom : nil, for: .sizeChanges)
+        } else {
+            content
+        }
     }
 }

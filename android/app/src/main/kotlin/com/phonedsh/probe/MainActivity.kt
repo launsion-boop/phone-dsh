@@ -5,6 +5,7 @@ package com.phonedsh.probe
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
@@ -232,6 +233,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // XiaoZhi Bot product build: the DSH workspace stays hidden (iOS `ProductSurface`).
+        com.phonedsh.ui.nav.ProductSurface.SHOWS_DSH_WORKSPACE = false
         DebugMainThreadProfiler.installIfDebug()
         DebugMainThreadProfiler.attachFrameMetrics(window)
         PickerPendingState.readFrom(savedInstanceState).let { restored ->
@@ -299,6 +302,7 @@ class MainActivity : ComponentActivity() {
         // install ignores every one of them and keeps defaults plus the saved
         // provider record.
         ProbeLaunchConfig.install(intent, debuggable)
+        engine.openBotLink(intent?.data?.toString())
         // The `ubuntu` approval gate's dialog. Installed before the engine can
         // start so the first `ubuntu run` already has a surface; the gate reads
         // the prompt at decision time, so order is not a correctness property —
@@ -490,8 +494,20 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        engine.openBotLink(intent.data?.toString())
+    }
+
+    override fun onPause() {
+        com.phonedsh.probe.bot.BotReplyVisibility.activityResumed = false
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        com.phonedsh.probe.bot.BotReplyVisibility.activityResumed = true
         // A grant can change while this activity is stopped: the user may have just
         // been sent to the settings page by this very page, or revoked something from
         // the system's own app-info screen. Re-walking on resume is the only way the

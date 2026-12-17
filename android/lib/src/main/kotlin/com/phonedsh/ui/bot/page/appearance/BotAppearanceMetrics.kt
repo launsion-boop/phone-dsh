@@ -78,7 +78,7 @@ public object BotAppearanceMetrics {
  * the normative Bot status/error vocabulary in `BotUiStrings`.
  */
 public object BotAppearanceCopy {
-    public const val HAIRSTYLE: String = "发型"
+    public const val HAIRSTYLE: String = "造型"
     public const val COLOR: String = "颜色"
 
     /** `外观预览，<colour>，<hairstyle>` (`BotAppearancePicker.swift:29`). */

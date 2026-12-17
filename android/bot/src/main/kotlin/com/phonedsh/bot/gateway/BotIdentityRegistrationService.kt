@@ -18,6 +18,8 @@ public object BotToolNames {
         "StopSubagent", "UpdateRoutine", "ListRoutines", "RequestApproval", "SendToUser",
     )
     public const val VOLATILE_CONTEXT: String = "BotVolatileContext"
+    public const val DECISION_CONTEXT: String = "BotDecisionContext"
+    public const val RECORD_FEEDBACK: String = "RecordFeedback"
     public val HOST_BUILTINS: Set<String> = setOf("bash", "write", "edit", "read_image", "phone")
     public val DEVICE_TOOLS: Set<String> = setOf(
         "bluetooth.scan", "network.browse",
@@ -38,7 +40,7 @@ public object BotToolNames {
     public val METALIO_TOOLS: Set<String> = com.phonedsh.bot.metalio.MetalioAppToolNames.ALL.toSet()
 
     public val DEFAULT_KNOWN: Set<String> =
-        (P0 + listOf(VOLATILE_CONTEXT) + HOST_BUILTINS + DEVICE_TOOLS + BROWSER_TOOLS + TEAM_TOOLS + BOT_TOOLS + DEVICE_DISCOVERY_TOOLS + METALIO_TOOLS).toSet()
+        (P0 + listOf(VOLATILE_CONTEXT, DECISION_CONTEXT, RECORD_FEEDBACK) + HOST_BUILTINS + DEVICE_TOOLS + BROWSER_TOOLS + TEAM_TOOLS + BOT_TOOLS + DEVICE_DISCOVERY_TOOLS + METALIO_TOOLS).toSet()
 
     /** `mcp__<server>__Name` -> `Name`, otherwise unchanged. */
     public fun bare(name: String): String =

@@ -55,6 +55,20 @@ final class BotProfileStoreTests: XCTestCase {
         (value as? NSNumber)?.int64Value
     }
 
+    func testMainBotWithRetiredDefaultNameReadsAsNewDefault() async throws {
+        let directory = try ProfileTestSupport.temporaryDirectory("legacy-name")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let index: [String: Any] = ["schemaVersion": 3, "agents": [
+            ["schema": 3, "id": "main", "name": "大肥鱼", "name_explicit": false, "created_at": 1, "updated_at": 1],
+            ["schema": 3, "id": "agent-x", "name": "大肥鱼", "name_explicit": true, "created_at": 2, "updated_at": 2],
+        ]]
+        try JSONSerialization.data(withJSONObject: index).write(to: indexURL(directory))
+        let profiles = try await store(at: directory, clock: TestClock(5)).profiles()
+        XCTAssertEqual(profiles.first(where: { $0.id == "main" })?.name, "小智")
+        // Only the main Bot is migrated; another Bot keeps its chosen name.
+        XCTAssertEqual(profiles.first(where: { $0.id == "agent-x" })?.name, "大肥鱼")
+    }
+
     func testBootstrapCreatesExplicitClassicMainAndPointer() async throws {
         let directory = try ProfileTestSupport.temporaryDirectory("bootstrap")
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -63,8 +77,8 @@ final class BotProfileStoreTests: XCTestCase {
 
         let profile = try await store.bootstrapMainIfNeeded(legacyName: nil)
         XCTAssertEqual(profile.id, "main")
-        XCTAssertEqual(profile.name, "大肥鱼")
-        XCTAssertEqual(profile.fishColor, .blue)
+        XCTAssertEqual(profile.name, "小智")
+        XCTAssertEqual(profile.fishColor, .purple)
         XCTAssertEqual(profile.fishHairstyle, .long)
         XCTAssertEqual(profile.nameExplicit, false)
         XCTAssertEqual(profile.createdAt, 1_760_000_000_000)
@@ -82,8 +96,8 @@ final class BotProfileStoreTests: XCTestCase {
         let record = agents[0]
         XCTAssertEqual(number(record["schema"]), 3)
         XCTAssertEqual(record["id"] as? String, "main")
-        XCTAssertEqual(record["name"] as? String, "大肥鱼")
-        XCTAssertEqual(record["fish_color"] as? String, "blue")
+        XCTAssertEqual(record["name"] as? String, "小智")
+        XCTAssertEqual(record["fish_color"] as? String, "purple")
         XCTAssertEqual(record["fish_hairstyle"] as? String, "long")
         XCTAssertEqual(record["name_explicit"] as? Bool, false)
         XCTAssertEqual(number(record["created_at"]), 1_760_000_000_000)
@@ -127,7 +141,7 @@ final class BotProfileStoreTests: XCTestCase {
         let named = try await store.upsert(id: "main", patch: .init(name: "新名字"))
         XCTAssertEqual(named.name, "新名字")
         XCTAssertEqual(named.nameExplicit, true)
-        XCTAssertEqual(named.fishColor, .blue)
+        XCTAssertEqual(named.fishColor, .purple)
 
         clock.advance(1)
         let red = try await store.upsert(id: "main", patch: .init(fishColor: .some(.red)))
@@ -168,7 +182,7 @@ final class BotProfileStoreTests: XCTestCase {
         XCTAssertEqual(BotFishAppearance.resolve(side).hairstyle, .sideBraid)
 
         let main = try await store.profile(id: "main")
-        XCTAssertEqual(main?.fishColor, .blue)
+        XCTAssertEqual(main?.fishColor, .purple)
         let allProfiles = try await store.profiles()
         XCTAssertEqual(allProfiles.count, 2)
     }
@@ -320,6 +334,35 @@ final class BotProfileStoreTests: XCTestCase {
         } catch let error as BotProfileStoreError {
             XCTAssertEqual(error, .invalidID)
         }
+    }
+
+    /// bot-drawer.md §2: the device-hub preset never wins automatic main
+    /// selection while a regular Bot exists (device bug 2026-12-15: a roster
+    /// seeded with only the preset kept it as main after 小智 was created).
+    func testDeviceHubPresetIsNotAutoPickedAsMain() async throws {
+        let directory = try ProfileTestSupport.temporaryDirectory("device-hub-main")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = store(at: directory, clock: TestClock(100))
+
+        // Preset seeded on an empty roster: it is the only Bot, so it is main.
+        _ = try await store.bootstrapDeviceHubPresetIfNeeded()
+        var roster = try await store.roster()
+        XCTAssertEqual(roster.mainBotID, "device-hub")
+
+        // The first regular Bot takes over as main.
+        let xiaozhi = try await store.createBot(name: "小智", fishColor: .purple, fishHairstyle: .long, description: nil)
+        roster = try await store.roster()
+        XCTAssertEqual(roster.mainBotID, xiaozhi.id)
+
+        // Deleting the main Bot skips the preset when another regular Bot remains.
+        let other = try await store.createBot(name: "其它", fishColor: nil, fishHairstyle: nil, description: nil)
+        let deletion = try await store.deleteBot(id: xiaozhi.id)
+        XCTAssertEqual(deletion.mainBotID, other.id)
+
+        // An explicit choice of the preset is kept.
+        try await store.setMainBotID("device-hub")
+        roster = try await store.roster()
+        XCTAssertEqual(roster.mainBotID, "device-hub")
     }
 
     func testBootstrapDeviceHubPresetSeedsOnceAfterMainAndNeverResurrectsAfterDelete() async throws {

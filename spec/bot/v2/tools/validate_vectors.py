@@ -1723,9 +1723,9 @@ def proactive_notification(candidate, dedupe_key):
             raise AssertionError(
                 "connector-update candidate must carry an explicit non-empty title")
         title = {
-            "task-done": "DSH Bot · 后台任务",
-            "routine-result": "DSH Bot · 定时执行",
-            "reminder": "DSH Bot · 提醒",
+            "task-done": "XiaoZhi Bot · 后台任务",
+            "routine-result": "XiaoZhi Bot · 定时执行",
+            "reminder": "XiaoZhi Bot · 提醒",
         }[kind]
     explicit_body = candidate.get("body")
     body = explicit_body.strip() if isinstance(explicit_body, str) else ""

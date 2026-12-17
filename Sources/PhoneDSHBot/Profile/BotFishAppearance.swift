@@ -77,20 +77,22 @@ public enum BotFishHairstyle: String, CaseIterable, Codable, Hashable, Sendable 
 
     public var displayName: String {
         switch self {
-        case .long: return "经典长卷发"
-        case .twinTail: return "高双马尾"
-        case .bob: return "短鲍伯"
-        case .sideBraid: return "粗侧辫"
+        // PC-20261215-botfish-elephant-3d: the elephant outfits; the raw
+        // values (wire IDs) stay the desktop hairstyle slots.
+        case .long: return "经典原版"
+        case .twinTail: return "元气蝴蝶结"
+        case .bob: return "耳机星芒夹"
+        case .sideBraid: return "贝雷帽围巾"
         }
     }
 
-    /// The upstream full name, suitable for an accessibility hint.
+    /// The full outfit name, suitable for an accessibility hint.
     public var accessibilityHint: String {
         switch self {
-        case .long: return "经典长卷发・白褶发箍"
-        case .twinTail: return "高双马尾・大蝴蝶结"
-        case .bob: return "短鲍伯・贝壳珍珠夹"
-        case .sideBraid: return "粗侧辫・小贝雷帽"
+        case .long: return "经典原版・纯色小象"
+        case .twinTail: return "元气蝴蝶结・耳根珍珠蝴蝶结"
+        case .bob: return "耳机星芒夹・挂颈耳机与星芒发夹"
+        case .sideBraid: return "贝雷帽围巾・贝雷帽与针织围巾"
         }
     }
 }
@@ -112,8 +114,9 @@ public struct BotFishAppearance: Equatable, Hashable, Sendable {
         self.autoHairstyle = autoHairstyle
     }
 
-    /// The historical phoneDSH look and the desktop "new Bot" default.
-    public static let classic: BotFishAppearance = BotFishAppearance(color: .blue, hairstyle: .long)
+    /// The default look: brand purple + the classic outfit
+    /// (PC-20261215-botfish-elephant-3d; it was blue + long before).
+    public static let classic: BotFishAppearance = BotFishAppearance(color: .purple, hairstyle: .long)
 
     /// Deterministic desktop DSH seed. The hash is FNV-1a over the JavaScript
     /// string's code points, but each code point contributes only its first

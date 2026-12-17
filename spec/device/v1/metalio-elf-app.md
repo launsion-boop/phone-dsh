@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Metalio E-Ink 4 Plus ELF App Bot v1 (`metalio-elf-app-v1`)
 
-Status: `implemented` (Bot core tools, golden catalog/effects, offline LLVM WASI compiler scripts, iOS/Android Probe App UI and LAN transfer clients, and the `examples/metalio-open-device` firmware/simulator reference are wired; **DEBUG builds only** for offline LLVM compilation; physical-device and real-network acceptance is still pending).
+Status: `implemented` (Bot core tools, golden catalog/effects, offline LLVM WASI compiler scripts, iOS/Android Probe App UI and LAN transfer clients, and the `examples/metalio-open-device` firmware/simulator reference are wired; Android installs the host and packages the offline compiler in **every build configuration** (DEBUG and release, PC-20261214-metalio-release-builds), iOS in **DEBUG builds only**; physical-device and real-network acceptance is still pending).
 Owners: P07 (Metalio v2.0.89 HTTP/WS transfer and `open-device-v1` pinned LAN HTTPS + MCP integration, device Bot key/trigger, §2–§3), P26 (Bot tools and authoring guide, §4–§5), P09 (Discover hardware list entry), P18 (last host / enrollment preference in local app defaults and native secret store).
 
 A phone user runs either the stock unmodified [Metalio-E-INK4-Plus](https://github.com/CloudZao/Metalio-E-INK4-Plus) firmware (`v2.0.89+`, ESP32-S31, 4.7" E-Ink 684×1216, 16 MiB Flash + 16 MiB PSRAM, RISC-V `ilp32f`) or a Metalio firmware implementing [`open-device-v1`](open-device.md) LAN HTTPS + MCP. A dedicated device Bot (`metalio:<id>`) can write C source against `app_api.h` (`XZ_APP_ABI_VERSION == 1`), compile and link it offline on the phone using the bundled LLVM WebAssembly toolchain (`llvm.wasm.gz`, `riscv32` `ilp32f` `ET_DYN` + `.xz.app.icon`), and wirelessly install, list, or remove apps on the device's SD card (`/metalio/e-ink/apps/<name>/`) via either `open-device-v1` pinned LAN HTTPS (§3.2) or the stock firmware's built-in Wi-Fi / AP Web File Transfer service (`ap_transfer`, §3.1).
@@ -127,7 +127,7 @@ Metalio-specific behaviour:
 
 ## 4. Bot tools (P26)
 
-Listed in the all-callers `tools/list` whenever the app installed the Metalio ELF app host (DEBUG builds; `MetalioAppBuild` requires staged `llvm.wasm.gz`), and in the per-caller `tools/list` only for a Bot bound to a `metalio:` key. The Worker caller catalog (`plugins/bot-runtime/src/caller-catalog.ts`) hides them for every other identified caller. All five are App-owned (`AUTO_TOOLS` in `plugins/bot-runtime/src/approval-gate.ts`). Names, descriptions, and schemas are frozen in `spec/bot/v1/golden/tool-catalog.phone.json` (`metalioElfApp`); effects in `tool-effects.phone.json`.
+Listed in the all-callers `tools/list` whenever the app installed the Metalio ELF app host (Android: every build; iOS: DEBUG builds; `MetalioAppBuild` requires staged `llvm.wasm.gz` and returns `build_failed` when the pack is absent), and in the per-caller `tools/list` only for a Bot bound to a `metalio:` key. The Worker caller catalog (`plugins/bot-runtime/src/caller-catalog.ts`) hides them for every other identified caller. All five are App-owned (`AUTO_TOOLS` in `plugins/bot-runtime/src/approval-gate.ts`). Names, descriptions, and schemas are frozen in `spec/bot/v1/golden/tool-catalog.phone.json` (`metalioElfApp`); effects in `tool-effects.phone.json`.
 
 ### 4.1 `MetalioConnect { host? }`
 Connects to a Metalio E-Ink 4 Plus over stock v2.0.89+ Wi-Fi/hotspot file transfer or reconnects an already-enrolled native session:

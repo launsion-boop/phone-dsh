@@ -7,14 +7,14 @@
   "sectionNote": null,
   "title": {
     "text": "板子固件（USB）",
-    "provenance": "TonoLinkUSBOTAPage.swift:322",
+    "provenance": "TonoLinkUSBOTAPage.swift:330",
     "anchor": ".navigationTitle(NativeText(\"板子固件（USB）\", \"Board firmware (USB)\"))"
   },
   "source": {
     "file": "TonoLinkUSBOTAPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/TonoLinkUSBOTAPage.swift",
-    "lines": 428,
-    "structLine": 219,
+    "lines": 437,
+    "structLine": 227,
     "renderedFrom": [
       "body"
     ],
@@ -27,7 +27,7 @@
   },
   "sections": [
     {
-      "id": "section-229",
+      "id": "section-237",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -47,18 +47,18 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:230",
+          "provenance": "TonoLinkUSBOTAPage.swift:238",
           "anchor": "Text(NativeText(\"板子的 USB-C 接在这台 iPhone 上即可：经蓝牙打开 USB 网络，通过 USB 上传固件，板子重启后在 120 秒",
           "extraction": "syntax"
         }
       ],
-      "provenance": "TonoLinkUSBOTAPage.swift:229",
+      "provenance": "TonoLinkUSBOTAPage.swift:237",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "板子的 USB-C 接在这台 iPhone 上即可：经蓝牙打开 USB 网络，通过 USB 上传固件，板子重启后在 120 秒内自动确认，否则板子会回滚到旧固件。更新期间请保持本页在前台。",
-        "provenance": "TonoLinkUSBOTAPage.swift:230"
+        "provenance": "TonoLinkUSBOTAPage.swift:238"
       }
     },
     {
@@ -82,7 +82,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:235",
+          "provenance": "TonoLinkUSBOTAPage.swift:243",
           "anchor": "Button(NativeText(\"选择 agent_s3.bin\", \"Choose agent_s3.bin\")) { importing = true ",
           "extraction": "syntax"
         },
@@ -97,7 +97,7 @@
           "destination": null,
           "writes": false,
           "condition": "let image = model.image",
-          "provenance": "TonoLinkUSBOTAPage.swift:237",
+          "provenance": "TonoLinkUSBOTAPage.swift:245",
           "anchor": "LabeledContent(NativeText(\"文件\", \"File\"), value: \"\\(model.imageName) · \\(image.da",
           "extraction": "syntax"
         },
@@ -112,7 +112,7 @@
           "destination": null,
           "writes": false,
           "condition": "let image = model.image",
-          "provenance": "TonoLinkUSBOTAPage.swift:238",
+          "provenance": "TonoLinkUSBOTAPage.swift:246",
           "anchor": "LabeledContent(NativeText(\"版本\", \"Version\"), value: \"\\(image.projectName) \\(image",
           "extraction": "syntax"
         },
@@ -127,7 +127,7 @@
           "destination": null,
           "writes": false,
           "condition": "let image = model.image",
-          "provenance": "TonoLinkUSBOTAPage.swift:239",
+          "provenance": "TonoLinkUSBOTAPage.swift:247",
           "anchor": "LabeledContent(NativeText(\"构建时间\", \"Built\"), value: image.buildDate)",
           "extraction": "syntax"
         },
@@ -142,7 +142,7 @@
           "destination": null,
           "writes": false,
           "condition": "let image = model.image",
-          "provenance": "TonoLinkUSBOTAPage.swift:240",
+          "provenance": "TonoLinkUSBOTAPage.swift:248",
           "anchor": "LabeledContent(\"ELF SHA-256\", value: String(image.elfSHA256.prefix(16)) + \"…\")",
           "extraction": "syntax"
         },
@@ -157,12 +157,12 @@
           "destination": null,
           "writes": false,
           "condition": "let image = model.image",
-          "provenance": "TonoLinkUSBOTAPage.swift:241",
+          "provenance": "TonoLinkUSBOTAPage.swift:249",
           "anchor": "LabeledContent(\"CRC32\", value: TonoLinkCRC32.header(image.crc32))",
           "extraction": "syntax"
         }
       ],
-      "provenance": "TonoLinkUSBOTAPage.swift:234",
+      "provenance": "TonoLinkUSBOTAPage.swift:242",
       "anchor": "Section(NativeText(\"固件\", \"Firmware\")) {",
       "extraction": "syntax"
     },
@@ -187,7 +187,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:245",
+          "provenance": "TonoLinkUSBOTAPage.swift:253",
           "anchor": "TextField(NativeText(\"蓝牙名称\", \"Bluetooth name\"), text: $model.nameHint)",
           "extraction": "syntax"
         },
@@ -202,7 +202,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.hasLANToken",
-          "provenance": "TonoLinkUSBOTAPage.swift:248",
+          "provenance": "TonoLinkUSBOTAPage.swift:256",
           "anchor": "LabeledContent(NativeText(\"LAN 令牌\", \"LAN token\"), value: NativeText(\"已保存在钥匙串\", \"",
           "extraction": "syntax"
         },
@@ -217,7 +217,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.hasLANToken",
-          "provenance": "TonoLinkUSBOTAPage.swift:249",
+          "provenance": "TonoLinkUSBOTAPage.swift:257",
           "anchor": "Button(NativeText(\"删除 LAN 令牌\", \"Forget LAN token\"), role: .destructive) { model.",
           "extraction": "syntax"
         },
@@ -232,7 +232,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(model.hasLANToken)",
-          "provenance": "TonoLinkUSBOTAPage.swift:251",
+          "provenance": "TonoLinkUSBOTAPage.swift:259",
           "anchor": "Text(NativeText(\"新固件只凭 USB 会话即可更新；旧固件第一次更新需要 LAN 令牌。\", \"Current firmware needs o",
           "extraction": "syntax"
         },
@@ -247,7 +247,7 @@
           "destination": null,
           "writes": true,
           "condition": "!(model.hasLANToken)",
-          "provenance": "TonoLinkUSBOTAPage.swift:253",
+          "provenance": "TonoLinkUSBOTAPage.swift:261",
           "anchor": "SecureField(NativeText(\"粘贴 LAN 令牌（可选，64 位十六进制）\", \"Paste LAN token (optional, 64 ",
           "extraction": "syntax"
         },
@@ -262,17 +262,17 @@
           "destination": null,
           "writes": true,
           "condition": "!(model.hasLANToken)",
-          "provenance": "TonoLinkUSBOTAPage.swift:255",
+          "provenance": "TonoLinkUSBOTAPage.swift:263",
           "anchor": "Button(NativeText(\"保存 LAN 令牌\", \"Save LAN token\")) {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "TonoLinkUSBOTAPage.swift:244",
+      "provenance": "TonoLinkUSBOTAPage.swift:252",
       "anchor": "Section(NativeText(\"板子\", \"Board\")) {",
       "extraction": "syntax"
     },
     {
-      "id": "section-261",
+      "id": "section-269",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -292,7 +292,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:262",
+          "provenance": "TonoLinkUSBOTAPage.swift:270",
           "anchor": "Button(NativeText(\"经 USB 更新固件\", \"Update firmware over USB\")) { Task { await mode",
           "extraction": "syntax"
         },
@@ -307,7 +307,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:264",
+          "provenance": "TonoLinkUSBOTAPage.swift:272",
           "anchor": "Button(NativeText(\"读取板子状态\", \"Read board state\")) { Task { await model.perform(.s",
           "extraction": "syntax"
         },
@@ -322,12 +322,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:266",
+          "provenance": "TonoLinkUSBOTAPage.swift:274",
           "anchor": "Button(NativeText(\"确认当前运行的固件\", \"Confirm the running image\")) { Task { await mode",
           "extraction": "syntax"
         },
         {
-          "id": "loading-269",
+          "id": "loading-277",
           "label": null,
           "labelExpr": null,
           "kind": "loading",
@@ -337,12 +337,12 @@
           "destination": null,
           "writes": false,
           "condition": "let progress = model.progress",
-          "provenance": "TonoLinkUSBOTAPage.swift:269",
+          "provenance": "TonoLinkUSBOTAPage.swift:277",
           "anchor": "if let progress = model.progress { ProgressView(value: progress) { Text(NativeTe",
           "extraction": "manual"
         },
         {
-          "id": "text-272",
+          "id": "text-280",
           "label": null,
           "labelExpr": "model.result",
           "kind": "text",
@@ -352,12 +352,12 @@
           "destination": null,
           "writes": false,
           "condition": "!model.result.isEmpty",
-          "provenance": "TonoLinkUSBOTAPage.swift:272",
+          "provenance": "TonoLinkUSBOTAPage.swift:280",
           "anchor": "if !model.result.isEmpty { Text(model.result).textSelection(.enabled) }",
           "extraction": "manual"
         },
         {
-          "id": "text-273",
+          "id": "text-281",
           "label": null,
           "labelExpr": "message",
           "kind": "text",
@@ -367,18 +367,18 @@
           "destination": null,
           "writes": false,
           "condition": "!message.isEmpty",
-          "provenance": "TonoLinkUSBOTAPage.swift:273",
+          "provenance": "TonoLinkUSBOTAPage.swift:281",
           "anchor": "if !message.isEmpty { Text(message).foregroundStyle(.red) }",
           "extraction": "manual"
         }
       ],
-      "provenance": "TonoLinkUSBOTAPage.swift:261",
+      "provenance": "TonoLinkUSBOTAPage.swift:269",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "经 USB 更新固件",
-        "provenance": "TonoLinkUSBOTAPage.swift:262"
+        "provenance": "TonoLinkUSBOTAPage.swift:270"
       }
     },
     {
@@ -402,7 +402,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:276",
+          "provenance": "TonoLinkUSBOTAPage.swift:284",
           "anchor": "Toggle(NativeText(\"开启中继\", \"Serve relay\"), isOn: Binding(",
           "extraction": "syntax"
         },
@@ -417,12 +417,12 @@
           "destination": null,
           "writes": false,
           "condition": "model.relayRunning",
-          "provenance": "TonoLinkUSBOTAPage.swift:279",
+          "provenance": "TonoLinkUSBOTAPage.swift:287",
           "anchor": "LabeledContent(\"URL\", value: model.relayURL).textSelection(.enabled)",
           "extraction": "syntax"
         },
         {
-          "id": "text-280",
+          "id": "text-288",
           "label": null,
           "labelExpr": "model.relayState",
           "kind": "text",
@@ -432,7 +432,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.relayRunning",
-          "provenance": "TonoLinkUSBOTAPage.swift:280",
+          "provenance": "TonoLinkUSBOTAPage.swift:288",
           "anchor": "Text(model.relayState).font(.caption)",
           "extraction": "manual"
         },
@@ -447,12 +447,12 @@
           "destination": null,
           "writes": false,
           "condition": "model.relayRunning",
-          "provenance": "TonoLinkUSBOTAPage.swift:281",
+          "provenance": "TonoLinkUSBOTAPage.swift:289",
           "anchor": "LabeledContent(NativeText(\"端口转发\", \"Port forwards\"), value: model.forwardSummary)",
           "extraction": "syntax"
         },
         {
-          "id": "text-282",
+          "id": "text-290",
           "label": null,
           "labelExpr": "model.keepAliveState",
           "kind": "text",
@@ -462,12 +462,12 @@
           "destination": null,
           "writes": false,
           "condition": "model.relayRunning",
-          "provenance": "TonoLinkUSBOTAPage.swift:282",
+          "provenance": "TonoLinkUSBOTAPage.swift:290",
           "anchor": "Text(model.keepAliveState).font(.caption)",
           "extraction": "manual"
         },
         {
-          "id": "text-283",
+          "id": "text-291",
           "label": null,
           "labelExpr": "$0.element",
           "kind": "text",
@@ -477,7 +477,7 @@
           "destination": null,
           "writes": false,
           "condition": "model.relayRunning",
-          "provenance": "TonoLinkUSBOTAPage.swift:283",
+          "provenance": "TonoLinkUSBOTAPage.swift:291",
           "anchor": "ForEach(Array(model.relayLog.suffix(8).enumerated()), id: \\.offset) { Text($0.el",
           "extraction": "manual",
           "collection": "Array(model.relayLog.suffix(8).enumerated()), id: \\.offset"
@@ -493,12 +493,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:285",
+          "provenance": "TonoLinkUSBOTAPage.swift:293",
           "anchor": "Text(NativeText(\"同一 Wi-Fi 的电脑可经本机访问板子：/board/…（USB HTTP）、/ble/con、/ble/log、/ble/",
           "extraction": "syntax"
         }
       ],
-      "provenance": "TonoLinkUSBOTAPage.swift:275",
+      "provenance": "TonoLinkUSBOTAPage.swift:283",
       "anchor": "Section(NativeText(\"Mac 中继\", \"Mac relay\")) {",
       "extraction": "syntax"
     },
@@ -523,7 +523,7 @@
           "destination": null,
           "writes": false,
           "condition": "let wifi = model.wifi",
-          "provenance": "TonoLinkUSBOTAPage.swift:291",
+          "provenance": "TonoLinkUSBOTAPage.swift:299",
           "anchor": "LabeledContent(NativeText(\"网络\", \"Network\"), value: wifi.ssid)",
           "extraction": "syntax"
         },
@@ -538,7 +538,7 @@
           "destination": null,
           "writes": false,
           "condition": "let wifi = model.wifi",
-          "provenance": "TonoLinkUSBOTAPage.swift:292",
+          "provenance": "TonoLinkUSBOTAPage.swift:300",
           "anchor": "LabeledContent(NativeText(\"状态\", \"Status\"), value: wifi.connected ? \"\\(wifi.ip) ·",
           "extraction": "syntax"
         },
@@ -553,7 +553,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:294",
+          "provenance": "TonoLinkUSBOTAPage.swift:302",
           "anchor": "Button(NativeText(\"读取板子 Wi-Fi\", \"Read board Wi-Fi\")) { Task { await model.perfor",
           "extraction": "syntax"
         },
@@ -568,7 +568,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:296",
+          "provenance": "TonoLinkUSBOTAPage.swift:304",
           "anchor": "TextField(NativeText(\"Wi-Fi 名称\", \"Wi-Fi name\"), text: $wifiName)",
           "extraction": "syntax"
         },
@@ -583,7 +583,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:298",
+          "provenance": "TonoLinkUSBOTAPage.swift:306",
           "anchor": "SecureField(NativeText(\"Wi-Fi 密码\", \"Wi-Fi password\"), text: $wifiPassword)",
           "extraction": "syntax"
         },
@@ -598,12 +598,12 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:299",
+          "provenance": "TonoLinkUSBOTAPage.swift:307",
           "anchor": "Button(NativeText(\"保存到板子并重连\", \"Save to board and reconnect\")) {",
           "extraction": "syntax"
         }
       ],
-      "provenance": "TonoLinkUSBOTAPage.swift:289",
+      "provenance": "TonoLinkUSBOTAPage.swift:297",
       "anchor": "Section(\"Wi-Fi\") {",
       "extraction": "syntax"
     },
@@ -628,7 +628,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:309",
+          "provenance": "TonoLinkUSBOTAPage.swift:317",
           "anchor": "LabeledContent(NativeText(\"版本\", \"Version\"), value: state.version)",
           "extraction": "syntax"
         },
@@ -643,7 +643,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:310",
+          "provenance": "TonoLinkUSBOTAPage.swift:318",
           "anchor": "LabeledContent(NativeText(\"分区\", \"Slot\"), value: state.slot)",
           "extraction": "syntax"
         },
@@ -658,7 +658,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:311",
+          "provenance": "TonoLinkUSBOTAPage.swift:319",
           "anchor": "LabeledContent(NativeText(\"状态\", \"State\"), value: state.needsUSBConfirmation ? \"\\",
           "extraction": "syntax"
         },
@@ -673,7 +673,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:312",
+          "provenance": "TonoLinkUSBOTAPage.swift:320",
           "anchor": "LabeledContent(\"ELF SHA-256\", value: String(state.elfSHA256.prefix(16)) + \"…\")",
           "extraction": "syntax"
         },
@@ -688,12 +688,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:313",
+          "provenance": "TonoLinkUSBOTAPage.swift:321",
           "anchor": "LabeledContent(NativeText(\"启动 ID\", \"Boot\"), value: state.boot)",
           "extraction": "syntax"
         }
       ],
-      "provenance": "TonoLinkUSBOTAPage.swift:308",
+      "provenance": "TonoLinkUSBOTAPage.swift:316",
       "anchor": "Section(NativeText(\"板子 /ota/state\", \"Board /ota/state\")) {",
       "extraction": "syntax"
     },
@@ -708,7 +708,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "text-318",
+          "id": "text-326",
           "label": null,
           "labelExpr": "$0.element",
           "kind": "text",
@@ -718,13 +718,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:318",
+          "provenance": "TonoLinkUSBOTAPage.swift:326",
           "anchor": "ForEach(Array(model.log.enumerated()), id: \\.offset) { Text($0.element).font(.ca",
           "extraction": "manual",
           "collection": "Array(model.log.enumerated()), id: \\.offset"
         }
       ],
-      "provenance": "TonoLinkUSBOTAPage.swift:317",
+      "provenance": "TonoLinkUSBOTAPage.swift:325",
       "anchor": "Section(NativeText(\"过程\", \"Steps\")) {",
       "extraction": "syntax"
     }
@@ -740,7 +740,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoLinkUSBOTAPage.swift:235",
+      "provenance": "TonoLinkUSBOTAPage.swift:243",
       "anchor": "Button(NativeText(\"选择 agent_s3.bin\", \"Choose agent_s3.bin\")) { importing = true ",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -755,7 +755,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "TonoLinkUSBOTAPage.swift:249",
+      "provenance": "TonoLinkUSBOTAPage.swift:257",
       "anchor": "Button(NativeText(\"删除 LAN 令牌\", \"Forget LAN token\"), role: .destructive) { model.",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -770,7 +770,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoLinkUSBOTAPage.swift:255",
+      "provenance": "TonoLinkUSBOTAPage.swift:263",
       "anchor": "Button(NativeText(\"保存 LAN 令牌\", \"Save LAN token\")) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -785,7 +785,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoLinkUSBOTAPage.swift:262",
+      "provenance": "TonoLinkUSBOTAPage.swift:270",
       "anchor": "Button(NativeText(\"经 USB 更新固件\", \"Update firmware over USB\")) { Task { await mode",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -800,7 +800,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoLinkUSBOTAPage.swift:264",
+      "provenance": "TonoLinkUSBOTAPage.swift:272",
       "anchor": "Button(NativeText(\"读取板子状态\", \"Read board state\")) { Task { await model.perform(.s",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -815,7 +815,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoLinkUSBOTAPage.swift:266",
+      "provenance": "TonoLinkUSBOTAPage.swift:274",
       "anchor": "Button(NativeText(\"确认当前运行的固件\", \"Confirm the running image\")) { Task { await mode",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -830,7 +830,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoLinkUSBOTAPage.swift:276",
+      "provenance": "TonoLinkUSBOTAPage.swift:284",
       "anchor": "Toggle(NativeText(\"开启中继\", \"Serve relay\"), isOn: Binding(",
       "extraction": "syntax"
     },
@@ -844,7 +844,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoLinkUSBOTAPage.swift:294",
+      "provenance": "TonoLinkUSBOTAPage.swift:302",
       "anchor": "Button(NativeText(\"读取板子 Wi-Fi\", \"Read board Wi-Fi\")) { Task { await model.perfor",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -859,7 +859,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "TonoLinkUSBOTAPage.swift:299",
+      "provenance": "TonoLinkUSBOTAPage.swift:307",
       "anchor": "Button(NativeText(\"保存到板子并重连\", \"Save to board and reconnect\")) {",
       "extraction": "syntax",
       "labelAlternatives": []
@@ -873,9 +873,9 @@
       "empty": [],
       "data": [
         {
-          "renders": "untitled section at 229 | 固件 | 板子 | untitled section at 261 | Mac 中继 | Wi-Fi | 板子 /ota/state | 过程",
+          "renders": "untitled section at 237 | 固件 | 板子 | untitled section at 269 | Mac 中继 | Wi-Fi | 板子 /ota/state | 过程",
           "when": null,
-          "provenance": "TonoLinkUSBOTAPage.swift:219",
+          "provenance": "TonoLinkUSBOTAPage.swift:227",
           "anchor": "struct TonoLinkUSBOTAPage: View {",
           "note": "structural default: the sections above, when no condition overrides them"
         }
@@ -886,13 +886,13 @@
         {
           "renders": "ProgressView",
           "when": "let progress = model.progress",
-          "provenance": "TonoLinkUSBOTAPage.swift:269",
+          "provenance": "TonoLinkUSBOTAPage.swift:277",
           "anchor": "if let progress = model.progress { ProgressView(value: progress) { Text(NativeTe"
         },
         {
           "renders": "ProgressView",
           "when": "model.running",
-          "provenance": "TonoLinkUSBOTAPage.swift:270",
+          "provenance": "TonoLinkUSBOTAPage.swift:278",
           "anchor": "else { ProgressView() }"
         }
       ]

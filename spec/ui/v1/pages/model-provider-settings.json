@@ -7,20 +7,24 @@
   "sectionNote": null,
   "title": {
     "text": "模型服务",
-    "provenance": "ModelProviderSettingsPage.swift:241",
+    "provenance": "ModelProviderSettingsPage.swift:269",
     "anchor": ".navigationTitle(NativeText(\"模型服务\", \"Model Providers\"))"
   },
   "source": {
     "file": "ModelProviderSettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/ModelProviderSettingsPage.swift",
-    "lines": 1194,
+    "lines": 1273,
     "structLine": 79,
     "renderedFrom": [
       "body",
-      "providerCapsuleSection",
-      "providerCapsule",
+      "chrome",
+      "chatSections",
+      "serviceSection",
       "connectionSection",
-      "modelsSection"
+      "apiKeyField",
+      "modelsSection",
+      "modelTag",
+      "chatActionSection"
     ],
     "sectionOrder": "declaration order inside the page struct"
   },
@@ -31,77 +35,41 @@
   },
   "sections": [
     {
-      "id": "section-212",
+      "id": "section-233",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
       "titleSource": "absent",
-      "condition": "!model.isStarted",
+      "condition": null,
       "collection": null,
       "rows": [
         {
-          "id": "启动本地引擎",
-          "label": "启动本地引擎",
+          "id": "control-234",
+          "label": null,
           "labelExpr": null,
-          "kind": "action",
+          "kind": "control",
           "value": null,
           "valueExpr": null,
           "clickable": true,
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:213",
-          "anchor": "Button(NativeText(\"启动本地引擎\", \"Start Local Engine\")) {",
-          "extraction": "syntax"
+          "provenance": "ModelProviderSettingsPage.swift:234",
+          "anchor": "Picker(\"\", selection: $serviceKind) {",
+          "extraction": "manual"
         }
       ],
-      "provenance": "ModelProviderSettingsPage.swift:212",
+      "provenance": "ModelProviderSettingsPage.swift:233",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
-        "kind": "first-clickable-row",
-        "label": "启动本地引擎",
-        "provenance": "ModelProviderSettingsPage.swift:213"
+        "kind": "empty",
+        "provenance": "ModelProviderSettingsPage.swift:233"
       }
     },
     {
-      "id": "section-225",
-      "title": null,
-      "titleTemplate": null,
-      "dynamicTitle": false,
-      "titleExpression": null,
-      "titleSource": "absent",
-      "condition": "!isNew",
-      "collection": null,
-      "rows": [
-        {
-          "id": "删除服务",
-          "label": "删除服务",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:230",
-          "anchor": "Text(NativeText(\"删除服务\", \"Delete Provider\"))",
-          "extraction": "syntax"
-        }
-      ],
-      "provenance": "ModelProviderSettingsPage.swift:225",
-      "anchor": "Section {",
-      "extraction": "syntax",
-      "criterion": {
-        "kind": "first-clickable-row",
-        "label": "删除服务",
-        "provenance": "ModelProviderSettingsPage.swift:230"
-      }
-    },
-    {
-      "id": "section-261",
+      "id": "section-346",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -121,7 +89,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:262",
+          "provenance": "ModelProviderSettingsPage.swift:347",
           "anchor": "Toggle(NativeText(\"图片输入（识图）\", \"Image input (Vision)\"),",
           "extraction": "syntax"
         },
@@ -136,22 +104,22 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:264",
+          "provenance": "ModelProviderSettingsPage.swift:349",
           "anchor": "Picker(NativeText(\"推理强度\", \"Reasoning effort\"), selection: Binding(",
           "extraction": "syntax"
         }
       ],
-      "provenance": "ModelProviderSettingsPage.swift:261",
+      "provenance": "ModelProviderSettingsPage.swift:346",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "图片输入（识图）",
-        "provenance": "ModelProviderSettingsPage.swift:262"
+        "provenance": "ModelProviderSettingsPage.swift:347"
       }
     },
     {
-      "id": "section-278",
+      "id": "section-363",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -171,22 +139,22 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:284",
+          "provenance": "ModelProviderSettingsPage.swift:369",
           "anchor": "Text(NativeText(\"删除此模型\", \"Delete Model\"))",
           "extraction": "syntax"
         }
       ],
-      "provenance": "ModelProviderSettingsPage.swift:278",
+      "provenance": "ModelProviderSettingsPage.swift:363",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
         "label": "删除此模型",
-        "provenance": "ModelProviderSettingsPage.swift:284"
+        "provenance": "ModelProviderSettingsPage.swift:369"
       }
     },
     {
-      "id": "section-334",
+      "id": "section-421",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -196,69 +164,37 @@
       "collection": null,
       "rows": [
         {
-          "id": "action-341",
-          "label": null,
-          "labelExpr": "title",
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:341",
-          "anchor": "providerCapsule(title: preset.title, active: active, isGlobalDefault: isGlobalDe",
-          "extraction": "manual",
-          "collection": "ProviderPreset.builtIn"
-        },
-        {
-          "id": "action-352",
-          "label": null,
-          "labelExpr": "title",
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:352",
-          "anchor": "providerCapsule(title: title, active: active, isGlobalDefault: isGlobalDefault) ",
-          "extraction": "manual",
-          "collection": "extraCustomProfiles"
-        },
-        {
-          "id": "自定义",
-          "label": "+ 自定义",
+          "id": "服务",
+          "label": "服务",
           "labelExpr": null,
-          "kind": "action",
-          "value": null,
+          "kind": "control",
+          "value": "服务 | Service | preset: | saved: | 新建自定义… | New custom…",
           "valueExpr": null,
           "clickable": true,
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:361",
-          "anchor": "Text(NativeText(\"+ 自定义\", \"+ Custom\"))",
+          "provenance": "ModelProviderSettingsPage.swift:422",
+          "anchor": "Picker(NativeText(\"服务\", \"Service\"), selection: Binding(",
           "extraction": "syntax"
         }
       ],
-      "provenance": "ModelProviderSettingsPage.swift:334",
+      "provenance": "ModelProviderSettingsPage.swift:421",
       "anchor": "Section {",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-clickable-row",
-        "label": "+ 自定义",
-        "provenance": "ModelProviderSettingsPage.swift:361"
+        "label": "服务",
+        "provenance": "ModelProviderSettingsPage.swift:422"
       }
     },
     {
-      "id": "连接信息",
-      "title": "连接信息",
+      "id": "section-462",
+      "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
-      "titleSource": "header",
+      "titleSource": "absent",
       "condition": null,
       "collection": null,
       "rows": [
@@ -272,9 +208,40 @@
           "clickable": false,
           "destination": null,
           "writes": false,
-          "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:402",
+          "condition": "!isTonoCloudProfile, selection != .preset(\"deepseek\")",
+          "provenance": "ModelProviderSettingsPage.swift:464",
           "anchor": "HomeFieldRow(title: NativeText(\"名称\", \"Name\")) {",
+          "extraction": "syntax",
+          "template": "HomeFieldRow"
+        },
+        {
+          "id": "tono-账号",
+          "label": "Tono 账号",
+          "labelExpr": null,
+          "kind": "navigation",
+          "value": null,
+          "valueExpr": null,
+          "clickable": true,
+          "destination": "TonoAccountPage",
+          "writes": false,
+          "condition": "isTonoCloudProfile",
+          "provenance": "ModelProviderSettingsPage.swift:472",
+          "anchor": "SettingsRowLabel(title: NativeText(\"Tono 账号\", \"Tono account\"), icon: \"person.cro",
+          "extraction": "syntax"
+        },
+        {
+          "id": "接口地址",
+          "label": "接口地址",
+          "labelExpr": null,
+          "kind": "custom",
+          "value": null,
+          "valueExpr": null,
+          "clickable": false,
+          "destination": null,
+          "writes": false,
+          "condition": "!(isTonoCloudProfile)",
+          "provenance": "ModelProviderSettingsPage.swift:478",
+          "anchor": "HomeFieldRow(title: NativeText(\"接口地址\", \"API URL\")) {",
           "extraction": "syntax",
           "template": "HomeFieldRow"
         },
@@ -288,49 +255,51 @@
           "clickable": false,
           "destination": null,
           "writes": false,
-          "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:407",
+          "condition": "!(isTonoCloudProfile)",
+          "provenance": "ModelProviderSettingsPage.swift:486",
           "anchor": "HomeFieldRow(title: NativeText(\"密钥\", \"API key\")) {",
           "extraction": "syntax",
           "template": "HomeFieldRow"
         },
         {
-          "id": "接口地址",
-          "label": "接口地址",
-          "labelExpr": null,
-          "kind": "custom",
+          "id": "text-490",
+          "label": null,
+          "labelExpr": "keyStatusText",
+          "kind": "text",
           "value": null,
           "valueExpr": null,
           "clickable": false,
           "destination": null,
           "writes": false,
-          "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:430",
-          "anchor": "HomeFieldRow(title: NativeText(\"接口地址\", \"API URL\")) {",
-          "extraction": "syntax",
-          "template": "HomeFieldRow"
+          "condition": "keyIsUnreadable",
+          "provenance": "ModelProviderSettingsPage.swift:490",
+          "anchor": "Label(keyStatusText, systemImage: keyStatusSymbol)",
+          "extraction": "manual"
         },
         {
-          "id": "连接与密钥",
-          "label": "连接与密钥",
+          "id": "删除已保存的密钥",
+          "label": "删除已保存的密钥",
           "labelExpr": null,
-          "kind": "custom",
+          "kind": "control",
           "value": null,
           "valueExpr": null,
-          "clickable": false,
+          "clickable": true,
           "destination": null,
-          "writes": false,
-          "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:438",
-          "anchor": "DisclosureGroup(NativeText(\"连接与密钥\", \"Connection & key\"), isExpanded: $showConnec",
-          "extraction": "syntax",
-          "template": "DisclosureGroup"
+          "writes": true,
+          "condition": "hasStoredKey",
+          "provenance": "ModelProviderSettingsPage.swift:495",
+          "anchor": "Toggle(NativeText(\"删除已保存的密钥\", \"Delete saved key\"), isOn: $removeStoredKey)",
+          "extraction": "syntax"
         }
       ],
-      "provenance": "ModelProviderSettingsPage.swift:476",
-      "anchor": "Text(NativeText(\"连接信息\", \"Connection\"))",
+      "provenance": "ModelProviderSettingsPage.swift:462",
+      "anchor": "Section {",
       "extraction": "syntax",
-      "hasHeader": true
+      "criterion": {
+        "kind": "first-clickable-row",
+        "label": "Tono 账号",
+        "provenance": "ModelProviderSettingsPage.swift:472"
+      }
     },
     {
       "id": "模型",
@@ -353,12 +322,12 @@
           "destination": null,
           "writes": true,
           "condition": "modelDrafts.count > 5 || showModelSearch",
-          "provenance": "ModelProviderSettingsPage.swift:492",
+          "provenance": "ModelProviderSettingsPage.swift:560",
           "anchor": "TextField(NativeText(\"搜索或输入模型 ID\", \"Search or enter model ID\"), text: $modelQuer",
           "extraction": "syntax"
         },
         {
-          "id": "action-503",
+          "id": "action-571",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -368,7 +337,7 @@
           "destination": null,
           "writes": true,
           "condition": "!modelQuery.isEmpty",
-          "provenance": "ModelProviderSettingsPage.swift:503",
+          "provenance": "ModelProviderSettingsPage.swift:571",
           "anchor": "Button { modelQuery = \"\" } label: {",
           "extraction": "manual"
         },
@@ -383,7 +352,7 @@
           "destination": null,
           "writes": false,
           "condition": "canAddCustomModelFromQuery",
-          "provenance": "ModelProviderSettingsPage.swift:523",
+          "provenance": "ModelProviderSettingsPage.swift:591",
           "anchor": "Text(String(format: NativeText(\"添加自定义模型「%@」\", \"Add custom model “%@”\"), trimmedM",
           "extraction": "syntax"
         },
@@ -398,12 +367,12 @@
           "destination": null,
           "writes": false,
           "condition": "queryIsInvalidModelID",
-          "provenance": "ModelProviderSettingsPage.swift:531",
+          "provenance": "ModelProviderSettingsPage.swift:599",
           "anchor": "Text(NativeText(\"模型 ID 只能包含字母、数字和 . _ - : / @ +\", \"Model IDs may only contain le",
           "extraction": "syntax"
         },
         {
-          "id": "action-539",
+          "id": "action-607",
           "label": null,
           "labelExpr": "item.id",
           "kind": "action",
@@ -413,45 +382,13 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:539",
-          "anchor": "Button {",
+          "provenance": "ModelProviderSettingsPage.swift:607",
+          "anchor": "Button { setAsDefault(modelID: item.id) } label: {",
           "extraction": "manual",
           "collection": "filteredModelDrafts, id: \\.id"
         },
         {
-          "id": "默认",
-          "label": "默认",
-          "labelExpr": null,
-          "kind": "text",
-          "value": null,
-          "valueExpr": null,
-          "clickable": false,
-          "destination": null,
-          "writes": false,
-          "condition": "isDefault",
-          "provenance": "ModelProviderSettingsPage.swift:566",
-          "anchor": "Text(NativeText(\"默认\", \"Default\"))",
-          "extraction": "syntax",
-          "collection": "filteredModelDrafts, id: \\.id"
-        },
-        {
-          "id": "设为默认",
-          "label": "设为默认",
-          "labelExpr": null,
-          "kind": "action",
-          "value": null,
-          "valueExpr": null,
-          "clickable": true,
-          "destination": null,
-          "writes": true,
-          "condition": "!(isDefault)",
-          "provenance": "ModelProviderSettingsPage.swift:577",
-          "anchor": "Text(NativeText(\"设为默认\", \"Set default\"))",
-          "extraction": "syntax",
-          "collection": "filteredModelDrafts, id: \\.id"
-        },
-        {
-          "id": "action-587",
+          "id": "action-629",
           "label": null,
           "labelExpr": null,
           "kind": "action",
@@ -461,55 +398,40 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "ModelProviderSettingsPage.swift:587",
+          "provenance": "ModelProviderSettingsPage.swift:629",
           "anchor": "Button {",
           "extraction": "manual",
           "collection": "filteredModelDrafts, id: \\.id"
         }
       ],
-      "provenance": "ModelProviderSettingsPage.swift:614",
+      "provenance": "ModelProviderSettingsPage.swift:651",
       "anchor": "Text(NativeText(\"模型\", \"Models\"))",
       "extraction": "syntax",
       "hasHeader": true,
       "footer": {
         "text": null,
-        "labelExpr": "catalogStatus",
-        "provenance": "ModelProviderSettingsPage.swift:654",
-        "anchor": "if let catalogStatus { Text(catalogStatus) }"
+        "labelExpr": null,
+        "provenance": "ModelProviderSettingsPage.swift:687",
+        "anchor": "} footer: {"
       }
     }
   ],
   "actions": [
     {
-      "id": "启动本地引擎",
-      "label": "启动本地引擎",
+      "id": "picker-234",
+      "label": null,
       "labelExpr": null,
-      "kind": "button",
+      "kind": "picker",
       "trigger": "tap",
-      "semantic": "{ Task { await model.start() }",
+      "semantic": "binding:$serviceKind",
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:213",
-      "anchor": "Button(NativeText(\"启动本地引擎\", \"Start Local Engine\")) {",
-      "extraction": "syntax",
-      "labelAlternatives": []
-    },
-    {
-      "id": "删除服务",
-      "label": "删除服务",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ pendingDeleteProfileID = nil confirmDelete = true",
-      "writes": true,
-      "destination": null,
-      "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:230",
-      "anchor": "Text(NativeText(\"删除服务\", \"Delete Provider\"))",
-      "extraction": "syntax",
-      "labelAlternatives": [],
-      "presents": "confirmationDialog-309"
+      "provenance": "ModelProviderSettingsPage.swift:234",
+      "anchor": "Picker(\"\", selection: $serviceKind) {",
+      "extraction": "manual",
+      "items": [],
+      "style": "default"
     },
     {
       "id": "图片输入-识图",
@@ -521,7 +443,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:262",
+      "provenance": "ModelProviderSettingsPage.swift:347",
       "anchor": "Toggle(NativeText(\"图片输入（识图）\", \"Image input (Vision)\"),",
       "extraction": "syntax"
     },
@@ -535,7 +457,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:264",
+      "provenance": "ModelProviderSettingsPage.swift:349",
       "anchor": "Picker(NativeText(\"推理强度\", \"Reasoning effort\"), selection: Binding(",
       "extraction": "syntax",
       "items": [
@@ -556,57 +478,65 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:284",
+      "provenance": "ModelProviderSettingsPage.swift:369",
       "anchor": "Text(NativeText(\"删除此模型\", \"Delete Model\"))",
       "extraction": "syntax",
       "labelAlternatives": [],
-      "presents": "sheet-254"
+      "presents": "sheet-339"
     },
     {
-      "id": "button-341",
-      "label": null,
-      "labelExpr": "title",
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": null,
-      "writes": false,
-      "destination": null,
-      "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:341",
-      "anchor": "providerCapsule(title: preset.title, active: active, isGlobalDefault: isGlobalDe",
-      "extraction": "manual"
-    },
-    {
-      "id": "button-352",
-      "label": null,
-      "labelExpr": "title",
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": null,
-      "writes": false,
-      "destination": null,
-      "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:352",
-      "anchor": "providerCapsule(title: title, active: active, isGlobalDefault: isGlobalDefault) ",
-      "extraction": "manual"
-    },
-    {
-      "id": "自定义",
-      "label": "+ 自定义",
+      "id": "服务",
+      "label": "服务",
       "labelExpr": null,
-      "kind": "button",
+      "kind": "picker",
       "trigger": "tap",
-      "semantic": "{ selectNewCustom()",
+      "semantic": "binding:Binding( get: { selectionTag }, set: { tag in selectService(tag) })",
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:361",
-      "anchor": "Text(NativeText(\"+ 自定义\", \"+ Custom\"))",
+      "provenance": "ModelProviderSettingsPage.swift:422",
+      "anchor": "Picker(NativeText(\"服务\", \"Service\"), selection: Binding(",
       "extraction": "syntax",
-      "labelAlternatives": []
+      "items": [
+        "服务",
+        "Service",
+        "preset:",
+        "saved:",
+        "新建自定义…",
+        "New custom…"
+      ],
+      "style": "default"
     },
     {
-      "id": "button-503",
+      "id": "tono-账号",
+      "label": "Tono 账号",
+      "labelExpr": null,
+      "kind": "navigation",
+      "trigger": "tap",
+      "semantic": "navigate:TonoAccountPage",
+      "writes": false,
+      "destination": "TonoAccountPage",
+      "condition": null,
+      "provenance": "ModelProviderSettingsPage.swift:472",
+      "anchor": "SettingsRowLabel(title: NativeText(\"Tono 账号\", \"Tono account\"), icon: \"person.cro",
+      "extraction": "syntax"
+    },
+    {
+      "id": "删除已保存的密钥",
+      "label": "删除已保存的密钥",
+      "labelExpr": null,
+      "kind": "toggle",
+      "trigger": "tap",
+      "semantic": "binding:$removeStoredKey",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ModelProviderSettingsPage.swift:495",
+      "anchor": "Toggle(NativeText(\"删除已保存的密钥\", \"Delete saved key\"), isOn: $removeStoredKey)",
+      "extraction": "syntax"
+    },
+    {
+      "id": "button-571",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -615,7 +545,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:503",
+      "provenance": "ModelProviderSettingsPage.swift:571",
       "anchor": "Button { modelQuery = \"\" } label: {",
       "extraction": "manual",
       "labelAlternatives": []
@@ -630,43 +560,28 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:523",
+      "provenance": "ModelProviderSettingsPage.swift:591",
       "anchor": "Text(String(format: NativeText(\"添加自定义模型「%@」\", \"Add custom model “%@”\"), trimmedM",
       "extraction": "syntax",
       "labelAlternatives": []
     },
     {
-      "id": "button-539",
+      "id": "button-607",
       "label": null,
       "labelExpr": "item.id",
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ if let idx = modelDrafts.firstIndex(where: { $0.id == item.id }) { editingModelIndex = idx }",
-      "writes": true,
-      "destination": null,
-      "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:539",
-      "anchor": "Button {",
-      "extraction": "manual",
-      "labelAlternatives": []
-    },
-    {
-      "id": "设为默认",
-      "label": "设为默认",
-      "labelExpr": null,
       "kind": "button",
       "trigger": "tap",
       "semantic": "{ setAsDefault(modelID: item.id)",
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:577",
-      "anchor": "Text(NativeText(\"设为默认\", \"Set default\"))",
-      "extraction": "syntax",
+      "provenance": "ModelProviderSettingsPage.swift:607",
+      "anchor": "Button { setAsDefault(modelID: item.id) } label: {",
+      "extraction": "manual",
       "labelAlternatives": []
     },
     {
-      "id": "button-587",
+      "id": "button-629",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -675,10 +590,53 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:587",
+      "provenance": "ModelProviderSettingsPage.swift:629",
       "anchor": "Button {",
       "extraction": "manual",
       "labelAlternatives": []
+    },
+    {
+      "id": "测试连接",
+      "label": "测试连接",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "toolbar",
+      "semantic": "{ if serviceKind == .chat { Task { await runConnectionTest() } } else { voiceTestTick += 1 }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ModelProviderSettingsPage.swift:277",
+      "anchor": "Label(NativeText(\"测试连接\", \"Test connection\"), systemImage: \"bolt.horizontal\")",
+      "extraction": "syntax"
+    },
+    {
+      "id": "启动本地引擎",
+      "label": "启动本地引擎",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "toolbar",
+      "semantic": "{ Task { await model.start() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ModelProviderSettingsPage.swift:283",
+      "anchor": "Label(NativeText(\"启动本地引擎\", \"Start local engine\"), systemImage: \"play.circle\")",
+      "extraction": "syntax"
+    },
+    {
+      "id": "删除此服务",
+      "label": "删除此服务",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "toolbar",
+      "semantic": "{ pendingDeleteProfileID = nil confirmDelete = true",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "ModelProviderSettingsPage.swift:291",
+      "anchor": "Label(NativeText(\"删除此服务\", \"Delete service\"), systemImage: \"trash\")",
+      "extraction": "syntax",
+      "presents": "confirmationDialog-394"
     },
     {
       "id": "保存",
@@ -686,11 +644,11 @@
       "labelExpr": null,
       "kind": "button",
       "trigger": "toolbar",
-      "semantic": "{ save()",
+      "semantic": "{ if serviceKind == .chat { save() } else { voiceSaveTick += 1 }",
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:249",
+      "provenance": "ModelProviderSettingsPage.swift:307",
       "anchor": ".accessibilityLabel(NativeText(\"保存\", \"Save\"))",
       "extraction": "syntax"
     },
@@ -704,7 +662,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:301",
+      "provenance": "ModelProviderSettingsPage.swift:386",
       "anchor": ".accessibilityLabel(NativeText(\"完成\", \"Done\"))",
       "extraction": "syntax"
     },
@@ -718,7 +676,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:311",
+      "provenance": "ModelProviderSettingsPage.swift:396",
       "anchor": "Button(NativeText(\"删除\", \"Delete\"), role: .destructive) {",
       "extraction": "syntax"
     },
@@ -732,26 +690,12 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:314",
+      "provenance": "ModelProviderSettingsPage.swift:399",
       "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) {}",
       "extraction": "syntax"
     },
     {
-      "id": "button-381",
-      "label": null,
-      "labelExpr": "title",
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ HStack(spacing: 6) { if isGlobalDefault { Circle() .fill(HomeSpec.success) .frame(width: 6, height: 6) } Text(title) .font(.system(size: 14, weight: active ? .semibold : .medium)) .foregroundStyle(active ? HomeSpec.primaryButtonInk : HomeSpec.textPrimary) .lineLimit(1) } .padding(.horizontal, 14) .frame(height: 32) .background(active ? HomeSpec.primaryButton : HomeSpec.userBubble, in: Capsule())",
-      "writes": false,
-      "destination": null,
-      "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:381",
-      "anchor": "Button(action: action) {",
-      "extraction": "manual"
-    },
-    {
-      "id": "button-414",
+      "id": "button-533",
       "label": null,
       "labelExpr": null,
       "kind": "button",
@@ -760,40 +704,9 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:414",
+      "provenance": "ModelProviderSettingsPage.swift:533",
       "anchor": "Button {",
       "extraction": "manual"
-    },
-    {
-      "id": "测试连接",
-      "label": "测试连接",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ Task { await runConnectionTest() }",
-      "writes": true,
-      "destination": null,
-      "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:455",
-      "anchor": "SettingsRowLabel(title: NativeText(\"测试连接\", \"Test connection\"), icon: \"bolt.horiz",
-      "extraction": "syntax",
-      "labelAlternatives": [
-        "正在测试…"
-      ]
-    },
-    {
-      "id": "删除此服务",
-      "label": "删除此服务",
-      "labelExpr": null,
-      "kind": "button",
-      "trigger": "tap",
-      "semantic": "{ pendingDeleteProfileID = nil confirmDelete = true",
-      "writes": true,
-      "destination": null,
-      "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:470",
-      "anchor": "Label(NativeText(\"删除此服务\", \"Delete Provider\"), systemImage: \"trash\")",
-      "extraction": "syntax"
     },
     {
       "id": "删除",
@@ -805,7 +718,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:607",
+      "provenance": "ModelProviderSettingsPage.swift:644",
       "anchor": "Label(NativeText(\"删除\", \"Delete\"), systemImage: \"trash\")",
       "extraction": "syntax"
     },
@@ -819,7 +732,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:626",
+      "provenance": "ModelProviderSettingsPage.swift:663",
       "anchor": "Text(NativeText(\"拉取\", \"Fetch\"))",
       "extraction": "syntax"
     },
@@ -833,14 +746,28 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "ModelProviderSettingsPage.swift:642",
+      "provenance": "ModelProviderSettingsPage.swift:679",
       "anchor": "Text(NativeText(\"添加\", \"Add\"))",
       "extraction": "syntax"
+    },
+    {
+      "id": "menu-273",
+      "label": null,
+      "labelExpr": null,
+      "kind": "menu",
+      "trigger": "tap",
+      "semantic": null,
+      "writes": false,
+      "destination": null,
+      "condition": null,
+      "provenance": "ModelProviderSettingsPage.swift:273",
+      "anchor": "Menu {",
+      "extraction": "manual"
     }
   ],
   "presentations": [
     {
-      "id": "sheet-254",
+      "id": "sheet-339",
       "kind": "sheet",
       "title": null,
       "destination": "NavigationStack",
@@ -848,15 +775,15 @@
         "editingModelIndex"
       ],
       "span": [
-        254,
-        308
+        339,
+        393
       ],
-      "provenance": "ModelProviderSettingsPage.swift:254",
+      "provenance": "ModelProviderSettingsPage.swift:339",
       "anchor": ".sheet(isPresented: Binding(",
       "triggered": true
     },
     {
-      "id": "confirmationDialog-309",
+      "id": "confirmationDialog-394",
       "kind": "confirmationDialog",
       "title": "删除模型服务？",
       "destination": null,
@@ -864,10 +791,10 @@
         "confirmDelete"
       ],
       "span": [
-        309,
-        315
+        394,
+        400
       ],
-      "provenance": "ModelProviderSettingsPage.swift:309",
+      "provenance": "ModelProviderSettingsPage.swift:394",
       "anchor": ".confirmationDialog(NativeText(\"删除模型服务？\", \"Delete Model Provider?\"),",
       "triggered": true
     }
@@ -878,21 +805,27 @@
     "sites": {
       "empty": [
         {
+          "renders": "还没有登录 Tono 账号，也没有保存自定义密钥。",
+          "when": null,
+          "provenance": "ModelProviderSettingsPage.swift:1128",
+          "anchor": "? NativeText(\"还没有登录 Tono 账号，也没有保存自定义密钥。\","
+        },
+        {
           "renders": "还没有保存密钥。",
           "when": null,
-          "provenance": "ModelProviderSettingsPage.swift:1061",
-          "anchor": "testResult = NativeText(\"还没有保存密钥。\", \"No API key has been saved.\")"
+          "provenance": "ModelProviderSettingsPage.swift:1130",
+          "anchor": ": NativeText(\"还没有保存密钥。\", \"No API key has been saved.\")"
         },
         {
           "renders": "没有可用协议",
           "when": null,
-          "provenance": "ModelProviderSettingsPage.swift:1099",
+          "provenance": "ModelProviderSettingsPage.swift:1177",
           "anchor": "testResult = String(format: NativeText(\"测试失败：%@。检查接口地址与模型名“%@”。\", \"Test failed: "
         }
       ],
       "data": [
         {
-          "renders": "untitled section at 212 | untitled section at 225 | untitled section at 261 | untitled section at 278 | untitled section at 334 | 连接信息 | 模型",
+          "renders": "untitled section at 233 | untitled section at 346 | untitled section at 363 | untitled section at 421 | untitled section at 462 | 模型",
           "when": null,
           "provenance": "ModelProviderSettingsPage.swift:79",
           "anchor": "struct ModelProviderSettingsPage: View {",
@@ -903,43 +836,31 @@
         {
           "renders": "无法读取此设备的密钥",
           "when": null,
-          "provenance": "ModelProviderSettingsPage.swift:120",
+          "provenance": "ModelProviderSettingsPage.swift:146",
           "anchor": "case .unreadable: return NativeText(\"无法读取此设备的密钥\", \"The key on this device could "
         },
         {
           "renders": "无法读取此设备的密钥：%@",
           "when": null,
-          "provenance": "ModelProviderSettingsPage.swift:742",
+          "provenance": "ModelProviderSettingsPage.swift:764",
           "anchor": "errorText = String(format: NativeText(\"无法读取此设备的密钥：%@\", \"Could not read the key o"
-        },
-        {
-          "renders": "无法读取已保存的密钥，请解锁手机后重试。",
-          "when": null,
-          "provenance": "ModelProviderSettingsPage.swift:876",
-          "anchor": "} catch { catalogStatus = \"无法读取已保存的密钥，请解锁手机后重试。\"; return }"
         },
         {
           "renders": "获取模型失败（HTTP \\(http.statusCode)），请稍后重试。",
           "when": null,
-          "provenance": "ModelProviderSettingsPage.swift:904",
+          "provenance": "ModelProviderSettingsPage.swift:942",
           "anchor": "default: catalogStatus = \"获取模型失败（HTTP \\(http.statusCode)），请稍后重试。\""
         },
         {
           "renders": "暂时无法获取模型，请检查网络与 API 地址，或手动添加。",
           "when": null,
-          "provenance": "ModelProviderSettingsPage.swift:929",
+          "provenance": "ModelProviderSettingsPage.swift:967",
           "anchor": "catalogStatus = \"暂时无法获取模型，请检查网络与 API 地址，或手动添加。\""
-        },
-        {
-          "renders": "读不到已保存的密钥：%@",
-          "when": null,
-          "provenance": "ModelProviderSettingsPage.swift:1065",
-          "anchor": "testResult = String(format: NativeText(\"读不到已保存的密钥：%@\", \"Could not read the saved"
         },
         {
           "renders": "测试失败：%@。检查接口地址与模型名“%@”。",
           "when": null,
-          "provenance": "ModelProviderSettingsPage.swift:1099",
+          "provenance": "ModelProviderSettingsPage.swift:1177",
           "anchor": "testResult = String(format: NativeText(\"测试失败：%@。检查接口地址与模型名“%@”。\", \"Test failed: "
         }
       ],
@@ -947,20 +868,14 @@
       "loading": [
         {
           "renders": "正在测试…",
-          "when": "testing",
-          "provenance": "ModelProviderSettingsPage.swift:451",
-          "anchor": "SettingsRowLabel(title: NativeText(\"正在测试…\", \"Testing…\"), icon: \"bolt.horizontal\""
-        },
-        {
-          "renders": "ProgressView",
-          "when": "testing",
-          "provenance": "ModelProviderSettingsPage.swift:452",
-          "anchor": "ProgressView().controlSize(.small)"
+          "when": "busy",
+          "provenance": "ModelProviderSettingsPage.swift:317",
+          "anchor": "if busy { HomeToastCenter.shared.show(NativeText(\"正在测试…\", \"Testing…\"), busy: tru"
         },
         {
           "renders": "ProgressView",
           "when": "fetchingModels",
-          "provenance": "ModelProviderSettingsPage.swift:621",
+          "provenance": "ModelProviderSettingsPage.swift:658",
           "anchor": "ProgressView().controlSize(.mini)"
         }
       ]
@@ -969,30 +884,30 @@
       "unknown"
     ],
     "coverage": {
-      "empty": 2,
+      "empty": 3,
       "data": 1,
-      "failure": 7,
+      "failure": 5,
       "unknown": 0,
-      "loading": 3
+      "loading": 2
     }
   },
   "subpages": [
     {
       "name": "ModelProviderEditorPage",
-      "line": 1170,
+      "line": 1248,
       "private": false,
       "embedded": true,
       "sections": [],
-      "provenance": "ModelProviderSettingsPage.swift:1170"
+      "provenance": "ModelProviderSettingsPage.swift:1248"
     }
   ],
   "unreachable": [],
   "extraction": {
     "tool": "extract_ios_pages.py",
     "mode": "syntax",
-    "sectionKeywordsInPage": 7,
+    "sectionKeywordsInPage": 6,
     "regionsExtracted": 0,
-    "sectionsExtracted": 7,
+    "sectionsExtracted": 6,
     "warnings": []
   }
 }

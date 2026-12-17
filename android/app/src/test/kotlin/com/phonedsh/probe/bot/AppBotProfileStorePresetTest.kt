@@ -38,6 +38,19 @@ class AppBotProfileStorePresetTest {
     }
 
     @Test
+    fun mainBotWithRetiredDefaultNameReadsAsNewDefault() {
+        File(tempDir, "agents-index.json").writeText(
+            """{"schemaVersion":3,"agents":[""" +
+                """{"schema":3,"id":"main","name":"大肥鱼","name_explicit":false,"created_at":1,"updated_at":1},""" +
+                """{"schema":3,"id":"agent-x","name":"大肥鱼","name_explicit":true,"created_at":2,"updated_at":2}]}""",
+        )
+        val bots = AppBotProfileStore(tempDir) { 5L }.read().bots
+        assertEquals(BotProfile.DEFAULT_MAIN_NAME, bots.first { it.id == "main" }.name)
+        // Only the main Bot is migrated; another Bot keeps its chosen name.
+        assertEquals("大肥鱼", bots.first { it.id == "agent-x" }.name)
+    }
+
+    @Test
     fun firstLaunchSeedsDeviceHubPresetImmediatelyAfterMainAndIsIdempotent() {
         var now = 10_000L
         val store = AppBotProfileStore(tempDir) { now }

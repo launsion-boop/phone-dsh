@@ -23,12 +23,12 @@ Android: planned (wave 4 round 2)。
 - 未读数大于 0 时在行尾显示 20pt 红色胶囊角标，超过 99 显示 `99+`；accessibility 读「N 条未读」，id `bot.drawer.unread.<botID>`。
 - 点击行调用宿主的选择动作并关闭抽屉；生产宿主用 `BotProductionHub.select(_:)`，因此头部名字、外观、皇冠、聊天页模型和侧边栏选中态同步切换。
 - 顶部「Bot」标题右侧「…」按钮打开「管理 Bot」列表，id `bot.drawer.manage`。列表上方固定全宽「添加 Bot」胶囊，52pt 高、白底 r26、细描边，与 DSH 抽屉「新会话」同一规格；id `bot.drawer.add`。
-- 「添加 Bot」胶囊下方是真实 Bot 列表：首次初始化除主 Bot `main`（「大肥鱼」）外，还会**仅首次**预置一个设备管家 Bot（固定 `id: "device-hub"`、默认名「我的设备」、外观 `teal` + `bob`、`description: "帮你发现、配对和管理附近的智能硬件设备。"`），插入在 `main` 紧后位，并在 `runtime-settings.json` 的 `seededPresets` 数组中记录 `"device-hub"`。它作为真实 Bot 进入 `BotProfileStore` 与 `BotRosterModel`，行 id 为标准 `bot.drawer.row.device-hub`；允许用户改名、换外观、隐藏或删除，删除后因已记录在 `seededPresets` 中不再重新创建。不再单独渲染旧的非 Bot 面板入口行（`bot.drawer.my_devices` / `pdsh.bot.drawer.myDevices` 已移除）。
+- 「添加 Bot」胶囊下方是真实 Bot 列表：首次初始化除主 Bot `main`（默认名「小智」，英文 XiaoZhi；旧安装中未改名的「大肥鱼」读取时按「小智」显示，下次写回时落盘）外，还会**仅首次**预置一个设备管家 Bot（固定 `id: "device-hub"`、默认名「我的设备」、外观 `teal` + `bob`、`description: "帮你发现、配对和管理附近的智能硬件设备。"`），插入在 `main` 紧后位，并在 `runtime-settings.json` 的 `seededPresets` 数组中记录 `"device-hub"`。它作为真实 Bot 进入 `BotProfileStore` 与 `BotRosterModel`，行 id 为标准 `bot.drawer.row.device-hub`；允许用户改名、换外观、隐藏或删除，删除后因已记录在 `seededPresets` 中不再重新创建。不再单独渲染旧的非 Bot 面板入口行（`bot.drawer.my_devices` / `pdsh.bot.drawer.myDevices` 已移除）。设备管家**不参与自动选主**：主 Bot 指针缺失、悬空或主 Bot 被删除时，自动取插入顺序中第一个非 `device-hub` 的 Bot，只有名册里仅剩设备管家时才选它；名册只有设备管家时新建的第一个普通 Bot 自动成为主 Bot。用户在「设为主 Bot」中显式选择设备管家仍然有效（bot v1 的通用指针规则其余不变）。
 
 ## 3. 添加 Bot 对话框
 
-- 只保留名字 + 发型 + 颜色：名字输入在 binding setter 中即按字素簇安全截断到最多 60 个 UTF-16 单元（输入与粘贴同一路径，绝不切坏 emoji/组合字符），因此不会出现超长态；输入框下方不显示任何校验或字数提示，也不留空白占位（不存在的 `bot.add.name.hint` 不再渲染）。去空格后为空时禁用「创建」；名字非空时输入框右侧有清除按钮（id `bot.add.name.clear`）；默认 `long` + `blue`。
-- 104pt 实时预览随发型/颜色即时更新；发型和颜色直接复用信息页的 `BotAppearancePicker`（4 个 40pt 发型静帧 + 15 个 24pt 色点，44pt 命中区）。信息页不另设预览，对话框保留这里的 104pt 预览。
+- 只保留名字 + 造型 + 颜色（默认品牌紫 + 经典原版，即 `BotFishAppearance.classic`）：名字输入在 binding setter 中即按字素簇安全截断到最多 60 个 UTF-16 单元（输入与粘贴同一路径，绝不切坏 emoji/组合字符），因此不会出现超长态；输入框下方不显示任何校验或字数提示，也不留空白占位（不存在的 `bot.add.name.hint` 不再渲染）。去空格后为空时禁用「创建」；名字非空时输入框右侧有清除按钮（id `bot.add.name.clear`）；默认 `long` + `blue`。
+- 104pt 实时预览随造型/颜色即时更新；造型和颜色直接复用信息页的 `BotAppearancePicker`（4 个 40pt 造型静帧 + 15 个 24pt 色点，44pt 命中区）。信息页不另设预览，对话框保留这里的 104pt 预览。
 - 「创建」调用 `create(name:description:color:hairstyle:)`；成功后选中新 Bot 并关闭抽屉；失败在对话框内显示错误，不关闭。UI 的 60 单元截断只限制可编辑文本；模型层 `BotRosterModel.create` / `BotProfileStore.validateName` 仍拒绝空白和超过 60 个 UTF-16 单元的名字（fixture 的 create 路径直接验证该拒绝）。id：`bot.add.name`、`bot.add.name.clear`、`bot.add.create`、`bot.add.cancel`、`bot.add.error`。
 
 ## 4. 管理 Bot

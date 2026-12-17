@@ -15,7 +15,7 @@ class AppBotRosterTest {
     @Test
     fun freshMainBotUsesClassicAppearanceAndAnExistingNameIsPreserved() {
         val fresh = AppBotRoster.entries(AppBotRoster.roster()).single()
-        assertEquals("大肥鱼", fresh.name)
+        assertEquals("小智", fresh.name)
         assertEquals(com.phonedsh.bot.profile.BotFishAppearance.CLASSIC, fresh.appearance)
         val existing = AppBotRoster.roster(listOf(BotProfile(id = "main", name = "Bot", nameExplicit = true)))
         assertEquals("Bot", AppBotRoster.context(existing).botName)

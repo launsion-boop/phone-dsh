@@ -22,7 +22,7 @@ import com.phonedsh.ui.bot.state.BotUiContext
  */
 object AppBotRoster {
     const val DEFAULT_BOT_ID: String = "main"
-    const val DEFAULT_BOT_NAME: String = "大肥鱼"
+    const val DEFAULT_BOT_NAME: String = BotProfile.DEFAULT_MAIN_NAME
 
     fun profile(
         id: String = DEFAULT_BOT_ID,

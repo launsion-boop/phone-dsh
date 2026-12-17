@@ -111,6 +111,8 @@ final class BotFishStateMachine {
     }
 
     var hasActiveReaction: Bool { activeReaction != nil }
+    /// A tap wiggle (poke) is still playing.
+    var isPoking: Bool { let age = time - pokeStart; return age >= 0 && age < 420 }
 
     init(state: BotFishLifecycle = .idle, reduced: Bool = false, isStatic: Bool = false,
          profile: BotFishMotionProfile = .standard,
@@ -512,6 +514,8 @@ final class BotFishEngine {
     /// uses the 0.1° requested by the acceptance criteria.
     private static let offsetQuantum: CGFloat = 0.25
     private static let rollQuantum = 0.1
+    /// Lifecycles with no conversation in progress; the pose roll is 0.
+    static let uprightStates: Set<BotFishLifecycle> = [.idle, .sleeping, .standby]
 
     init() {
         machine = BotFishStateMachine()
@@ -581,6 +585,13 @@ final class BotFishEngine {
             params.roll = BotFishMath.clamp(params.roll * boost,
                                             -BotFishRenderer.motionBoostMaxRoll,
                                             BotFishRenderer.motionBoostMaxRoll)
+        }
+
+        // No conversation running: the avatar stays upright (no head tilt
+        // from gaze drift or idle clips); it may still breathe and blink.
+        // One-shot reactions (wave, nod…) and a tap wiggle keep their motion.
+        if Self.uprightStates.contains(state), !machine.hasActiveReaction, !machine.isPoking {
+            params.roll = 0
         }
 
         let target = BotFishRenderer.pixelSide(size: size, displayScale: displayScale)

@@ -13,7 +13,7 @@
   "source": {
     "file": "MemoryPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/MemoryPage.swift",
-    "lines": 219,
+    "lines": 220,
     "structLine": 18,
     "renderedFrom": [
       "body",
@@ -53,7 +53,7 @@
           "destination": null,
           "writes": false,
           "condition": "runner.bundleInstalled",
-          "provenance": "MemoryPage.swift:56",
+          "provenance": "MemoryPage.swift:57",
           "anchor": "KeyValueLine(key: \"Bundle/worker\", value: \"installed\")",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -69,12 +69,12 @@
           "destination": null,
           "writes": false,
           "condition": "runner.bundleInstalled",
-          "provenance": "MemoryPage.swift:57",
+          "provenance": "MemoryPage.swift:58",
           "anchor": "Text(\"Run scripts/copy-bundle-assets.sh to refresh it from \"",
           "extraction": "syntax"
         },
         {
-          "id": "text-62",
+          "id": "text-63",
           "label": null,
           "labelExpr": "runner.bundleDetail",
           "kind": "text",
@@ -84,7 +84,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(runner.bundleInstalled)",
-          "provenance": "MemoryPage.swift:62",
+          "provenance": "MemoryPage.swift:63",
           "anchor": "Text(runner.bundleDetail)",
           "extraction": "manual"
         },
@@ -99,12 +99,12 @@
           "destination": null,
           "writes": false,
           "condition": "!(runner.bundleInstalled)",
-          "provenance": "MemoryPage.swift:65",
+          "provenance": "MemoryPage.swift:66",
           "anchor": "Text(\"The Memory and Background pages need the packed Worker image. \"",
           "extraction": "syntax"
         },
         {
-          "id": "custom-70",
+          "id": "custom-71",
           "label": null,
           "labelExpr": "LockdownBadge",
           "kind": "custom",
@@ -114,13 +114,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MemoryPage.swift:70",
+          "provenance": "MemoryPage.swift:71",
           "anchor": "LockdownBadge(lockdown: model.lockdown)",
           "extraction": "manual",
           "template": "LockdownBadge"
         }
       ],
-      "provenance": "MemoryPage.swift:54",
+      "provenance": "MemoryPage.swift:55",
       "anchor": "PageSection(\"Worker bundle\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -146,7 +146,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "MemoryPage.swift:81",
+          "provenance": "MemoryPage.swift:82",
           "anchor": "Text(\"Run \\(level) MB overlay\")",
           "extraction": "syntax",
           "dynamicLabel": true,
@@ -163,7 +163,7 @@
           "destination": null,
           "writes": true,
           "condition": null,
-          "provenance": "MemoryPage.swift:95",
+          "provenance": "MemoryPage.swift:96",
           "anchor": "Label(\"Run long scripted session (no overlay)\",",
           "extraction": "syntax"
         },
@@ -178,12 +178,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MemoryPage.swift:101",
+          "provenance": "MemoryPage.swift:102",
           "anchor": "Text(\"One level boots the host twice: the first boot creates the \"",
           "extraction": "syntax"
         }
       ],
-      "provenance": "MemoryPage.swift:75",
+      "provenance": "MemoryPage.swift:76",
       "anchor": "PageSection(\"Overlay levels\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -209,13 +209,13 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MemoryPage.swift:111",
+          "provenance": "MemoryPage.swift:112",
           "anchor": "KeyValueLine(key: \"phase\", value: runner.phase.rawValue)",
           "extraction": "syntax",
           "template": "KeyValueLine"
         },
         {
-          "id": "text-112",
+          "id": "text-113",
           "label": null,
           "labelExpr": "runner.statusText",
           "kind": "text",
@@ -225,7 +225,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MemoryPage.swift:112",
+          "provenance": "MemoryPage.swift:113",
           "anchor": "Text(runner.statusText)",
           "extraction": "manual"
         },
@@ -240,13 +240,13 @@
           "destination": null,
           "writes": false,
           "condition": "let lastRunAt = runner.lastRunAt",
-          "provenance": "MemoryPage.swift:116",
+          "provenance": "MemoryPage.swift:117",
           "anchor": "KeyValueLine(key: \"last run\", value: lastRunAt)",
           "extraction": "syntax",
           "template": "KeyValueLine"
         }
       ],
-      "provenance": "MemoryPage.swift:110",
+      "provenance": "MemoryPage.swift:111",
       "anchor": "PageSection(\"Progress\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -272,7 +272,7 @@
           "destination": null,
           "writes": false,
           "condition": "runner.liveSamples.isEmpty",
-          "provenance": "MemoryPage.swift:124",
+          "provenance": "MemoryPage.swift:125",
           "anchor": "Text(\"No sample yet. A run records one sample at the start and \"",
           "extraction": "syntax"
         },
@@ -287,7 +287,7 @@
           "destination": null,
           "writes": false,
           "condition": "!(runner.liveSamples.isEmpty)",
-          "provenance": "MemoryPage.swift:132",
+          "provenance": "MemoryPage.swift:133",
           "anchor": "key: \"t+\\(String(format: \"%.0f\", sample.offsetSeconds))s\",",
           "extraction": "manual",
           "template": "KeyValueLine",
@@ -305,12 +305,12 @@
           "destination": null,
           "writes": false,
           "condition": "!(runner.liveSamples.isEmpty)",
-          "provenance": "MemoryPage.swift:137",
+          "provenance": "MemoryPage.swift:138",
           "anchor": "Text(\"Proxy metrics only: the App-process phys_footprint and \"",
           "extraction": "syntax"
         }
       ],
-      "provenance": "MemoryPage.swift:122",
+      "provenance": "MemoryPage.swift:123",
       "anchor": "PageSection(\"Live samples\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -336,14 +336,14 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MemoryPage.swift:150",
+          "provenance": "MemoryPage.swift:151",
           "anchor": "Text(\"\\(level.overlayMB) MB\")",
           "extraction": "manual",
           "dynamicLabel": true,
           "collection": "model.store.memory.levels, id: \\.overlayMB"
         },
         {
-          "id": "text-153",
+          "id": "text-154",
           "label": null,
           "labelExpr": "level.status",
           "kind": "text",
@@ -353,7 +353,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MemoryPage.swift:153",
+          "provenance": "MemoryPage.swift:154",
           "anchor": "Text(level.status)",
           "extraction": "manual",
           "collection": "model.store.memory.levels, id: \\.overlayMB"
@@ -369,7 +369,7 @@
           "destination": null,
           "writes": false,
           "condition": "level.status == \"MEASURED\" || level.status == \"FAILED\"",
-          "provenance": "MemoryPage.swift:159",
+          "provenance": "MemoryPage.swift:160",
           "anchor": "KeyValueLine(key: \"boot\", value: Self.seconds(level.bootSeconds))",
           "extraction": "syntax",
           "template": "KeyValueLine",
@@ -386,7 +386,7 @@
           "destination": null,
           "writes": false,
           "condition": "level.status == \"MEASURED\" || level.status == \"FAILED\"",
-          "provenance": "MemoryPage.swift:160",
+          "provenance": "MemoryPage.swift:161",
           "anchor": "KeyValueLine(key: \"duration\", value: Self.seconds(level.durationSeconds))",
           "extraction": "syntax",
           "template": "KeyValueLine",
@@ -403,7 +403,7 @@
           "destination": null,
           "writes": false,
           "condition": "level.status == \"MEASURED\" || level.status == \"FAILED\"",
-          "provenance": "MemoryPage.swift:161",
+          "provenance": "MemoryPage.swift:162",
           "anchor": "KeyValueLine(key: \"WebContent terminations\",",
           "extraction": "syntax",
           "template": "KeyValueLine",
@@ -420,7 +420,7 @@
           "destination": null,
           "writes": false,
           "condition": "level.status == \"MEASURED\" || level.status == \"FAILED\"",
-          "provenance": "MemoryPage.swift:163",
+          "provenance": "MemoryPage.swift:164",
           "anchor": "KeyValueLine(key: \"peak footprint\",",
           "extraction": "syntax",
           "template": "KeyValueLine",
@@ -437,7 +437,7 @@
           "destination": null,
           "writes": false,
           "condition": "level.status == \"MEASURED\" || level.status == \"FAILED\"",
-          "provenance": "MemoryPage.swift:165",
+          "provenance": "MemoryPage.swift:166",
           "anchor": "KeyValueLine(key: \"min available\",",
           "extraction": "syntax",
           "template": "KeyValueLine",
@@ -454,14 +454,14 @@
           "destination": null,
           "writes": false,
           "condition": "level.status == \"MEASURED\" || level.status == \"FAILED\"",
-          "provenance": "MemoryPage.swift:167",
+          "provenance": "MemoryPage.swift:168",
           "anchor": "KeyValueLine(key: \"samples\", value: \"\\(level.samples.count)\")",
           "extraction": "syntax",
           "template": "KeyValueLine",
           "collection": "model.store.memory.levels, id: \\.overlayMB"
         },
         {
-          "id": "text-170",
+          "id": "text-171",
           "label": null,
           "labelExpr": "detail",
           "kind": "text",
@@ -471,13 +471,13 @@
           "destination": null,
           "writes": false,
           "condition": "let detail = level.detail",
-          "provenance": "MemoryPage.swift:170",
+          "provenance": "MemoryPage.swift:171",
           "anchor": "Text(detail)",
           "extraction": "manual",
           "collection": "model.store.memory.levels, id: \\.overlayMB"
         }
       ],
-      "provenance": "MemoryPage.swift:146",
+      "provenance": "MemoryPage.swift:147",
       "anchor": "PageSection(\"Measured levels\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -503,7 +503,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "MemoryPage.swift:185",
+          "provenance": "MemoryPage.swift:186",
           "anchor": "KeyValueLine(key: \"status\", value: session.status)",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -519,7 +519,7 @@
           "destination": null,
           "writes": false,
           "condition": "session.status != \"NOT_VERIFIED\"",
-          "provenance": "MemoryPage.swift:187",
+          "provenance": "MemoryPage.swift:188",
           "anchor": "KeyValueLine(key: \"planned restarts\",",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -535,7 +535,7 @@
           "destination": null,
           "writes": false,
           "condition": "session.status != \"NOT_VERIFIED\"",
-          "provenance": "MemoryPage.swift:189",
+          "provenance": "MemoryPage.swift:190",
           "anchor": "KeyValueLine(key: \"WebContent terminations\",",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -551,7 +551,7 @@
           "destination": null,
           "writes": false,
           "condition": "session.status != \"NOT_VERIFIED\"",
-          "provenance": "MemoryPage.swift:191",
+          "provenance": "MemoryPage.swift:192",
           "anchor": "KeyValueLine(key: \"peak footprint\",",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -567,7 +567,7 @@
           "destination": null,
           "writes": false,
           "condition": "session.status != \"NOT_VERIFIED\"",
-          "provenance": "MemoryPage.swift:193",
+          "provenance": "MemoryPage.swift:194",
           "anchor": "KeyValueLine(key: \"samples\",",
           "extraction": "syntax",
           "template": "KeyValueLine"
@@ -583,12 +583,12 @@
           "destination": null,
           "writes": false,
           "condition": "!(session.status != \"NOT_VERIFIED\")",
-          "provenance": "MemoryPage.swift:196",
+          "provenance": "MemoryPage.swift:197",
           "anchor": "Text(\"Empty until a Memory run records the scripted session. \"",
           "extraction": "syntax"
         },
         {
-          "id": "text-203",
+          "id": "text-204",
           "label": null,
           "labelExpr": "detail",
           "kind": "text",
@@ -598,12 +598,12 @@
           "destination": null,
           "writes": false,
           "condition": "let detail = session.detail",
-          "provenance": "MemoryPage.swift:203",
+          "provenance": "MemoryPage.swift:204",
           "anchor": "Text(detail)",
           "extraction": "manual"
         }
       ],
-      "provenance": "MemoryPage.swift:183",
+      "provenance": "MemoryPage.swift:184",
       "anchor": "PageSection(\"Session\") {",
       "extraction": "syntax",
       "template": "PageSection"
@@ -634,7 +634,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MemoryPage.swift:81",
+      "provenance": "MemoryPage.swift:82",
       "anchor": "Text(\"Run \\(level) MB overlay\")",
       "extraction": "syntax",
       "dynamicLabel": true
@@ -649,7 +649,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "MemoryPage.swift:95",
+      "provenance": "MemoryPage.swift:96",
       "anchor": "Label(\"Run long scripted session (no overlay)\",",
       "extraction": "syntax"
     }
@@ -674,31 +674,31 @@
         {
           "renders": "—",
           "when": "level.status == \"MEASURED\" || level.status == \"FAILED\"",
-          "provenance": "MemoryPage.swift:162",
+          "provenance": "MemoryPage.swift:163",
           "anchor": "value: level.webContentTerminations.map(String.init) ?? \"—\")"
         },
         {
           "renders": "—",
           "when": "session.status != \"NOT_VERIFIED\"",
-          "provenance": "MemoryPage.swift:188",
+          "provenance": "MemoryPage.swift:189",
           "anchor": "value: session.plannedRestarts.map(String.init) ?? \"—\")"
         },
         {
           "renders": "—",
           "when": "session.status != \"NOT_VERIFIED\"",
-          "provenance": "MemoryPage.swift:190",
+          "provenance": "MemoryPage.swift:191",
           "anchor": "value: session.webContentTerminations.map(String.init) ?? \"—\")"
         },
         {
           "renders": "—",
           "when": null,
-          "provenance": "MemoryPage.swift:211",
+          "provenance": "MemoryPage.swift:212",
           "anchor": "guard let value else { return \"—\" }"
         },
         {
           "renders": "—",
           "when": null,
-          "provenance": "MemoryPage.swift:216",
+          "provenance": "MemoryPage.swift:217",
           "anchor": "guard let value else { return \"—\" }"
         }
       ],
@@ -706,7 +706,7 @@
         {
           "renders": "ProgressView",
           "when": "runner.runningLevelMB == level && runner.isRunning",
-          "provenance": "MemoryPage.swift:84",
+          "provenance": "MemoryPage.swift:85",
           "anchor": "ProgressView()"
         }
       ]

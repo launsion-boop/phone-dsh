@@ -62,57 +62,57 @@
     },
     {
       "contains": "let dt = BotFishMath.clamp(dtMilliseconds, 0, 100)",
-      "line": 292,
+      "line": 294,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "let stateTime = (reduced || isStatic) ? 650 : elapsed",
-      "line": 320,
+      "line": 322,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "private static let offsetQuantum: CGFloat = 0.25",
-      "line": 513,
+      "line": 515,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "private static let rollQuantum = 0.1",
-      "line": 514,
+      "line": 516,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "if blinkAge >= 0, blinkAge < 260 {",
-      "line": 402,
+      "line": 404,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "p.artMix = (reduced || isStatic) ? 1 : BotFishMath.clamp((time - artStart) / 180, 0, 1)",
-      "line": 458,
+      "line": 460,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "let poking = pokeAge >= 0 && pokeAge < 420",
-      "line": 319,
+      "line": 321,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "private static let staticActionPhase: [String: Double] = [",
-      "line": 259,
+      "line": 261,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "private static func pose(_ p: BotFishParams, size: CGFloat,",
-      "line": 643,
+      "line": 654,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "let boost = params.isLivelyMotion ? 1 : BotFishRenderer.motionBoost(for: size)",
-      "line": 572,
+      "line": 576,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
       "contains": "(BotFishMath.clamp(value, 0, 1) * 64).rounded() / 64",
-      "line": 666,
+      "line": 677,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift"
     },
     {
@@ -207,7 +207,7 @@
     },
     {
       "contains": "private func sliceImage(",
-      "line": 1202,
+      "line": 1192,
       "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishRenderer.swift"
     },
     {
@@ -222,7 +222,7 @@
     },
     {
       "contains": "public enum BotFishHeadSlice {",
-      "line": 115,
+      "line": 122,
       "path": "Sources/PhoneDSHBot/UI/BotUIProjection.swift"
     },
     {
@@ -296,7 +296,7 @@
       "path": "examples/probe-app/project.yml"
     },
     {
-      "contains": "用户已明确授权在 phoneDSH iOS 中使用大肥鱼形象素材",
+      "contains": "用户已明确授权在 phoneDSH iOS 与 Android 中使用小智紫色小象形象素材",
       "line": 9,
       "path": "examples/probe-app/BotFish/SOURCES.md"
     }
@@ -83851,19 +83851,19 @@
         "sha256": "5eef73fad5cc3d9b64cb70d21506eea5f101c67e596488990f5a5773357143b1"
       },
       {
-        "bytes": 7059,
+        "bytes": 7311,
         "path": "Sources/PhoneDSHBot/Profile/BotFishAppearance.swift",
-        "sha256": "d7f2eab9d445d9e0ad2ec140be5e1a15c209878353a1e6548e87edb5c8203556"
+        "sha256": "4d58c610c0bfb3b3038a00c9337850074eb266e3dbe51a0e33a0cc3a6d441c4f"
       },
       {
-        "bytes": 7008,
+        "bytes": 7413,
         "path": "Sources/PhoneDSHBot/UI/BotUIProjection.swift",
-        "sha256": "d28bc794ff0251f507330d3fde34e0040625ed775a8b1b7a8d5541a46c4e7c1e"
+        "sha256": "4dcf8c92468928906e9ca029b8d079725f2ba2b809e3e69f4719ebb8dd174dc8"
       },
       {
-        "bytes": 4916,
+        "bytes": 4765,
         "path": "examples/probe-app/BotFish/SOURCES.md",
-        "sha256": "4f95d70d7916d9d3349c03d121280fb6a428fb6518d884c0386d23dd9f4da7b0"
+        "sha256": "1793a6a7cc795e7ce466ddeaf5dbfedc899fc4c365520e2433715e47f958b3d6"
       },
       {
         "bytes": 17339,
@@ -83881,9 +83881,9 @@
         "sha256": "ae19fd6414b6c2e7b906a63fc14a53adff279d7f4c2d10d98405494bcf199d19"
       },
       {
-        "bytes": 26638,
+        "bytes": 27289,
         "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishEngine.swift",
-        "sha256": "5fb58664b9e57f0f538211009f5898b592f6cdd0ae9db9132f724670746ad0c2"
+        "sha256": "2bc85f5bce972d46ef5a3c19e3e18f02dcdd5de0db15f9635dde6301b4c38fd1"
       },
       {
         "bytes": 5587,
@@ -83906,9 +83906,9 @@
         "sha256": "c1740f0762292bd7e33b6fdb6d45f1495da74ab65ef0ba82e3cf10bb89e99a1b"
       },
       {
-        "bytes": 59661,
+        "bytes": 59033,
         "path": "examples/probe-app/PhoneDSHProbe/Bot/Fish/BotFishRenderer.swift",
-        "sha256": "0b8206f33877f3c6489e35f09e853cd5a367e02c0fcf815570f1d262d01496e0"
+        "sha256": "1b020468d80c2930d7dfd7f5ecc83f2120adf56f5e4717290d6dc1ebfee26702"
       },
       {
         "bytes": 9057,
@@ -83916,9 +83916,9 @@
         "sha256": "6947e8c042d7c7cfff39b1645a651f3aba4eb2f4e65b0a6dc0ac410a8d834443"
       },
       {
-        "bytes": 30045,
+        "bytes": 30096,
         "path": "spec/ui/v1/bot/fish/tools/generate_trajectory.py",
-        "sha256": "f8b5387489186361137967176ce3fa658ccc7f203f37062fcee2d41aaeb11f88"
+        "sha256": "76d0c27697821a62160d1b29404a98c634955ed1bf83f38e3f79c6272bb5685b"
       },
       {
         "bytes": 27006,

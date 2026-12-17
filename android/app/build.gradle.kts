@@ -711,18 +711,19 @@ androidComponents {
             CopyBotCatalogAssets::destination,
         )
 
-        if (variant.buildType == "debug") {
-            val packFirmwareBuilder = tasks.register<PackFirmwareBuilderAsset>("pack${suffix}FirmwareBuilder") {
-                group = "build"
-                description = "Zips the Metalio e-ink compiler pack into the ${variant.name} APK"
-                codeDir.set(repoRoot.resolve("examples/probe-app/FirmwareBuilder"))
-                packDir.set(repoRoot.resolve("examples/probe-app/Bundle/firmware-builder"))
-            }
-            variant.sources.assets?.addGeneratedSourceDirectory(
-                packFirmwareBuilder,
-                PackFirmwareBuilderAsset::destination,
-            )
+        // Every variant packages the e-ink compiler: the Metalio ELF app tools ship in
+        // release builds too (PC-20261214-metalio-release-builds). Xiaozhi / MetaPass
+        // firmware tools stay DEBUG-gated in code, not here.
+        val packFirmwareBuilder = tasks.register<PackFirmwareBuilderAsset>("pack${suffix}FirmwareBuilder") {
+            group = "build"
+            description = "Zips the Metalio e-ink compiler pack into the ${variant.name} APK"
+            codeDir.set(repoRoot.resolve("examples/probe-app/FirmwareBuilder"))
+            packDir.set(repoRoot.resolve("examples/probe-app/Bundle/firmware-builder"))
         }
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            packFirmwareBuilder,
+            PackFirmwareBuilderAsset::destination,
+        )
 
         val packageTask = tasks.register<PackagePdshJni>("package${suffix}PdshJni") {
             group = "build"

@@ -6,6 +6,13 @@
 
 import SwiftUI
 
+/// Product surface switches. The DSH workspace (the `DSH` tab, its session
+/// drawer and its settings entries) is hidden in the XiaoZhi Bot product;
+/// the engine underneath still runs every Bot. Flip to bring it back.
+enum ProductSurface {
+    static let showsDSHWorkspace = false
+}
+
 enum HomeTab: String, CaseIterable, Identifiable {
     case bot, tasks, discover, me
 

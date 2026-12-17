@@ -270,16 +270,16 @@ public actor ProactiveEngine: ProactiveConsidering {
         let body: String
         switch candidate.kind {
         case .taskDone:
-            title = explicitTitle?.isEmpty == false ? explicitTitle! : "DSH Bot · 后台任务"
+            title = explicitTitle?.isEmpty == false ? explicitTitle! : "XiaoZhi Bot · 后台任务"
             body = explicitBody?.isEmpty == false ? explicitBody!
                 : candidate.summary ?? candidate.taskTitle ?? "任务 \(candidate.taskId ?? "") \(statusLabel(candidate.status))"
         case .routineResult:
-            title = explicitTitle?.isEmpty == false ? explicitTitle! : "DSH Bot · 定时执行"
+            title = explicitTitle?.isEmpty == false ? explicitTitle! : "XiaoZhi Bot · 定时执行"
             body = explicitBody?.isEmpty == false ? explicitBody!
                 : candidate.resultExcerpt.map { RoutineScheduleMath.summarize($0) }
                     ?? "例行任务 \(candidate.routineId ?? "") \(statusLabel(candidate.status))"
         case .reminder:
-            title = explicitTitle?.isEmpty == false ? explicitTitle! : "DSH Bot · 提醒"
+            title = explicitTitle?.isEmpty == false ? explicitTitle! : "XiaoZhi Bot · 提醒"
             body = explicitBody?.isEmpty == false ? explicitBody! : "提醒时间到了"
         case .connectorUpdate:
             // Contract §3.0: connector-update has no default copy. The

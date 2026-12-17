@@ -13,7 +13,7 @@
   "source": {
     "file": "SessionActivityPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SessionActivityPage.swift",
-    "lines": 249,
+    "lines": 250,
     "structLine": 6,
     "renderedFrom": [
       "body"
@@ -1032,13 +1032,13 @@
         {
           "renders": "失败",
           "when": null,
-          "provenance": "SessionActivityPage.swift:230",
+          "provenance": "SessionActivityPage.swift:231",
           "anchor": "case \"failed\": \"失败\""
         },
         {
           "renders": "失败",
           "when": null,
-          "provenance": "SessionActivityPage.swift:242",
+          "provenance": "SessionActivityPage.swift:243",
           "anchor": "case \"failed\", \"error\": \"失败\""
         }
       ],
@@ -1046,13 +1046,13 @@
         {
           "renders": "状态未知",
           "when": null,
-          "provenance": "SessionActivityPage.swift:245",
+          "provenance": "SessionActivityPage.swift:246",
           "anchor": "case \"unknown\", nil: \"状态未知\""
         },
         {
           "renders": "状态未知",
           "when": null,
-          "provenance": "SessionActivityPage.swift:246",
+          "provenance": "SessionActivityPage.swift:247",
           "anchor": "default: status ?? \"状态未知\""
         }
       ],
@@ -1066,13 +1066,13 @@
         {
           "renders": "等待中",
           "when": null,
-          "provenance": "SessionActivityPage.swift:238",
+          "provenance": "SessionActivityPage.swift:239",
           "anchor": "case \"pending\": \"等待中\""
         },
         {
           "renders": "正在停止",
           "when": null,
-          "provenance": "SessionActivityPage.swift:240",
+          "provenance": "SessionActivityPage.swift:241",
           "anchor": "case \"stopping\": \"正在停止\""
         }
       ]

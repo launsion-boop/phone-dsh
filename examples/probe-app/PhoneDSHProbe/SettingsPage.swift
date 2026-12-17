@@ -285,11 +285,13 @@ struct SettingsPage: View {
         Section {
             routeLink(NativeText("模型服务", "Model providers"), icon: "cpu", route: .modelProviders)
                 .accessibilityIdentifier("settings.row.modelProvider")
-            Button { showSchedules = true } label: {
-                SettingsRowLabel(title: NativeText("定时任务", "Scheduled tasks"), icon: "clock",
-                                 value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
+            if ProductSurface.showsDSHWorkspace {
+                Button { showSchedules = true } label: {
+                    SettingsRowLabel(title: NativeText("定时任务", "Scheduled tasks"), icon: "clock",
+                                     value: management.scheduleRecords.isEmpty ? nil : "\(management.scheduleRecords.count)")
+                }
+                .accessibilityIdentifier("settings.row.schedules")
             }
-            .accessibilityIdentifier("settings.row.schedules")
             routeLink(NativeText("手机权限", "Phone permissions"), icon: "hand.raised",
                       value: phonePermissionSummary, route: .phonePermissions)
                 .accessibilityIdentifier("settings.row.phonePermissions")
@@ -303,11 +305,13 @@ struct SettingsPage: View {
             routeLink(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
                       value: meetingRecordingValue, route: .meetingRecording)
                 .accessibilityIdentifier("settings.row.meetingRecording")
-            NavigationLink { WorkspaceFoldersPage() } label: {
-                SettingsRowLabel(title: NativeText("文件夹", "Folders"), icon: "folder",
-                                 value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)")
+            if ProductSurface.showsDSHWorkspace {
+                NavigationLink { WorkspaceFoldersPage() } label: {
+                    SettingsRowLabel(title: NativeText("文件夹", "Folders"), icon: "folder",
+                                     value: management.workspaces.isEmpty ? nil : "\(management.workspaces.count)")
+                }
+                .accessibilityIdentifier("settings.row.folders")
             }
-            .accessibilityIdentifier("settings.row.folders")
             routeLink(NativeText("更多设置", "More settings"), icon: "ellipsis.circle", route: .moreSettings)
                 .accessibilityIdentifier("settings.row.moreSettings")
         }
@@ -517,28 +521,32 @@ private struct MoreSettingsHubPage: View {
                 .accessibilityIdentifier("settings.row.generalDisplay")
             }
 
-            Section(NativeText("智能体与工具", "Agents and tools")) {
-                NavigationLink(value: SettingsSubpageRoute.agentPresets) {
-                    SettingsRowLabel(title: NativeText("Agent 预设", "Agent presets"), icon: "person.2")
+            if ProductSurface.showsDSHWorkspace {
+                Section(NativeText("智能体与工具", "Agents and tools")) {
+                    NavigationLink(value: SettingsSubpageRoute.agentPresets) {
+                        SettingsRowLabel(title: NativeText("Agent 预设", "Agent presets"), icon: "person.2")
+                    }
+                    .accessibilityIdentifier("settings.row.agentPresets")
+                    NavigationLink(value: SettingsSubpageRoute.pluginsTools) {
+                        SettingsRowLabel(title: NativeText("插件与工具", "Plugins and tools"), icon: "puzzlepiece.extension")
+                    }
+                    .accessibilityIdentifier("settings.row.pluginsTools")
+                    NavigationLink(value: SettingsSubpageRoute.archivedSessions) {
+                        SettingsRowLabel(title: NativeText("已归档会话", "Archived sessions"), icon: "archivebox",
+                                         value: management.archivedSessions.isEmpty ? nil : "\(management.archivedSessions.count)")
+                    }
+                    .accessibilityIdentifier("settings.row.archivedSessions")
                 }
-                .accessibilityIdentifier("settings.row.agentPresets")
-                NavigationLink(value: SettingsSubpageRoute.pluginsTools) {
-                    SettingsRowLabel(title: NativeText("插件与工具", "Plugins and tools"), icon: "puzzlepiece.extension")
-                }
-                .accessibilityIdentifier("settings.row.pluginsTools")
-                NavigationLink(value: SettingsSubpageRoute.archivedSessions) {
-                    SettingsRowLabel(title: NativeText("已归档会话", "Archived sessions"), icon: "archivebox",
-                                     value: management.archivedSessions.isEmpty ? nil : "\(management.archivedSessions.count)")
-                }
-                .accessibilityIdentifier("settings.row.archivedSessions")
             }
 
             Section(NativeText("数据与权限", "Data and permissions")) {
-                NavigationLink { PermissionDefaultsPage() } label: {
-                    SettingsRowLabel(title: NativeText("新会话默认权限", "Default permission"), icon: "lock.shield",
-                                     value: permissionTitle)
+                if ProductSurface.showsDSHWorkspace {
+                    NavigationLink { PermissionDefaultsPage() } label: {
+                        SettingsRowLabel(title: NativeText("新会话默认权限", "Default permission"), icon: "lock.shield",
+                                         value: permissionTitle)
+                    }
+                    .accessibilityIdentifier("settings.row.permissionDefaults")
                 }
-                .accessibilityIdentifier("settings.row.permissionDefaults")
                 NavigationLink { EgressAllowListPage() } label: {
                     SettingsRowLabel(title: NativeText("网络访问", "Network access"), icon: "network")
                 }
@@ -560,7 +568,7 @@ private struct MoreSettingsHubPage: View {
                 }
                 .accessibilityIdentifier("settings.row.replayOnboarding")
                 NavigationLink(value: SettingsSubpageRoute.about) {
-                    SettingsRowLabel(title: NativeText("关于 DSH Bot", "About DSH Bot"), icon: "info.circle",
+                    SettingsRowLabel(title: NativeText("关于 XiaoZhi Bot", "About XiaoZhi Bot"), icon: "info.circle",
                                      value: appVersionText)
                 }
                 .accessibilityIdentifier("settings.row.about")
@@ -591,20 +599,24 @@ private struct RemoteConnectionsSettingsPage: View {
                     SettingsRowLabel(title: NativeText("MCP 与局域网设备", "MCP and LAN devices"),
                                      icon: "server.rack")
                 }
-                NavigationLink { SSHSettingsPage() } label: {
-                    SettingsRowLabel(title: NativeText("SSH 主机", "SSH hosts"),
-                                     icon: "terminal",
-                                     value: "\(SSHSettingsStore.shared.connections.count)")
+                if ProductSurface.showsDSHWorkspace {
+                    NavigationLink { SSHSettingsPage() } label: {
+                        SettingsRowLabel(title: NativeText("SSH 主机", "SSH hosts"),
+                                         icon: "terminal",
+                                         value: "\(SSHSettingsStore.shared.connections.count)")
+                    }
                 }
             }
-            Section(NativeText("开发与跨端桥接", "Development and cross-device bridges")) {
-                NavigationLink { GitHubAgentSettingsPage() } label: {
-                    SettingsRowLabel(title: NativeText("GitHub Agent", "GitHub agent"),
-                                     icon: "chevron.left.forwardslash.chevron.right")
-                }
-                NavigationLink { AndroidADBSettingsPage() } label: {
-                    SettingsRowLabel(title: NativeText("Android ADB", "Android ADB"),
-                                     icon: "iphone.gen3")
+            if ProductSurface.showsDSHWorkspace {
+                Section(NativeText("开发与跨端桥接", "Development and cross-device bridges")) {
+                    NavigationLink { GitHubAgentSettingsPage() } label: {
+                        SettingsRowLabel(title: NativeText("GitHub Agent", "GitHub agent"),
+                                         icon: "chevron.left.forwardslash.chevron.right")
+                    }
+                    NavigationLink { AndroidADBSettingsPage() } label: {
+                        SettingsRowLabel(title: NativeText("Android ADB", "Android ADB"),
+                                         icon: "iphone.gen3")
+                    }
                 }
             }
         }
@@ -704,9 +716,9 @@ private struct EngineRuntimeSettingsPage: View {
     }
 }
 
-/// 关于 DSH Bot: About details, version number, and open-source licenses.
+/// 关于 XiaoZhi Bot: About details, version number, and open-source licenses.
 private struct AboutHubSettingsPage: View {
-    /// Replays the first-run onboarding from 通用与关于 › 关于 DSH Bot.
+    /// Replays the first-run onboarding from 通用与关于 › 关于 XiaoZhi Bot.
     var onReplayOnboarding: (() -> Void)?
 
     private var versionString: String {
@@ -717,7 +729,7 @@ private struct AboutHubSettingsPage: View {
         List {
             Section(NativeText("应用信息", "App information")) {
                 NavigationLink { SettingsAboutPage() } label: {
-                    SettingsRowLabel(title: NativeText("关于 DSH Bot", "About DSH Bot"),
+                    SettingsRowLabel(title: NativeText("关于 XiaoZhi Bot", "About XiaoZhi Bot"),
                                      icon: "info.circle")
                 }
                 SettingsRowLabel(title: NativeText("版本", "Version"),
@@ -737,7 +749,7 @@ private struct AboutHubSettingsPage: View {
             }
         }
         .homeGroupedList()
-        .navigationTitle(NativeText("关于 DSH Bot", "About DSH Bot"))
+        .navigationTitle(NativeText("关于 XiaoZhi Bot", "About XiaoZhi Bot"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .trackDebugPage("settings_about_page")

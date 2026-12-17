@@ -30,7 +30,7 @@ struct BotAppearancePicker: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("发型")
+                Text("造型")
                     .font(.system(size: 13))
                     .foregroundStyle(HomeSpec.textSecondary)
                 HStack(spacing: 6) {

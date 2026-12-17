@@ -13,7 +13,7 @@
   "source": {
     "file": "AndroidADBSettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/AndroidADBSettingsPage.swift",
-    "lines": 583,
+    "lines": 584,
     "structLine": 6,
     "renderedFrom": [
       "body",
@@ -414,7 +414,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:191",
+      "provenance": "AndroidADBSettingsPage.swift:192",
       "anchor": "Button(isAlreadyBound ? NativeText(\"重新连接\", \"Reconnect\") : NativeText(\"连接\", \"Conn",
       "extraction": "syntax",
       "labelAlternatives": [
@@ -433,7 +433,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "AndroidADBSettingsPage.swift:196",
+      "provenance": "AndroidADBSettingsPage.swift:197",
       "anchor": "Button(NativeText(\"取消\", \"Cancel\"), role: .cancel) { cancelConnection() }",
       "extraction": "syntax"
     }
@@ -471,25 +471,25 @@
         {
           "renders": "正在连接…",
           "when": "case .probing = phase",
-          "provenance": "AndroidADBSettingsPage.swift:180",
+          "provenance": "AndroidADBSettingsPage.swift:181",
           "anchor": "Text(NativeText(\"正在连接…\", \"Connecting…\")).font(.footnote)"
         },
         {
           "renders": "请在电视上点“允许”…（已等待 \\(tvElapsedSeconds(elapsed)) 秒）",
           "when": "case .awaitingAuthorization(let elapsed) = phase",
-          "provenance": "AndroidADBSettingsPage.swift:182",
+          "provenance": "AndroidADBSettingsPage.swift:183",
           "anchor": "Text(NativeText(\"请在电视上点“允许”…（已等待 \\(tvElapsedSeconds(elapsed)) 秒）\", \"Tap “Allow” "
         },
         {
           "renders": "正在连接…请留意电视/Android 上的调试授权提示。",
           "when": null,
-          "provenance": "AndroidADBSettingsPage.swift:469",
+          "provenance": "AndroidADBSettingsPage.swift:470",
           "anchor": "busy = true; failed = false; status = NativeText(\"正在连接…请留意电视/Android 上的调试授权提示。\","
         },
         {
           "renders": "Bot 运行时尚未就绪，请先回到主聊天页等待初始化完成。",
           "when": "DEBUG ADBTelemetry.record(\"adb.ui.manual_check\", fields: [ \"stage\": \"done\", \"ok\": false, \"error\": ADBTelemetry.preview(error.localizedDescription), ]) #endif status = friendlyManualError(error) failed = true } } } private func openTVBot( targetHost: String? = nil, targetPort: UInt16? = nil, connectedModel: String? = nil, detailSummary: String? = nil, autoDismiss: Bool = false ) async",
-          "provenance": "AndroidADBSettingsPage.swift:560",
+          "provenance": "AndroidADBSettingsPage.swift:561",
           "anchor": "fallback = NativeText(\"Bot 运行时尚未就绪，请先回到主聊天页等待初始化完成。\", \"Bot runtime is not ready "
         }
       ]

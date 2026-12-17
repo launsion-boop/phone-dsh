@@ -377,7 +377,7 @@ routine、cron、run-attempt、安静时段、silent/held/interrupt、held inbox
 | --- | --- | --- |
 | `mode`、`dnd`、`quietStart`、`quietEnd`、`routineQuietWeekends`、`timeZone` | 持久化 `ProactiveSettings`（UserDefaults key `phone-dsh.bot.proactive-settings.v1`，P18） | `ProactiveSettings()` 为 `would`；生产 store 为 `on`、`dnd=false`、`23:00`–`08:00` |
 | `fuseWindowMs`、`fuseMaxWakeups` | `ProactivePolicyConfiguration` | `900_000`、`4` |
-| `deliveryKinds` | `ProactiveEngine` 构造参数 | 引擎缺省 `[task-done, routine-result]`；生产装配 `[routine-result]` |
+| `deliveryKinds` | `ProactiveEngine` 构造参数 | 引擎缺省 `[task-done, routine-result]`；生产装配 `[task-done, routine-result]`（两端相同，PC-20261215-bot-reply-notifications） |
 
 - `mode` 为 `off`、`would`、`on`；`deliveryKinds` 的元素为 `task-done`、
   `routine-result`、`reminder`、`connector-update`，允许空数组（`on` 时不投递任何类别）。
@@ -434,9 +434,9 @@ routine、cron、run-attempt、安静时段、silent/held/interrupt、held inbox
 
 | kind | 缺省 title | 缺省 body |
 | --- | --- | --- |
-| `task-done` | `DSH Bot · 后台任务` | `summary`，否则 `taskTitle`，否则 `任务 <taskId> <status>` |
-| `routine-result` | `DSH Bot · 定时执行` | `resultExcerpt` 的首句摘要，否则 `例行任务 <routineId> <status>` |
-| `reminder` | `DSH Bot · 提醒` | `提醒时间到了` |
+| `task-done` | `XiaoZhi Bot · 后台任务` | `summary`，否则 `taskTitle`，否则 `任务 <taskId> <status>` |
+| `routine-result` | `XiaoZhi Bot · 定时执行` | `resultExcerpt` 的首句摘要，否则 `例行任务 <routineId> <status>` |
+| `reminder` | `XiaoZhi Bot · 提醒` | `提醒时间到了` |
 | `connector-update` | **必须显式提供**（无缺省文案） | **必须显式提供**（无缺省文案；可直接用 held 项的 `text`） |
 
 `connector-update` 是 CCR 新增的类别：它没有冻结的缺省文案，候选必须自带非空的 `title` 与
@@ -455,6 +455,29 @@ routine、cron、run-attempt、安静时段、silent/held/interrupt、held inbox
 `<kind>:<botId>:<taskId|runId|reminderId|id>`，四者都为空时用 `<kind>:<botId>:<at>`。
 它是通知的稳定 identifier（同一 key 替换同一条系统通知），**不是**抑制窗口：同一 key 的候选
 仍然每次判定、仍然可能再次 `did`。
+
+**回合回复候选（turn-reply，PC-20261215-bot-reply-notifications）。** Bot 回复完成时，用户不在看这个
+Bot 的聊天就应收到系统通知。它不新增 kind、reason、schema 字段或 envelope，复用 `task-done` 候选：
+
+- **来源（r2）。** 取宿主回合执行器自身的回合结束结果，而不是实时帧/聊天页：可见主会话（`kind == chat`、非
+  hidden）的回合收到 `turn/end` 且 `reason.kind == "completed"` 时，取本回合**最后一条可见**
+  `assistant/message` 的文字与 seq（即写入 `conversation.assistant_message` 的那条；被卡片/收尾抑制的文字不算）。
+  因此无论回合来自聊天页、硬件语音还是 held 唤醒，也无论是否有 UI 在观察，都会触发。没有可见文字（纯卡片、
+  失败、中止、被用户停止）不产生候选。
+- **可见门（宿主前置条件，不是判定原因）。** 仅当「App 在前台（iOS `scenePhase == .active`；Android
+  `ProcessLifecycleOwner` 至少 STARTED 且 Activity RESUMED）**且** 当前显示的就是该 Bot 的聊天页」时不产生
+  候选，也不写 `proactive.considered`。其它情况（App 在后台、锁屏、看着另一个 Bot、在别的 tab/页面）一律
+  产生候选并走下面的判定链。
+- **候选。** `kind = task-done`；`id = dedupeKey = "task-done:reply:<sessionId>:<turn>"`（`turn` 取事件
+  `data.turn`，缺失时用 `turn/end` 的 `seq`）；`trigger = "turn.end"`；`taskId = "reply:<sessionId>:<turn>"`；
+  `status = "completed"`；`title = "XiaoZhi Bot · <Bot 名>"`（名字 trim 后为空则不给 title，走缺省文案）；
+  `body` = 上述文字把连续空白折成一个空格后 trim（截断仍由通知形状统一做到 500）；
+  `rowId = "e-<sessionId>-<seq>"`（该 `assistant/message` 的 seq，与行投影的行 id 相同），因此深链为
+  `phonedsh://bot/<botId>/row/<rowId>`。
+- **判定。** 与其它候选完全相同：模式、DND、安静时段、保险丝（同一 Bot 15 分钟 4 次）照常生效；
+  生产 `deliveryKinds` 含 `task-done` 才可投递。
+- **投递端。** 两端生产装配都必须带系统通知 deliverer：iOS `UNUserNotificationProactiveDelivery`；
+  Android 以 `NotificationManagerCompat` 投递，通知点击用同一深链打开 App 并定位到该行。
 
 **持久事件与重启恢复。** 每次判定写一条 durable `proactive.considered`（P25 envelope）；`data` 是开放对象，可选 `routineId`/`reminderId`/`rowId` 供反馈目标解析与重启后重建，旧 reader 忽略未知成员，不新增 schema/envelope。
 `data` 至少包含 `decision`、`reason`、`kind`、`botId`、`mode`、`channel`、`fuseRecorded`、

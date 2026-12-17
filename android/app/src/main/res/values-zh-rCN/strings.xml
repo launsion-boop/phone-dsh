@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MIT -->
 <resources>
-    <string name="app_name">DSH Bot</string>
+    <string name="app_name">XiaoZhi Bot</string>
     <string name="pdsh_signing_notice_debug">调试签名，不可发布</string>
     <string name="pdsh_signing_notice_release">正式签名，可发布</string>
-    <string name="pdsh_accessibility_service_label">DSH Bot 屏幕控制</string>
+    <string name="pdsh_accessibility_service_label">XiaoZhi Bot 屏幕控制</string>
     <string name="pdsh_accessibility_service_description">仅在用户明确发起的任务运行期间执行可视化屏幕操作（点击、滑动、文本输入与截图）。可随时在应用内停止任何任务。</string>
     <string name="pdsh_ubuntu_approval_title_real">允许使用真实本地 Ubuntu 环境？</string>
     <string name="pdsh_ubuntu_approval_title_mock">允许使用本地 Ubuntu 环境（MOCK）？</string>
@@ -24,4 +24,5 @@
     <string name="pdsh_provider_saved_applying">已保存模型服务，正在自动应用</string>
     <string name="pdsh_drawer_load_failed">会话和文件夹列表读取失败，请重试</string>
     <string name="pdsh_provider_models_load_failed">读取模型列表失败</string>
+    <string name="pdsh_bot_reply_channel_name">Bot 回复</string>
 </resources>

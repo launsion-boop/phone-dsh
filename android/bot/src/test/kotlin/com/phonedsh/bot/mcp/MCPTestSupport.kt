@@ -574,6 +574,7 @@ internal class MCPHarness(
     val approvals: FakeApprovalPort = FakeApprovalPort(),
     val userMessages: FakeUserMessagePort = FakeUserMessagePort(),
     val events: RecordingEventSink = RecordingEventSink(),
+    val grants: BotGrantPort = AllowAllBotGrantPort,
     native: BotNativeMCPForwarder? = null,
     resultEncoder: (BotMCPCallResult) -> JsonValue = { it.toJson() },
 ) {
@@ -589,6 +590,7 @@ internal class MCPHarness(
         tasks = tasks,
         approvals = approvals,
         userMessages = userMessages,
+        grants = grants,
         events = events,
     )
     val handler: BotMCPHandler = BotMCPHandler(

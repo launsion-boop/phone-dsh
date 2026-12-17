@@ -73,8 +73,8 @@ public class BotFishRenderer(private val assets: AssetManager) {
     private val tintCache = bitmapByteLruCache(2 * 1024)
     private val layerCache = bitmapByteLruCache(2 * 1024)
     private val baseCache = imageBitmapByteLruCache(2 * 1024)
-    private val faceCache = imageBitmapByteLruCache(2 * 1024)
-    private val sliceCache = imageBitmapByteLruCache(2 * 1024)
+    private val faceCache = imageBitmapByteLruCache(4 * 1024)
+    private val sliceCache = imageBitmapByteLruCache(3 * 1024)
 
     /** Releases transient raster caches under OS memory pressure (`onTrimMemory`). */
     public fun trimMemory() {
@@ -367,8 +367,9 @@ public class BotFishRenderer(private val assets: AssetManager) {
     ) {
         val small = displaySize <= 40
         val medium = displaySize <= 64
-        val box = if (small) 250f else if (medium) 244f else 240f
-        val baseline = if (small) 138f else if (medium) 134f else 132f
+        // PC-20261215-botfish-elephant-3d: elephant crown anchor (fish.md §8.3).
+        val box = if (small) 212f else if (medium) 208f else 204f
+        val baseline = if (small) 206f else if (medium) 202f else 200f
         layerRect.set(-box / 2f, -box * 404f / 512f, box / 2f, -box * 404f / 512f + box)
         canvas.save()
         canvas.translate(256f, baseline)

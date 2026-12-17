@@ -13,7 +13,7 @@
   "source": {
     "file": "SSHSettingsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/SSHSettingsPage.swift",
-    "lines": 246,
+    "lines": 281,
     "structLine": 85,
     "renderedFrom": [
       "body"

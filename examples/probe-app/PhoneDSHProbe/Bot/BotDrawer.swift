@@ -851,7 +851,7 @@ struct BotAddDialog: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String
-    @State private var color: BotFishColor = .blue
+    @State private var color: BotFishColor = BotFishAppearance.classic.color
     @State private var hairstyle: BotFishHairstyle = .long
     @State private var saving = false
     @State private var error: String?

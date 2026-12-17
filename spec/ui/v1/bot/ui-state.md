@@ -607,7 +607,11 @@ Priority, first match:
    `durablePresentation.fishState` (absent → `idle`). This is the live-over-durable precedence.
 4. `running` → `base == idle ? working : base`. Running never coerces a non-idle state.
 5. Not running **and** `idleSleeping` → `sleeping`.
-6. Otherwise `base` (so a Bot with no presentation state is `idle`).
+6. Otherwise, a turn-phase `base` (`thinking`, `streaming`, `speaking`, `listening`, `working`,
+   `loading`) → `idle`; any other `base` as is (so a Bot with no presentation state is `idle`).
+   Turn-phase states describe a running turn only: when the turn-end event never reaches the durable
+   stream (a voice turn, a settled live turn), the fish must not keep a conversation pose once
+   nothing runs (PC-20261215-bot-fish-settled-idle).
 
 Pending approval outranks everything, including an unexpired one-shot. An expired one-shot is ignored.
 Running outranks idle sleep, so a Bot with a live turn, a remote turn or a routine running is never

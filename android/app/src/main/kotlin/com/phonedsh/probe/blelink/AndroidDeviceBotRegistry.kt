@@ -56,7 +56,7 @@ public class SharedPreferencesDeviceBotMapStorage(
             obj.put(key, value ?: JSONObject.NULL)
             copy[key] = value
         }
-        preferences.edit().putString(name, obj.toString()).commit()
+        preferences.edit().putString(name, obj.toString()).apply()
         cache[name] = java.util.Collections.unmodifiableMap(copy)
     }
 }
@@ -71,6 +71,7 @@ public class AndroidDeviceBotRegistry(
     host: DeviceBotHost,
     retry: DeviceBotRetryPolicy = DeviceBotRetryPolicy(),
     nowMillis: () -> Long = { System.currentTimeMillis() },
+    private val onDeviceBotCreated: (String) -> Unit = {},
 ) {
     private val binder = DeviceBotBinder(
         store = store,
@@ -242,7 +243,7 @@ public class AndroidDeviceBotRegistry(
                 description = DeviceBotText.linkDescription(linkTools),
             )
         }
-        val outcome = run(request, trackConnection = true)
+        val outcome = run(request, trackConnection = true, notifyCreated = false)
         if (isTonoLinkBoard && boardAlias != null) {
             val resolvedBotId = when (outcome) {
                 is DeviceBotOutcome.Created -> outcome.bot
@@ -253,6 +254,9 @@ public class AndroidDeviceBotRegistry(
             if (resolvedBotId != null && store.bindings[boardAlias] == null) {
                 store.write(store.bindings + (boardAlias to resolvedBotId), store.intents)
             }
+        }
+        if (outcome is DeviceBotOutcome.Created) {
+            onDeviceBotCreated(outcome.bot)
         }
         return outcome
     }
@@ -366,11 +370,18 @@ public class AndroidDeviceBotRegistry(
         return store.bindings[key]
     }
 
-    private suspend fun run(request: DeviceBotRequest, trackConnection: Boolean): DeviceBotOutcome? {
+    private suspend fun run(
+        request: DeviceBotRequest,
+        trackConnection: Boolean,
+        notifyCreated: Boolean = true,
+    ): DeviceBotOutcome? {
         if (trackConnection && !gate.shouldHandle(request.key)) return null
         val outcome = binder.ensure(request)
         if (trackConnection) {
             gate.recordHandled(key = request.key, alias = request.alias, outcome = outcome)
+        }
+        if (notifyCreated && outcome is DeviceBotOutcome.Created) {
+            onDeviceBotCreated(outcome.bot)
         }
         return outcome
     }

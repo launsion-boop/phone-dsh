@@ -13,7 +13,7 @@
   "source": {
     "file": "DeviceAppsPage.swift",
     "path": "examples/probe-app/PhoneDSHProbe/DeviceAppsPage.swift",
-    "lines": 319,
+    "lines": 327,
     "structLine": 53,
     "renderedFrom": [
       "body",
@@ -33,22 +33,22 @@
   },
   "android": {
     "screen": "DeviceAppsPage",
-    "file": null,
-    "match": "missing"
+    "file": "android/lib/src/main/kotlin/com/phonedsh/ui/page/DeviceAppsPage.kt",
+    "match": "composable"
   },
   "sections": [
     {
-      "id": "section-113",
+      "id": "section-116",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
       "titleSource": "absent",
-      "condition": null,
+      "condition": "!PDSH_PROBE_HOSTLESS_TESTS .trackDebugPage(\"device_apps_page\") #endif } // MARK: Sections @ViewBuilder private var listSections: some View",
       "collection": null,
       "rows": [
         {
-          "id": "text-183",
+          "id": "text-186",
           "label": null,
           "labelExpr": "DeviceAppsPageModel.deviceName(renderedDeviceName)",
           "kind": "text",
@@ -58,12 +58,12 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:183",
+          "provenance": "DeviceAppsPage.swift:186",
           "anchor": "Text(DeviceAppsPageModel.deviceName(renderedDeviceName))",
           "extraction": "manual"
         },
         {
-          "id": "custom-186",
+          "id": "custom-189",
           "label": null,
           "labelExpr": "Circle",
           "kind": "custom",
@@ -73,7 +73,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:186",
+          "provenance": "DeviceAppsPage.swift:189",
           "anchor": "Circle().fill(connected ? Color.green : Color.secondary).frame(width: 7, height:",
           "extraction": "manual",
           "template": "Circle"
@@ -89,7 +89,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:187",
+          "provenance": "DeviceAppsPage.swift:190",
           "anchor": "Text(connected ? \"已连接\" : \"未连接\")",
           "extraction": "syntax"
         },
@@ -104,28 +104,28 @@
           "destination": null,
           "writes": false,
           "condition": "let free = model.freeSpace",
-          "provenance": "DeviceAppsPage.swift:188",
+          "provenance": "DeviceAppsPage.swift:191",
           "anchor": "if let free = model.freeSpace { Text(\"·\"); Text(free) }",
           "extraction": "syntax"
         }
       ],
-      "provenance": "DeviceAppsPage.swift:113",
+      "provenance": "DeviceAppsPage.swift:116",
       "anchor": "Section { header }",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "·",
-        "provenance": "DeviceAppsPage.swift:188"
+        "provenance": "DeviceAppsPage.swift:191"
       }
     },
     {
-      "id": "section-116",
+      "id": "section-119",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
       "titleSource": "absent",
-      "condition": null,
+      "condition": "!PDSH_PROBE_HOSTLESS_TESTS .trackDebugPage(\"device_apps_page\") #endif } // MARK: Sections @ViewBuilder private var listSections: some View",
       "collection": null,
       "rows": [
         {
@@ -139,32 +139,32 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:116",
+          "provenance": "DeviceAppsPage.swift:119",
           "anchor": "Section { ProgressView(\"正在读取设备上的应用…\").frame(maxWidth: .infinity) }",
           "extraction": "syntax"
         }
       ],
-      "provenance": "DeviceAppsPage.swift:116",
+      "provenance": "DeviceAppsPage.swift:119",
       "anchor": "Section { ProgressView(\"正在读取设备上的应用…\").frame(maxWidth: .infinity) }",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "正在读取设备上的应用…",
-        "provenance": "DeviceAppsPage.swift:116"
+        "provenance": "DeviceAppsPage.swift:119"
       }
     },
     {
-      "id": "section-118",
+      "id": "section-121",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
       "titleSource": "absent",
-      "condition": null,
+      "condition": "!PDSH_PROBE_HOSTLESS_TESTS .trackDebugPage(\"device_apps_page\") #endif } // MARK: Sections @ViewBuilder private var listSections: some View",
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-118",
+          "id": "dynamic-121",
           "label": null,
           "labelExpr": "notice(DeviceAppCustomerText.pageNotConnected, symbol: \"antenna.radiowaves.left.and.right.slash\", id: \"device-apps-not-connected\")",
           "kind": "dynamic",
@@ -174,33 +174,33 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:118",
+          "provenance": "DeviceAppsPage.swift:121",
           "anchor": "Section { notice(DeviceAppCustomerText.pageNotConnected, symbol: \"antenna.radiow",
           "extraction": "manual",
           "templateLabels": []
         }
       ],
-      "provenance": "DeviceAppsPage.swift:118",
+      "provenance": "DeviceAppsPage.swift:121",
       "anchor": "Section { notice(DeviceAppCustomerText.pageNotConnected, symbol: \"antenna.radiow",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "notice(DeviceAppCustomerText.pageNotConnected, symbol: \"antenna.radiowaves.left.and.right.slash\", id: \"device-apps-not-connected\")",
-        "provenance": "DeviceAppsPage.swift:118"
+        "provenance": "DeviceAppsPage.swift:121"
       }
     },
     {
-      "id": "section-120",
+      "id": "section-123",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
       "titleSource": "absent",
-      "condition": null,
+      "condition": "!PDSH_PROBE_HOSTLESS_TESTS .trackDebugPage(\"device_apps_page\") #endif } // MARK: Sections @ViewBuilder private var listSections: some View",
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-120",
+          "id": "dynamic-123",
           "label": null,
           "labelExpr": "notice(text, symbol: \"exclamationmark.triangle\", id: nil)",
           "kind": "dynamic",
@@ -210,19 +210,19 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:120",
+          "provenance": "DeviceAppsPage.swift:123",
           "anchor": "Section { notice(text, symbol: \"exclamationmark.triangle\", id: nil) }",
           "extraction": "manual",
           "templateLabels": []
         }
       ],
-      "provenance": "DeviceAppsPage.swift:120",
+      "provenance": "DeviceAppsPage.swift:123",
       "anchor": "Section { notice(text, symbol: \"exclamationmark.triangle\", id: nil) }",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "notice(text, symbol: \"exclamationmark.triangle\", id: nil)",
-        "provenance": "DeviceAppsPage.swift:120"
+        "provenance": "DeviceAppsPage.swift:123"
       }
     },
     {
@@ -236,7 +236,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-123",
+          "id": "dynamic-126",
           "label": null,
           "labelExpr": "runningCard(running).d",
           "kind": "dynamic",
@@ -246,7 +246,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:123",
+          "provenance": "DeviceAppsPage.swift:126",
           "anchor": "Section(\"正在运行\") { runningCard(running).deleteActions(model, running) }",
           "extraction": "manual",
           "templateLabels": [
@@ -254,12 +254,12 @@
           ]
         }
       ],
-      "provenance": "DeviceAppsPage.swift:123",
+      "provenance": "DeviceAppsPage.swift:126",
       "anchor": "Section(\"正在运行\") { runningCard(running).deleteActions(model, running) }",
       "extraction": "syntax"
     },
     {
-      "id": "section-126",
+      "id": "section-129",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
@@ -269,7 +269,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-126",
+          "id": "dynamic-129",
           "label": null,
           "labelExpr": "notice(DeviceAppCustomerText.emptyDevice, symbol: \"square.grid.2x2\", id: \"device-apps-empty\")",
           "kind": "dynamic",
@@ -279,19 +279,19 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:126",
+          "provenance": "DeviceAppsPage.swift:129",
           "anchor": "Section { notice(DeviceAppCustomerText.emptyDevice, symbol: \"square.grid.2x2\", i",
           "extraction": "manual",
           "templateLabels": []
         }
       ],
-      "provenance": "DeviceAppsPage.swift:126",
+      "provenance": "DeviceAppsPage.swift:129",
       "anchor": "Section { notice(DeviceAppCustomerText.emptyDevice, symbol: \"square.grid.2x2\", i",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row-expression",
         "labelExpr": "notice(DeviceAppCustomerText.emptyDevice, symbol: \"square.grid.2x2\", id: \"device-apps-empty\")",
-        "provenance": "DeviceAppsPage.swift:126"
+        "provenance": "DeviceAppsPage.swift:129"
       }
     },
     {
@@ -305,7 +305,7 @@
       "collection": null,
       "rows": [
         {
-          "id": "dynamic-129",
+          "id": "dynamic-132",
           "label": null,
           "labelExpr": "appRow(row).d",
           "kind": "dynamic",
@@ -315,7 +315,7 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:129",
+          "provenance": "DeviceAppsPage.swift:132",
           "anchor": "ForEach(model.listRows) { row in appRow(row).deleteActions(model, row) }",
           "extraction": "manual",
           "templateLabels": [
@@ -325,18 +325,18 @@
           "collection": "model.listRows"
         }
       ],
-      "provenance": "DeviceAppsPage.swift:128",
+      "provenance": "DeviceAppsPage.swift:131",
       "anchor": "Section(\"设备上的应用\") {",
       "extraction": "syntax"
     },
     {
-      "id": "section-133",
+      "id": "section-136",
       "title": null,
       "titleTemplate": null,
       "dynamicTitle": false,
       "titleExpression": null,
       "titleSource": "absent",
-      "condition": null,
+      "condition": "!PDSH_PROBE_HOSTLESS_TESTS .trackDebugPage(\"device_apps_page\") #endif } // MARK: Sections @ViewBuilder private var listSections: some View",
       "collection": null,
       "rows": [
         {
@@ -350,19 +350,19 @@
           "destination": null,
           "writes": false,
           "condition": null,
-          "provenance": "DeviceAppsPage.swift:257",
+          "provenance": "DeviceAppsPage.swift:260",
           "anchor": "DisclosureGroup(\"高级\") {",
           "extraction": "syntax",
           "template": "DisclosureGroup"
         }
       ],
-      "provenance": "DeviceAppsPage.swift:133",
+      "provenance": "DeviceAppsPage.swift:136",
       "anchor": "Section { advanced }",
       "extraction": "syntax",
       "criterion": {
         "kind": "first-row",
         "label": "高级",
-        "provenance": "DeviceAppsPage.swift:257"
+        "provenance": "DeviceAppsPage.swift:260"
       }
     }
   ],
@@ -382,7 +382,7 @@
       "extraction": "syntax"
     },
     {
-      "id": "gesture-279",
+      "id": "gesture-282",
       "label": null,
       "labelExpr": null,
       "kind": "gesture",
@@ -391,7 +391,7 @@
       "writes": false,
       "destination": null,
       "condition": null,
-      "provenance": "DeviceAppsPage.swift:279",
+      "provenance": "DeviceAppsPage.swift:282",
       "anchor": ".onTapGesture { model.dismissBanner() }",
       "extraction": "syntax"
     },
@@ -426,7 +426,7 @@
       "deadPresentation": "alert-100"
     },
     {
-      "id": "button-238",
+      "id": "button-241",
       "label": null,
       "labelExpr": "title",
       "kind": "button",
@@ -435,7 +435,7 @@
       "writes": true,
       "destination": null,
       "condition": null,
-      "provenance": "DeviceAppsPage.swift:238",
+      "provenance": "DeviceAppsPage.swift:241",
       "anchor": "Button { Task { await action() } } label: {",
       "extraction": "manual"
     }
@@ -468,7 +468,7 @@
       "empty": [],
       "data": [
         {
-          "renders": "untitled section at 113 | untitled section at 116 | untitled section at 118 | untitled section at 120 | 正在运行 | untitled section at 126 | 设备上的应用 | untitled section at 133",
+          "renders": "untitled section at 116 | untitled section at 119 | untitled section at 121 | untitled section at 123 | 正在运行 | untitled section at 129 | 设备上的应用 | untitled section at 136",
           "when": null,
           "provenance": "DeviceAppsPage.swift:53",
           "anchor": "struct DeviceAppsPage: View {",
@@ -480,44 +480,44 @@
       "loading": [
         {
           "renders": "正在读取设备上的应用…",
-          "when": null,
-          "provenance": "DeviceAppsPage.swift:116",
+          "when": "!PDSH_PROBE_HOSTLESS_TESTS .trackDebugPage(\"device_apps_page\") #endif } // MARK: Sections @ViewBuilder private var listSections: some View",
+          "provenance": "DeviceAppsPage.swift:119",
           "anchor": "Section { ProgressView(\"正在读取设备上的应用…\").frame(maxWidth: .infinity) }"
         },
         {
           "renders": "正在运行",
           "when": "let running = model.runningRow",
-          "provenance": "DeviceAppsPage.swift:123",
+          "provenance": "DeviceAppsPage.swift:126",
           "anchor": "Section(\"正在运行\") { runningCard(running).deleteActions(model, running) }"
         },
         {
           "renders": "正在读取设备上的应用…",
           "when": null,
-          "provenance": "DeviceAppsPage.swift:140",
+          "provenance": "DeviceAppsPage.swift:143",
           "anchor": "case .loading: ProgressView(\"正在读取设备上的应用…\").frame(maxWidth: .infinity)"
         },
         {
           "renders": "正在运行",
           "when": "let running = model.runningRow",
-          "provenance": "DeviceAppsPage.swift:144",
+          "provenance": "DeviceAppsPage.swift:147",
           "anchor": "if let running = model.runningRow { grouped(\"正在运行\") { runningCard(running) } }"
         },
         {
           "renders": "ProgressView",
-          "when": null,
-          "provenance": "DeviceAppsPage.swift:116",
+          "when": "!PDSH_PROBE_HOSTLESS_TESTS .trackDebugPage(\"device_apps_page\") #endif } // MARK: Sections @ViewBuilder private var listSections: some View",
+          "provenance": "DeviceAppsPage.swift:119",
           "anchor": "Section { ProgressView(\"正在读取设备上的应用…\").frame(maxWidth: .infinity) }"
         },
         {
           "renders": "ProgressView",
           "when": null,
-          "provenance": "DeviceAppsPage.swift:140",
+          "provenance": "DeviceAppsPage.swift:143",
           "anchor": "case .loading: ProgressView(\"正在读取设备上的应用…\").frame(maxWidth: .infinity)"
         },
         {
           "renders": "ProgressView",
           "when": "model.busyRowID == row.id",
-          "provenance": "DeviceAppsPage.swift:241",
+          "provenance": "DeviceAppsPage.swift:244",
           "anchor": "if model.busyRowID == row.id { ProgressView().controlSize(.small) }"
         }
       ]
@@ -538,11 +538,11 @@
   "subpages": [
     {
       "name": "DeviceEntryPage",
-      "line": 302,
+      "line": 305,
       "private": false,
       "embedded": false,
       "sections": [],
-      "provenance": "DeviceAppsPage.swift:302"
+      "provenance": "DeviceAppsPage.swift:305"
     }
   ],
   "unreachable": [],

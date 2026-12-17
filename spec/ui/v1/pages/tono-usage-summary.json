@@ -1,0 +1,155 @@
+{
+  "schema": "pdsh.ui.page-structure/1",
+  "page": "TonoUsageSummaryPage",
+  "pageId": "tono-usage-summary",
+  "structure": "swiftui-view",
+  "sectionModel": "regions",
+  "sectionNote": null,
+  "title": {
+    "text": "用量统计",
+    "provenance": "TonoUsageSummaryPage.swift:72",
+    "anchor": ".navigationTitle(\"用量统计\")"
+  },
+  "source": {
+    "file": "TonoUsageSummaryPage.swift",
+    "path": "examples/probe-app/PhoneDSHProbe/TonoUsageSummaryPage.swift",
+    "lines": 358,
+    "structLine": 15,
+    "renderedFrom": [
+      "body",
+      "spanPicker",
+      "summaryCard",
+      "metric",
+      "chartCard",
+      "selectedDayCard",
+      "dayList",
+      "dayRow",
+      "emptyCard"
+    ],
+    "sectionOrder": "declaration order inside the page struct"
+  },
+  "android": {
+    "screen": "TonoUsageSummaryPage",
+    "file": null,
+    "match": "missing"
+  },
+  "sections": [
+    {
+      "id": "tonocreditpresentation-credits-day-chargedmicrocredits-积分",
+      "kind": "region",
+      "title": "\\(TonoCreditPresentation.credits(day.chargedMicroCredits)) 积分",
+      "titleTemplate": null,
+      "titleSource": "header-text",
+      "condition": null,
+      "collection": null,
+      "rows": [],
+      "provenance": "TonoUsageSummaryPage.swift:215",
+      "anchor": "Text(\"\\(TonoCreditPresentation.credits(day.chargedMicroCredits)) 积分\")",
+      "extraction": "syntax",
+      "note": "header Text only; its rows are the following siblings in the same stack"
+    }
+  ],
+  "actions": [
+    {
+      "id": "button-84",
+      "label": null,
+      "labelExpr": "value.title",
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ guard span != value else { return } span = value selectedDate = nil Task { await load() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoUsageSummaryPage.swift:84",
+      "anchor": "Button {",
+      "extraction": "manual"
+    },
+    {
+      "id": "重新读取",
+      "label": "重新读取",
+      "labelExpr": null,
+      "kind": "button",
+      "trigger": "tap",
+      "semantic": "{ Task { await load() }",
+      "writes": true,
+      "destination": null,
+      "condition": null,
+      "provenance": "TonoUsageSummaryPage.swift:283",
+      "anchor": "Button(\"重新读取\") { Task { await load() } }",
+      "extraction": "syntax"
+    }
+  ],
+  "presentations": [],
+  "states": {
+    "advisory": true,
+    "note": "advisory only: marker-based; row placeholders (未配置/未设置/—) are not page states, so the checker never compares this object",
+    "sites": {
+      "empty": [
+        {
+          "renders": "没有用量明细",
+          "when": null,
+          "provenance": "TonoUsageSummaryPage.swift:221",
+          "anchor": "? \"没有用量明细\""
+        },
+        {
+          "renders": "没有用量明细",
+          "when": null,
+          "provenance": "TonoUsageSummaryPage.swift:254",
+          "anchor": "? \"没有用量明细\""
+        },
+        {
+          "renders": "当前环境暂无用量记录",
+          "when": null,
+          "provenance": "TonoUsageSummaryPage.swift:274",
+          "anchor": "Text(errorText ?? \"当前环境暂无用量记录\")"
+        }
+      ],
+      "data": [
+        {
+          "renders": "\\(TonoCreditPresentation.credits(day.chargedMicroCredits)) 积分",
+          "when": null,
+          "provenance": "TonoUsageSummaryPage.swift:15",
+          "anchor": "struct TonoUsageSummaryPage: View {",
+          "note": "structural default: the sections above, when no condition overrides them"
+        }
+      ],
+      "failure": [
+        {
+          "renders": "用量数据格式无法识别，请稍后再试。",
+          "when": null,
+          "provenance": "TonoUsageSummaryPage.swift:348",
+          "anchor": "errorText = \"用量数据格式无法识别，请稍后再试。\""
+        },
+        {
+          "renders": "暂时无法读取用量，请稍后再试。",
+          "when": null,
+          "provenance": "TonoUsageSummaryPage.swift:351",
+          "anchor": "errorText = \"暂时无法读取用量，请稍后再试。\""
+        }
+      ],
+      "unknown": [],
+      "loading": []
+    },
+    "absent": [
+      "unknown",
+      "loading"
+    ],
+    "coverage": {
+      "empty": 3,
+      "data": 1,
+      "failure": 2,
+      "unknown": 0,
+      "loading": 0
+    }
+  },
+  "subpages": [],
+  "unreachable": [],
+  "extraction": {
+    "tool": "extract_ios_pages.py",
+    "mode": "syntax",
+    "sectionKeywordsInPage": 0,
+    "regionsExtracted": 1,
+    "sectionsExtracted": 1,
+    "warnings": []
+  }
+}

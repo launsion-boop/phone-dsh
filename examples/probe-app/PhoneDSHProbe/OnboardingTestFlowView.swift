@@ -103,7 +103,7 @@ enum OnboardingResumeStore {
         let d = UserDefaults.standard
         let savedStep = max(0, min(4, d.integer(forKey: Keys.step)))
         let auth = d.string(forKey: Keys.authMode).flatMap(OnboardingAuthMode.init(rawValue:)) ?? .signIn
-        let name = d.string(forKey: Keys.botName) ?? "大肥鱼"
+        let name = d.string(forKey: Keys.botName) ?? BotProfile.defaultMainName
         let color = d.string(forKey: Keys.fishColor).flatMap(BotFishColor.init(rawValue:)) ?? .blue
         let hair = d.string(forKey: Keys.fishHair).flatMap(BotFishHairstyle.init(rawValue:)) ?? .long
         let dark = d.object(forKey: Keys.isDark) == nil ? true : d.bool(forKey: Keys.isDark)
@@ -244,9 +244,9 @@ struct OnboardingTestFlowView: View {
             _step = State(initialValue: 0)
             _isDark = State(initialValue: true)
             _authMode = State(initialValue: .signIn)
-            _botName = State(initialValue: "大肥鱼")
+            _botName = State(initialValue: BotProfile.defaultMainName)
             _appearance = State(initialValue: BotFishAppearance(
-                color: .blue,
+                color: BotFishAppearance.classic.color,
                 hairstyle: .long,
                 autoColor: false,
                 autoHairstyle: false
@@ -277,7 +277,7 @@ struct OnboardingTestFlowView: View {
 
     /// The first preset is the canonical default Bot name (a proper noun, same as the roster default).
     private var namePresets: [String] {
-        ["大肥鱼", NativeText("首席助理", "Chief Assistant"), NativeText("极客搭子", "Geek Buddy")]
+        [BotProfile.defaultMainName, NativeText("首席助理", "Chief Assistant"), NativeText("极客搭子", "Geek Buddy")]
     }
     private let orderedColors: [BotFishColor] = [
         .blue, .teal, .purple, .magenta, .orange, .amber, .green,
@@ -285,8 +285,8 @@ struct OnboardingTestFlowView: View {
     ]
     private var pokeHints: [String] {
         [
-            NativeText("✦ 轻点大肥鱼互动", "✦ Tap your bot to say hi"),
-            NativeText("✦ 大肥鱼对你眨了眨眼", "✦ Your bot just winked at you"),
+            NativeText("✦ 轻点小智互动", "✦ Tap your bot to say hi"),
+            NativeText("✦ 小智对你眨了眨眼", "✦ Your bot just winked at you"),
             NativeText("✦ 哇，好痒！再点一下试试", "✦ Hey, that tickles! Tap again"),
             NativeText("✦ 已感受到你的指尖温度", "✦ It can feel your fingertip"),
             NativeText("✦ 随时准备好陪你出发", "✦ Ready to go whenever you are")
@@ -489,7 +489,7 @@ struct OnboardingTestFlowView: View {
     private func persistBotCustomization() async {
         guard let runtime = ChatModel.shared.botRuntime else { return }
         let trimmed = botName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedName = trimmed.isEmpty ? "大肥鱼" : trimmed
+        let resolvedName = trimmed.isEmpty ? BotProfile.defaultMainName : trimmed
         guard let roster = try? await runtime.profileStore.roster(),
               let targetID = roster.mainBotID ?? roster.bots.first?.id else {
             return
@@ -846,7 +846,7 @@ struct OnboardingTestFlowView: View {
                 )
                 .padding(.bottom, 22)
 
-            Text(NativeText("认识你的\n私人大肥鱼", "Meet Your\nPersonal Bot"))
+            Text(NativeText("认识你的\n私人小智", "Meet Your\nPersonal Bot"))
                 .font(.system(size: 36, weight: .bold, design: .default))
                 .tracking(-1.0)
                 .multilineTextAlignment(.center)
@@ -1640,7 +1640,7 @@ struct OnboardingTestFlowView: View {
     // MARK: - Step 4: Awakened Ready
     private func step4Ready(size: CGSize, fishY: CGFloat) -> some View {
         let trimmedName = botName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayName = trimmedName.isEmpty ? "大肥鱼" : trimmedName
+        let displayName = trimmedName.isEmpty ? BotProfile.defaultMainName : trimmedName
         let isConnected = isSignedIn || isKeyValid
         let statusDotColor = isConnected ? successInk : warningInk
 

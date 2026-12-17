@@ -551,6 +551,9 @@ def unexpired_one_shot(presentation, now):
         return shot
     return None
 
+# Lifecycles that only describe a running turn (ui-state.md §4.7 step 6).
+TURN_PHASE_FISH = ('thinking', 'streaming', 'speaking', 'listening', 'working', 'loading')
+
 def fish_lifecycle(inp, pending):
     """The one shared projection (ui-state.md §4.7)."""
     if pending > 0:
@@ -569,6 +572,8 @@ def fish_lifecycle(inp, pending):
         return 'working' if base == 'idle' else base
     if inp['idleSleeping']:
         return 'sleeping'
+    if base in TURN_PHASE_FISH:
+        return 'idle'
     return base
 
 def action_retry_allowed(action, card_kind, state):
