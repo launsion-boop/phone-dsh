@@ -19,6 +19,7 @@ import dshbotVolatileContext, {
   type BotAgentPresetSelector,
 } from '../bot-runtime/src/volatile-context.ts'
 import { PHONE_NATIVE_TOOLS } from '../bot-runtime/src/prompt/assemble.ts'
+import { markUserMcpTool } from '../phone-mcp/src/user-tool-mark.ts'
 
 function tool(name: string, run: () => void = () => {}) {
   return defineTool({
@@ -287,5 +288,36 @@ test('a locked restricted session is never narrowed to the Bot surface', async (
     })
   } finally {
     await ctx.fiber.dispose()
+  }
+})
+
+test('user-configured MCP tools stay on the Bot surface; unmarked mcp rows do not', async () => {
+  const fixture = await boot({ header: 'phone-bot', selection: 'committed' })
+  try {
+    // The same mark phone-mcp puts on every mcp.json mount (PC-20261216-bot-user-mcp).
+    fixture.ctx.tools.register(markUserMcpTool(tool('mcp__bani__beni_status'), 'bani'))
+    fixture.ctx.tools.register(tool('mcp__foreign__probe'))
+    await fixture.ctx.serial('agent/created', {
+      agent: fixture.agent as never, source: 'startup',
+    })
+    const visible = toolsOf(fixture.ctx, fixture.agent)
+    assert.ok(visible.includes('mcp__bani__beni_status'))
+    assert.equal(visible.includes('mcp__foreign__probe'), false, 'an unmarked mcp row is not user MCP')
+    assert.equal((await execute(fixture.ctx, 'mcp__bani__beni_status', fixture.agent))?.isError, false)
+    assert.equal((await execute(fixture.ctx, 'mcp__foreign__probe', fixture.agent))?.isError, true)
+    for (const hidden of ['subagent', 'skill', 'list_mcp_resources']) {
+      assert.equal(visible.includes(hidden), false, hidden)
+    }
+
+    // A server saved after the session started (the reported case) mounts
+    // late: its marked tools appear and execute without a new session.
+    fixture.ctx.tools.register(markUserMcpTool(tool('mcp__late__ping'), 'late'))
+    assert.ok(toolsOf(fixture.ctx, fixture.agent).includes('mcp__late__ping'))
+    assert.equal((await execute(fixture.ctx, 'mcp__late__ping', fixture.agent))?.isError, false)
+    fixture.ctx.tools.register(tool('mcp__late_foreign__ping'))
+    assert.equal(toolsOf(fixture.ctx, fixture.agent).includes('mcp__late_foreign__ping'), false)
+    assert.equal((await execute(fixture.ctx, 'mcp__late_foreign__ping', fixture.agent))?.isError, true)
+  } finally {
+    await fixture.ctx.fiber.dispose()
   }
 })

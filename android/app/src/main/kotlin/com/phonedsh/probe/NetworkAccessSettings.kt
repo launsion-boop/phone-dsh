@@ -12,6 +12,7 @@ import com.phonedsh.gateway.GatewayTransport
 import com.phonedsh.gateway.HttpUrlConnectionGatewayTransport
 import com.phonedsh.gateway.GatewayHostRule
 import com.phonedsh.gateway.GatewayUrl
+import com.phonedsh.gateway.PrivateNetworkAddress
 import com.phonedsh.ui.page.EgressAllowListFacts
 import com.phonedsh.ui.page.EgressRule
 import com.phonedsh.ui.page.FactState
@@ -52,6 +53,8 @@ internal class NetworkAccessSettings(file: File) : EgressPolicy {
         if (!url.isHttp || state.failure != null) return false
         // PC-20261204: Match iOS NSAllowsLocalNetworking — public hosts require HTTPS;
         // loopback and private/local LAN hosts also permit plain HTTP.
+        // gateway-security.md §5 (PC-20261216-private-lan-egress): private-LAN literals need no entry.
+        if (PrivateNetworkAddress.isPrivateLanLiteral(url.host)) return true
         if (url.scheme == "http" && !isLocalOrPrivateCleartextHost(url.host)) return false
         return state.allowAllOverride == true || rules.any { GatewayHostRule.hostMatches(url.host, it.host) }
     }

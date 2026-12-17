@@ -6,7 +6,7 @@
   "references": [
     "Tests/PhoneDSHGatewayTests/ModelGatewayEgressClassificationTests.swift:140"
   ],
-  "note": "A local/private address class buys no exemption: the URL is denied because no entry matches, exactly like a public host.",
+  "note": "Loopback is not in the private-LAN class (PC-20261216-private-lan-egress): an unlisted 127.0.0.1 is denied exactly like a public host.",
   "input": {
     "method": "GET",
     "url": "http://127.0.0.1:7861/v1/file",

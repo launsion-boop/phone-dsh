@@ -134,7 +134,25 @@ def _check_url(value, where, errors):
         return
     if any(host == suffix or host.endswith("." + suffix) for suffix in RESERVED_HOSTS):
         return
+    if _is_non_routable_fixture_literal(host):
+        return
     errors.append("{}: host {!r} is not a reserved fixture host".format(where, host))
+
+
+def _is_non_routable_fixture_literal(host):
+    """IP literals that can never name a real Internet host (PC-20261216-private-lan-egress):
+    private-LAN and loopback classes, and the RFC 5737 / RFC 3849 documentation ranges."""
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        return False
+    if getattr(ip, "ipv4_mapped", None) is not None:
+        ip = ip.ipv4_mapped
+    nets = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10",
+            "127.0.0.0/8", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
+            "fc00::/7", "fe80::/10", "::1/128", "2001:db8::/32")
+    return any(ip in ipaddress.ip_network(n) for n in nets if ipaddress.ip_network(n).version == ip.version)
 
 
 def _check_header_map(value, where, errors):

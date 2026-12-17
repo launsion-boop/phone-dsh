@@ -41,6 +41,7 @@ export async function apply(ctx: Context, config: Config = {}): Promise<void> {
 
 export { PhoneMcpManager } from './manager.ts'
 export { McpError, defaultConfigPath } from './schema.ts'
+export { USER_MCP_TOOL_MARK, markUserMcpTool, userMcpServerOf } from './user-tool-mark.ts'
 export type {
   McpServerConfig,
   McpServerRef,

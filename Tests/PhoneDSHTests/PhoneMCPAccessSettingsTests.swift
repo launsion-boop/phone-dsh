@@ -105,6 +105,43 @@ final class PhoneMCPAccessSettingsTests: XCTestCase {
         XCTAssertNil(defaults.data(forKey: PhoneMCPAccessSettings.defaultsKey))
     }
 
+    /// Regression: saving or removing a user MCP server reloads the document
+    /// into the live policy (`ChatModel.refreshMCPAccessPolicy`). That reload
+    /// used to replace the whole route map and drop the host-granted Bot
+    /// routes, so every Bot's `/identity/register` answered 403 until restart.
+    func testReloadingTheUserDocumentKeepsTheBotRuntimeRoutes() async throws {
+        let policy = MCPEgressPolicy()
+        settings.apply(to: policy)
+        try policy.grantBotRuntimeEndpoint(
+            URL(string: "http://127.0.0.1:8787/mcp")!, token: "fixture-bot-token")
+        policy.setMCPEgressToken("fixture-egress")
+
+        let saved = try settings.grant(serverName: "mcp", url: Self.mcpURL,
+                                       headers: ["Authorization"],
+                                       values: ["Authorization": Self.token])
+        try settings.commitGrant(serverName: saved.serverName, expectedURL: saved.url,
+                                 expectedHeaders: saved.headers)
+        settings.apply(to: policy)   // the save path's refresh
+
+        let provider = PhoneMCPCredentialProvider(policy: policy, base: RecordingCredentialProvider(value: "k"))
+        for path in ["mcp", "identity/register", "identity/cancel", "approval"] {
+            let url = URL(string: "http://127.0.0.1:8787/\(path)")!
+            XCTAssertTrue(policy.allowsEgressHost(url), path)
+            XCTAssertTrue(policy.admitsMCPEgress(to: url, headers: ["X-PDSH-MCP-Egress": "fixture-egress"]), path)
+            let credential = try await provider.credential(for: ModelGatewayCredentialRouting.scope(for: url))
+            XCTAssertEqual(credential.kind, .headers(["authorization": "Bearer fixture-bot-token"]), path)
+        }
+        XCTAssertTrue(policy.allowsEgressHost(URL(string: Self.mcpURL)!))
+
+        try settings.revoke(serverName: "mcp")
+        settings.apply(to: policy)   // the remove path's refresh
+        XCTAssertFalse(policy.allowsEgressHost(URL(string: Self.mcpURL)!))
+        XCTAssertTrue(policy.allowsEgressHost(URL(string: "http://127.0.0.1:8787/identity/register")!))
+
+        policy.clear()
+        XCTAssertFalse(policy.allowsEgressHost(URL(string: "http://127.0.0.1:8787/mcp")!))
+    }
+
     func testSecondServerNameForTheSameExactURLIsRefusedBeforeAnySecretWrite() throws {
         let first = try settings.grant(serverName: "mcp",
                                        url: Self.mcpURL,

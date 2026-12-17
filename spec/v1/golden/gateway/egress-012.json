@@ -1,0 +1,31 @@
+{
+  "id": "gw-egress-012",
+  "rule": "egress-classification",
+  "kind": "request",
+  "source": "Sources/PhoneDSHGateway/GatewaySession.swift:486",
+  "references": [
+    "Sources/PhoneDSHGateway/PrivateNetworkAddress.swift:14",
+    "Tests/PhoneDSHGatewayTests/PrivateLANEgressGoldenTests.swift:27"
+  ],
+  "note": "A DNS name that begins with a private-looking prefix is not an IP literal and gets no exemption.",
+  "input": {
+    "method": "GET",
+    "url": "http://10.0.0.1.example.invalid/status",
+    "headers": {
+      "accept": "application/json"
+    },
+    "allowlist": [
+      "https://api.example.invalid"
+    ],
+    "credential": {
+      "kind": "none"
+    }
+  },
+  "expect": {
+    "dispatch": "deny",
+    "outbound_headers": {},
+    "stripped": [],
+    "outbound_url": "",
+    "deny_reason": "host_not_allowed"
+  }
+}

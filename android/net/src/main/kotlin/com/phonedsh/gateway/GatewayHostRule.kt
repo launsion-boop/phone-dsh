@@ -84,15 +84,18 @@ interface EgressPolicy {
 /**
  * `allowedUpstreamHosts` plus an optional exact-URL MCP grant.
  *
- * An empty rule list denies every host; there is no implicit loopback or
- * RFC1918 exemption, and a wildcard admits every literal host it covers.
+ * An empty rule list denies every host except private-LAN IP literals
+ * (gateway-security.md §5, PC-20261216-private-lan-egress); there is no
+ * loopback exemption, and a wildcard admits every literal host it covers.
  */
 class AllowListEgressPolicy(
     private val rules: List<GatewayHostRule>,
     private val mcpGrant: CredentialOriginScope? = null,
 ) : EgressPolicy {
     override fun permits(url: GatewayUrl): Boolean =
-        rules.any { it.matches(url) } || admitsMcpGrant(url)
+        rules.any { it.matches(url) } ||
+            (url.isHttp && PrivateNetworkAddress.isPrivateLanLiteral(url.host)) ||
+            admitsMcpGrant(url)
 
     override fun admitsMcpGrant(url: GatewayUrl): Boolean =
         mcpGrant?.matches(url) == true
