@@ -629,6 +629,11 @@ struct BotProductionPage: View {
     @State private var showDiscover = false
     @State private var deviceConnectSheet: BotDeviceConnectSheetTarget?
     @State private var deviceCoordinator = DeviceSessionCoordinator.shared
+    /// A resume from the background routinely passes through `.recovering`
+    /// for a moment; only a recovery that is still running after the grace
+    /// period is worth a banner (errors stay immediate).
+    @State private var recoveringBannerDue = false
+    private static let recoveringBannerGrace: Duration = .seconds(2)
 
     var body: some View {
         Group {
@@ -654,6 +659,14 @@ struct BotProductionPage: View {
                             topBanner: bannerSpec.map { AnyView(banner($0)) },
                             suppressFeedDegradedNotice: bannerSpec != nil)
                 .id(model.context.botID)
+                .task(id: chat.botRuntimeState == .recovering) {
+                    recoveringBannerDue = false
+                    guard chat.botRuntimeState == .recovering else { return }
+                    try? await Task.sleep(for: Self.recoveringBannerGrace)
+                    if !Task.isCancelled, chat.botRuntimeState == .recovering {
+                        recoveringBannerDue = true
+                    }
+                }
                 .onAppear { model.setPageActive(botPageActive) }
                 .onDisappear {
                     model.setPageActive(false)
@@ -805,7 +818,7 @@ struct BotProductionPage: View {
         } else if let issue = chat.botRuntimeIssue {
             return RuntimeBannerSpec(text: issue, isError: true,
                                      actionTitle: "重试", action: .retryRuntime)
-        } else if chat.botRuntimeState == .recovering {
+        } else if chat.botRuntimeState == .recovering, recoveringBannerDue {
             return RuntimeBannerSpec(text: "Bot 连接中断，正在重新同步…",
                                      isError: false, actionTitle: "重试", action: .retryRuntime)
         }

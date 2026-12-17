@@ -214,10 +214,18 @@ struct BotChatPage: View {
     private var topChrome: some View {
         VStack(spacing: 0) {
             header
+            CloudCreditsBanner() // tono-account.md §11
+        }
+        // The runtime banner (e.g. "正在重新同步…" after returning from the
+        // background) floats under the chrome instead of joining the safe-area
+        // inset: as part of the inset its show/hide changed the transcript's
+        // top inset by ~60pt and the rows visibly jumped up and back.
+        .overlay(alignment: .bottom) {
             if let topBanner {
                 topBanner
+                    .alignmentGuide(.bottom) { $0[.top] }
+                    .transition(.opacity)
             }
-            CloudCreditsBanner() // tono-account.md §11
         }
         .background {
             HomeChromeEdgeFade(edge: .top)
