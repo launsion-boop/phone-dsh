@@ -513,7 +513,9 @@ struct BotChatPage: View {
                     // transcript starts one block gap below the chrome; no
                     // empty band is reserved for a floating line any more.
                     .padding(.top, HomeSpec.blockGap)
-                    .padding(.bottom, 16)
+                    // The 16pt bottom gap lives inside the stack, above the
+                    // tail probe (see `transcriptContent`), so the probe is the
+                    // true end of the content.
             }
             .coordinateSpace(name: "bot-transcript")
             // A short transcript (first send, a one-line reply) must sit at
@@ -522,6 +524,13 @@ struct BotChatPage: View {
             // the "message pushed up / empty page" report; the short-content
             // scroll guard above is the other half.
             .defaultScrollAnchor(.bottom)
+            // Relaunch jitter (2026-12-17 sim recording): a restored row above
+            // the tail (routine card / Markdown) settles ~13pt taller after the
+            // initial tail placement; without a size-change anchor the rows
+            // dropped, then the follow pass animated them back in two steps.
+            // While following the tail, keep the bottom edge fixed across
+            // content size changes; reading history keeps the default anchor.
+            .modifier(BotTranscriptSizeChangeAnchor(pinnedToTail: followsTail))
             .scrollDismissesKeyboard(.interactively)
             .modifier(BotTranscriptViewportReader(metrics: scrollMetrics) { height in
                 // The keyboard is the dominant viewport change: it does not
@@ -835,6 +844,11 @@ struct BotChatPage: View {
                 .transition(.opacity)
             }
         }
+        // The transcript's bottom gap sits *above* the probe. With the gap as
+        // outer padding, `scrollTo(tail, .bottom)` stopped 16pt short of the
+        // real end that `defaultScrollAnchor(.bottom)` had used, so every
+        // relaunch dropped the rows 16pt a moment after they appeared.
+        Color.clear.frame(height: 15)
         // One-point tail probe: its minY in the scroll container's coordinate
         // space tells the page whether the reader is still at the tail. It
         // writes a plain value in the preference callback, never view state.
@@ -2297,5 +2311,18 @@ enum BotHeaderName {
         let head = name.split(whereSeparator: { separators.contains($0) }).first.map(String.init) ?? name
         let trimmed = head.trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? name : trimmed
+    }
+}
+
+/// iOS 18+ `defaultScrollAnchor(_:for: .sizeChanges)`; a no-op on iOS 17.
+private struct BotTranscriptSizeChangeAnchor: ViewModifier {
+    let pinnedToTail: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.defaultScrollAnchor(pinnedToTail ? .bottom : nil, for: .sizeChanges)
+        } else {
+            content
+        }
     }
 }
