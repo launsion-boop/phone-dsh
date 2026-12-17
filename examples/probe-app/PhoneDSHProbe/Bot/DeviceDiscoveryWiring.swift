@@ -717,14 +717,10 @@ final class DeviceDiscoveryCoordinator {
             case .idle, .probing:
                 connectStates[candidate.id] = .connecting(NativeText("正在连接…", "Connecting…"))
             case .awaitingAuthorization:
-                // Name the exact device: the scan can offer any Android with
-                // ADB on 5555 (a phone, a box), and the prompt appears on THAT
-                // screen, not necessarily on the TV the user has in mind.
-                let name = candidate.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                let target = name.isEmpty || name == host ? host : "\(name)（\(host)）"
+                // Say "device", not "TV": the scan can offer any Android with
+                // ADB on 5555 (a phone, a box), and the prompt is on THAT screen.
                 connectStates[candidate.id] = .connecting(NativeText(
-                    "请在 \(target) 的屏幕上点「允许」…",
-                    "Tap Allow on the screen of \(target)…"))
+                    "请在设备屏幕上点「允许」…", "Tap Allow on the device's screen…"))
             case .connected(let model):
                 connectedModel = model
             case .failed(_, let message):
