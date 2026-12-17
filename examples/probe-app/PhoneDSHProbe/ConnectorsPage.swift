@@ -227,9 +227,9 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
                 ),
                 GuideStep(
                     number: 2,
-                    title: NativeText("扫描发现并确认授权", "Scan & tap Allow on the TV"),
-                    detail: NativeText("进入设置页会自动扫描局域网电视；点「连接」后请在电视屏幕上点「允许调试」。",
-                                       "Opening the page scans the LAN automatically. Tap Connect and accept the debugging prompt on your TV.")
+                    title: NativeText("点「连接」并在设备上允许", "Tap Connect, then Allow on the device"),
+                    detail: NativeText("打开页面会自动找附近的设备；点「连接」后，在设备屏幕上点「允许」。",
+                                       "The page finds nearby devices automatically. Tap Connect, then tap Allow on the device's screen.")
                 ),
             ]
         case .sshHost:
@@ -278,8 +278,8 @@ enum DiscoverDevice: String, CaseIterable, Identifiable, Hashable {
             ]
         case .androidTV:
             return [
-                NativeText("若局域网未自动发现，可在页面下方「手动添加」输入设备 IP 和网络 ADB 端口（常见 5555 或 4555）测试连接。",
-                           "If discovery misses your device, enter its IP and network ADB port (often 5555 or 4555) under Manual Setup."),
+                NativeText("列表里没有你的设备时，点「没找到？输入 IP 添加」，填设备 IP 和网络 ADB 端口（常见 5555 或 4555）。",
+                           "If your device isn't listed, tap \"Not listed? Add by IP\" and enter its IP and network ADB port (often 5555 or 4555)."),
             ]
         case .sshHost:
             return [
