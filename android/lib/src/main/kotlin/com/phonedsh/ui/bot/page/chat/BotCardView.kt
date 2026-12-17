@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.bot.page.chat
 
-import com.phonedsh.ui.ds.PdshButton
+import com.phonedsh.ui.components.PdshButton
 import com.phonedsh.ui.i18n.localizedDescription
-import com.phonedsh.ui.ds.PdshButtonSize
-import com.phonedsh.ui.ds.PdshButtonVariant
-import com.phonedsh.ui.ds.PdshCard
-import com.phonedsh.ui.ds.PdshIconButton
-import com.phonedsh.ui.ds.PdshIconButtonSize
-import com.phonedsh.ui.ds.PdshIconButtonVariant
+import com.phonedsh.ui.components.PdshButtonSize
+import com.phonedsh.ui.components.PdshButtonVariant
+import com.phonedsh.ui.components.PdshCard
+import com.phonedsh.ui.components.PdshIconButton
+import com.phonedsh.ui.components.PdshIconButtonSize
+import com.phonedsh.ui.components.PdshIconButtonVariant
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background

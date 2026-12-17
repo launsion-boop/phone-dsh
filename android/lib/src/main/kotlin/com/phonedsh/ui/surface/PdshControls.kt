@@ -25,7 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import com.phonedsh.ui.ds.PdshIconButtonFrame
+import com.phonedsh.ui.components.PdshIconButtonFrame
 import com.phonedsh.ui.theme.LocalUiTokens
 
 /**

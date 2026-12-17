@@ -9,9 +9,9 @@
 //     plus the three source-anchored structural/action values);
 //   * geometry referenced by a contract table such as `interaction.drawer`
 //     (the drawer width is owned by the interaction, not by a page or surface);
-//   * design-system component metrics (`geometry.ds*`, design-system v1 L2): owned
-//     by the `com.phonedsh.ui.ds` components, and still an orphan unless a ds
-//     source file reads the generated accessor.
+//   * shared component metrics (`geometry.ds*`): owned by the
+//     `com.phonedsh.ui.components` package, and still an orphan unless one of its
+//     source files reads the generated accessor.
 //
 // A geometry token with none of those owners is an orphan: a page-private length
 // that leaked into the spec, or a surface token whose surface forgot it.
@@ -90,12 +90,12 @@ class PageGeometryTokenTest {
     }
 
     /**
-     * Design-system component metrics: a `geometry.ds*` token is owned by the ds
-     * package only while a file under `ui/ds/` reads its generated accessor
+     * Shared component metrics: a `geometry.ds*` token is owned by the
+     * components package only while a file under `ui/components/` reads its generated accessor
      * (`UiTokenData.geometryDs...`); an unread one is still an orphan.
      */
     private fun dsOwnedGeometry(geometryNames: Set<String>): Set<String> {
-        val dir = SpecFixtures.repoRoot.resolve("android/lib/src/main/kotlin/com/phonedsh/ui/ds")
+        val dir = SpecFixtures.repoRoot.resolve("android/lib/src/main/kotlin/com/phonedsh/ui/components")
         val sources = Files.list(dir).use { stream ->
             stream.filter { it.fileName.toString().endsWith(".kt") }
                 .toList()

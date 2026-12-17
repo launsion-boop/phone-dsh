@@ -32,14 +32,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import com.phonedsh.bot.rows.BotRow
 import com.phonedsh.ui.bot.state.BotUIRendering
-import com.phonedsh.ui.ds.DsSize
-import com.phonedsh.ui.ds.DsSpace
-import com.phonedsh.ui.ds.PdshDs
-import com.phonedsh.ui.ds.PdshIconButton
-import com.phonedsh.ui.ds.PdshIconButtonVariant
-import com.phonedsh.ui.ds.PdshMenuAnchor
-import com.phonedsh.ui.ds.PdshMenuItem
-import com.phonedsh.ui.ds.rememberDsReducedMotion
+import com.phonedsh.ui.components.DsSize
+import com.phonedsh.ui.components.DsSpace
+import com.phonedsh.ui.components.PdshDs
+import com.phonedsh.ui.components.PdshIconButton
+import com.phonedsh.ui.components.PdshIconButtonVariant
+import com.phonedsh.ui.components.PdshMenuAnchor
+import com.phonedsh.ui.components.PdshMenuItem
+import com.phonedsh.ui.components.rememberDsReducedMotion
 import com.phonedsh.ui.i18n.pdshIsEnglish
 import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.icon.PdshIcon
@@ -70,7 +70,7 @@ internal fun shareBotText(context: Context, text: String, title: String) {
 /**
  * Long-press menu of one message row. Copy and View source come from the frozen
  * `botMessageRow` catalog; Share and (latest answer only) Regenerate are added
- * here. Rendered by the design-system menu.
+ * here. Rendered by the shared `PdshMenu`.
  *
  * @param onRegenerate non-null only on the latest Agent answer with no turn running.
  */

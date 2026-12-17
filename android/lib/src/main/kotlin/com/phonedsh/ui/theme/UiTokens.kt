@@ -149,9 +149,9 @@ public data class UiRadius(
     public val composer: Dp,
     /** Grouped list card (`radius.listCard`, 18). */
     public val listCard: Dp,
-    /** Small chip / badge corner (`radius.chip`, 8; design-system role `radius.chip`). */
+    /** Small chip / badge corner (`radius.chip`, 8). */
     public val chip: Dp,
-    /** Ordinary card corner (`radius.cardLarge`, 16; design-system role `radius.card`). */
+    /** Ordinary card corner (`radius.cardLarge`, 16). */
     public val cardLarge: Dp,
 )
 
@@ -190,7 +190,7 @@ public data class UiMotion(
     public val folderCollapseCurve: String,
     public val chevronMs: Int,
     public val chevronCurve: String,
-    /** `motion.standard` (design-system v1): content switch, bubble appearance. */
+    /** `motion.standard`: content switch, bubble appearance. */
     public val standardMs: Int,
     public val standardCurve: String,
 ) {

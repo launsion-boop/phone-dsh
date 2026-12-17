@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.ui.nav
 
-import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.components.DsSpace
 import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -15,7 +15,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import com.phonedsh.ui.ds.pdshDrawerRowSelected
+import com.phonedsh.ui.components.pdshDrawerRowSelected
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -629,7 +629,7 @@ public fun HomeDrawer(
                         ) { Text(UiStrings.settingsNativeText(effectiveLanguageId, "重试", "Retry")) }
                     }
                 }
-                Column(Modifier.padding(horizontal = SessionsMetrics.rowInset), verticalArrangement = Arrangement.spacedBy(com.phonedsh.ui.ds.DsDrawerRow.rowGap)) {
+                Column(Modifier.padding(horizontal = SessionsMetrics.rowInset), verticalArrangement = Arrangement.spacedBy(com.phonedsh.ui.components.DsDrawerRow.rowGap)) {
                     val folders = stableFolders
                     if (folders == null) {
                         Text(pdshText("文件夹列表未知", "Folder list unknown"), Modifier.padding(horizontal = HomeMetrics.CONTENT_INSET_PT.dp, vertical = DsSpace.s8), style = type.secondary.copy(color = tokens.colors.textSecondary))
@@ -896,7 +896,7 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                 // body is one unit, so that spacing lives here instead.
                 Column(
                     Modifier.fillMaxWidth().padding(top = DsSpace.s4),
-                    verticalArrangement = Arrangement.spacedBy(com.phonedsh.ui.ds.DsDrawerRow.rowGap),
+                    verticalArrangement = Arrangement.spacedBy(com.phonedsh.ui.components.DsDrawerRow.rowGap),
                 ) {
                     if (sessions.isEmpty()) {
                         Text(
@@ -910,7 +910,7 @@ private fun FolderGroup(id: String, title: String, sessions: List<HomeDrawerSess
                             val pendingArchive = session.id in pendingArchiveIds
                             val sessionInteraction = remember(session.id) { MutableInteractionSource() }
                             val sessionTag = HomeDrawerTags.SESSION_PREFIX + session.id
-                            val sessionShape = com.phonedsh.ui.ds.DsDrawerRow.shape
+                            val sessionShape = com.phonedsh.ui.components.DsDrawerRow.shape
                             PdshContextMenu(
                                 surfaceId = DRAWER_SESSION_SURFACE,
                                 state = ContextMenuRowState.unconditional,

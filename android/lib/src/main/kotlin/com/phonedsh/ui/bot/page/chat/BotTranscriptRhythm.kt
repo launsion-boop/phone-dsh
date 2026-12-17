@@ -2,13 +2,13 @@
 package com.phonedsh.ui.bot.page.chat
 
 import androidx.compose.ui.unit.Dp
-import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.components.DsSpace
 
 /** Who a transcript row belongs to, for list-level spacing only. */
 internal enum class BotRowSender { USER, BOT, PEER, STATUS }
 
 /**
- * One transcript rhythm (design-system pattern, `DsSpace.transcript*`): the gap is
+ * One transcript rhythm (`DsSpace.transcript*`): the gap is
  * decided from the previous row, so no row carries its own vertical padding.
  *
  * - first row: 0 (the list's content padding already sits above it);

@@ -10,7 +10,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.runtime.mutableStateOf
-import com.phonedsh.ui.ds.PdshDsTags
+import com.phonedsh.ui.components.PdshDsTags
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -329,7 +329,7 @@ class TonoAccountPageTest {
         compose.onNodeWithText("Cannot reach the cloud right now; will retry when returning to foreground").assertExists()
     }
 
-    // patterns.md P4 (design-system v1): the inline action follows its input.
+    // The inline action follows its input.
 
     private fun phoneInput() = compose.onNode(
         hasTestTag(PdshDsTags.FIELD_INPUT) and

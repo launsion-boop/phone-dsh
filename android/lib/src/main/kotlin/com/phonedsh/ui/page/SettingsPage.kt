@@ -2204,7 +2204,7 @@ internal fun SettingsIndexRow(
                             // stays the strongest text in the row.
                             androidx.compose.foundation.text.BasicText(
                                 text = com.phonedsh.ui.i18n.pdshLocalize(subtitle),
-                                style = com.phonedsh.ui.ds.PdshDs.type.secondary.copy(color = tokens.colors.textSecondary),
+                                style = com.phonedsh.ui.components.PdshDs.type.secondary.copy(color = tokens.colors.textSecondary),
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                             )

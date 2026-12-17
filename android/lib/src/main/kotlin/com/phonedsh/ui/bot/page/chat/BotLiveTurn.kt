@@ -17,12 +17,12 @@ import com.phonedsh.ui.bot.driver.BotLiveSegment
  * activity line carries their category and phrase.
  */
 @Composable
-internal fun BotLiveTurnView(turn: BotLiveChatTurn, gapBefore: androidx.compose.ui.unit.Dp = com.phonedsh.ui.ds.DsSpace.s0) {
+internal fun BotLiveTurnView(turn: BotLiveChatTurn, gapBefore: androidx.compose.ui.unit.Dp = com.phonedsh.ui.components.DsSpace.s0) {
     var first = true
     Column {
         for (segment in turn.segments) {
             if (segment is BotLiveSegment.Text && botAnswerHasContent(segment.text)) {
-                val top = if (first) gapBefore else com.phonedsh.ui.ds.DsSpace.transcriptSameSender
+                val top = if (first) gapBefore else com.phonedsh.ui.components.DsSpace.transcriptSameSender
                 first = false
                 BotAnswerBubble(
                     text = segment.text,
@@ -39,7 +39,7 @@ internal fun BotLiveTurnView(turn: BotLiveChatTurn, gapBefore: androidx.compose.
                 streaming = true,
                 modifier = Modifier
                     .padding(horizontal = HomeMetrics.contentInset)
-                    .padding(top = if (first) gapBefore else com.phonedsh.ui.ds.DsSpace.transcriptSameSender)
+                    .padding(top = if (first) gapBefore else com.phonedsh.ui.components.DsSpace.transcriptSameSender)
                     .testTag(BotChatTags.STREAMING_TEXT),
             )
         }

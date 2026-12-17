@@ -35,7 +35,7 @@ import com.phonedsh.ui.bot.driver.BotChatModel
 import com.phonedsh.ui.bot.driver.FixtureBotChatDriver
 import com.phonedsh.ui.bot.page.BotFishSlot
 import com.phonedsh.ui.bot.state.BotFailedTurns
-import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.components.DsSpace
 import com.phonedsh.ui.bot.state.BotUiContext
 import com.phonedsh.ui.bot.state.BotUiStateDerivation
 import com.phonedsh.ui.theme.PdshTheme

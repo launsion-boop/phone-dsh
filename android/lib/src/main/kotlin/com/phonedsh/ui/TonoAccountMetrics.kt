@@ -13,7 +13,7 @@ package com.phonedsh.ui
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.phonedsh.ui.ds.DsSpace
+import com.phonedsh.ui.components.DsSpace
 
 /** Geometry for TonoAccountPage.kt. */
 public object TonoAccountMetrics {

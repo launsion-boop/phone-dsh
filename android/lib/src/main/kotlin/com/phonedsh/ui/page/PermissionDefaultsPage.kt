@@ -1,8 +1,8 @@
 // 新会话默认权限页。
 // SPDX-License-Identifier: MIT
 //
-// Pilot page of design system v1 (pattern P1, settings sub-page): built only from
-// `com.phonedsh.ui.ds` components and roles, with no raw dp/sp/colour/shape.
+// Settings sub-page built from the shared `com.phonedsh.ui.components` rows and
+// sections.
 package com.phonedsh.ui.page
 
 import androidx.compose.runtime.Composable
@@ -10,14 +10,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import com.phonedsh.ui.UiStrings
-import com.phonedsh.ui.ds.DsSize
-import com.phonedsh.ui.ds.PdshBanner
-import com.phonedsh.ui.ds.PdshBannerVariant
-import com.phonedsh.ui.ds.PdshDs
-import com.phonedsh.ui.ds.PdshListRow
-import com.phonedsh.ui.ds.PdshListRowVariant
-import com.phonedsh.ui.ds.PdshPage
-import com.phonedsh.ui.ds.PdshSection
+import com.phonedsh.ui.components.DsSize
+import com.phonedsh.ui.components.PdshBanner
+import com.phonedsh.ui.components.PdshBannerVariant
+import com.phonedsh.ui.components.PdshDs
+import com.phonedsh.ui.components.PdshListRow
+import com.phonedsh.ui.components.PdshListRowVariant
+import com.phonedsh.ui.components.PdshPage
+import com.phonedsh.ui.components.PdshSection
 import com.phonedsh.ui.i18n.pdshLocalize
 import com.phonedsh.ui.i18n.pdshText
 import com.phonedsh.ui.icon.PdshIcon

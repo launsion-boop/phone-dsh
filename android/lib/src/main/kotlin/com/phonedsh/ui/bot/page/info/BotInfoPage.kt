@@ -412,15 +412,6 @@ private fun BotInfoRoot(
                     BotInfoXiaoZhiLinkConsoleSection(botId = botId)
                 }
             }
-            // Design-system gallery: Debug builds only (LocalBotInfoDebugTools is
-            // BuildConfig.DEBUG); the release source set's entry is a no-op.
-            if (showDebugTools && com.phonedsh.ui.ds.PDSH_DS_GALLERY_AVAILABLE) {
-                item(key = "dsGallery") {
-                    com.phonedsh.ui.ds.PdshSection(title = "DEBUG") {
-                        com.phonedsh.ui.ds.PdshDsGalleryEntry()
-                    }
-                }
-            }
             item(key = "presence") {
                 BotInfoPresenceSection(presence ?: state.snapshot?.presence)
             }
