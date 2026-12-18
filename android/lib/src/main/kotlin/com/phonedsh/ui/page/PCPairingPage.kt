@@ -280,6 +280,7 @@ private fun PcPairingInstallSection(
                     color = tokens.colors.textPrimary,
                     fontFamily = FontFamily.Monospace,
                     fontSize = PcMetrics.COMMAND_TEXT_SIZE,
+                    lineHeight = PcMetrics.COMMAND_LINE_HEIGHT,
                 ),
                 modifier = Modifier.weight(1f),
             )
@@ -313,6 +314,7 @@ private fun PcPairingScanSection(
         PcPrimaryButton(
             label = UiStrings.PC_PAIRING_SCAN,
             onClick = onScan,
+            leadingIcon = PdshIcon.CAMERA,
             modifier = Modifier.testTag(PCPairingPageTags.SCAN),
         )
         Spacer(Modifier.height(PcMetrics.LABEL_GAP))
@@ -474,12 +476,25 @@ private fun PcPairingConnectingSection(
 
 @Composable
 private fun PcPairingInterruptionNotice() {
-    PcPairingHint(PcLinkText.PAIRING_INTERRUPTED)
+    com.phonedsh.ui.surface.SettingsGroupCard(Modifier.padding(top = com.phonedsh.ui.surface.SettingsCardGap)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = PcMetrics.PAGE_INSET, vertical = PcMetrics.SECTION_GAP)) {
+            PcPairingHint(PcLinkText.PAIRING_INTERRUPTED)
+        }
+    }
 }
 
 @Composable
 private fun PcPairingPermissionSection() {
-    PcPairingHint(PcLinkText.FULL_OWNER_WARNING)
+    com.phonedsh.ui.surface.SettingsGroupCard(
+        Modifier.padding(
+            top = com.phonedsh.ui.surface.SettingsCardGap,
+            bottom = PcMetrics.SECTION_GAP,
+        ),
+    ) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = PcMetrics.PAGE_INSET, vertical = PcMetrics.SECTION_GAP)) {
+            PcPairingHint(PcLinkText.FULL_OWNER_WARNING)
+        }
+    }
 }
 
 @Composable
@@ -554,6 +569,7 @@ internal fun PcPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    leadingIcon: PdshIcon? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -574,14 +590,27 @@ internal fun PcPrimaryButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            text = com.phonedsh.ui.i18n.pdshLocalize(label),
-            style = type.homeBody.copy(
-                color = tokens.colors.primaryButtonInk,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-            ),
+        Row(
             modifier = Modifier.padding(horizontal = PcMetrics.PAGE_INSET, vertical = PcMetrics.PRIMARY_VERTICAL),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(pageListGap),
+        ) {
+            if (leadingIcon != null) {
+                PdshIconView(
+                    icon = leadingIcon,
+                    size = com.phonedsh.ui.HomeMetrics.navIcon,
+                    tint = tokens.colors.primaryButtonInk,
+                    contentDescription = null,
+                )
+            }
+            BasicText(
+                text = com.phonedsh.ui.i18n.pdshLocalize(label),
+                style = type.homeBody.copy(
+                    color = tokens.colors.primaryButtonInk,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+        }
     }
 }

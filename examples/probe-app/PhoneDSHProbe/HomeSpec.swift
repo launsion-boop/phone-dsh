@@ -411,10 +411,10 @@ struct HomeChromeEdgeFade: View {
         switch edge {
         case .top:
             [
-                .init(color: HomeSpec.page.opacity(0.76), location: 0.00),
-                .init(color: HomeSpec.page.opacity(0.56), location: 0.34),
-                .init(color: HomeSpec.page.opacity(0.28), location: 0.62),
-                .init(color: HomeSpec.page.opacity(0.08), location: 0.84),
+                .init(color: HomeSpec.page.opacity(1.00), location: 0.00),
+                .init(color: HomeSpec.page.opacity(1.00), location: 0.80),
+                .init(color: HomeSpec.page.opacity(0.88), location: 0.88),
+                .init(color: HomeSpec.page.opacity(0.40), location: 0.95),
                 .init(color: HomeSpec.page.opacity(0.00), location: 1.00),
             ]
         case .bottom:

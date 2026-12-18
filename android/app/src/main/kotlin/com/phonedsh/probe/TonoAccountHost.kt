@@ -30,6 +30,7 @@ import com.phonedsh.account.TonoCloudWalletProtocol
 import com.phonedsh.account.TonoWalletClaimOutcome
 import com.phonedsh.account.TonoWalletReadOutcome
 import com.phonedsh.account.TonoDeviceInfo
+import com.phonedsh.account.TonoEnvironment
 import com.phonedsh.account.TonoLedgerOutcome
 import com.phonedsh.account.TonoUsageOutcome
 import com.phonedsh.account.TonoUsageProtocol
@@ -60,18 +61,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
-/** The one `SecureStore` item holding the session record (§3). */
-internal class SecureStoreTonoAccountStore(private val store: SecureStore) : TonoAccountStore {
-    override fun load(): ByteArray? = when (val lookup = runBlocking { store.get(KEY) }) {
+/** The one `SecureStore` item holding one deployment's session record (§3, §12.2). */
+internal class SecureStoreTonoAccountStore(
+    private val store: SecureStore,
+    private val key: String = KEY,
+) : TonoAccountStore {
+    override fun load(): ByteArray? = when (val lookup = runBlocking { store.get(key) }) {
         is SecureLookup.Found -> lookup.value
         SecureLookup.Absent -> null
         // Unreadable is not "absent": the session stays unloaded and reads again later.
         is SecureLookup.Unreadable -> throw IOException("the tono account record cannot be read")
     }
 
-    override fun save(bytes: ByteArray) = runBlocking { store.put(KEY, bytes) }
+    override fun save(bytes: ByteArray) = runBlocking { store.put(key, bytes) }
 
-    override fun delete() = runBlocking { store.delete(KEY) }
+    override fun delete() = runBlocking { store.delete(key) }
 
     companion object {
         const val KEY: String = "tono-account.session"
@@ -80,28 +84,50 @@ internal class SecureStoreTonoAccountStore(private val store: SecureStore) : Ton
 
 internal class TonoAccountHost private constructor(context: Context) {
     private val appContext: Context = context.applicationContext
+    private val envPrefs = appContext.getSharedPreferences(ENV_PREFS, Context.MODE_PRIVATE)
+    private val envSwitchAllowed: Boolean = BuildConfig.DEBUG
+    private val transport = HttpUrlConnectionTonoAccountTransport()
 
     /** The app's Keystore-backed store; the cloud task keys are items of the same store. */
     val secureStore: SecureStore = AndroidSecureStore(context)
 
+    private val initialEnvironment: TonoEnvironment = if (envSwitchAllowed) {
+        TonoEnvironment.stored(envPrefs.getString(TonoEnvironment.PREFERENCE_KEY, null))
+    } else {
+        TonoEnvironment.PRODUCTION
+    }
+
     val session: TonoAccountSession = TonoAccountSession(
-        client = TonoAccountClient(HttpUrlConnectionTonoAccountTransport()),
-        store = SecureStoreTonoAccountStore(secureStore),
+        client = TonoAccountClient(transport, initialEnvironment.accountOrigin),
+        store = SecureStoreTonoAccountStore(secureStore, initialEnvironment.sessionStoreKey),
         device = TonoDeviceInfo(
             platform = "android",
             deviceName = "Android",
             appVersion = appVersion(context),
             osVersion = Build.VERSION.RELEASE ?: "",
         ),
+        environment = initialEnvironment,
+        clientFactory = { env -> TonoAccountClient(transport, env.accountOrigin) },
+        storeFactory = { env -> SecureStoreTonoAccountStore(secureStore, env.sessionStoreKey) },
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var challenge: TonoAccountChallenge? = null
-    private val state = MutableStateFlow(TonoAccountFacts(available = true))
+    private val state = MutableStateFlow(
+        TonoAccountFacts(
+            available = true,
+            isDevEnvironment = initialEnvironment.isDevelopment,
+            environmentSwitchAvailable = envSwitchAllowed,
+        ),
+    )
     val facts: StateFlow<TonoAccountFacts> = state.asStateFlow()
 
-    /** spec/v1/tono-account.md §10: wallet read/claim with the user token only. */
-    private val wallet = TonoCloudWalletClient(HttpUrlConnectionTonoAccountTransport(), session)
+    /** spec/v1/tono-account.md §10 & §12: wallet read/claim against the active environment's cloud origin. */
+    private val wallet = TonoCloudWalletClient(
+        transport = transport,
+        tokens = session,
+        originProvider = { session.environment.cloudOrigin },
+    )
     private var claiming = false
 
     init {
@@ -307,7 +333,54 @@ internal class TonoAccountHost private constructor(context: Context) {
             PdshHostAction.TonoAccountClaimCredits -> claimCredits()
             PdshHostAction.TonoAccountDismissCreditsNotice -> state.update { it.copy(creditsNotice = null) }
             is PdshHostAction.TonoAccountLoadActivity -> loadActivity(action.more)
+            is PdshHostAction.TonoAccountSwitchEnvironment -> switchEnvironment(action.dev)
             else -> return
+        }
+    }
+
+    /** §12 DEBUG-only deployment switch: persist first, drop cached state, reload target env session. */
+    private fun switchEnvironment(dev: Boolean) {
+        if (!envSwitchAllowed) return
+        val target = if (dev) TonoEnvironment.DEV else TonoEnvironment.PRODUCTION
+        if (target == session.environment) return
+        // §12.3: persist selection before publishing in-memory state.
+        envPrefs.edit().putString(TonoEnvironment.PREFERENCE_KEY, target.wire).commit()
+        challenge = null
+        activityJob?.cancel()
+        activityJob = null
+        ledgerCursor = null
+        ledgerDone = false
+        usageUntil = null
+        usageWindows = 0
+        usageDone = false
+        state.update { current ->
+            current.copy(
+                busy = true,
+                failed = false,
+                codeSent = false,
+                isDevEnvironment = target.isDevelopment,
+                creditsAvailable = "—",
+                creditsClaimable = false,
+                creditsError = null,
+                creditsNotice = null,
+                activity = TonoActivityFacts(),
+                revision = current.revision + 1,
+            )
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) { session.switchEnvironment(target) }
+            val currentSessionState = session.state
+            state.update { current ->
+                project(currentSessionState, current).copy(
+                    busy = false,
+                    isDevEnvironment = target.isDevelopment,
+                    environmentSwitchAvailable = envSwitchAllowed,
+                )
+            }
+            if (currentSessionState is TonoAccountState.SignedIn) {
+                refreshCredits()
+                loadActivity(more = false)
+            }
         }
     }
 
@@ -346,6 +419,8 @@ internal class TonoAccountHost private constructor(context: Context) {
             codeSent = false,
             status = null,
             failed = false,
+            isDevEnvironment = session.environment.isDevelopment,
+            environmentSwitchAvailable = envSwitchAllowed,
         )
         is TonoAccountState.SignedOut -> {
             val hint = challenge?.phoneHint
@@ -366,6 +441,8 @@ internal class TonoAccountHost private constructor(context: Context) {
                     else -> TonoAccountStatusLine(TonoAccountMessage.SIGNED_OUT_HINT)
                 },
                 failed = false,
+                isDevEnvironment = session.environment.isDevelopment,
+                environmentSwitchAvailable = envSwitchAllowed,
             )
         }
     }
@@ -389,6 +466,7 @@ internal class TonoAccountHost private constructor(context: Context) {
     }
 
     companion object {
+        private const val ENV_PREFS = "pdsh_tono_account"
         private const val USAGE_WINDOW_DAYS = 30
         private const val MAX_USAGE_WINDOWS = 6
         @Volatile

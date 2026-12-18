@@ -3,6 +3,7 @@
 
 import PhoneDSH
 import PhoneDSHBLE
+import PhoneDSHBot
 import ProbeKit
 import SwiftUI
 
@@ -175,19 +176,10 @@ struct SettingsPage: View {
             if isUnderLayer {
                 List {
                     planASections
-                        .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
-                        .listRowSeparator(.hidden)
-                        .listSectionSeparator(.hidden)
                 }
-                .listStyle(.grouped)
+                .homeGroupedList(recessed: true)
                 .listSectionSpacing(16)
                 .environment(\.defaultMinListHeaderHeight, 0)
-                .scrollContentBackground(.hidden)
-                .background(HomeSpec.recessedPage)
-                .font(.system(size: HomeSpec.bodySize))
-                .foregroundStyle(HomeSpec.textPrimary)
-                .environment(\.defaultMinListRowHeight, 48)
-                .tint(HomeSpec.textPrimary)
                 .contentMargins(.bottom, bottomSafeInset, for: .scrollContent)
             } else {
                 List {
@@ -255,7 +247,7 @@ struct SettingsPage: View {
     /// Automation & Data, Permissions & Security, General & About, and DEBUG
     /// developer firmware tools. Keeps original transparent SF Symbols icons.
     @ViewBuilder private var planASections: some View {
-        let cardColor: Color? = isUnderLayer ? Color.clear : nil
+        let cardColor: Color? = nil
 
         if chat.engineNeedsReset {
             Section {
@@ -298,8 +290,13 @@ struct SettingsPage: View {
             routeLink(NativeText("设备", "Devices"), icon: "dot.radiowaves.left.and.right", route: .devices)
                 .accessibilityIdentifier("settings.devices")
             Button { AppBrowserController.shared.openBrowserUI() } label: {
-                SettingsRowLabel(title: NativeText("Agent 浏览器", "Agent Browser"), icon: "safari",
-                                 value: builtInBrowserSummary)
+                HStack(spacing: 6) {
+                    SettingsRowLabel(title: NativeText("Agent 浏览器", "Agent Browser"), icon: "safari",
+                                     value: builtInBrowserSummary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(HomeSpec.textPlaceholder.opacity(0.75))
+                }
             }
             .accessibilityIdentifier("settings.row.builtInBrowser")
             routeLink(NativeText("会议录音与纪要", "Meeting recording"), icon: "waveform.and.mic",
@@ -510,6 +507,8 @@ private struct MoreSettingsHubPage: View {
                 }
                 .accessibilityIdentifier("settings.row.generalDisplay")
             }
+
+            QuietSettingsSection()
 
             if ProductSurface.showsDSHWorkspace {
                 Section(NativeText("智能体与工具", "Agents and tools")) {
@@ -977,5 +976,100 @@ private struct LicensesPage: View {
         .homeGroupedList()
         .navigationTitle(NativeText("开源许可", "Open-source licenses"))
         .trackDebugPage("settings_licenses_page")
+    }
+}
+
+
+// MARK: - 勿扰 (shared by every Bot)
+
+/// 勿扰 and 夜间安静: one host setting for all Bots (spec bot-info §打扰设置).
+/// Saved at once; every running Bot's scheduler is told right away.
+private struct QuietSettingsSection: View {
+    @State private var settings = ProactiveSettingsStore.shared.settings()
+    @State private var editingQuietHours = false
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { settings.dnd },
+                set: { value in update { $0.dnd = value } }
+            )) {
+                SettingsRowLabel(title: NativeText("勿扰", "Do Not Disturb"), icon: "moon")
+            }
+            .accessibilityIdentifier("settings.dnd")
+            Button { editingQuietHours = true } label: {
+                SettingsRowLabel(title: NativeText("夜间安静", "Quiet hours"), icon: "bed.double",
+                                 value: "\(settings.quietStart) – \(settings.quietEnd)")
+            }
+            .accessibilityIdentifier("settings.quiet")
+        }
+        .onAppear { settings = ProactiveSettingsStore.shared.settings() }
+        .sheet(isPresented: $editingQuietHours) {
+            QuietHoursSheet(
+                start: Self.date(settings.quietStart),
+                end: Self.date(settings.quietEnd)
+            ) { start, end in
+                update {
+                    $0.quietStart = Self.text(start)
+                    $0.quietEnd = Self.text(end)
+                }
+            }
+            .presentationDetents([.height(300)])
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    private func update(_ change: (inout ProactiveSettings) -> Void) {
+        var next = settings
+        change(&next)
+        ProactiveSettingsStore.shared.save(next)
+        settings = ProactiveSettingsStore.shared.settings()
+        Task { await ChatModel.shared.botRuntime?.applyProactiveSettingsChange() }
+    }
+
+    /// `HH:mm` → today's date at that time, for the picker.
+    static func date(_ text: String) -> Date {
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        var components = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        components.hour = parts.first ?? 0
+        components.minute = parts.count > 1 ? parts[1] : 0
+        return Calendar.current.date(from: components) ?? Date()
+    }
+
+    static func text(_ date: Date) -> String {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
+}
+
+/// Bottom sheet: the start and end of 夜间安静.
+private struct QuietHoursSheet: View {
+    @State var start: Date
+    @State var end: Date
+    let onDone: (Date, Date) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker(NativeText("开始", "From"), selection: $start, displayedComponents: .hourAndMinute)
+                    .accessibilityIdentifier("settings.quiet.start")
+                DatePicker(NativeText("结束", "To"), selection: $end, displayedComponents: .hourAndMinute)
+                    .accessibilityIdentifier("settings.quiet.end")
+            }
+            .navigationTitle(NativeText("夜间安静", "Quiet hours"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(NativeText("取消", "Cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(NativeText("完成", "Done")) {
+                        onDone(start, end)
+                        dismiss()
+                    }
+                }
+            }
+        }
     }
 }

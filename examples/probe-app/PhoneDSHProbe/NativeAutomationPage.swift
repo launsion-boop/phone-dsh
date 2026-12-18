@@ -21,7 +21,7 @@ struct NativeAutomationPage: View {
                     Text("还没有定时任务")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text("到点让它自己跑,结果回到原会话。")
+                    Text("到点让它自己跑，结果回到原会话。")
                         .font(.system(size: 13))
                         .foregroundStyle(NativePagePalette.inkSecondary)
                         .multilineTextAlignment(.center)
@@ -65,6 +65,7 @@ struct NativeAutomationPage: View {
         }
         .homeGroupedList()
         .navigationTitle("定时任务")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { Task { await management.refreshAutomations() } } label: { Image(systemName: "arrow.clockwise") }

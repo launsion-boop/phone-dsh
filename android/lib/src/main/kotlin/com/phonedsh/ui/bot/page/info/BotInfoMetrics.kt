@@ -158,8 +158,6 @@ public object BotInfoCopy {
     public const val NAME_PLACEHOLDER: String = "给 Bot 起个名字"
     public const val SAVE_NAME: String = "保存名称"
     public const val APPEARANCE_SECTION: String = "外观"
-    public const val PRESENCE_SECTION: String = "在场"
-    public const val DISRUPTION_SECTION: String = "打扰"
     public const val DATA_SECTION: String = "数据"
     public const val DANGER_SECTION: String = "危险操作"
     public const val DEFAULT_DESCRIPTION: String = "你的私人 Bot，替你跟进任务和提醒"
@@ -172,21 +170,6 @@ public object BotInfoCopy {
     public const val DELETE_TITLE: String = "删除这个 Bot？"
     public const val DELETE_CONFIRM: String = "删除"
     public const val DELETING: String = "正在删除…"
-
-    // Presence (`BotInfoPage.swift:1739-1769`).
-    public const val PRESENCE_LEVEL: String = "当前级别"
-    public const val PRESENCE_LEVEL_FOREGROUND: String = "前台"
-    public const val PRESENCE_LEVEL_BACKGROUND: String = "后台保活"
-    public const val PRESENCE_LEVEL_SCHEDULED: String = "预定通知"
-    public const val PRESENCE_NOTIFICATIONS: String = "已登记提醒"
-    public const val PRESENCE_NONE_DEFERRED: String = "没有因安静时段延后的例行任务。"
-    public const val PRESENCE_DEFERRED_FROM: String = "原定 {from}，延后到 {until}"
-
-    // Disturbance (`BotInfoPage.swift:1772-1795`).
-    public const val DND: String = "勿扰"
-    public const val QUIET_START: String = "安静时段开始"
-    public const val QUIET_END: String = "安静时段结束"
-    public const val TIME_CONFIRM: String = "确定"
 
     // Memory (`BotInfoPage.swift:805-1239`).
     public const val MEMORY_TITLE: String = "记忆"
@@ -335,12 +318,6 @@ public object BotInfoTags {
     public const val RENAME: String = "bot.info.rename"
     public const val RENAME_ERROR: String = "bot.info.rename.error"
     public const val APPEARANCE: String = "bot.info.appearance"
-    public const val PRESENCE: String = "bot.info.presence"
-    public const val PRESENCE_LEVEL: String = "bot.info.presence.level"
-    public const val PRESENCE_NOTIFICATIONS: String = "bot.info.presence.notifications"
-    public const val DND: String = "bot.info.dnd"
-    public const val QUIET_START: String = "bot.info.quiet.start"
-    public const val QUIET_END: String = "bot.info.quiet.end"
     public const val DATA_MEMORY: String = "bot.info.memory"
     public const val DATA_ROUTINES: String = "bot.info.routines"
     public const val DATA_APPROVALS: String = "bot.info.approvals"
@@ -351,10 +328,11 @@ public object BotInfoTags {
     public const val DELETE_CANCEL: String = "bot.info.delete.cancel"
     public const val ERROR: String = "bot.info.error"
     public const val HARDWARE_CARD: String = "bot.info.hardware"
-    public const val HARDWARE_RECONNECT: String = "bot.info.hardware.reconnect"
+    public const val HARDWARE_RECONNECT: String = "bot.info.device.connect"
     public const val HARDWARE_ERROR: String = "bot.info.hardware.error"
-    public const val HARDWARE_ROW: String = "bot.info.hardware.row"
-    public const val TV_ROW: String = "bot.info.tv"
+    public const val HARDWARE_ROW: String = "bot.info.device.row"
+    /** The bound TV row's long-press 遥控器. */
+    public const val TV_REMOTE: String = "bot.info.tvMotionController"
     public const val NAME_EDIT: String = "bot.info.name.edit"
     public const val DEVICE_STATUS: String = "bot.info.deviceStatus"
     public const val INLINE_APPROVALS_ALL: String = "bot.info.approvals.all"
@@ -405,9 +383,6 @@ public object BotInfoTags {
     /** Per-entry load marker: `bot.info.<section>.<state>`. */
     public fun entryState(section: String, state: String): String = "bot.info.$section.$state"
     public fun dataEntry(section: String): String = "bot.info.$section"
-
-    public fun presenceDeferred(routineID: String): String =
-        "bot.info.presence.deferred.$routineID"
 
     public fun memoryDocument(path: String): String = "bot.memory.document.$path"
     public fun routineRow(routineID: String): String = "bot.routine.row.$routineID"

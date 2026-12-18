@@ -110,7 +110,7 @@ class BotUICheckerTests(unittest.TestCase):
     def test_fixture_cases_are_accounted_for(self):
         cases = checker._fixture_cases()
         self.assertIn("question", cases)
-        self.assertIn("infoPresence", cases)
+        self.assertIn("infoApprovals", cases)
         doc = checker.load_json(ROOT / checker.BOT_REL / "golden" / "fixtures.json")
         seen = {entry["scenario"] for entry in doc["exported"]} | {
             entry["scenario"] for entry in doc["skipped"]}

@@ -61,7 +61,7 @@ struct TonoLinkPhoneControlSection: View {
                         }
                         .padding(.vertical, 2)
                     } else {
-                        Label("蓝牙未连接，请先点击上方「重新连接」", systemImage: "bolt.slash")
+                        Label("蓝牙未连接，请先点击上方「连接」", systemImage: "bolt.slash")
                             .foregroundStyle(.secondary)
                     }
                 } else {
@@ -74,7 +74,7 @@ struct TonoLinkPhoneControlSection: View {
                 Label("蓝牙已连接（正在检测 USB 操控通道…）", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             } else {
-                Label("蓝牙未连接，请先点击上方「重新连接」", systemImage: "bolt.slash")
+                Label("蓝牙未连接，请先点击上方「连接」", systemImage: "bolt.slash")
                     .foregroundStyle(.secondary)
             }
             if store.hasPasscode {

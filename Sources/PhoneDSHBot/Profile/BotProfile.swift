@@ -27,10 +27,12 @@ public struct BotProfile: Equatable, Sendable, Identifiable {
     public var fishColor: BotFishColor?
     /// `nil` means automatic (seeded from the Bot id).
     public var fishHairstyle: BotFishHairstyle?
-    /// Default name of the main Bot (小智BOT brand). Bots created before the
-    /// rename carry `legacyMainName`; the store reads that as the new default.
-    public static let defaultMainName = "小智"
+    /// Default name of the main Bot (小智 Bot brand). Bots created before the
+    /// rename carry `legacyMainName` (or an implicit `previousDefaultMainName`);
+    /// the store reads those as the new default while keeping explicit renames.
+    public static let defaultMainName = "小智 Bot"
     public static let legacyMainName = "大肥鱼"
+    public static let previousDefaultMainName = "小智"
     public var nameExplicit: Bool
     /// Milliseconds since the Unix epoch, matching dsh-bot.
     public var createdAt: Int64
@@ -855,9 +857,12 @@ public actor BotProfileStore {
     private func makeProfile(from object: [String: BotJSONValue]) -> BotProfile? {
         guard let id = string(object, "id"), !id.isEmpty else { return nil }
         let stored = string(object, "name") ?? ""
-        // The main Bot still named after the retired default reads as the
-        // new default; the next write persists it.
-        let name = (id == "main" && stored == BotProfile.legacyMainName) ? BotProfile.defaultMainName : stored
+        let nameExplicit = bool(object, "name_explicit") ?? false
+        // The main Bot still named after a retired default reads as the new
+        // default; an explicit user rename is preserved.
+        let isRetiredDefault = stored == BotProfile.legacyMainName
+            || (!nameExplicit && stored == BotProfile.previousDefaultMainName)
+        let name = (id == "main" && isRetiredDefault) ? BotProfile.defaultMainName : stored
         let createdAt = int64(object, "created_at") ?? 0
         let unread = max(0, Int(clamping: int64(object, "unread_count") ?? 0))
         return BotProfile(
@@ -865,7 +870,7 @@ public actor BotProfileStore {
             name: name,
             fishColor: BotProfileNormalizer.fishColor(string(object, "fish_color")),
             fishHairstyle: BotProfileNormalizer.fishHairstyle(string(object, "fish_hairstyle")),
-            nameExplicit: bool(object, "name_explicit") ?? false,
+            nameExplicit: nameExplicit,
             createdAt: createdAt,
             updatedAt: int64(object, "updated_at") ?? createdAt,
             description: clampedDescription(string(object, "description") ?? ""),

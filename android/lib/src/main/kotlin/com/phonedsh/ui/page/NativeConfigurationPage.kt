@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
 import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -81,6 +82,9 @@ import com.phonedsh.ui.surface.InfoCircleGlyph
 import com.phonedsh.ui.surface.PageBarCapsule
 import com.phonedsh.ui.surface.RefreshGlyph
 import com.phonedsh.ui.surface.SettingsFormRow
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsGroupCardSlice
+import com.phonedsh.ui.surface.SettingsHairline
 import com.phonedsh.ui.surface.SettingsNavBar
 import com.phonedsh.ui.surface.SettingsSubPageFrame
 import com.phonedsh.ui.surface.SettingsSectionLabel
@@ -1078,22 +1082,25 @@ public fun NativeConfigurationPage(
                 onBack = onDone,
                 backTag = UiPageTags.CONFIGURATION_ROOT + ".back",
                 trailing = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText)) {
-                        Box(
-                            modifier = Modifier.size(com.phonedsh.ui.HomeMetrics.navButton)
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { pluginInformationOpen = true }
-                                .localizedDescription(UiStrings.CONFIGURATION_PLUGIN_INFO)
-                                .testTag(UiPageTags.CONFIGURATION_PLUGIN_INFO_ACTION),
-                            contentAlignment = Alignment.Center,
-                        ) { InfoCircleGlyph(tokens.colors.textPrimary) }
-                        Box(
-                            modifier = Modifier.size(com.phonedsh.ui.HomeMetrics.navButton)
-                                .clickable(enabled = refreshAction != null, role = androidx.compose.ui.semantics.Role.Button) { refreshAction?.invoke() }
-                                .localizedDescription(UiStrings.CONFIGURATION_REFRESH)
-                                .testTag(UiPageTags.CONFIGURATION_REFRESH),
-                            contentAlignment = Alignment.Center,
-                        ) { RefreshGlyph(tokens.colors.textPrimary) }
-                    }
+                    com.phonedsh.ui.surface.SettingsNavIconPill(
+                        items = listOf(
+                            com.phonedsh.ui.surface.SettingsNavPillItem(
+                                icon = com.phonedsh.ui.icon.PdshIcon.INFO,
+                                onClick = { pluginInformationOpen = true },
+                                a11yLabel = UiStrings.CONFIGURATION_PLUGIN_INFO,
+                                tag = UiPageTags.CONFIGURATION_PLUGIN_INFO_ACTION,
+                                exposeTextSemantics = false,
+                            ),
+                            com.phonedsh.ui.surface.SettingsNavPillItem(
+                                icon = com.phonedsh.ui.icon.PdshIcon.REFRESH,
+                                onClick = { refreshAction?.invoke() },
+                                a11yLabel = UiStrings.CONFIGURATION_REFRESH,
+                                tag = UiPageTags.CONFIGURATION_REFRESH,
+                                enabled = refreshAction != null,
+                                exposeTextSemantics = false,
+                            ),
+                        ),
+                    )
                 },
             )
         }
@@ -1344,49 +1351,61 @@ private fun ConfigurationContent(
             item(key = "config.header." + group.id) {
                 SettingsSectionLabel(
                     title = group.title,
+                    indent = com.phonedsh.ui.HomeMetrics.contentInset,
                     modifier = Modifier.testTag(UiPageTags.CONFIGURATION_SECTION_PREFIX + group.id),
                 )
             }
             val visibleRows = group.rows.filter { it.kind != ConfigurationFieldKind.MODEL_SELECTION }
-            items(count = visibleRows.size, key = { index -> visibleRows[index].id }) { index ->
-                val row = visibleRows[index]
-                val fieldKey = row.namespace?.let { rowNamespace ->
-                    row.fieldId?.let { field -> "$rowNamespace/$field" }
-                }
-                val resetFailure = fieldKey?.let(writeFailures::get)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SettingsFormRow(
-                        title = row.title,
-                        value = row.value,
-                        subtitle = resetFailure ?: row.subtitle,
-                        tone = if (resetFailure != null) PageTone.DEGRADED else row.tone,
-                        enabled = row.enabled,
-                        trailing = if (row.subtitle == UiStrings.CONFIGURATION_FIELD_OVERRIDDEN) {
-                            {
-                                SessionTextAction(
-                                    label = UiStrings.CONFIGURATION_RESET,
-                                    onClick = {
-                                        onResetField?.invoke(namespace, row.id.removePrefix(group.id + "."))
-                                    },
-                                    tone = SessionActionTone.SECONDARY,
-                                    enabled = groupWritable && onResetField != null &&
-                                        !groupHasDrafts && !groupBusy,
-                                    modifier = Modifier.testTag(
-                                        UiPageTags.CONFIGURATION_ROW_RESET_PREFIX + row.id,
-                                    ),
-                                )
+            val hasModelCardRows = namespace == SUBAGENT_MODEL_NS && group.modelCatalogFailure == null
+            if (visibleRows.isNotEmpty()) {
+                item(key = "config.card." + group.id) {
+                    SettingsGroupCardSlice(first = true, last = !hasModelCardRows) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            visibleRows.forEachIndexed { index, row ->
+                                if (index > 0) {
+                                    SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                                }
+                                val fieldKey = row.namespace?.let { rowNamespace ->
+                                    row.fieldId?.let { field -> "$rowNamespace/$field" }
+                                }
+                                val resetFailure = fieldKey?.let(writeFailures::get)
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SettingsFormRow(
+                                        title = row.title,
+                                        value = row.value,
+                                        subtitle = resetFailure ?: row.subtitle,
+                                        tone = if (resetFailure != null) PageTone.DEGRADED else row.tone,
+                                        enabled = row.enabled,
+                                        trailing = if (row.subtitle == UiStrings.CONFIGURATION_FIELD_OVERRIDDEN) {
+                                            {
+                                                SessionTextAction(
+                                                    label = UiStrings.CONFIGURATION_RESET,
+                                                    onClick = {
+                                                        onResetField?.invoke(namespace, row.id.removePrefix(group.id + "."))
+                                                    },
+                                                    tone = SessionActionTone.SECONDARY,
+                                                    enabled = groupWritable && onResetField != null &&
+                                                        !groupHasDrafts && !groupBusy,
+                                                    modifier = Modifier.testTag(
+                                                        UiPageTags.CONFIGURATION_ROW_RESET_PREFIX + row.id,
+                                                    ),
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                    if (fieldKey != null && row.kind != ConfigurationFieldKind.READ_ONLY) {
+                                        ConfigurationFieldEditor(
+                                            field = row,
+                                            draft = drafts[fieldKey] ?: row.value.orEmpty(),
+                                            enabled = groupWritable && !groupBusy && row.enabled,
+                                            onDraft = { value -> onDraft(fieldKey, value) },
+                                        )
+                                    }
+                                }
                             }
-                        } else {
-                            null
-                        },
-                    )
-                    if (fieldKey != null && row.kind != ConfigurationFieldKind.READ_ONLY) {
-                        ConfigurationFieldEditor(
-                            field = row,
-                            draft = drafts[fieldKey] ?: row.value.orEmpty(),
-                            enabled = groupWritable && !groupBusy && row.enabled,
-                            onDraft = { value -> onDraft(fieldKey, value) },
-                        )
+                        }
                     }
                 }
             }
@@ -1399,21 +1418,34 @@ private fun ConfigurationContent(
                         )
                     }
                     group.modelRoutes == null -> item(key = "config.models.unknown") {
-                        SettingsFormRow(
-                            title = UiStrings.CONFIGURATION_GROUP_UNKNOWN,
-                            value = UiStrings.UNKNOWN,
-                            tone = PageTone.UNKNOWN,
-                            subtitle = UiStrings.SETTINGS_UNKNOWN_HINT,
-                        )
+                        SettingsGroupCardSlice(first = visibleRows.isEmpty(), last = true) {
+                            if (visibleRows.isNotEmpty()) {
+                                SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                            }
+                            SettingsFormRow(
+                                title = UiStrings.CONFIGURATION_GROUP_UNKNOWN,
+                                value = UiStrings.UNKNOWN,
+                                tone = PageTone.UNKNOWN,
+                                subtitle = UiStrings.SETTINGS_UNKNOWN_HINT,
+                            )
+                        }
                     }
                     group.modelRoutes.isEmpty() -> item(key = "config.models.empty") {
-                        SettingsFormRow(title = UiStrings.SUBTASK_MODELS_EMPTY, value = null)
+                        SettingsGroupCardSlice(first = visibleRows.isEmpty(), last = true) {
+                            if (visibleRows.isNotEmpty()) {
+                                SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                            }
+                            SettingsFormRow(title = UiStrings.SUBTASK_MODELS_EMPTY, value = null)
+                        }
                     }
                     else -> {
                         val selectedModelIds = decodeConfigurationModelIds(
                             groupDrafts["$namespace/$ALLOWED_MODELS_FIELD"],
                         ) ?: group.selectedModelIds.orEmpty()
-                        items(items = group.modelRoutes, key = { route -> "config.model." + route.id }) { route ->
+                        itemsIndexed(
+                            items = group.modelRoutes,
+                            key = { _, route -> "config.model." + route.id },
+                        ) { routeIndex, route ->
                             val selected = route.id in selectedModelIds
                             val enabled = groupWritable && !groupBusy && group.allowedModelsRead
                             val changeSelection: (Boolean) -> Unit = { checked ->
@@ -1427,26 +1459,34 @@ private fun ConfigurationContent(
                                     )
                                 }
                             }
-                            SettingsFormRow(
-                                title = route.modelName,
-                                value = if (selected) UiStrings.SELECTED else null,
-                                subtitle = buildString {
-                                    append(route.providerName).append(" · ")
-                                        .append(route.provider).append('/').append(route.model)
-                                    if (!route.available) append(" · ").append(UiStrings.UNAVAILABLE)
-                                },
-                                tone = if (route.available) PageTone.NORMAL else PageTone.UNKNOWN,
-                                enabled = enabled,
-                                trailing = {
-                                    androidx.compose.material3.Switch(
-                                        checked = selected,
-                                        onCheckedChange = changeSelection,
-                                        enabled = enabled,
-                                    )
-                                },
-                                onClick = { changeSelection(!selected) },
-                                modifier = Modifier.testTag(CONFIGURATION_MODEL_ROUTE_PREFIX + route.id),
-                            )
+                            SettingsGroupCardSlice(
+                                first = visibleRows.isEmpty() && routeIndex == 0,
+                                last = routeIndex == group.modelRoutes.lastIndex,
+                            ) {
+                                if (visibleRows.isNotEmpty() || routeIndex > 0) {
+                                    SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                                }
+                                SettingsFormRow(
+                                    title = route.modelName,
+                                    value = if (selected) UiStrings.SELECTED else null,
+                                    subtitle = buildString {
+                                        append(route.providerName).append(" · ")
+                                            .append(route.provider).append('/').append(route.model)
+                                        if (!route.available) append(" · ").append(UiStrings.UNAVAILABLE)
+                                    },
+                                    tone = if (route.available) PageTone.NORMAL else PageTone.UNKNOWN,
+                                    enabled = enabled,
+                                    trailing = {
+                                        androidx.compose.material3.Switch(
+                                            checked = selected,
+                                            onCheckedChange = changeSelection,
+                                            enabled = enabled,
+                                        )
+                                    },
+                                    onClick = { changeSelection(!selected) },
+                                    modifier = Modifier.testTag(CONFIGURATION_MODEL_ROUTE_PREFIX + route.id),
+                                )
+                            }
                         }
                     }
                 }
@@ -1910,7 +1950,6 @@ internal object NativeConfigurationPageTokens {
         "colors.primary",
         "colors.secondary",
         "colors.tertiary",
-        "colors.textPrimary",
         "geometry.pageOuterMarginH",
         "geometry.statusDotDiameter",
         "spacing.badgeInsetV",

@@ -137,6 +137,7 @@ import com.phonedsh.ui.ShellFilesMetrics
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.sheet.PdshSheet
 import com.phonedsh.ui.sheet.SheetBackHost
+import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsLargeTitle
 import com.phonedsh.ui.surface.SettingsNavAction
 import com.phonedsh.ui.surface.SettingsNavBar
@@ -1062,30 +1063,31 @@ public fun NativeAutomationPage(
             // `.topBarLeading` holds 刷新 and 新建, and `.confirmationAction` holds 完成,
             // which is the sheet's only close (the ✕ glyph is gone on both ends).
             leading = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalUiTokens.current.spacing.iconText),
-                ) {
+                val pillItems = buildList {
                     if (onRefresh != null) {
-                        // A glyph, not the word: 「Refresh」 + 「+」 left the title no room.
-                        com.phonedsh.ui.surface.SettingsNavIconAction(
-                            icon = com.phonedsh.ui.icon.PdshIcon.REFRESH,
-                            onClick = onRefresh,
-                            a11yLabel = UiStrings.AUTOMATION_REFRESH,
-                            tag = UiPageTags.AUTOMATION_REFRESH,
+                        add(
+                            com.phonedsh.ui.surface.SettingsNavPillItem(
+                                icon = com.phonedsh.ui.icon.PdshIcon.REFRESH,
+                                onClick = onRefresh,
+                                a11yLabel = UiStrings.AUTOMATION_REFRESH,
+                                tag = UiPageTags.AUTOMATION_REFRESH,
+                            ),
                         )
                     }
                     // L75: iOS draws 新建 as an unconditional toolbar item; a host that
                     // cannot create one leaves the verb disabled in the baseline's place
                     // instead of hiding it behind `if (cb != null)`.
-                    com.phonedsh.ui.surface.SettingsNavIconAction(
-                        icon = com.phonedsh.ui.icon.PdshIcon.PLUS,
-                        onClick = { onNewSchedule?.invoke() },
-                        a11yLabel = UiStrings.AUTOMATION_NEW_SHORT,
-                        tag = UiPageTags.AUTOMATION_NEW,
-                        enabled = onNewSchedule != null && !state.currentSessionID.isNullOrBlank(),
+                    add(
+                        com.phonedsh.ui.surface.SettingsNavPillItem(
+                            icon = com.phonedsh.ui.icon.PdshIcon.PLUS,
+                            onClick = { onNewSchedule?.invoke() },
+                            a11yLabel = UiStrings.AUTOMATION_NEW_SHORT,
+                            tag = UiPageTags.AUTOMATION_NEW,
+                            enabled = onNewSchedule != null && !state.currentSessionID.isNullOrBlank(),
+                        ),
                     )
                 }
+                com.phonedsh.ui.surface.SettingsNavIconPill(items = pillItems)
             },
             trailing = {
                 com.phonedsh.ui.surface.SettingsNavIconAction(
@@ -1219,18 +1221,10 @@ private fun AutomationFrame(
     content: @Composable () -> Unit,
 ) {
     val tokens = LocalUiTokens.current
-    // `colors.background` is tier: unmeasured, so an unspecified value leaves the
-    // platform surface in place instead of an invented sRGB fill (same rule as
-    // `SettingsSubPageFrame` / `PageFrame`).
-    val background = if (tokens.colors.background.isSpecified) {
-        Modifier.background(tokens.colors.background)
-    } else {
-        Modifier
-    }
     Column(
         modifier = (if (rootTag != null) modifier.testTag(rootTag) else modifier)
             .fillMaxSize()
-            .then(background)
+            .background(tokens.colors.page)
             // Edge-to-edge: the horizontal system bars are page-wide; the vertical
             // ones are consumed by the bar and by the content box below.
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
@@ -1320,12 +1314,22 @@ private fun AutomationCatalogContent(
         }
         state.failure?.let { failure ->
             item(key = "automation.failure") {
+                val tokens = LocalUiTokens.current
+                val type = LocalUiType.current
                 AutomationFailureSection(
                     failure = failure,
                     header = {
-                        SettingsSectionLabel(
-                            title = UiStrings.AUTOMATION_ATTENTION,
-                            tag = UiPageTags.AUTOMATION_ATTENTION,
+                        BasicText(
+                            text = pdshLocalize(UiStrings.AUTOMATION_ATTENTION),
+                            style = type.headline.copy(color = tokens.colors.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(UiPageTags.AUTOMATION_ATTENTION)
+                                .padding(
+                                    start = SettingsSectionLabelIndent,
+                                    end = tokens.geometry.pageOuterMarginH,
+                                    bottom = tokens.spacing.codeToolbar,
+                                ),
                         )
                     },
                 )
@@ -1878,19 +1882,19 @@ private fun AutomationFailureSection(
             .padding(top = tokens.spacing.codeToolbar),
     ) {
         header()
-        BasicText(
-            text = failure,
-            style = type.secondary.copy(color = tokens.colors.danger),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(tag)
-                .padding(
-                    start = SettingsSectionLabelIndent,
-                    end = SettingsSectionLabelIndent,
-                    top = tokens.geometry.pageOuterMarginH,
-                    bottom = tokens.spacing.iconText,
-                ),
-        )
+        SettingsGroupCard {
+            BasicText(
+                text = failure,
+                style = type.secondary.copy(color = tokens.colors.danger),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(tag)
+                    .padding(
+                        horizontal = tokens.geometry.pageOuterMarginH,
+                        vertical = tokens.spacing.codeToolbar,
+                    ),
+            )
+        }
     }
 }
 

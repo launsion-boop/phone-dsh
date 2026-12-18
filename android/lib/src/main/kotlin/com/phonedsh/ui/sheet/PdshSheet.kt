@@ -24,6 +24,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.SyncDialogWindowSystemBars
+import com.phonedsh.ui.theme.UiTokens
 import com.phonedsh.ui.theme.generated.TokenDetent
 import com.phonedsh.ui.theme.generated.TokenDetentSetId
 import kotlinx.coroutines.launch
@@ -128,7 +130,22 @@ public fun PdshSheet(
         onDispose { host.unregister(entry) }
     }
 
-    val containerColor = chrome.containerColor(tokens) ?: BottomSheetDefaults.ContainerColor
+    // Sheets presented from the elevated chat layer inherit `elevatedChatTokens` where
+    // `colors.page` is white; restore the grouped page canvas so inset white cards keep
+    // their visual separation inside `SheetBackground.PAGE` sheets (e.g. Bot 信息 / 记忆).
+    val sheetTokens = if (chrome.background == SheetBackground.PAGE) {
+        val base = UiTokens.resolve(tokens.dark)
+        tokens.copy(
+            colors = tokens.colors.copy(
+                page = base.colors.page,
+                background = base.colors.background,
+            ),
+        )
+    } else {
+        tokens
+    }
+
+    val containerColor = chrome.containerColor(sheetTokens) ?: BottomSheetDefaults.ContainerColor
     val contentColor = if (containerColor == Color.Transparent) {
         tokens.colors.textPrimary
     } else {
@@ -176,7 +193,9 @@ public fun PdshSheet(
         SheetBackCallback {
             if (!host.dispatch()) latestDismiss()
         }
-        content()
+        CompositionLocalProvider(LocalUiTokens provides sheetTokens) {
+            content()
+        }
     }
 }
 

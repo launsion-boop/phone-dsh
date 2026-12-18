@@ -386,14 +386,18 @@ final class BotRuntimeComposition {
                         sleep: RoutineScheduler.Sleeper? = nil) async throws -> Launch {
         let legacyName = await legacyRenamedName(domain: store)
         var roster = try await profileStore.roster()
-        if roster.bots.isEmpty {
+        let newlySeededMain = roster.bots.isEmpty
+        if newlySeededMain {
             // First launch only. An existing desktop/old roster must keep its
             // insertion order and get its pointer repaired to its first Bot;
             // never append a synthetic "main" record to it.
             _ = try await profileStore.bootstrapMainIfNeeded(legacyName: legacyName)
         }
+        let hadDeviceHubBeforeSeed = roster.bots.contains { $0.id == BotProfile.deviceHubPresetID }
         _ = try? await profileStore.bootstrapDeviceHubPresetIfNeeded()
         roster = try await profileStore.roster()
+        let newlySeededDeviceHub = !hadDeviceHubBeforeSeed
+            && roster.bots.contains { $0.id == BotProfile.deviceHubPresetID }
         let defaults = UserDefaults.standard
         let restored = BotMainPointerRouting.restoredSelection(
             selectedBotID ?? defaults.string(forKey: BotSelectionDefaults.key),
@@ -672,6 +676,16 @@ final class BotRuntimeComposition {
         let selectedUnit = try await composition.ensureUnit(
             for: rosterModel.selectedBotID ?? selectedCandidate,
             reason: "prepare")
+        // Enqueue first-install preset onboarding AFTER `ensureUnit` (which runs
+        // `runtime.grants.recover()` and writes the initial `authz.grant_snapshot`
+        // event on an empty domain store). Appending `comm.inbound` before grant
+        // recovery fails closed with `BotGrantRecoveryError.missingSnapshot`.
+        if newlySeededMain && legacyName == nil {
+            await composition.enqueueOnboarding(botID: "main")
+        }
+        if newlySeededDeviceHub {
+            await composition.enqueueOnboarding(botID: BotProfile.deviceHubPresetID)
+        }
         return Launch(composition: composition, environment: selectedUnit.environment)
     }
 
@@ -816,6 +830,15 @@ final class BotRuntimeComposition {
 
     func unit(for botID: String) -> BotRuntimeUnit? { units[botID] }
 
+    /// 勿扰 / 夜间安静 are one setting shared by every Bot (P18
+    /// `phone-dsh.bot.proactive-settings.v1`); after the 设置 page saves it,
+    /// every running Bot's scheduler re-reads it at once.
+    func applyProactiveSettingsChange() async {
+        for unit in units.values {
+            await unit.scheduler.applySettingsChange()
+        }
+    }
+
     /// Any typed/poked/tapped page wakes the sidebar's 60 s idle clock for the
     /// same Bot, so the drawer and the open page never disagree.
     func noteInteraction(for botID: String) {
@@ -916,7 +939,8 @@ final class BotRuntimeComposition {
             workspaceRoot: workspaceRoot,
             now: schedulerNow, sleep: schedulerSleep,
             feedback: feedbackCenter, provenance: provenance,
-            wakeDemandSink: wakeDemandSink)
+            wakeDemandSink: wakeDemandSink,
+            canRunOnboarding: Self.isOnboardingCredentialReady)
         units[botID] = unit
         let eraser = BotSessionEpochEraser(
             remote: unit.remote,
@@ -2392,10 +2416,39 @@ extension BotRuntimeComposition: BotTeamHost {
         }
     }
 
+    /// Onboarding turns need a usable model credential (Tono session or stored
+    /// API key). While unconfigured, the durable onboarding item stays pending
+    /// and the chat page shows the inline setup reminder bubble instead.
+    private static func isOnboardingCredentialReady() -> Bool {
+        #if canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+        return !ModelProviderReadiness.needsSetup(signedIn: TonoAccountSession.shared.hasSession)
+        #else
+        return true
+        #endif
+    }
+
+    /// Wakes pending first-run onboarding once the user signs in or saves a
+    /// model API key. Safe to call repeatedly: `WakeInbox` is idempotent.
+    func wakePendingOnboardingsIfReady(preferredBotID: String? = nil) async {
+        guard Self.isOnboardingCredentialReady() else { return }
+        var orderedIDs: [String] = []
+        if let preferredBotID { orderedIDs.append(preferredBotID) }
+        if let selected = rosterModel.selectedBotID, !orderedIDs.contains(selected) {
+            orderedIDs.append(selected)
+        }
+        for bot in rosterModel.bots where !orderedIDs.contains(bot.id) {
+            orderedIDs.append(bot.id)
+        }
+        for id in orderedIDs {
+            await wakeOnboardingIfPossible(botID: id)
+        }
+    }
+
     /// Creation should open promptly, not only when the user happens to tap
     /// the new Bot. Starting a unit is asynchronous and may need the Worker;
     /// if that fails the durable item stays pending for the first session.
     private func wakeOnboardingIfPossible(botID: String) async {
+        guard Self.isOnboardingCredentialReady() else { return }
         let inbox = units[botID]?.wakeInbox
             ?? WakeInbox(store: SQLiteWakeInboxStore(domainStore: domain, botId: botID))
         guard await BotOnboarding.hasPending(in: inbox) else { return }

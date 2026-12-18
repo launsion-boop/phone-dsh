@@ -426,13 +426,31 @@ public fun Composer(
                 } else {
                     if (stat != null) {
                         StatPill(modifier = Modifier.testTag(UiTags.COMPOSER_STAT)) {
-                            BasicText(text = stat, style = type.secondary.copy(color = tokens.colors.tertiary), maxLines = 1)
+                            BasicText(
+                                text = stat,
+                                style = type.secondary.copy(
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = tokens.colors.tertiary,
+                                ),
+                                maxLines = 1,
+                            )
                         }
                     }
                     if (contextPercent != null) {
                         StatPill {
                             ContextRing(percent = contextPercent)
-                            BasicText(text = "$contextPercent%", style = type.secondary.copy(color = tokens.colors.tertiary), maxLines = 1)
+                            BasicText(
+                                text = "$contextPercent%",
+                                style = type.secondary.copy(
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    fontFeatureSettings = "tnum",
+                                    color = tokens.colors.tertiary,
+                                ),
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -690,7 +708,7 @@ private fun StatPill(
 @Composable
 private fun ContextRing(percent: Int) {
     val tokens = LocalUiTokens.current
-    val size = 14.dp
+    val size = 12.dp
     androidx.compose.foundation.Canvas(modifier = Modifier.size(size)) {
         val stroke = (tokens.stroke.hairline * 3).toPx()
         val radius = (this.size.minDimension - stroke) / 2f
@@ -706,7 +724,10 @@ private fun ContextRing(percent: Int) {
             useCenter = false,
             topLeft = androidx.compose.ui.geometry.Offset(stroke / 2f, stroke / 2f),
             size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = stroke,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            ),
         )
     }
 }

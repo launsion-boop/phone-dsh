@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 
 /**
  * A group of related rows. [title] is a heading (`type.secondary`, `text.secondary`,
@@ -34,6 +36,7 @@ public fun PdshSection(
     modifier: Modifier = Modifier,
     title: String? = null,
     footnote: String? = null,
+    footnoteIcon: PdshIcon? = null,
     footnoteTag: String = PdshDsTags.SECTION_FOOTNOTE,
     headerAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -79,13 +82,37 @@ public fun PdshSection(
             content = content,
         )
         if (footnote != null) {
-            BasicText(
-                text = pdshLocalize(footnote),
-                style = type.secondary.copy(color = colors.textSecondary),
-                modifier = Modifier
-                    .padding(start = DsSpace.insetSectionLabel, end = DsSpace.insetPage, top = DsSpace.gapRelated)
-                    .testTag(footnoteTag),
-            )
+            if (footnoteIcon != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = DsSpace.insetSectionLabel, end = DsSpace.insetPage, top = DsSpace.gapRelated)
+                        .testTag(footnoteTag),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(DsSpace.s6),
+                ) {
+                    PdshIconView(
+                        icon = footnoteIcon,
+                        size = DsSpace.s14,
+                        tint = colors.textSecondary,
+                        contentDescription = null,
+                        modifier = Modifier.padding(top = DsSpace.s2),
+                    )
+                    BasicText(
+                        text = pdshLocalize(footnote),
+                        style = type.secondary.copy(color = colors.textSecondary),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                BasicText(
+                    text = pdshLocalize(footnote),
+                    style = type.secondary.copy(color = colors.textSecondary),
+                    modifier = Modifier
+                        .padding(start = DsSpace.insetSectionLabel, end = DsSpace.insetPage, top = DsSpace.gapRelated)
+                        .testTag(footnoteTag),
+                )
+            }
         }
     }
 }

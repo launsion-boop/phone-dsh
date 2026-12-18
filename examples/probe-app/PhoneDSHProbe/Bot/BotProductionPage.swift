@@ -720,7 +720,7 @@ struct BotProductionPage: View {
                 BotInfoPage(model: info, isMainBot: hub.selectedIsMainBot,
                             initialSection: request.section,
                             highlightRoutineID: request.routineID,
-                            onDelete: { try await hub.deleteBot(botID) },
+                            onDelete: hub.selectedIsMainBot ? nil : { try await hub.deleteBot(botID) },
                             onOpenTVMotionController: DeviceBotRegistry.shared.isAndroidTVBot(botID) ? {
                                 tvMotionEndpoint = DeviceBotRegistry.shared.androidTVEndpoint(forBot: botID)
                                 infoRequest = nil
@@ -981,7 +981,7 @@ private struct BotAppearanceSheet: View {
         Group {
             if let model {
                 BotInfoPage(model: model, isMainBot: hub.mainBotID == botID,
-                             onDelete: { try await hub.deleteBot(botID) })
+                             onDelete: hub.mainBotID == botID ? nil : { try await hub.deleteBot(botID) })
             } else if let loadError {
                 VStack(spacing: 16) {
                     BotFailureRow(message: loadError)

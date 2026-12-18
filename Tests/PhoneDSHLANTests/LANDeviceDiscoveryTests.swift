@@ -8,6 +8,7 @@
 // intact.
 
 import Foundation
+import Network
 import XCTest
 @testable import PhoneDSHLAN
 
@@ -249,5 +250,51 @@ final class LANDeviceDiscoveryResolveTests: XCTestCase {
         let discovery = LANDeviceDiscovery()
         discovery.stop()
         XCTAssertEqual(discovery.diagnosticSummary, "stopped · 原始服务 0")
+    }
+
+    @MainActor
+    func testDeprecatedBrowserDidNotSearchKeepsModernBrowserScanning() {
+        let discovery = LANDeviceDiscovery()
+        discovery.start(keepingResults: false, autoStopAfter: nil)
+        defer { discovery.stop() }
+        let legacy = discovery.activeLegacyBrowserForTest
+        XCTAssertNotNil(legacy)
+        if let legacy {
+            discovery.netServiceBrowser(legacy, didNotSearch: [
+                NetService.errorCode: NSNumber(value: -72000),
+                NetService.errorDomain: NSNumber(value: 10),
+            ])
+        }
+        // Modern NWBrowser stays alive: scanning must not abort mid-flight.
+        XCTAssertTrue(discovery.scanning)
+        XCTAssertFalse(discovery.diagnosticSummary.hasPrefix("stopped"))
+        XCTAssertNil(discovery.activeLegacyBrowserForTest)
+    }
+
+    @MainActor
+    func testSeamlessRestartKeepingResultsDoesNotFlashStopped() {
+        let discovery = LANDeviceDiscovery()
+        discovery.start(keepingResults: false, autoStopAfter: nil)
+        defer { discovery.stop() }
+        discovery.noteResolved(name: metalioName, host: metalioHost, port: metalioPort,
+                               txt: txt(["profile=pdsh-mcp-1"]))
+        XCTAssertEqual(discovery.candidates.count, 1)
+
+        discovery.start(keepingResults: true, autoStopAfter: nil)
+        XCTAssertTrue(discovery.scanning)
+        XCTAssertEqual(discovery.candidates.count, 1)
+        XCTAssertEqual(discovery.status, "正在扫描局域网设备")
+        XCTAssertFalse(discovery.diagnosticSummary.hasPrefix("stopped"))
+    }
+
+    @MainActor
+    func testPolicyDeniedStopsScanningAndPreservesPermissionMessage() {
+        let discovery = LANDeviceDiscovery()
+        discovery.start(keepingResults: false, autoStopAfter: nil)
+        defer { discovery.stop() }
+        discovery.noteBrowserWaiting(.dns(LANDeviceDiscovery.policyDeniedCode))
+        XCTAssertTrue(discovery.permissionDenied)
+        XCTAssertFalse(discovery.scanning)
+        XCTAssertTrue(discovery.status.contains("本地网络权限"))
     }
 }

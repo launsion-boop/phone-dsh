@@ -70,10 +70,12 @@ public data class BotProfile(
     public companion object {
         /** Fixed ID of the one-time pre-seeded device-steward Bot (`spec/ui/v1/pages/bot-drawer.md` §2). */
         public const val DEVICE_HUB_PRESET_ID: String = "device-hub"
-        /** Default main Bot name (小智BOT brand); mirrors `BotProfile.defaultMainName` on iOS. */
-        public const val DEFAULT_MAIN_NAME: String = "小智"
+        /** Default main Bot name (小智 Bot brand); mirrors `BotProfile.defaultMainName` on iOS. */
+        public const val DEFAULT_MAIN_NAME: String = "小智 Bot"
         /** Retired default; a main Bot still carrying it reads as [DEFAULT_MAIN_NAME]. */
         public const val LEGACY_MAIN_NAME: String = "大肥鱼"
+        /** Previous default; migrated to [DEFAULT_MAIN_NAME] only when `nameExplicit == false`. */
+        public const val PREVIOUS_DEFAULT_MAIN_NAME: String = "小智"
         public const val DEVICE_HUB_DEFAULT_NAME: String = "我的设备"
         public const val DEVICE_HUB_DESCRIPTION: String = "帮你发现、配对和管理附近的智能硬件设备。"
         public const val DEVICE_HUB_STEWARD_PERSONA: String =

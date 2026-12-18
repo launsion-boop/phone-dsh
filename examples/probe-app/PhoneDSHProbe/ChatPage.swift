@@ -557,7 +557,7 @@ struct ChatPage: View {
                 }
                 .background {
                     HomeChromeEdgeFade(edge: .top)
-                        .padding(.bottom, -24)
+                        .padding(.bottom, -28)
                         .ignoresSafeArea(edges: .top)
                 }
             }
@@ -5736,13 +5736,13 @@ struct RuntimeDetailsPage: View {
                         .listRowBackground(Color.clear)
                 }
             } footer: {
-                Text("停止后,正在跑的任务会停下来,不会再接着做。")
+                Text("停止后，正在跑的任务会停下来，不会再接着做。")
             }
         }
         .homeGroupedList()
         .navigationTitle("运行状态")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("停止本地引擎?", isPresented: $confirmingStop, titleVisibility: .visible) {
+        .confirmationDialog("停止本地引擎？", isPresented: $confirmingStop, titleVisibility: .visible) {
             Button("取消", role: .cancel) {}
             Button("停止", role: .destructive) { Task { await model.stop() } }
         } message: {

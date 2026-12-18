@@ -288,6 +288,7 @@ final class BotRuntimeUnit {
     let deviceResults: DeviceTaskResultOutbox
     private let routineActivity: BotRoutineActivityFlag
     private let nowProvider: @Sendable () -> Int64
+    private let canRunOnboarding: @Sendable () -> Bool
 
     private(set) var started = false
     /// Monotonic unit-local lifecycle fence. `beginStart` and `detach` advance
@@ -315,7 +316,8 @@ final class BotRuntimeUnit {
                  routineActivity: BotRoutineActivityFlag,
                  displayName: String,
                  botNameProvider: (@Sendable () async -> String?)?,
-                 nowProvider: @escaping @Sendable () -> Int64) {
+                 nowProvider: @escaping @Sendable () -> Int64,
+                 canRunOnboarding: @escaping @Sendable () -> Bool = { true }) {
         self.displayName = displayName
         self.botNameProvider = botNameProvider
         self.botID = botID
@@ -332,6 +334,7 @@ final class BotRuntimeUnit {
         self.deviceResults = deviceResults
         self.routineActivity = routineActivity
         self.nowProvider = nowProvider
+        self.canRunOnboarding = canRunOnboarding
         self.liveFish = BotLiveFishProjection(botID: botID)
     }
 
@@ -346,7 +349,8 @@ final class BotRuntimeUnit {
                      sleep: RoutineScheduler.Sleeper? = nil,
                      feedback: BotFeedbackCenter? = nil,
                      provenance: BotProvenanceService? = nil,
-                     wakeDemandSink: (any BotWakeDemanding)? = nil) async throws -> BotRuntimeUnit {
+                     wakeDemandSink: (any BotWakeDemanding)? = nil,
+                     canRunOnboarding: @escaping @Sendable () -> Bool = { true }) async throws -> BotRuntimeUnit {
         let memory = await runtime.memory(for: botID)
         let machine = await runtime.routineMachine
         let grants = await runtime.grants
@@ -510,7 +514,8 @@ final class BotRuntimeUnit {
             maintenance: maintenance,
             proactive: proactive, deviceResults: deviceResults,
             routineActivity: routineActivity, displayName: displayName,
-            botNameProvider: botNameProvider, nowProvider: resolvedNow)
+            botNameProvider: botNameProvider, nowProvider: resolvedNow,
+            canRunOnboarding: canRunOnboarding)
     }
 
     /// Invalidates every older, possibly suspended, start and returns the
@@ -693,7 +698,7 @@ final class BotRuntimeUnit {
         // open a turn here; ordinary agent/routine held items keep their old
         // wait-for-user behavior. If the user already opened a turn, the item
         // stays pending and folds into that turn instead.
-        if await BotOnboarding.hasPending(in: wakeInbox) {
+        if canRunOnboarding(), await BotOnboarding.hasPending(in: wakeInbox) {
             try ensureCurrentStart(lease, isOuterBindCurrent)
             try? await remote.wakeWithHeldMessages()
             try ensureCurrentStart(lease, isOuterBindCurrent)

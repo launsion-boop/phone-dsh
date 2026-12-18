@@ -19,15 +19,21 @@
 // preference, the registration and every pull; the page only reports the tap.
 package com.phonedsh.ui.page
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -38,25 +44,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.phonedsh.lib.R
+import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.i18n.PdshText
 import com.phonedsh.ui.i18n.resolve
 import com.phonedsh.ui.TonoAccountMetrics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.components.DsSize
 import com.phonedsh.ui.components.DsSpace
+import com.phonedsh.ui.components.PdshBadge
+import com.phonedsh.ui.components.PdshBadgeVariant
 import com.phonedsh.ui.components.PdshButton
 import com.phonedsh.ui.components.PdshButtonSize
-import com.phonedsh.ui.components.PdshButtonVariant
 import com.phonedsh.ui.components.PdshDialog
 import com.phonedsh.ui.components.PdshDs
-import com.phonedsh.ui.components.PdshKeyboard
+import com.phonedsh.ui.components.PdshDsTags
 import com.phonedsh.ui.components.PdshListRow
 import com.phonedsh.ui.components.PdshListRowVariant
 import com.phonedsh.ui.components.PdshSection
-import com.phonedsh.ui.components.PdshTextField
+import com.phonedsh.ui.components.PdshSegment
+import com.phonedsh.ui.components.PdshSegmentedControl
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
+import com.phonedsh.ui.surface.BACK_GLYPH
 import com.phonedsh.ui.surface.SettingsFootnoteRow
 import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsHairline
@@ -175,6 +194,10 @@ public data class TonoAccountFacts(
     public val creditsNotice: String? = null,
     /** 明细: wallet changes and daily usage (iOS `TonoActivityTimeline`). */
     public val activity: TonoActivityFacts = TonoActivityFacts(),
+    /** §12 DEBUG-only deployment switcher: true when running against dev staging. */
+    public val isDevEnvironment: Boolean = false,
+    /** §12.5: true only in DEBUG builds; Release hides the environment card completely. */
+    public val environmentSwitchAvailable: Boolean = false,
 ) {
     override fun toString(): String = "TonoAccountFacts(available=$available, signedIn=$signedIn, busy=$busy)"
 }
@@ -203,6 +226,8 @@ public fun TonoAccountPage(
     onLoadActivity: (more: Boolean) -> Unit = {},
     /** 明细 › 配置模型: open 模型服务 on this tab. */
     onConfigureModel: (ModelServiceKind) -> Unit = {},
+    /** §12 DEBUG-only environment switcher: `dev = false` production, `dev = true` dev staging. */
+    onSwitchEnvironment: (dev: Boolean) -> Unit = {},
 ) {
     fun native(chinese: String, english: String): String =
         UiStrings.settingsNativeText(languageId, chinese, english)
@@ -217,6 +242,7 @@ public fun TonoAccountPage(
     val tokens = LocalUiTokens.current
     var pending by remember { mutableStateOf<TonoPending?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var pendingEnvDev by remember { mutableStateOf<Boolean?>(null) }
     val topupState = rememberWalletTopupState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var topupOpen by remember { mutableStateOf(false) }
@@ -246,6 +272,7 @@ public fun TonoAccountPage(
         }
     }
     SettingsSubPageFrame(
+        backGlyph = BACK_GLYPH,
         title = native("账户与用量", "Account & usage"),
         onBack = onBack,
         rootTag = UiPageTags.TONO_ACCOUNT_ROOT,
@@ -278,14 +305,26 @@ public fun TonoAccountPage(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    BasicText(
-                                        text = native("Tono 账户", "Tono account"),
-                                        style = PdshDs.type.headline.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            color = tokens.colors.textPrimary,
-                                        ),
-                                        maxLines = 1,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(DsSpace.s8),
+                                    ) {
+                                        BasicText(
+                                            text = native("Tono 账户", "Tono account"),
+                                            style = PdshDs.type.headline.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                color = tokens.colors.textPrimary,
+                                            ),
+                                            maxLines = 1,
+                                        )
+                                        if (facts.isDevEnvironment) {
+                                            PdshBadge(
+                                                text = native("测试环境", "Dev"),
+                                                variant = PdshBadgeVariant.Warning,
+                                                modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_DEV_BADGE),
+                                            )
+                                        }
+                                    }
                                     BasicText(
                                         text = facts.phoneHint?.let { "+86 •••• $it" } ?: native("已登录", "Signed in"),
                                         modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_IDENTITY_PHONE),
@@ -353,8 +392,9 @@ public fun TonoAccountPage(
                     }
                 }
             } else {
-                // The action sits in the field it acts on; the code
-                // field and 登录 appear once a code was sent (iOS `challenge != nil`).
+                // iOS two-row white card style (`TonoAccountPage.swift:261-326`):
+                // borderless right-aligned phone input + hairline + inline 获取验证码 row,
+                // then 验证码 + 登录 rows once a code was sent.
                 item(key = "login.card") {
                     val statusLine = facts.status?.toText()?.resolve()?.takeIf { it.isNotEmpty() }
                     val failedLine = statusLine.takeIf { facts.failed }
@@ -362,52 +402,51 @@ public fun TonoAccountPage(
                         modifier = Modifier.padding(top = DsSpace.gapParagraph),
                         title = native("手机号登录", "Phone Sign-In"),
                         footnote = statusLine.takeIf { !facts.failed },
+                        footnoteIcon = PdshIcon.INFO,
                         footnoteTag = UiPageTags.TONO_ACCOUNT_STATUS,
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(DsSpace.insetCard),
-                            verticalArrangement = Arrangement.spacedBy(DsSpace.s12),
-                        ) {
-                            PdshTextField(
-                                text = phone,
-                                onTextChange = { phone = it },
-                                label = native("手机号", "Phone number"),
-                                placeholder = native("11 位手机号", "11-digit phone number"),
-                                keyboard = PdshKeyboard.Phone,
-                                isEnabled = facts.available,
-                                error = failedLine.takeIf { !facts.codeSent },
-                                modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_PHONE),
-                                trailingAction = {
-                                    PdshButton(
-                                        title = native("获取验证码", "Get Code"),
-                                        onClick = { pending = TonoPending.CODE; onRequestCode(phone.trim()) },
-                                        variant = PdshButtonVariant.Secondary,
-                                        size = PdshButtonSize.Inline,
-                                        isEnabled = !busy && phone.isNotBlank(),
-                                        isLoading = facts.busy && pending == TonoPending.CODE,
-                                        modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_REQUEST_CODE),
-                                    )
-                                },
+                        TonoInlineFieldRow(
+                            label = native("手机号", "Phone number"),
+                            value = phone,
+                            onValueChange = { phone = it },
+                            placeholder = native("11 位手机号", "11-digit phone number"),
+                            keyboardType = KeyboardType.Phone,
+                            enabled = facts.available,
+                            error = failedLine.takeIf { !facts.codeSent },
+                            rowTag = UiPageTags.TONO_ACCOUNT_PHONE,
+                        )
+                        SettingsHairline(Modifier.padding(start = DsSpace.s16))
+                        TonoInlineActionRow(
+                            label = native("获取验证码", "Get Code"),
+                            icon = PdshIcon.CHAT_BUBBLE,
+                            emphasized = false,
+                            enabled = !busy && phone.isNotBlank(),
+                            loading = facts.busy && pending == TonoPending.CODE,
+                            onClick = { pending = TonoPending.CODE; onRequestCode(phone.trim()) },
+                            tag = UiPageTags.TONO_ACCOUNT_REQUEST_CODE,
+                        )
+                        if (facts.codeSent) {
+                            SettingsHairline(Modifier.padding(start = DsSpace.s16))
+                            TonoInlineFieldRow(
+                                label = native("验证码", "Verification code"),
+                                value = code,
+                                onValueChange = { code = it },
+                                placeholder = native("短信验证码", "Code from SMS"),
+                                keyboardType = KeyboardType.Number,
+                                enabled = facts.available,
+                                error = failedLine,
+                                rowTag = UiPageTags.TONO_ACCOUNT_CODE,
                             )
-                            if (facts.codeSent) {
-                                PdshTextField(
-                                    text = code,
-                                    onTextChange = { code = it },
-                                    label = native("验证码", "Verification code"),
-                                    placeholder = native("短信验证码", "Code from SMS"),
-                                    keyboard = PdshKeyboard.Number,
-                                    isEnabled = facts.available,
-                                    error = failedLine,
-                                    modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_CODE),
-                                )
-                                PdshButton(
-                                    title = native("登录", "Sign In"),
-                                    onClick = { pending = TonoPending.SIGN_IN; onSignIn(code.trim()) },
-                                    isEnabled = !busy && code.isNotBlank(),
-                                    isLoading = facts.busy && pending == TonoPending.SIGN_IN,
-                                    modifier = Modifier.testTag(UiPageTags.TONO_ACCOUNT_SIGN_IN),
-                                )
-                            }
+                            SettingsHairline(Modifier.padding(start = DsSpace.s16))
+                            TonoInlineActionRow(
+                                label = native("登录", "Sign In"),
+                                icon = null,
+                                emphasized = true,
+                                enabled = !busy && code.isNotBlank(),
+                                loading = facts.busy && pending == TonoPending.SIGN_IN,
+                                onClick = { pending = TonoPending.SIGN_IN; onSignIn(code.trim()) },
+                                tag = UiPageTags.TONO_ACCOUNT_SIGN_IN,
+                            )
                         }
                     }
                 }
@@ -466,6 +505,47 @@ public fun TonoAccountPage(
                     )
                 }
             }
+            if (facts.environmentSwitchAvailable) {
+                // §12 DEBUG-only deployment switcher (hidden completely in Release builds).
+                item(key = "environment.card") {
+                    val envSegments = remember(languageId) {
+                        listOf(
+                            PdshSegment(native("生产环境", "Production")),
+                            PdshSegment(native("测试联调", "Dev staging")),
+                        )
+                    }
+                    PdshSection(
+                        modifier = Modifier
+                            .padding(top = DsSpace.gapParagraph)
+                            .testTag(UiPageTags.TONO_ACCOUNT_ENV_CARD),
+                        title = native("环境", "Environment"),
+                        footnote = if (facts.isDevEnvironment) {
+                            "联调测试环境：仅账号/钱包/内购可用，模型与语音请切回生产"
+                        } else {
+                            null
+                        },
+                        footnoteIcon = if (facts.isDevEnvironment) PdshIcon.WARNING else null,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = DsSpace.s16, vertical = DsSpace.s12)
+                                .testTag(UiPageTags.TONO_ACCOUNT_ENV_PICKER),
+                        ) {
+                            PdshSegmentedControl(
+                                segments = envSegments,
+                                selectedIndex = if (facts.isDevEnvironment) 1 else 0,
+                                onSelect = { index ->
+                                    val targetDev = index == 1
+                                    if (targetDev != facts.isDevEnvironment) {
+                                        pendingEnvDev = targetDev
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             if (facts.signedIn) {
                 item(key = "account.signOut") {
                     PdshSection(modifier = Modifier.padding(top = DsSpace.gapParagraph)) {
@@ -482,6 +562,24 @@ public fun TonoAccountPage(
             }
         }
     }
+    if (pendingEnvDev != null) {
+        val targetDev = pendingEnvDev!!
+        val targetTitle = if (targetDev) native("测试联调", "Dev staging") else native("生产环境", "Production")
+        PdshDialog(
+            title = native("切换到$targetTitle？", "Switch to $targetTitle?"),
+            message = native(
+                "切换后将使用对应环境的独立账号登录态，测试环境暂不支持模型对话与语音，是否切换？",
+                "Each environment uses its own account session. The dev environment does not support model chat or voice. Switch?",
+            ),
+            confirmLabel = native("切换环境", "Switch"),
+            onConfirm = {
+                pendingEnvDev = null
+                onSwitchEnvironment(targetDev)
+            },
+            dismissLabel = native("取消", "Cancel"),
+            onDismiss = { pendingEnvDev = null },
+        )
+    }
     if (confirmSignOut) {
         // iOS `confirmSignOut` alert: the consequence is said before the account goes.
         PdshDialog(
@@ -496,6 +594,141 @@ public fun TonoAccountPage(
             onDismiss = { confirmSignOut = false },
             isDestructive = true,
         )
+    }
+}
+
+@Composable
+private fun TonoInlineFieldRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    keyboardType: KeyboardType,
+    enabled: Boolean,
+    error: String?,
+    rowTag: String,
+) {
+    val tokens = LocalUiTokens.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(rowTag)
+            .padding(horizontal = DsSpace.s16, vertical = DsSpace.s12),
+        verticalArrangement = Arrangement.spacedBy(DsSpace.s4),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = DsSize.touchTarget - DsSpace.s16),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpace.s12),
+        ) {
+            BasicText(
+                text = label,
+                style = PdshDs.type.body.copy(
+                    color = if (enabled) tokens.colors.textPrimary else tokens.colors.tertiary,
+                ),
+            )
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = keyboardType,
+                    autoCorrectEnabled = false,
+                ),
+                textStyle = PdshDs.type.body.copy(
+                    color = if (enabled) tokens.colors.textPrimary else tokens.colors.tertiary,
+                    textAlign = TextAlign.End,
+                ),
+                cursorBrush = SolidColor(tokens.colors.textPrimary),
+                decorationBox = { inner ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        if (value.isEmpty()) {
+                            BasicText(
+                                text = placeholder,
+                                style = PdshDs.type.body.copy(
+                                    color = tokens.colors.textPlaceholder,
+                                    textAlign = TextAlign.End,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        inner()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(PdshDsTags.FIELD_INPUT),
+            )
+        }
+        if (error != null) {
+            BasicText(
+                text = error,
+                style = PdshDs.type.caption.copy(color = tokens.colors.danger),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(PdshDsTags.FIELD_ERROR),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TonoInlineActionRow(
+    label: String,
+    icon: PdshIcon?,
+    emphasized: Boolean,
+    enabled: Boolean,
+    loading: Boolean,
+    onClick: () -> Unit,
+    tag: String,
+) {
+    val tokens = LocalUiTokens.current
+    val active = enabled && !loading
+    val ink = if (active || loading) tokens.colors.textPrimary else tokens.colors.textPlaceholder
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = DsSize.touchTarget)
+            .clickable(enabled = active, role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                if (!active) disabled()
+            }
+            .testTag(tag)
+            .padding(horizontal = DsSpace.s16, vertical = DsSpace.s12),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpace.s8),
+    ) {
+        if (icon != null) {
+            PdshIconView(
+                icon = icon,
+                size = HomeMetrics.processIcon,
+                tint = ink,
+                contentDescription = null,
+            )
+        }
+        BasicText(
+            text = label,
+            style = PdshDs.type.body.copy(
+                fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
+                color = ink,
+            ),
+        )
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(DsSize.iconSmall)
+                    .testTag(PdshDsTags.BUTTON_SPINNER),
+                color = tokens.colors.textSecondary,
+                strokeWidth = PdshDs.size.hairline + PdshDs.size.hairline,
+            )
+        }
     }
 }
 

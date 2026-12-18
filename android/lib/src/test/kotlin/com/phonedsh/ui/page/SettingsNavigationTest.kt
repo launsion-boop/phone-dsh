@@ -95,14 +95,16 @@ class SettingsNavigationTest {
         assertEquals(SettingsDestination.RUNTIME_DETAILS, opened.lastOrNull())
         compose.onNodeWithTag(SettingsSubPageTags.ENGINE_RUNTIME_BACK).performClick()
 
+        // 关于 XiaoZhi Bot lands directly on AboutPage (no redundant second-hop row) with inline 开源许可.
         scrollTo(rowPrefix + "me.about")
         compose.onNodeWithTag(rowPrefix + "me.about").performClick()
-        compose.onNodeWithTag(rowPrefix + "about.detail").performClick()
-        assertEquals(SettingsDestination.ABOUT, opened.lastOrNull())
+        compose.onNodeWithTag("pdsh.about.brand-logo").assertIsDisplayed()
+        compose.onNodeWithTag(rowPrefix + "about.detail").assertDoesNotExist()
+        compose.onNodeWithTag(rowPrefix + "about.licenses").assertIsDisplayed()
 
         assertEquals(
             listOf(SettingsDestination.MODEL_PROVIDER, SettingsDestination.EGRESS, SettingsDestination.MCP,
-                SettingsDestination.SHORTCUTS, SettingsDestination.RUNTIME_DETAILS, SettingsDestination.ABOUT),
+                SettingsDestination.SHORTCUTS, SettingsDestination.RUNTIME_DETAILS),
             opened,
         )
     }

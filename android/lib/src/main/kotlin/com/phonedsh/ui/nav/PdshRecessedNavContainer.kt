@@ -669,6 +669,13 @@ public fun PdshRecessedNavContainer(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(
+                                if (!snapHidden) {
+                                    Modifier.border(0.6.dp, tokens.colors.elevatedEdge, elevatedChatShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .blockPointerWhen {
                                 !latestSnapHidden && (latestRevealedSide != PdshRevealSide.NONE || isDragging)
                             },

@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,8 +24,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.i18n.BasicText
 import com.phonedsh.ui.bot.state.BotMemoryScope
 import com.phonedsh.ui.disclosure.PdshDisclosure
@@ -47,6 +49,15 @@ import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.page.PageFrame
 import com.phonedsh.ui.page.SessionFailureLine
 import com.phonedsh.ui.page.SessionSectionLabel
+import com.phonedsh.ui.surface.BACK_GLYPH
+import com.phonedsh.ui.surface.SettingsChevron
+import com.phonedsh.ui.surface.SettingsFootnoteRow
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsHairline
+import com.phonedsh.ui.surface.SettingsNavIconAction
+import com.phonedsh.ui.surface.SettingsSectionLabel
+import com.phonedsh.ui.surface.SettingsSubPageFrame
+import com.phonedsh.ui.surface.SettingsSwitch
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.bot.state.BotInfoIntent
 import com.phonedsh.ui.bot.state.BotInfoLoadState
@@ -86,21 +97,18 @@ internal fun BotInfoMemoryPage(
         return
     }
 
-    PageFrame(
+    SettingsSubPageFrame(
+        backGlyph = BACK_GLYPH,
         title = BotInfoCopy.MEMORY_TITLE,
         onBack = onBack,
         rootTag = BOT_MEMORY_ROOT,
+        pageFill = true,
         modifier = modifier,
-        actions = {
-            BasicText(
-                text = BotInfoCopy.REFRESH,
-                style = LocalUiType.current.secondary.copy(
-                    color = tokens.colors.primaryButton,
-                ),
-                modifier = Modifier
-                    .clickable(role = Role.Button, onClick = { onIntent(BotInfoIntent.Load) })
-                    .localizedDescription(BotInfoCopy.REFRESH)
-                    .padding(horizontal = BotInfoMetrics.ENTRY_GAP),
+        trailing = {
+            SettingsNavIconAction(
+                icon = PdshIcon.REFRESH,
+                onClick = { onIntent(BotInfoIntent.Load) },
+                a11yLabel = BotInfoCopy.REFRESH,
             )
         },
     ) {
@@ -150,59 +158,62 @@ private fun BotMemoryLoaded(
 
     LazyColumn(
         Modifier.fillMaxSize().testTag(BotInfoTags.MEMORY_LIST),
+        contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(BotInfoMetrics.HEADER_GAP),
     ) {
         item(key = "maintenance") {
-            SessionSectionLabel(BotInfoCopy.MAINTENANCE_TITLE)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = tokens.geometry.pageOuterMarginH)
-                    .padding(vertical = tokens.spacing.iconText),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    text = BotInfoCopy.MAINTENANCE_SWITCH,
-                    style = type.homeBody.copy(color = tokens.colors.textPrimary),
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = snapshot?.maintenanceEnabled ?: false,
-                    onCheckedChange = { onIntent(BotInfoIntent.SetMaintenanceEnabled(it)) },
-                    modifier = Modifier.testTag(BotInfoTags.MAINTENANCE_TOGGLE),
-                )
+            SettingsSectionLabel(BotInfoCopy.MAINTENANCE_TITLE)
+            val enabled = snapshot?.maintenanceEnabled ?: false
+            SettingsGroupCard {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = enabled,
+                            role = Role.Switch,
+                            onValueChange = { onIntent(BotInfoIntent.SetMaintenanceEnabled(it)) },
+                        )
+                        .testTag(BotInfoTags.MAINTENANCE_TOGGLE)
+                        .padding(horizontal = tokens.geometry.pageOuterMarginH)
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        text = BotInfoCopy.MAINTENANCE_SWITCH,
+                        style = type.homeBody.copy(color = tokens.colors.textPrimary),
+                        modifier = Modifier.weight(1f),
+                    )
+                    SettingsSwitch(checked = enabled)
+                }
             }
             val budget = snapshot?.maintenanceDailyBudget ?: 0L
             if (budget > 0L) {
                 val used = snapshot?.maintenanceDailyTokens ?: 0L
                 val exhausted = used >= budget
-                BasicText(
-                    text = if (exhausted) {
-                        BotInfoCopy.MAINTENANCE_BUDGET_EXHAUSTED
-                    } else {
-                        BotInfoCopy.format(
-                            BotInfoCopy.MAINTENANCE_BUDGET,
-                            "ratio" to BotInfoFormat.percent(used, budget),
-                        )
-                    },
-                    style = type.caption.copy(
-                        fontSize = BotInfoMetrics.CAPTION_SIZE,
-                        color = if (exhausted) tokens.colors.danger else tokens.colors.textTertiary,
-                    ),
-                    modifier = Modifier
-                        .padding(horizontal = tokens.geometry.pageOuterMarginH)
-                        .testTag(BotInfoTags.MAINTENANCE_BUDGET),
+                val budgetText = if (exhausted) {
+                    BotInfoCopy.MAINTENANCE_BUDGET_EXHAUSTED
+                } else {
+                    BotInfoCopy.format(
+                        BotInfoCopy.MAINTENANCE_BUDGET,
+                        "ratio" to BotInfoFormat.percent(used, budget),
+                    )
+                }
+                SettingsFootnoteRow(
+                    text = budgetText,
+                    modifier = Modifier.testTag(BotInfoTags.MAINTENANCE_BUDGET),
                 )
             }
         }
 
         snapshot?.maintenance?.let { batch ->
             item(key = "batch") {
-                SessionSectionLabel(BotInfoCopy.MAINTENANCE_BATCH)
-                BotMaintenanceBatchCard(
-                    batch = batch,
-                    onRollback = { confirmRollback = true },
-                )
+                SettingsSectionLabel(BotInfoCopy.MAINTENANCE_BATCH)
+                SettingsGroupCard {
+                    BotMaintenanceBatchCard(
+                        batch = batch,
+                        onRollback = { confirmRollback = true },
+                    )
+                }
             }
         }
 
@@ -330,21 +341,25 @@ private fun BotMemorySection(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    SessionSectionLabel(title)
-    Column(Modifier.fillMaxWidth().padding(horizontal = tokens.geometry.pageOuterMarginH)) {
-        if (documents.isEmpty()) {
-            BasicText(
-                text = BotInfoCopy.MEMORY_ROOT_EMPTY,
-                style = type.secondary.copy(color = tokens.colors.textSecondary),
-                modifier = Modifier.padding(vertical = tokens.spacing.iconText),
-            )
-        } else {
-            BotMemoryTree.build(documents, root).forEach { item ->
-                BotMemoryTreeRow(
-                    item = item,
-                    onOpenDocument = onOpenDocument,
-                    onForget = onForget,
+    SettingsSectionLabel(title)
+    SettingsGroupCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = tokens.geometry.pageOuterMarginH)) {
+            if (documents.isEmpty()) {
+                BasicText(
+                    text = BotInfoCopy.MEMORY_ROOT_EMPTY,
+                    style = type.secondary.copy(color = tokens.colors.textSecondary),
+                    modifier = Modifier.padding(vertical = 14.dp),
                 )
+            } else {
+                val items = BotMemoryTree.build(documents, root)
+                items.forEachIndexed { index, item ->
+                    if (index > 0) SettingsHairline()
+                    BotMemoryTreeRow(
+                        item = item,
+                        onOpenDocument = onOpenDocument,
+                        onForget = onForget,
+                    )
+                }
             }
         }
     }
@@ -451,9 +466,11 @@ private fun BotMemoryTreeRow(
                 style = type.caption.copy(color = tokens.colors.danger),
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = { onForget(document) })
-                    .padding(horizontal = tokens.spacing.iconText)
+                    .padding(horizontal = tokens.spacing.iconText, vertical = tokens.spacing.iconText)
                     .testTag(BOT_MEMORY_FORGET_PREFIX + document.path),
             )
+            Spacer(Modifier.size(tokens.spacing.iconText))
+            SettingsChevron()
         }
     }
 }
@@ -467,27 +484,35 @@ private fun BotMemoryErasureSection(
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    SessionSectionLabel(BotInfoCopy.DANGER_SECTION)
-    Column(Modifier.fillMaxWidth().padding(horizontal = tokens.geometry.pageOuterMarginH)) {
-        if (hasBotDocuments) {
-            BasicText(
-                text = pdshLocalize(BotUiStrings.INFO_MEMORY_ERASEBOT),
-                style = type.secondary.copy(color = tokens.colors.danger),
-                modifier = Modifier
-                    .clickable(role = Role.Button, onClick = onEraseBot)
-                    .padding(vertical = tokens.spacing.iconText)
-                    .testTag(BotInfoTags.MEMORY_ERASE),
-            )
-        }
-        if (hasSharedDocuments) {
-            BasicText(
-                text = pdshLocalize(BotUiStrings.INFO_MEMORY_ERASESHARED),
-                style = type.secondary.copy(color = tokens.colors.danger),
-                modifier = Modifier
-                    .clickable(role = Role.Button, onClick = onEraseShared)
-                    .padding(vertical = tokens.spacing.iconText)
-                    .testTag(BotInfoTags.MEMORY_ERASE_SHARED),
-            )
+    if (!hasBotDocuments && !hasSharedDocuments) return
+    SettingsSectionLabel(BotInfoCopy.DANGER_SECTION)
+    SettingsGroupCard {
+        Column(Modifier.fillMaxWidth().padding(horizontal = tokens.geometry.pageOuterMarginH)) {
+            if (hasBotDocuments) {
+                BasicText(
+                    text = pdshLocalize(BotUiStrings.INFO_MEMORY_ERASEBOT),
+                    style = type.homeBody.copy(color = tokens.colors.danger),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClick = onEraseBot)
+                        .padding(vertical = 13.dp)
+                        .testTag(BotInfoTags.MEMORY_ERASE),
+                )
+            }
+            if (hasBotDocuments && hasSharedDocuments) {
+                SettingsHairline()
+            }
+            if (hasSharedDocuments) {
+                BasicText(
+                    text = pdshLocalize(BotUiStrings.INFO_MEMORY_ERASESHARED),
+                    style = type.homeBody.copy(color = tokens.colors.danger),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClick = onEraseShared)
+                        .padding(vertical = 13.dp)
+                        .testTag(BotInfoTags.MEMORY_ERASE_SHARED),
+                )
+            }
         }
     }
 }

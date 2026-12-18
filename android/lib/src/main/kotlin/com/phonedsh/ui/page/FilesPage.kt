@@ -513,7 +513,7 @@ public fun FilesPage(
                     onClick = { onImportRequest?.invoke() },
                     insetH = HomeMetrics.navButton / 4,
                     elevation = HomeMetrics.blockGap / 4,
-                    showsLabel = true,
+                    showsLabel = false,
                     glyph = {
                         PdshIconView(
                             icon = PdshIcon.DOCUMENT,
@@ -749,33 +749,33 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
 private fun NoFilesCard() {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(UiPageTags.FILES_NONE)
-            .padding(
-                horizontal = HomeMetrics.contentInset,
-                // `ios-files.png`: the search field ends at y 212.67 and the card's
-                // title ink starts at 269.33 — a 56.7 pt gap, which is the card's own
-                // 24 pt padding plus the list's 32 pt top inset. Android has no list
-                // inset here (the card is the body), so the two are summed.
-                vertical = tokens.spacing.cardInset * 2 + tokens.spacing.iconText * 4,
-            )
-            .semantics(mergeDescendants = true) {},
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+    com.phonedsh.ui.surface.SettingsGroupCard(
+        modifier = Modifier.padding(top = tokens.spacing.cardInset),
     ) {
-        BasicText(
-            text = pdshLocalize(UiStrings.FILES_NONE),
-            style = type.pageTitle.copy(color = tokens.colors.textPrimary),
-        )
-        BasicText(
-            text = pdshLocalize(UiStrings.FILES_NONE_HINT),
-            style = type.listItem.copy(
-                color = tokens.colors.textSecondary,
-                textAlign = TextAlign.Center,
-            ),
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(UiPageTags.FILES_NONE)
+                .padding(
+                    horizontal = HomeMetrics.contentInset,
+                    vertical = tokens.spacing.cardInset * 2,
+                )
+                .semantics(mergeDescendants = true) {},
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+        ) {
+            BasicText(
+                text = pdshLocalize(UiStrings.FILES_NONE),
+                style = type.pageTitle.copy(color = tokens.colors.textPrimary),
+            )
+            BasicText(
+                text = pdshLocalize(UiStrings.FILES_NONE_HINT),
+                style = type.listItem.copy(
+                    color = tokens.colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                ),
+            )
+        }
     }
 }
 

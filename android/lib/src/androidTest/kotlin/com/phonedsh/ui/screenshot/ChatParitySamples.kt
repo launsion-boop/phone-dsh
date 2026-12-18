@@ -20,6 +20,7 @@ import com.phonedsh.ui.state.ChatPhase
 import com.phonedsh.ui.state.ChatRow
 import com.phonedsh.ui.state.ChatScreenState
 import com.phonedsh.ui.state.ContextEntry
+import com.phonedsh.ui.state.ContextPressure
 import com.phonedsh.ui.state.ComposerState
 import com.phonedsh.ui.state.EffortOption
 import com.phonedsh.ui.state.GoalBarState
@@ -27,6 +28,8 @@ import com.phonedsh.ui.state.ModelMenu
 import com.phonedsh.ui.state.PendingAnswer
 import com.phonedsh.ui.state.PendingSlot
 import com.phonedsh.ui.state.RunStatus
+import com.phonedsh.ui.state.SessionStats
+import com.phonedsh.ui.state.SessionTokenUsage
 import com.phonedsh.ui.state.ToolEntry
 import com.phonedsh.ui.surface.ChatFileChange
 import com.phonedsh.ui.surface.ToolRowState
@@ -40,17 +43,17 @@ object ChatParitySamples {
     const val TITLE: String = "新会话"
 
     /** `ios-chat-default.png`: the permission card's body. */
-    const val PERMISSION_BODY: String = "要跑一条命令,可以吗?"
+    const val PERMISSION_BODY: String = "要跑一条命令，可以吗？"
 
     /** `ios-chat-permission.png`: the two cards' bodies. */
-    const val PERMISSION_WRITE_BODY: String = "要写一个文件,可以吗?"
+    const val PERMISSION_WRITE_BODY: String = "要写一个文件，可以吗？"
     const val PERMISSION_WRITE_DETAIL: String = "notes/todo.md"
     const val PERMISSION_RUN_DETAIL: String = "swift build"
 
     /** `ios-chat-assistant.png`: the user bubble and the answer's two paragraphs. */
     const val USER_HELLO: String = "hello test 123"
-    const val ASSISTANT_INTRO: String = "先看了工程的入口,.build 目录已经在忽略列表里。"
-    const val ASSISTANT_OUTRO: String = "接下来我会把这一段改动落到 ChatPage.swift,然后重新编译验证。"
+    const val ASSISTANT_INTRO: String = "先看了工程的入口，.build 目录已经在忽略列表里。"
+    const val ASSISTANT_OUTRO: String = "接下来我会把这一段改动落到 ChatPage.swift，然后重新编译验证。"
 
     /** The `swift` fence of `ios-chat-assistant.png` / `ios-code-block.png`. */
     const val CODE_LANGUAGE: String = "swift"
@@ -97,7 +100,7 @@ object ChatParitySamples {
     }
 
     /** `ios-chat-official.png`: the stats line under the composer card. */
-    const val STATS: String = "5 轮 17 步  ·  54 tok/s  ·  1.0M tok  ·  缓命中 75%"
+    const val STATS: String = "5 轮 17 步  ·  54 tok/s  ·  1.0M tok  ·  缓存命中 75%"
 
     /** `NativeShell.swift:953-1040` (`PreviewChatItems.official`): the user message. */
     const val OFFICIAL_USER: String = "请把官方 DSH 的消息结构完整适配到 iOS 原生。"
@@ -135,7 +138,7 @@ object ChatParitySamples {
         正文支持 **粗体**、*斜体*、~~删除线~~、`Package.swift` 和 [安全链接](https://github.com/deepseek-ai/deepseek-harness)。
 
         - [x] thinking 与工具调用
-        - [ ] iOS 原生 Markdown
+        - [ ] 原生 Markdown
 
         > 消息、过程和输入区使用同一套官方结构。
 
@@ -371,6 +374,27 @@ object ChatParitySamples {
         ),
         stats = STATS,
         contextPercent = 10,
+        sessionStats = SessionStats(
+            turns = 5,
+            steps = 17,
+            llmMs = 10_000.0,
+            toolMs = 2_000.0,
+            ttftMs = 5_000.0,
+            ttftSteps = 5,
+            decodeMs = 10_000.0,
+            decodeTokens = 540,
+        ),
+        tokenUsage = SessionTokenUsage(
+            uncachedInputTokens = 250_000,
+            outputTokens = 0,
+            cacheReadTokens = 750_000,
+            cacheWriteTokens = 0,
+        ),
+        contextPressure = ContextPressure(
+            pressureTokens = 10_000,
+            projectedTokens = 10_000,
+            contextWindow = 100_000,
+        ),
         composer = ComposerState(canSubmit = false),
     )
 

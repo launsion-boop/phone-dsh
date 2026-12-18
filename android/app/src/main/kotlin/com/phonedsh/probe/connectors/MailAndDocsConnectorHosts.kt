@@ -327,7 +327,7 @@ class McpOAuthCallbackActivity : android.app.Activity() {
 
 // MARK: the /mcp/native chain
 
-/** mail_* → tencent_docs__* → browser_* → android_* (each answers its own tools and passes the rest on). */
+/** phone_agent_run → mail_* → tencent_docs__* → browser_* → android_* (each answers its own tools and passes the rest on). */
 internal object NativeMcpChain {
     @Volatile private var chain: NativeMcpServing? = null
     @Volatile private var browserServer: com.phonedsh.browser.BrowserMcpServer? = null
@@ -348,11 +348,25 @@ internal object NativeMcpChain {
             browserServer = browser
             val docs = TencentDocsConnectorHost.get(app).nativeServer(browser)
             val mail = MailConnectorHost.get(app)
-            MailMcpServer(
+            val mailServer = MailMcpServer(
                 fallback = docs,
                 store = mail.store,
                 approver = mail.approver,
                 receiptDirectory = File(app.noBackupFilesDir, "mail-send-receipts").toPath(),
+            )
+            val venusStore = com.phonedsh.probe.control.VenusSettingsStore.get(app)
+            val phoneAgent = com.phonedsh.venus.PhoneAgent(
+                device = com.phonedsh.probe.control.AccessibilityPhoneControlDevice(
+                    bridge = com.phonedsh.probe.control.ServiceAccessibilityControlBridge(),
+                ),
+                client = com.phonedsh.venus.VenusClient(targetResolver = venusStore),
+                screenDecoder = com.phonedsh.probe.control.AndroidScreenGrayscaleDecoder(),
+            )
+            com.phonedsh.venus.PhoneAgentMcpServer(
+                fallback = mailServer,
+                executor = phoneAgent,
+                receiptDirectory = File(app.noBackupFilesDir, "phone-agent-receipts").toPath(),
+                isConfigured = { venusStore.isConfigured() },
             )
         }.also { chain = it }
     }

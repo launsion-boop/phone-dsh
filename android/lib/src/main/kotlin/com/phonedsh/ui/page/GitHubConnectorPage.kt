@@ -20,6 +20,7 @@ package com.phonedsh.ui.page
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,9 +49,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.surface.BACK_GLYPH
 import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsFootnoteRow
+import com.phonedsh.ui.surface.SettingsHairline
 import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.SettingsSubPageFrame
 import com.phonedsh.ui.theme.LocalUiTokens
@@ -172,18 +175,20 @@ public fun GitHubConnectorPage(
                     item(key = "account.connect") {
                         SettingsGroupCard {
                             if (!facts.configured) {
-                                    GitHubNoticeText(
-                                        native("此版本暂未启用 GitHub 连接。", "GitHub connection is unavailable in this build."),
-                                        Modifier.testTag(GitHubConnectorPageTags.UNCONFIGURED),
-                                    )
-                            }
-                                InfoRow(
-                                    title = native("连接 GitHub", "Connect GitHub"),
-                                    value = null,
-                                    enabled = facts.configured && !facts.needsDeleteRetry,
-                                    modifier = Modifier.testTag(GitHubConnectorPageTags.CONNECT),
-                                    onClick = { onAction(GitHubConnectorAction.CONNECT) },
+                                GitHubNoticeText(
+                                    native("此版本暂未启用 GitHub 连接。", "GitHub connection is unavailable in this build."),
+                                    Modifier.testTag(GitHubConnectorPageTags.UNCONFIGURED),
                                 )
+                                SettingsHairline()
+                            }
+                            InfoRow(
+                                title = native("连接 GitHub", "Connect GitHub"),
+                                value = null,
+                                enabled = facts.configured && !facts.needsDeleteRetry,
+                                leadingIcon = PdshIcon.PERSON_CIRCLE,
+                                modifier = Modifier.testTag(GitHubConnectorPageTags.CONNECT),
+                                onClick = { onAction(GitHubConnectorAction.CONNECT) },
+                            )
                         }
                     }
                     item(key = "account.footer") {
@@ -429,14 +434,18 @@ private fun androidx.compose.foundation.lazy.LazyListScope.gitHubNoticeItems(
 @Composable
 private fun GitHubNoticeText(text: String, modifier: Modifier = Modifier) {
     val tokens = LocalUiTokens.current
-    BasicText(
-        text = text,
-        style = LocalUiType.current.body.copy(color = tokens.colors.secondary),
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = tokens.geometry.pageRowMinHeight)
             .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.iconText),
-    )
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicText(
+            text = text,
+            style = LocalUiType.current.body.copy(color = tokens.colors.textSecondary),
+        )
+    }
 }
 
 /** A `ProgressView`, with its label when the baseline has one. */

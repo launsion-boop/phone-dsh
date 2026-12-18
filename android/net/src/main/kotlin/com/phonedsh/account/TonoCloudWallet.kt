@@ -151,32 +151,50 @@ class TonoCloudWalletClient(
     private val transport: TonoAccountTransport,
     private val tokens: TonoAccessTokenSource,
     private val origin: String = TonoCloudResponsePolicy.CLOUD_ORIGIN,
+    private val originProvider: () -> String = { origin },
 ) {
-    fun read(): TonoWalletReadOutcome? =
-        exchange { TonoCloudWalletProtocol.walletRequest(origin, it) }?.let { TonoCloudWalletProtocol.classifyRead(it.answer) }
+    fun read(): TonoWalletReadOutcome? {
+        val activeOrigin = originProvider()
+        return exchange(activeOrigin) { TonoCloudWalletProtocol.walletRequest(activeOrigin, it) }
+            ?.let { TonoCloudWalletProtocol.classifyRead(it.answer) }
+    }
 
-    fun claim(): TonoWalletClaimOutcome? =
-        exchange { TonoCloudWalletProtocol.claimRequest(origin, it) }?.let { TonoCloudWalletProtocol.classifyClaim(it.answer) }
+    fun claim(): TonoWalletClaimOutcome? {
+        val activeOrigin = originProvider()
+        return exchange(activeOrigin) { TonoCloudWalletProtocol.claimRequest(activeOrigin, it) }
+            ?.let { TonoCloudWalletProtocol.classifyClaim(it.answer) }
+    }
 
     /** `GET /v1/usage/summary` for [window]. */
-    fun usage(window: TonoUsageWindowOutcome.Window): TonoUsageOutcome? =
-        exchange { TonoUsageProtocol.request(origin, window, it) }?.let { TonoUsageProtocol.classify(it.answer) }
+    fun usage(window: TonoUsageWindowOutcome.Window): TonoUsageOutcome? {
+        val activeOrigin = originProvider()
+        return exchange(activeOrigin) { TonoUsageProtocol.request(activeOrigin, window, it) }
+            ?.let { TonoUsageProtocol.classify(it.answer) }
+    }
 
     /** `GET /v1/wallet/ledger`, newest first; pass the last page's cursor for older changes. */
-    fun ledger(cursor: String? = null): TonoLedgerOutcome? =
-        exchange { TonoLedgerProtocol.request(origin, it, cursor) }?.let { TonoLedgerProtocol.classify(it.answer) }
+    fun ledger(cursor: String? = null): TonoLedgerOutcome? {
+        val activeOrigin = originProvider()
+        return exchange(activeOrigin) { TonoLedgerProtocol.request(activeOrigin, it, cursor) }
+            ?.let { TonoLedgerProtocol.classify(it.answer) }
+    }
 
     private class Exchanged(val answer: TonoAccountAnswer?)
 
-    private fun exchange(make: (String) -> TonoAccountRequest): Exchanged? {
+    private fun exchange(activeOrigin: String, make: (String) -> TonoAccountRequest): Exchanged? {
         val token = try {
             tokens.accessToken() ?: return null
         } catch (_: TonoAccountException) {
             return Exchanged(null)
         }
+        val policy = if (activeOrigin == TonoCloudResponsePolicy.CLOUD_ORIGIN) {
+            TonoCloudResponsePolicy.PRODUCTION
+        } else {
+            TonoCloudResponsePolicy(listOf(activeOrigin))
+        }
         val first = runCatching { transport.send(make(token)) }.getOrNull()
         if (first == null || first.status != 401 ||
-            TonoCloudResponsePolicy.PRODUCTION.decide(origin, 401, first.headers, first.body) !=
+            policy.decide(activeOrigin, 401, first.headers, first.body) !=
             TonoCloudResponsePolicy.Decision.RefreshRetry
         ) {
             return Exchanged(first)

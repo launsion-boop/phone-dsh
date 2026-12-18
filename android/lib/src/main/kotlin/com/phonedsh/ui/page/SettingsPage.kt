@@ -539,6 +539,8 @@ public data class SettingsScreenState(
     public val archivedSessionCount: Int? = null,
     public val phonePermissionSummary: PdshText? = null,
     public val versionName: String? = null,
+    public val rawVersionName: String? = null,
+    public val buildNumber: String? = null,
     public val preferences: SettingsPreferences = SettingsPreferences(),
     public val defaultPermissionTier: PermissionTier? = null,
     public val defaultPermissionAvailableTiers: Set<PermissionTier>? = null,
@@ -911,6 +913,8 @@ public data class SettingsScreenState(
                 archivedSessionCount = facts.archivedSessionCount,
                 phonePermissionSummary = facts.phonePermissionSummary,
                 versionName = facts.versionName,
+                rawVersionName = facts.rawVersionName,
+                buildNumber = facts.buildNumber,
                 preferences = preferences,
                 defaultPermissionTier = facts.defaultPermissionTier,
                 defaultPermissionAvailableTiers = facts.defaultPermissionAvailableTiers,
@@ -1244,6 +1248,10 @@ public fun SettingsPage(
     onSelectWorkspaceMode: ((com.phonedsh.ui.nav.HomeTab) -> Unit)? = null,
     /** When `true`, renders the recessed left-aligned title (`我的` / `Me`) with no `<` back button (BUG-AND-736). */
     recessed: Boolean = false,
+    /** The shared 勿扰 / 夜间安静 values (P18 `ProactiveSettings`); `null` omits the group. */
+    quietSettings: QuietSettingsState? = null,
+    /** Persists a 勿扰 group change and tells every running Bot scheduler. */
+    onQuietSettingsChange: ((QuietSettingsState) -> Unit)? = null,
 ) {
     // The old tab enum is retained as the deep-link vocabulary used by the host.
     // A non-General incoming tab is still rendered as the requested pushed page.
@@ -1328,10 +1336,10 @@ public fun SettingsPage(
                 // `navigationTitle(title)`: 我的 for the tab, 设置 for the sheet and the
                 // pushed page (`SettingsPage.swift:124-129`).
                 title = if (page != SettingsIndexPage.ROOT) page.title(languageId)
-                else if (mode == SettingsPageMode.TAB) {
-                    com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_tab_me)
-                } else {
-                    com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_title)
+                else when (mode) {
+                    SettingsPageMode.TAB -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_tab_me)
+                    SettingsPageMode.MORE -> UiStrings.settingsNativeText(languageId, "更多设置", "More settings")
+                    SettingsPageMode.SHEET -> com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_settings_title)
                 },
                 // The pushed 设置 page (`.more`) and drawer-pushed 我的 page (`showTabBack`)
                 // carry a back button; standalone tab/sheet roots have none.
@@ -1398,6 +1406,8 @@ public fun SettingsPage(
                     onOpenBuiltInBrowser = onOpenBuiltInBrowser,
                     builtInBrowserSummary = builtInBrowserSummary,
                     hasBottomWorkspaceBar = showWorkspaceBar,
+                    quietSettings = quietSettings,
+                    onQuietSettingsChange = onQuietSettingsChange,
                     onNavigate = { destination ->
                         when (destination) {
                             SettingsDestination.PERMISSION_DEFAULTS -> if (recessed) {
@@ -1572,6 +1582,8 @@ private fun SettingsIndexList(
     onOpenBuiltInBrowser: (() -> Unit)?,
     builtInBrowserSummary: String?,
     hasBottomWorkspaceBar: Boolean,
+    quietSettings: QuietSettingsState?,
+    onQuietSettingsChange: ((QuietSettingsState) -> Unit)?,
     onNavigate: (SettingsDestination) -> Unit,
     onSelectPreference: ((SettingsPreferenceChoice) -> Unit)?,
     onOpenAgentPresets: (() -> Unit)?,
@@ -1680,7 +1692,7 @@ private fun SettingsIndexList(
     val coreMeetingRecording = SettingsIndexEntry(
             id = "me.meetingRecording",
             title = native("会议录音与纪要", "Meeting recording"),
-            icon = com.phonedsh.ui.icon.PdshIcon.WAVEFORM,
+            icon = com.phonedsh.ui.icon.PdshIcon.AUDIO_WAVEFORM,
             value = meetingRecordingSummary,
             enabled = onOpenMeetingRecording != null,
             callback = onOpenMeetingRecording,
@@ -1696,9 +1708,22 @@ private fun SettingsIndexList(
     val coreMoreSettings = SettingsIndexEntry(
             id = "me.moreSettings",
             title = native("更多设置", "More settings"),
-            icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
+            icon = com.phonedsh.ui.icon.PdshIcon.MORE,
             callback = { onNavigate(SettingsDestination.MORE_SETTINGS) },
         )
+    var editingQuietHours by remember { mutableStateOf(false) }
+    if (editingQuietHours && quietSettings != null) {
+        QuietHoursSheet(
+            start = quietSettings.quietStart,
+            end = quietSettings.quietEnd,
+            native = ::native,
+            onDismiss = { editingQuietHours = false },
+            onDone = { start, end ->
+                editingQuietHours = false
+                onQuietSettingsChange?.invoke(quietSettings.copy(quietStart = start, quietEnd = end))
+            },
+        )
+    }
     val sections = listOf(
         // Conditional restart engine alert: shown only when the engine needs a reset.
         SettingsIndexSection("me.restart", "", if (state.engineLifecycle?.needsReset == true) listOf(
@@ -1748,32 +1773,46 @@ private fun SettingsIndexList(
             corePluginsTools,
             coreBuiltInBrowser.copy(modes = SHEET_ONLY),
         ), modes = MORE_AND_SHEET),
-        // Group 2: Common. 设备 opens the one Discover 设备 hub (no second device page).
-        SettingsIndexSection("me.common", native("常用", "Common"), listOf(
-            coreDevices.copy(modes = SHEET_ONLY),
-            coreMeetingRecording.copy(modes = SHEET_ONLY),
-            coreSchedules.copy(modes = SHEET_ONLY),
-            corePhonePermissions.copy(modes = SHEET_ONLY),
-            coreGeneralDisplay,
-            SettingsIndexEntry(
-                id = "me.archivedSessions",
-                title = native("已归档会话", "Archived sessions"),
-                icon = com.phonedsh.ui.icon.PdshIcon.ARCHIVE,
-                value = archivedValue,
-                enabled = onOpenArchivedSessions != null,
-                callback = onOpenArchivedSessions,
+        // Group 2: Common (top untitled card in MORE mode matching iOS `MoreSettingsHubPage`).
+        SettingsIndexSection(
+            "me.common",
+            if (mode == SettingsPageMode.MORE) "" else native("常用", "Common"),
+            listOf(
+                coreDevices.copy(modes = SHEET_ONLY),
+                coreMeetingRecording.copy(modes = SHEET_ONLY),
+                coreSchedules.copy(modes = SHEET_ONLY),
+                corePhonePermissions.copy(modes = SHEET_ONLY),
+                coreGeneralDisplay,
+                SettingsIndexEntry(
+                    id = "me.archivedSessions",
+                    title = native("已归档会话", "Archived sessions"),
+                    icon = com.phonedsh.ui.icon.PdshIcon.ARCHIVE,
+                    value = archivedValue,
+                    enabled = onOpenArchivedSessions != null,
+                    callback = onOpenArchivedSessions,
+                ),
             ),
-        ), modes = MORE_AND_SHEET),
-        // Group 3: More & about (the 我的 tab only opens the Level-2 更多设置 page).
-        SettingsIndexSection("me.moreAbout", native("更多与关于", "More & about"), listOf(
+            modes = MORE_AND_SHEET,
+        ),
+        // 勿扰 (P09 `bot-info.md` 打扰设置): global for every Bot, right below 通用与显示 in 更多设置.
+        SettingsIndexSection("me.quiet", "", if (quietSettings != null) listOf(
             SettingsIndexEntry(
-                id = "me.about",
-                title = native("关于 XiaoZhi Bot", "About XiaoZhi Bot"),
-                icon = com.phonedsh.ui.icon.PdshIcon.INFO,
-                value = compactVersionValue,
-                callback = { onNavigate(SettingsDestination.ABOUT_HUB) },
+                id = QuietSettingsTags.DND,
+                title = native("勿扰", "Do Not Disturb"),
+                icon = com.phonedsh.ui.icon.PdshIcon.MOON,
+                toggleChecked = quietSettings.dnd,
+                enabled = onQuietSettingsChange != null,
+                onToggle = { on -> onQuietSettingsChange?.invoke(quietSettings.copy(dnd = on)) },
             ),
-        ), modes = MORE_AND_SHEET),
+            SettingsIndexEntry(
+                id = QuietSettingsTags.QUIET,
+                title = native("夜间安静", "Quiet hours"),
+                icon = com.phonedsh.ui.icon.PdshIcon.CLOCK,
+                value = "${quietSettings.quietStart} – ${quietSettings.quietEnd}",
+                enabled = onQuietSettingsChange != null,
+                callback = { editingQuietHours = true },
+            ),
+        ) else emptyList(), modes = MORE_AND_SHEET),
         // Level-2 更多设置: Data & permissions.
         SettingsIndexSection("me.dataPermissions", native("数据与权限", "Data & permissions"), listOf(
             coreFolders.copy(modes = SHEET_ONLY),
@@ -1791,12 +1830,12 @@ private fun SettingsIndexList(
                 callback = { onNavigate(SettingsDestination.EGRESS) },
             ),
         ), modes = MORE_AND_SHEET),
-        // Level-2 更多设置: Development & engine.
+        // Level-2 更多设置: Development & engine (includes 关于 XiaoZhi Bot in MORE mode matching iOS).
         SettingsIndexSection("me.devEngine", native("开发与引擎", "Development & engine"), listOfNotNull(
             SettingsIndexEntry(
                 id = "me.remoteConnections",
                 title = native("远程与扩展连接", "Remote & extended"),
-                icon = com.phonedsh.ui.icon.PdshIcon.SERVER_RACK,
+                icon = com.phonedsh.ui.icon.PdshIcon.NETWORK,
                 callback = { onNavigate(SettingsDestination.REMOTE_CONNECTIONS) },
             ),
             SettingsIndexEntry(
@@ -1814,22 +1853,37 @@ private fun SettingsIndexList(
                     callback = replay,
                 )
             },
+            if (mode == SettingsPageMode.MORE) {
+                SettingsIndexEntry(
+                    id = "me.about",
+                    title = native("关于 XiaoZhi Bot", "About XiaoZhi Bot"),
+                    icon = com.phonedsh.ui.icon.PdshIcon.INFO,
+                    value = compactVersionValue,
+                    callback = { onNavigate(SettingsDestination.ABOUT_HUB) },
+                )
+            } else null,
         ), modes = MORE_AND_SHEET),
-        // Group 6: Developer firmware & board tools (DEBUG).
+        // Group 3: More & about (kept as dedicated section in SHEET mode).
+        SettingsIndexSection("me.moreAbout", native("更多与关于", "More & about"), listOf(
+            SettingsIndexEntry(
+                id = "me.about",
+                title = native("关于 XiaoZhi Bot", "About XiaoZhi Bot"),
+                icon = com.phonedsh.ui.icon.PdshIcon.INFO,
+                value = compactVersionValue,
+                callback = { onNavigate(SettingsDestination.ABOUT_HUB) },
+            ),
+        ), modes = SHEET_ONLY),
+        // Group 6: Developer firmware & board tools (DEBUG, in 更多设置 / sheet only matching iOS).
         SettingsIndexSection("me.developerFirmware", native("开发者（仅 DEBUG）", "Developer (DEBUG)"), listOf(
             SettingsIndexEntry(
                 id = "me.developerFirmware",
                 title = native("板子与固件工具", "Board and firmware tools"),
                 icon = com.phonedsh.ui.icon.PdshIcon.TERMINAL,
                 callback = {
-                    if (mode == SettingsPageMode.TAB) {
-                        onNavigate(SettingsDestination.DEV_TOOLS)
-                    } else {
-                        onOpenLocalPage(SettingsIndexPage.DEVELOPER_FIRMWARE)
-                    }
+                    onOpenLocalPage(SettingsIndexPage.DEVELOPER_FIRMWARE)
                 },
             ),
-        )),
+        ), modes = MORE_AND_SHEET),
     ).visibleIn(mode)
     val tokens = LocalUiTokens.current
     val isTabMode = mode == SettingsPageMode.TAB
@@ -1860,8 +1914,6 @@ private fun SettingsIndexList(
                     },
                     languageId = languageId,
                     modifier = Modifier.padding(
-                        start = tokens.geometry.pageOuterMarginH,
-                        end = tokens.geometry.pageOuterMarginH,
                         top = com.phonedsh.ui.HomeMetrics.navTop,
                     ),
                 )
@@ -1923,6 +1975,7 @@ internal fun androidSettingsSection(
     onNavigate: (SettingsDestination) -> Unit,
     onToggleBackgroundKeepAlive: (Boolean) -> Unit,
     isEnglish: Boolean = false,
+    includeDebugEntries: Boolean = true,
 ): SettingsIndexSection {
     val background = state.row(SettingsScreenState.BACKGROUND_ROW_ID)
     val notifications = state.row(SettingsScreenState.NOTIFICATIONS_ROW_ID)
@@ -1951,12 +2004,14 @@ internal fun androidSettingsSection(
                 icon = com.phonedsh.ui.icon.PdshIcon.DOCUMENT,
                 callback = { onNavigate(SettingsDestination.EXPORT_DIAGNOSTICS) },
             ))
-            add(SettingsIndexEntry(
-                id = "platform.developerTools",
-                title = if (isEnglish) "Developer tools" else "开发者工具",
-                icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
-                callback = { onNavigate(SettingsDestination.DEV_TOOLS) },
-            ))
+            if (includeDebugEntries) {
+                add(SettingsIndexEntry(
+                    id = "platform.developerTools",
+                    title = if (isEnglish) "Developer tools" else "开发者工具",
+                    icon = com.phonedsh.ui.icon.PdshIcon.GEAR,
+                    callback = { onNavigate(SettingsDestination.DEV_TOOLS) },
+                ))
+            }
             notifications?.let { row ->
                 add(platformFactEntry("platform.notifications", row.copy(title = loc(row.title), value = row.value?.let(::loc)), com.phonedsh.ui.icon.PdshIcon.BELL))
             }

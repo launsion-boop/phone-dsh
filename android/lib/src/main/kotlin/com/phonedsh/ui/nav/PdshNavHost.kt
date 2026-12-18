@@ -594,10 +594,14 @@ public fun PdshNavHost(
      */
     botRoster: List<BotRosterEntry> = emptyList(),
     /** The Bot info page's load result (K5b); the default is its empty state. */
-    readBotPresence: (suspend (String) -> com.phonedsh.ui.bot.state.RoutinePresence?)? = null,
     botInfoState: BotInfoModelState = BotInfoModelState(),
     /** The Bot info page's profile description; empty renders the default line. */
     botDescription: String = "",
+    /** App 设置's 勿扰 group (P09 `bot-info.md`); `null` omits it. */
+    quietSettings: com.phonedsh.ui.page.QuietSettingsState? = null,
+    onQuietSettingsChange: ((com.phonedsh.ui.page.QuietSettingsState) -> Unit)? = null,
+    /** True when the Bot chat has neither Tono sign-in nor a stored model API key (P09 `bot-chat.md`). */
+    botNeedsModelSetup: Boolean = false,
     /** One drawer intent other than close/appearance. */
     onBotDrawerIntent: (BotDrawerIntent) -> Unit = {},
     /** One info-page write. */
@@ -704,6 +708,14 @@ public fun PdshNavHost(
             running = snapshot.runningTurnID
         }
     }
+    var discoverTab by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(com.phonedsh.ui.page.DiscoverTab.DEVICES)
+    }
+    LaunchedEffect(nav.stack) {
+        if (PdshRoute.Discover !in nav.stack) {
+            discoverTab = com.phonedsh.ui.page.DiscoverTab.DEVICES
+        }
+    }
     if (route == PdshRoute.Home) {
         CompositionLocalProvider(LocalSheetBackHost provides sheetBackHost) {
             home()
@@ -713,14 +725,26 @@ public fun PdshNavHost(
     // The pairing page's copy action uses Compose's Android clipboard seam, the
     // same one the chat/row copy controls use; no host callback or extra state.
     val clipboard = LocalClipboardManager.current
-    val modelFromMe = route == PdshRoute.ModelProvider && (nav.selectedTab == HomeTab.ME || nav.contains(PdshRoute.MeTab) || meRevealed)
+    val pushedFromSettings = nav.contains(PdshRoute.Settings) ||
+        nav.contains(PdshRoute.SettingsMore) ||
+        nav.contains(PdshRoute.MeTab) ||
+        meRevealed
+    val pushedFromDiscover = nav.contains(PdshRoute.Discover) ||
+        nav.contains(PdshRoute.ConnectedComputer)
+    val pushedAsFullPage = when (route) {
+        PdshRoute.ModelProvider -> nav.selectedTab == HomeTab.ME || pushedFromSettings
+        PdshRoute.Runtime -> pushedFromSettings
+        PdshRoute.Configuration -> pushedFromSettings || pushedFromDiscover
+        PdshRoute.PcPairing -> pushedFromDiscover
+        else -> false
+    }
     val transitionTarget = RouteTransitionTarget(
         route = route,
         selectedTab = nav.selectedTab,
         stackDepth = nav.stack.size,
         isBotChat = botModel != null && nav.selectedTab == HomeTab.BOT && route == PdshRoute.Chat,
-        presentation = if (modelFromMe) PdshPresentation.PUSH else route.presentation,
-        sheetPageId = if (modelFromMe) null else sheetPageIdOf(route),
+        presentation = if (pushedAsFullPage) PdshPresentation.PUSH else route.presentation,
+        sheetPageId = if (pushedAsFullPage) null else sheetPageIdOf(route),
         meRevealed = meRevealed,
     )
     AnimatedContent(
@@ -829,7 +853,6 @@ public fun PdshNavHost(
                     active = nav.selectedTab == HomeTab.BOT && botDriver != null,
                     botRoster = botRoster,
                     botContext = botContext,
-                    readBotPresence = readBotPresence,
                     botInfoState = botInfoState,
                     botAppearance = botAppearance,
                     botIsMainBot = botIsMainBot,
@@ -890,9 +913,8 @@ public fun PdshNavHost(
                         onDismissModelProviderPrompt = model::dismissModelProviderPrompt,
                         onOpenSettings = { onNavigate(PdshRoute.MeTab) },
                         onQuickPrompt = { prompt -> model.send(prompt) },
-                        showDeviceWelcomeCard = true,
-                        isDeviceBot = discoverBoundUnits.any { it.botId == snapshot.context.botID },
-                        boundDeviceCount = discoverBoundUnits.size,
+                        needsModelSetup = botNeedsModelSetup,
+                        onOpenSignIn = { onNavigate(PdshRoute.TonoAccount) },
                     )
                 }
             }
@@ -957,6 +979,8 @@ public fun PdshNavHost(
                 onSelectFontFamily = onSelectFontFamily,
                 onToggleDeveloperTools = onToggleDeveloperTools,
                 backLevel = backLevel,
+                quietSettings = quietSettings,
+                onQuietSettingsChange = onQuietSettingsChange,
                 onPhonePermissionRequest = onPhonePermissionRequest,
                 onPhonePermissionSettings = onPhonePermissionSettings,
                 onPhonePermissionToggle = onPhonePermissionToggle,
@@ -976,6 +1000,8 @@ public fun PdshNavHost(
                 onSelectWorkspaceMode = onSelectWorkspaceMode,
             )
             PdshRoute.Discover -> com.phonedsh.ui.page.ConnectorsPage(
+                selectedTab = discoverTab,
+                onSelectTab = { discoverTab = it },
                 onOpen = { connector ->
                     when (connector) {
                         com.phonedsh.ui.page.DiscoverConnector.DEVICES -> onNavigate(PdshRoute.Bluetooth)
@@ -1036,6 +1062,15 @@ public fun PdshNavHost(
                     onCheck = { onHostAction(PdshHostAction.AndroidAdbCheck(it)) },
                     onCancel = { onHostAction(PdshHostAction.AndroidAdbCancel) },
                 ),
+                bluetoothActions = com.phonedsh.ui.page.BluetoothInlineActions(
+                    facts = facts.bluetooth,
+                    onVisible = { visible -> onHostAction(PdshHostAction.BluetoothPageVisible(visible)) },
+                    onScan = { start -> onHostAction(PdshHostAction.BluetoothScan(start)) },
+                    onConnect = { id -> onHostAction(PdshHostAction.BluetoothConnect(id)) },
+                    onDisconnect = { id -> onHostAction(PdshHostAction.BluetoothDisconnect(id)) },
+                    onOpenSettings = { onHostAction(PdshHostAction.OpenBluetoothSettings) },
+                ),
+                onOpenComputerPairing = { onNavigate(PdshRoute.PcPairing) },
                 onOpenTvMotionController = onOpenTvMotionController,
                 nearbyCandidates = discoverNearbyCandidates,
                 nearbyScanning = discoverNearbyScanning,
@@ -1135,6 +1170,7 @@ public fun PdshNavHost(
                 languageId = facts.settings.preferences.language?.id,
                 onLoadActivity = { onHostAction(PdshHostAction.TonoAccountLoadActivity(it)) },
                 onConfigureModel = { onHostAction(PdshHostAction.OpenModelService(it)) },
+                onSwitchEnvironment = { onHostAction(PdshHostAction.TonoAccountSwitchEnvironment(it)) },
             )
             // The card's 充值 opens the one account page, scrolled to the packages.
             PdshRoute.WalletTopup -> com.phonedsh.ui.page.TonoAccountPage(
@@ -1148,6 +1184,7 @@ public fun PdshNavHost(
                 languageId = facts.settings.preferences.language?.id,
                 onLoadActivity = { onHostAction(PdshHostAction.TonoAccountLoadActivity(it)) },
                 onConfigureModel = { onHostAction(PdshHostAction.OpenModelService(it)) },
+                onSwitchEnvironment = { onHostAction(PdshHostAction.TonoAccountSwitchEnvironment(it)) },
                 focusTopup = true,
             )
             is PdshRoute.McpEditor -> McpEditorRoute(route, facts, onBack, onHostAction)
@@ -2274,6 +2311,9 @@ public fun PdshRecessedMePanel(
     meetingRecordingSummary: String? = null,
     onOpenBuiltInBrowser: (() -> Unit)? = null,
     builtInBrowserSummary: String? = null,
+    /** App 设置's 勿扰 group (P09 `bot-info.md`); `null` omits it. */
+    quietSettings: com.phonedsh.ui.page.QuietSettingsState? = null,
+    onQuietSettingsChange: ((com.phonedsh.ui.page.QuietSettingsState) -> Unit)? = null,
 ) {
     val settings = facts.settings
     SettingsPage(
@@ -2281,6 +2321,8 @@ public fun PdshRecessedMePanel(
             .copy(scheduleCount = facts.automation.snapshot?.schedules?.size, tonoAccount = facts.tonoAccount),
         mode = SettingsPageMode.TAB,
         recessed = true,
+        quietSettings = quietSettings,
+        onQuietSettingsChange = onQuietSettingsChange,
         showTabBack = false,
         licenseEntries = facts.licenses?.map { license ->
             com.phonedsh.ui.page.AndroidLicenseNotice(
@@ -2426,23 +2468,13 @@ public fun PdshMeLocalOverlayScreen(
             )
         }
         PdshMeLocalOverlay.ABOUT_HUB -> {
-            var showAboutDetail by remember { mutableStateOf(false) }
-            RouteBackLevel(backLevel, showAboutDetail) { showAboutDetail = false }
-            if (showAboutDetail) {
-                AboutSurface(
-                    facts = facts,
-                    onBack = { showAboutDetail = false },
-                    backLevel = backLevel,
-                )
-            } else {
-                com.phonedsh.ui.page.AboutHubSettingsPage(
-                    state = settingsState,
-                    onOpenAboutDetail = { showAboutDetail = true },
-                    licenseEntries = licenseEntries,
-                    backLevel = backLevel,
-                    onBack = onBack,
-                )
-            }
+            com.phonedsh.ui.page.AboutHubSettingsPage(
+                state = settingsState,
+                onOpenAboutDetail = {},
+                licenseEntries = licenseEntries,
+                backLevel = backLevel,
+                onBack = onBack,
+            )
         }
         PdshMeLocalOverlay.PERMISSION_DEFAULTS -> {
             PermissionDefaultsPage(
@@ -2478,6 +2510,9 @@ private fun SettingsRoute(
     onSelectFontFamily: ((rowId: String, family: String) -> Unit)?,
     onToggleDeveloperTools: (Boolean) -> Unit,
     backLevel: PdshBackLevel?,
+    /** App 设置's 勿扰 group (P09 `bot-info.md`); `null` omits it. */
+    quietSettings: com.phonedsh.ui.page.QuietSettingsState? = null,
+    onQuietSettingsChange: ((com.phonedsh.ui.page.QuietSettingsState) -> Unit)? = null,
     // 手机权限 is a *tab* of this sheet as well as a route (§1 names both entry
     // points), so the two hosted gestures reach it here too — a tab whose 请求 did
     // nothing would be the same fake control the pushed page no longer has.
@@ -2610,6 +2645,8 @@ private fun SettingsRoute(
                 .copy(scheduleCount = facts.automation.snapshot?.schedules?.size, tonoAccount = facts.tonoAccount),
             mode = mode,
             backLevel = backLevel,
+            quietSettings = quietSettings,
+            onQuietSettingsChange = onQuietSettingsChange,
             licenseEntries = facts.licenses?.map { license ->
                 com.phonedsh.ui.page.AndroidLicenseNotice(
                     name = license.name ?: license.id,

@@ -248,9 +248,10 @@ class DiscoverDeviceFlowTest {
         assertEquals(DiscoverConnectionPhase.UNPAIRED, discoverConnectionPhase(DiscoverDevice.COMPUTER, unpaired))
         assertEquals(DiscoverConnectionPhase.CONNECTED, discoverConnectionPhase(DiscoverDevice.COMPUTER, online))
         assertEquals(DiscoverConnectionPhase.PAIRED_OFFLINE, discoverConnectionPhase(DiscoverDevice.COMPUTER, offline))
-        assertEquals("前往电脑配对与管理", discoverPrimaryLabel(DiscoverDevice.COMPUTER, DiscoverConnectionPhase.UNPAIRED, "zh"))
+        assertEquals("扫码配对新电脑", discoverPrimaryLabel(DiscoverDevice.COMPUTER, DiscoverConnectionPhase.UNPAIRED, "zh"))
         assertEquals("管理已连接的电脑", discoverPrimaryLabel(DiscoverDevice.COMPUTER, DiscoverConnectionPhase.CONNECTED, "zh"))
         assertEquals("重新连接", discoverPrimaryLabel(DiscoverDevice.COMPUTER, DiscoverConnectionPhase.PAIRED_OFFLINE, "zh"))
+        assertEquals("没找到？输入 IP 添加", multiHardwareFooterLabel(DiscoverDevice.ANDROID_TV, hasBoundUnits = false, languageId = "zh"))
         assertNull(multiHardwareFooterLabel(DiscoverDevice.XIAOZHI_LINK, hasBoundUnits = false, languageId = "zh"))
         assertEquals("蓝牙与控制设置", multiHardwareFooterLabel(DiscoverDevice.XIAOZHI_LINK, hasBoundUnits = true, languageId = "zh"))
     }
@@ -295,5 +296,102 @@ class DiscoverDeviceFlowTest {
         assertEquals("tv", nearby.category)
         assertEquals("adb", nearby.transport)
         assertEquals("192.0.2.40:5555", nearby.endpoint)
+    }
+
+    @Test
+    fun `unpaired computer guide jumps straight to QR pairing without ConnectedComputer hop`() {
+        var pairingOpened = 0
+        var deviceOpened = 0
+        compose.setContent {
+            PdshTheme {
+                ConnectorsPage(
+                    onOpen = {},
+                    onOpenPluginsTools = {},
+                    languageId = "zh",
+                    onOpenDevice = { deviceOpened += 1 },
+                    onOpenComputerPairing = { pairingOpened += 1 },
+                )
+            }
+        }
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "computer").performClick()
+        compose.onNodeWithText("扫码配对新电脑").assertIsDisplayed()
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY).performClick()
+        assertEquals(1, pairingOpened)
+        assertEquals(0, deviceOpened)
+    }
+
+    @Test
+    fun `bluetooth guide scans and connects inline, and shows 去设置 when blocked`() {
+        val connected = mutableListOf<String>()
+        val disconnected = mutableListOf<String>()
+        var openedSettings = 0
+        var scans = 0
+        val blockedFacts = BluetoothFacts(
+            available = false,
+            status = "蓝牙未开启",
+            scanning = false,
+        )
+        compose.setContent {
+            PdshTheme {
+                ConnectorsPage(
+                    onOpen = {},
+                    onOpenPluginsTools = {},
+                    languageId = "zh",
+                    bluetoothActions = BluetoothInlineActions(
+                        facts = blockedFacts,
+                        onVisible = {},
+                        onScan = { if (it) scans += 1 },
+                        onConnect = { connected += it },
+                        onDisconnect = { disconnected += it },
+                        onOpenSettings = { openedSettings += 1 },
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "bluetooth_peripherals").performClick()
+        compose.onNodeWithTag(ConnectorsPageTags.BLE_OPEN_SETTINGS).assertIsDisplayed().performClick()
+        assertEquals(1, openedSettings)
+        assertEquals("blocked bluetooth should not auto-start scan", 0, scans)
+    }
+
+    @Test
+    fun `bluetooth guide shows added and nearby peripherals inline without extra page hop`() {
+        val connected = mutableListOf<String>()
+        val disconnected = mutableListOf<String>()
+        val readyFacts = BluetoothFacts(
+            available = true,
+            status = "可以扫描附近 BLE 设备",
+            scanning = false,
+            devices = listOf(
+                BluetoothDeviceFact(id = "d-conn", name = "Sensor-A", rssi = -52, phase = BluetoothDevicePhase.CONNECTED, state = "已连接"),
+                BluetoothDeviceFact(id = "d-idle", name = "Band-B", rssi = -65, phase = BluetoothDevicePhase.IDLE, state = "未连接"),
+            ),
+        )
+        compose.setContent {
+            PdshTheme {
+                ConnectorsPage(
+                    onOpen = {},
+                    onOpenPluginsTools = {},
+                    languageId = "zh",
+                    bluetoothActions = BluetoothInlineActions(
+                        facts = readyFacts,
+                        onVisible = {},
+                        onScan = {},
+                        onConnect = { connected += it },
+                        onDisconnect = { disconnected += it },
+                        onOpenSettings = {},
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "bluetooth_peripherals").performClick()
+        compose.onNodeWithText("已添加").assertIsDisplayed()
+        compose.onNodeWithText("Sensor-A").assertIsDisplayed()
+        compose.onNodeWithTag(ConnectorsPageTags.BLE_ADDED_DISCONNECT_PREFIX + "d-conn").performClick()
+        assertEquals(listOf("d-conn"), disconnected)
+
+        compose.onNodeWithText("Band-B").assertIsDisplayed()
+        compose.onNodeWithTag(ConnectorsPageTags.BLE_NEARBY_CONNECT_PREFIX + "d-idle").performClick()
+        assertEquals(listOf("d-idle"), connected)
     }
 }

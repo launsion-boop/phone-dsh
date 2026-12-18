@@ -104,6 +104,7 @@ public enum class PdshIcon(
     BELL("bell"),
     BIOMETRICS("faceid"),
     MOON("moon"),
+    SUN("sun.max"),
     BOLT_CIRCLE("bolt.horizontal.circle"),
     GRID_2X2("square.grid.2x2"),
     CLIPBOARD("doc.on.clipboard"),
@@ -374,6 +375,10 @@ public object PdshIcons {
         ),
         PdshIcon.MOON to listOf(
             IconPath("M19.2 14.8A7.6 7.6 0 0 1 9.2 4.8a8 8 0 1 0 10 10Z", width = 1.6f),
+        ),
+        PdshIcon.SUN to listOf(
+            IconPath("M12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 0 0 0 -9Z", width = 1.6f),
+            IconPath("M12 2.8v2.2M12 19v2.2M2.8 12h2.2M19 12h2.2M5.5 5.5l1.6 1.6M16.9 16.9l1.6 1.6M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6", width = 1.6f),
         ),
         PdshIcon.BOLT_CIRCLE to listOf(
             IconPath("M12 3.2a8.8 8.8 0 1 0 0 17.6a8.8 8.8 0 0 0 0 -17.6Z", width = 1.6f),

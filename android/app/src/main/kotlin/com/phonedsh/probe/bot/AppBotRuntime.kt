@@ -272,6 +272,7 @@ class AppBotRuntime internal constructor(
     internal val deviceBotRegistry: com.phonedsh.probe.blelink.AndroidDeviceBotRegistry? = null,
     internal val metalioController: com.phonedsh.probe.metalio.MetalioTransferController? = null,
     private val onboardingScope: CoroutineScope? = null,
+    private val routineAvailable: () -> Boolean = { false },
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
     private val routinesRunning = AtomicBoolean(false)
@@ -301,6 +302,28 @@ class AppBotRuntime internal constructor(
 
     internal fun hasAnyBusyTurn(): Boolean =
         (rosterController?.hasAnyBusyTurn() == true) || routines.hasAnyBusyTurn()
+
+    /** Wakes any pending first-run onboarding once model credentials and runtime are ready. */
+    internal fun wakePendingOnboardings(preferredBotId: String? = null) {
+        if (closed.get() || !routineAvailable()) return
+        val controller = rosterController ?: return
+        val scope = onboardingScope ?: return
+        val ids = buildList {
+            if (!preferredBotId.isNullOrBlank()) add(preferredBotId)
+            val selected = controller.state.value.context.botID
+            if (selected.isNotBlank() && selected !in this) add(selected)
+            controller.state.value.roster.forEach { entry ->
+                if (entry.id !in this) add(entry.id)
+            }
+        }
+        scope.launch {
+            for (id in ids) {
+                if (!routineAvailable()) break
+                runCatching { controller.driverFor(id)?.wakeHeldMessages() }
+                    .onFailure { error -> logger("bot onboarding wake failed for $id: ${error.message}") }
+            }
+        }
+    }
 
     internal suspend fun deliverAdmission(botId: String, text: String, downstreamId: String): Boolean =
         rosterController?.driverFor(botId)?.deliverAdmission(text, downstreamId) == true
@@ -537,8 +560,10 @@ class AppBotRuntime internal constructor(
             val store = BotDomainStore(AndroidBotSqlDriver.open(context))
             val botId = AppBotRoster.DEFAULT_BOT_ID
             val profileStore = AppBotProfileStore(File(context.filesDir, "PhoneDSHBot"), clock)
-            runCatching { profileStore.bootstrapDeviceHubPresetIfNeeded() }
+            val newlySeededMain = runCatching { profileStore.read().bots.isEmpty() }.getOrDefault(false)
+            val newlySeededDeviceHub = runCatching { profileStore.bootstrapDeviceHubPresetIfNeeded() }
                 .onFailure { logger("device-hub preset bootstrap failed: ${it.message}") }
+                .getOrDefault(false)
             val preferences = context.getSharedPreferences("phone-dsh-bot", Context.MODE_PRIVATE)
             val proactiveSettings = SharedPreferencesProactiveSettingsStore(preferences)
             runCatching { proactiveSettings.load() }
@@ -884,6 +909,12 @@ class AppBotRuntime internal constructor(
                 )
             }
             rosterRef = rosterController
+            if (newlySeededMain) {
+                enqueueAndWakeOnboarding(botId)
+            }
+            if (newlySeededDeviceHub) {
+                enqueueAndWakeOnboarding(com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_PRESET_ID)
+            }
             notifyBotChanged = rosterController::domainChanged
             notifyMessageActivity = rosterController::recordMessageActivity
             val eraser = if (materializedSessions != null && erasureWriter != null && acquireErasurePark != null) {
@@ -937,6 +968,7 @@ class AppBotRuntime internal constructor(
                 deviceBotRegistry = deviceBotRegistry,
                 metalioController = metalioController,
                 onboardingScope = onboardingScope,
+                routineAvailable = routineAvailable,
             )
         }
 

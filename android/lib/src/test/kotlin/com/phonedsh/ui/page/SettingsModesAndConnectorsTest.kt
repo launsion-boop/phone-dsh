@@ -162,8 +162,7 @@ class SettingsModesAndConnectorsTest {
     }
 
     @Test
-    fun `AboutHubSettingsPage shows XiaoZhi Bot brand label, version and licenses entry`() {
-        var aboutDetailOpened = 0
+    fun `AboutHubSettingsPage lands directly on AboutPage with version, build and inline licenses navigation`() {
         compose.setContent {
             PdshTheme {
                 AboutHubSettingsPage(
@@ -171,18 +170,22 @@ class SettingsModesAndConnectorsTest {
                         SettingsFacts(
                             preferences = SettingsPreferences(language = SettingsLanguage.ZH),
                             versionName = "2.0.0",
+                            buildNumber = "99",
                         ),
                     ),
-                    onOpenAboutDetail = { aboutDetailOpened += 1 },
+                    onOpenAboutDetail = {},
                     onBack = {},
                 )
             }
         }
-        compose.onNodeWithTag(row("about.detail")).performClick()
-        compose.onNodeWithTag(row("about.version")).assertIsDisplayed()
+        // No redundant second-hop row; renders AboutPage branding, version, build & licenses directly.
+        compose.onNodeWithTag(row("about.detail")).assertDoesNotExist()
+        compose.onNodeWithTag("pdsh.about.brand-logo").assertIsDisplayed()
+        compose.onNodeWithText("XiaoZhi Bot").assertIsDisplayed()
         compose.onNodeWithText("2.0.0").assertIsDisplayed()
-        compose.onNodeWithTag(row("about.licenses")).assertIsDisplayed()
-        assertEquals(1, aboutDetailOpened)
+        compose.onNodeWithText("99").assertIsDisplayed()
+        compose.onNodeWithText("开源许可").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("pdsh.about.brand-logo").assertDoesNotExist()
     }
 
     @Test
@@ -316,7 +319,7 @@ class SettingsModesAndConnectorsTest {
         var backs = 0
         showSettings(SettingsPageMode.MORE, onBack = { backs += 1 })
 
-        compose.onNodeWithText("设置").assertIsDisplayed()
+        compose.onNodeWithText("更多设置").assertIsDisplayed()
         compose.onNodeWithTag(UiPageTags.SETTINGS_DONE).assertDoesNotExist()
         compose.onNodeWithTag(UiPageTags.SETTINGS_MORE_BACK).performClick()
         assertEquals(1, backs)
@@ -405,7 +408,7 @@ class SettingsModesAndConnectorsTest {
                 )
             }
         }
-        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "bluetooth_peripherals").performClick()
+        compose.onNodeWithTag(ConnectorsPageTags.DEVICE_ROW_PREFIX + "computer").performClick()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_ROOT).assertIsDisplayed()
         compose.onNodeWithTag(ConnectorsPageTags.SHEET).assertDoesNotExist()
         compose.onNodeWithTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY).performClick()

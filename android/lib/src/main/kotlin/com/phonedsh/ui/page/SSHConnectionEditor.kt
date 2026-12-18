@@ -15,9 +15,12 @@ package com.phonedsh.ui.page
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +29,6 @@ import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Switch
 import com.phonedsh.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,12 +46,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
-import com.phonedsh.ui.surface.SETTINGS_CLOSE_GLYPH
+import androidx.compose.ui.unit.dp
+import com.phonedsh.ui.surface.BACK_GLYPH
 import com.phonedsh.ui.surface.SecretVisualTransformation
 import com.phonedsh.ui.surface.SettingsBodyRow
 import com.phonedsh.ui.surface.SettingsFootnoteRow
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsHairline
+import com.phonedsh.ui.surface.SettingsNavAction
 import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.SettingsSubPageFrame
+import com.phonedsh.ui.surface.SettingsSwitch
 import com.phonedsh.ui.surface.secretInputSemantics
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
@@ -120,147 +127,166 @@ public fun SSHConnectionEditor(
 
     val busy = inspectRequest != null || saveRequest != null
     val stored = connection != null && connection.usePrivateKey == usePrivateKey
+    val canSave = !busy && trustedKey.isNotEmpty() && facts.available
+    val submitSave: () -> Unit = {
+        val port = portText.toIntOrNull() ?: 0
+        val typedSecret = if (usePrivateKey) privateKey.isNotEmpty() else password.isNotEmpty()
+        if (!typedSecret && !stored) {
+            error = "请填写密码或私钥。"
+        } else {
+            error = null
+            val id = UUID.randomUUID().toString()
+            saveRequest = id
+            onSave(
+                id,
+                SSHConnectionDraft(
+                    id = connection?.id,
+                    alias = alias.trim(),
+                    host = host.trim(),
+                    port = port,
+                    username = username.trim(),
+                    usePrivateKey = usePrivateKey,
+                    trustedHostKey = trustedKey,
+                    password = if (usePrivateKey) "" else password,
+                    privateKey = if (usePrivateKey) privateKey else "",
+                    passphrase = if (usePrivateKey) passphrase else "",
+                ),
+            )
+        }
+    }
     SettingsSubPageFrame(
-        backGlyph = SETTINGS_CLOSE_GLYPH,
-        largeTitle = if (connection == null) "添加 SSH 连接" else connection.alias,
+        backGlyph = BACK_GLYPH,
+        title = if (connection == null) "添加 SSH 连接" else connection.alias,
         onBack = onBack,
         rootTag = EDITOR_ROOT_TAG,
+        pageFill = true,
         modifier = modifier,
+        trailing = {
+            SettingsNavAction(
+                text = "保存",
+                onClick = submitSave,
+                tag = EDITOR_SAVE_TAG,
+                enabled = canSave,
+            )
+        },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = com.phonedsh.ui.surface.SettingsCardGap),
+            ) {
                 item(key = "connection.header") { SettingsSectionLabel("连接") }
-                item(key = "alias") { SshField("别名，例如 my-server", alias, { alias = it }, "alias") }
-                item(key = "host") {
-                    SshField("服务器地址", host, { host = it; clearTrust() }, "host")
+                item(key = "connection.card") {
+                    SettingsGroupCard {
+                        SshField("别名，例如 my-server", alias, { alias = it }, "alias")
+                        SettingsHairline()
+                        SshField("服务器地址", host, { host = it; clearTrust() }, "host")
+                        SettingsHairline()
+                        SshField(
+                            "端口",
+                            portText,
+                            { value -> portText = value.filter { it.isDigit() }.take(5); clearTrust() },
+                            "port",
+                            keyboardType = KeyboardType.Number,
+                        )
+                        SettingsHairline()
+                        SshField("用户名", username, { username = it }, "username")
+                    }
                 }
-                item(key = "port") {
-                    SshField(
-                        "端口",
-                        portText,
-                        { value -> portText = value.filter { it.isDigit() }.take(5); clearTrust() },
-                        "port",
-                        keyboardType = KeyboardType.Number,
-                    )
-                }
-                item(key = "username") { SshField("用户名", username, { username = it }, "username") }
 
                 item(key = "auth.header") { SettingsSectionLabel("认证") }
-                item(key = "auth.mode") {
-                    SshToggleRow(label = "使用私钥", checked = usePrivateKey, onToggle = { usePrivateKey = it })
+                item(key = "auth.card") {
+                    SettingsGroupCard {
+                        SshToggleRow(label = "使用私钥", checked = usePrivateKey, onToggle = { usePrivateKey = it })
+                        SettingsHairline()
+                        if (usePrivateKey) {
+                            SshField(
+                                "OpenSSH 私钥（推荐 Ed25519）",
+                                privateKey,
+                                { privateKey = it },
+                                "key",
+                                secure = true,
+                                singleLine = false,
+                                hint = if (stored) "已保存；留空则保持不变" else null,
+                            )
+                            SettingsHairline()
+                            SshField(
+                                "私钥口令（可选）",
+                                passphrase,
+                                { passphrase = it },
+                                "passphrase",
+                                secure = true,
+                                hint = if (stored) "留空则保持已保存的口令" else null,
+                            )
+                        } else {
+                            SshField(
+                                "密码",
+                                password,
+                                { password = it },
+                                "password",
+                                secure = true,
+                                hint = if (stored) "已保存；留空则保持不变" else null,
+                            )
+                        }
+                    }
                 }
                 if (usePrivateKey) {
-                    item(key = "key") {
-                        SshField(
-                            "OpenSSH 私钥（推荐 Ed25519）",
-                            privateKey,
-                            { privateKey = it },
-                            "key",
-                            secure = true,
-                            singleLine = false,
-                            hint = if (stored) "已保存；留空则保持不变" else null,
-                        )
-                    }
-                    item(key = "passphrase") {
-                        SshField(
-                            "私钥口令（可选）",
-                            passphrase,
-                            { passphrase = it },
-                            "passphrase",
-                            secure = true,
-                            hint = if (stored) "留空则保持已保存的口令" else null,
-                        )
-                    }
                     item(key = "key.note") {
                         SettingsFootnoteRow(
                             text = "粘贴完整的 OpenSSH 私钥（Ed25519 或 RSA）；RSA 使用 rsa-sha2 签名。加密私钥需填写口令；" +
                                 "不支持 PEM / ECDSA / PuTTY 格式。",
                         )
                     }
-                } else {
-                    item(key = "password") {
-                        SshField(
-                            "密码",
-                            password,
-                            { password = it },
-                            "password",
-                            secure = true,
-                            hint = if (stored) "已保存；留空则保持不变" else null,
-                        )
-                    }
                 }
 
                 item(key = "trust.header") { SettingsSectionLabel("服务器指纹") }
-                if (trustedFingerprint.isNotEmpty()) {
-                    item(key = "trust.value") { SettingsBodyRow(text = trustedFingerprint) }
-                }
-                item(key = "trust.inspect") {
-                    InfoRow(
-                        title = if (inspectRequest != null) "正在读取…" else "读取并核对指纹",
-                        value = null,
-                        enabled = !busy && facts.available,
-                        modifier = Modifier.testTag(EDITOR_INSPECT_TAG),
-                        onClick = {
-                            val port = portText.toIntOrNull()
-                            if (host.isBlank() || port == null || port !in 1..65535) {
-                                error = "请填写服务器地址和端口。"
-                            } else {
-                                error = null
-                                val id = UUID.randomUUID().toString()
-                                inspectRequest = id
-                                onInspect(id, host.trim(), port)
-                            }
-                        },
-                    )
+                item(key = "trust.card") {
+                    SettingsGroupCard {
+                        if (trustedFingerprint.isNotEmpty()) {
+                            SettingsBodyRow(text = trustedFingerprint)
+                            SettingsHairline()
+                        }
+                        InfoRow(
+                            title = if (inspectRequest != null) "正在读取…" else "读取并核对指纹",
+                            value = null,
+                            enabled = !busy && facts.available,
+                            modifier = Modifier.testTag(EDITOR_INSPECT_TAG),
+                            onClick = {
+                                val port = portText.toIntOrNull()
+                                if (host.isBlank() || port == null || port !in 1..65535) {
+                                    error = "请填写服务器地址和端口。"
+                                } else {
+                                    error = null
+                                    val id = UUID.randomUUID().toString()
+                                    inspectRequest = id
+                                    onInspect(id, host.trim(), port)
+                                }
+                            },
+                        )
+                    }
                 }
                 item(key = "trust.note") {
                     SettingsFootnoteRow(text = "请与服务器管理员提供的指纹核对。保存后只接受此密钥，服务器密钥改变时连接会失败。")
                 }
                 error?.let { message ->
-                    item(key = "error") { SettingsBodyRow(text = message) }
-                }
-                item(key = "save") {
-                    InfoRow(
-                        title = "保存",
-                        value = null,
-                        enabled = !busy && trustedKey.isNotEmpty() && facts.available,
-                        modifier = Modifier.testTag(EDITOR_SAVE_TAG),
-                        onClick = {
-                            val port = portText.toIntOrNull() ?: 0
-                            val typedSecret = if (usePrivateKey) privateKey.isNotEmpty() else password.isNotEmpty()
-                            if (!typedSecret && !stored) {
-                                error = "请填写密码或私钥。"
-                            } else {
-                                error = null
-                                val id = UUID.randomUUID().toString()
-                                saveRequest = id
-                                onSave(
-                                    id,
-                                    SSHConnectionDraft(
-                                        id = connection?.id,
-                                        alias = alias.trim(),
-                                        host = host.trim(),
-                                        port = port,
-                                        username = username.trim(),
-                                        usePrivateKey = usePrivateKey,
-                                        trustedHostKey = trustedKey,
-                                        password = if (usePrivateKey) "" else password,
-                                        privateKey = if (usePrivateKey) privateKey else "",
-                                        passphrase = if (usePrivateKey) passphrase else "",
-                                    ),
-                                )
-                            }
-                        },
-                    )
+                    item(key = "error") {
+                        SettingsGroupCard {
+                            SettingsBodyRow(text = message)
+                        }
+                    }
                 }
                 if (connection != null) {
                     item(key = "delete") {
-                        InfoRow(
-                            title = "删除连接",
-                            value = null,
-                            enabled = !busy,
-                            onClick = { confirmDelete = true },
-                        )
+                        Spacer(Modifier.height(com.phonedsh.ui.HomeMetrics.paragraphGap))
+                        SettingsGroupCard {
+                            InfoRow(
+                                title = "删除连接",
+                                value = null,
+                                tone = PageTone.DEGRADED,
+                                enabled = !busy,
+                                onClick = { confirmDelete = true },
+                            )
+                        }
                     }
                 }
             }
@@ -337,7 +363,7 @@ private fun SshField(
                 .then(if (secure) Modifier.secretInputSemantics() else Modifier)
                 .semantics { contentDescription = label },
             decorationBox = { inner ->
-                Box {
+                Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
                         BasicText(text = label, style = type.body.copy(color = tokens.colors.tertiary))
                     }
@@ -364,6 +390,6 @@ private fun SshToggleRow(label: String, checked: Boolean, onToggle: (Boolean) ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(text = label, modifier = Modifier.weight(1f), style = type.body.copy(color = tokens.colors.primary))
-        Switch(checked = checked, onCheckedChange = null)
+        SettingsSwitch(checked = checked)
     }
 }

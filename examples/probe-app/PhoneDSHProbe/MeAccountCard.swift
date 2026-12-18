@@ -4,7 +4,7 @@
 //
 // One card carries the account (avatar, phone tail), the balance and two
 // entries, 充值 and 用量与明细. Both open the one 账户与用量 page
-// (TonoAccountPage), scrolled to that section; the card itself never reads
+// (TonoAccountPage); 充值 also raises the top-up sheet. The card itself never reads
 // anything the wallet center does not already hold.
 
 import PhoneDSH

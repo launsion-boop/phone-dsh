@@ -316,6 +316,11 @@ public fun AboutPage(
                         Column {
                             SettingsGroupCard(modifier = Modifier.testTag(ABOUT_VERSION_CARD_TAG)) {
                                 rows.forEachIndexed { index, row ->
+                                    val rowTag = if (row.id == AboutScreenState.LICENSES_ROW_ID) {
+                                        UiPageTags.SETTINGS_INDEX_ROW_PREFIX + "about.licenses"
+                                    } else {
+                                        null
+                                    }
                                     SettingsFormRow(
                                         title = row.title,
                                         value = row.value,
@@ -328,6 +333,7 @@ public fun AboutPage(
                                         dividerBelow = index != rows.lastIndex,
                                         dividerLeadingInset = SettingsSectionLabelIndent,
                                         onClick = actionFor(row.id, onOpenLicenses, onOpenDeveloper),
+                                        modifier = if (rowTag != null) Modifier.testTag(rowTag) else Modifier,
                                     )
                                 }
                             }

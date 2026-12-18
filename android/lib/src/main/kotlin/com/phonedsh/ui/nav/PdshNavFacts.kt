@@ -466,6 +466,42 @@ public sealed interface PdshHostAction {
         override val wire: String = "voice.test"
     }
 
+    /** Save UI 操作 (UI-Venus vision model for Android accessibility screen control). [apiKey] null keeps stored key. */
+    public class SaveUiOperation(
+        public val baseUrl: String,
+        public val model: String,
+        public val apiKey: String?,
+        public val clearKey: Boolean,
+    ) : PdshHostAction {
+        override val wire: String = "vision.ui.save"
+        override fun toString(): String = "SaveUiOperation(redacted)"
+    }
+
+    /** Probe UI 操作 (`GET /models`) endpoint; saves valid settings first. */
+    public class TestUiOperation(
+        public val baseUrl: String,
+        public val model: String,
+        public val apiKey: String?,
+    ) : PdshHostAction {
+        override val wire: String = "vision.ui.test"
+        override fun toString(): String = "TestUiOperation(redacted)"
+    }
+
+    /** Open Android System Accessibility settings so the user can enable XiaoZhi Bot screen control. */
+    public data object OpenAccessibilitySettings : PdshHostAction {
+        override val wire: String = "vision.ui.openAccessibility"
+    }
+
+    /** Open Android system Bluetooth or app permission settings from inline 蓝牙外设 guide. */
+    public data object OpenBluetoothSettings : PdshHostAction {
+        override val wire: String = "bluetooth.openSettings"
+    }
+
+    /** Refresh persisted UI 操作 config and live AccessibilityService status. */
+    public data object RefreshUiOperation : PdshHostAction {
+        override val wire: String = "vision.ui.refresh"
+    }
+
     public data class TestProvider(public val draft: ProviderDraft) : PdshHostAction {
         override val wire: String = "provider.test"
     }
@@ -655,6 +691,11 @@ public sealed interface PdshHostAction {
     /** Tono 账号 → 云端任务 → 接收其他设备的任务: the host stores the switch and registers or deletes this phone. */
     public data class TonoAccountSetCloudTasks(public val enabled: Boolean) : PdshHostAction {
         override val wire: String = "tonoAccount.cloudTasks"
+    }
+
+    /** DEBUG-only Tono deployment switch (§12): `dev = false` → production, `dev = true` → dev staging. */
+    public data class TonoAccountSwitchEnvironment(public val dev: Boolean) : PdshHostAction {
+        override val wire: String = "tonoAccount.switchEnvironment"
     }
 
     /** Persist the web-search switch position. */

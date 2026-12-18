@@ -88,6 +88,7 @@ public fun McpConnectorPage(
                         McpConnectorPhase.DISCONNECTED -> InfoRow(
                             title = connectLabel,
                             value = null,
+                            leadingIcon = PdshIcon.PERSON_CIRCLE,
                             modifier = Modifier.testTag(McpConnectorPageTags.CONNECT),
                             onClick = { onAction(McpConnectorAction.Connect) },
                         )
@@ -100,6 +101,7 @@ public fun McpConnectorPage(
                                 title = connectLabel,
                                 value = null,
                                 tone = PageTone.DEGRADED,
+                                leadingIcon = PdshIcon.PERSON_CIRCLE,
                                 modifier = Modifier.testTag(McpConnectorPageTags.CONNECT),
                                 onClick = { onAction(McpConnectorAction.Connect) },
                             )
@@ -108,17 +110,23 @@ public fun McpConnectorPage(
                                 title = t("断开连接", "Disconnect"),
                                 value = null,
                                 tone = PageTone.DEGRADED,
+                                leadingIcon = PdshIcon.CLOSE,
                                 modifier = Modifier.testTag(McpConnectorPageTags.DISCONNECT),
                                 onClick = { confirmDisconnect = true },
                             )
                         }
                         McpConnectorPhase.CONNECTED -> {
-                            InfoRow(title = t("已连接", "Connected"), value = null)
+                            InfoRow(
+                                title = t("已连接", "Connected"),
+                                value = null,
+                                leadingIcon = PdshIcon.CHECK,
+                            )
                             SettingsHairline()
                             InfoRow(
                                 title = t("断开连接", "Disconnect"),
                                 value = null,
                                 tone = PageTone.DEGRADED,
+                                leadingIcon = PdshIcon.CLOSE,
                                 modifier = Modifier.testTag(McpConnectorPageTags.DISCONNECT),
                                 onClick = { confirmDisconnect = true },
                             )

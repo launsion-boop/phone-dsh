@@ -92,7 +92,6 @@ public fun BotPageLayer(
     active: Boolean,
     botRoster: List<BotRosterEntry>,
     botContext: BotUiContext,
-    readBotPresence: (suspend (String) -> com.phonedsh.ui.bot.state.RoutinePresence?)? = null,
     botInfoState: BotInfoModelState,
     botAppearance: BotFishAppearance,
     botIsMainBot: Boolean,
@@ -163,7 +162,6 @@ public fun BotPageLayer(
                     BotInfoPage(
                         profileName = botContext.botName,
                         backLevel = infoBack,
-                        readPresence = readBotPresence?.let { read -> { read(botContext.botID) } },
                         state = botInfoState,
                         appearance = botAppearance,
                         isMainBot = botIsMainBot,

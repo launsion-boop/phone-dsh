@@ -789,6 +789,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
             prompt = seam + "\n\n" + prompt
         }
         var stagedKey: String?
+        var stagedIsPureOnboarding = false
         var promptRequestId = requestId ?? BotTurnOrigin.visibleRequestId()
         if !steer, let wakeInbox {
             let staged = try await wakeInbox.stage(now: now())
@@ -804,6 +805,7 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
                     // body. Keep the trailing blank line: the exact prompt is
                     // pinned by the wake regression, and it keeps the block
                     // separated from the turn boundary.
+                    stagedIsPureOnboarding = staged.items.allSatisfy { $0.kind == "onboarding" }
                     prompt = HeldMessages.block(items: staged.items) + "\n\n"
                 } else {
                     prompt = body + "\n\n" + HeldMessages.block(items: staged.items)
@@ -849,7 +851,16 @@ public actor BotDSHRemoteRuntime: BotTaskExecuting, BotTaskRestarting, BotTaskAu
             if result.status == "completed" {
                 rebuiltTurnNotStartedGeneration = nil
             }
-            if let stagedKey { _ = try await wakeInbox?.commit(stagedKey) }
+            if let stagedKey {
+                if stagedIsPureOnboarding && result.status != "completed" {
+                    // A pure first-run onboarding wake that failed before completing
+                    // (e.g. cold-launch inactive/network interruption) must return to
+                    // pending instead of silently consuming the one-time greeting.
+                    _ = try await wakeInbox?.revert(stagedKey)
+                } else {
+                    _ = try await wakeInbox?.commit(stagedKey)
+                }
+            }
             await onUserTurnFinished?()
             return result
         } catch {

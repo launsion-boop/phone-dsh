@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -1066,10 +1068,11 @@ class BotChatPageTest {
     }
 
     @Test
-    fun `an unbound main Bot empty state shows and dismisses BotDeviceWelcomeCard`() {
-        val h = harness("empty", botName = "主 Bot")
-        var scanClicks = 0
-        val quickPrompts = mutableListOf<String>()
+    fun `unconfigured empty Bot shows onboarding setup bubble and routes sign-in and api key`() {
+        val h = harness("empty", botName = "小智 Bot")
+        var signInClicks = 0
+        var keyClicks = 0
+        var needsSetup by mutableStateOf(true)
         compose.setContent {
             PdshTheme {
                 val state by h.model.state.collectAsState()
@@ -1088,25 +1091,25 @@ class BotChatPageTest {
                     onTick = h.model::tick,
                     onInteraction = h.model::noteInteraction,
                     onOpenInfo = {},
-                    onConnectDevice = { scanClicks++ },
+                    onConnectDevice = {},
                     onAttach = {},
                     onRemoveAttachment = h.model::removeDraftAttachment,
                     onDismissAttachmentNotice = h.model::dismissAttachmentNotice,
-                    onQuickPrompt = { quickPrompts += it },
-                    showDeviceWelcomeCard = true,
-                    isDeviceBot = false,
-                    boundDeviceCount = 0,
+                    onConfigureModelProvider = { keyClicks++ },
+                    needsModelSetup = needsSetup,
+                    onOpenSignIn = { signInClicks++ },
                 )
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_CARD).assertIsDisplayed()
-        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_SCAN).performClick()
-        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_CHAT).performClick()
-        compose.onNodeWithTag(BotChatTags.WELCOME_DEVICE_DISMISS).performClick()
+        compose.onNodeWithTag(BotChatTags.ONBOARDING_SETUP_BUBBLE).assertIsDisplayed()
+        compose.onNodeWithTag(BotChatTags.ONBOARDING_SETUP_LOGIN).performClick()
+        compose.onNodeWithTag(BotChatTags.ONBOARDING_SETUP_APIKEY).performClick()
+        assertEquals(1, signInClicks)
+        assertEquals(1, keyClicks)
+
+        needsSetup = false
         compose.waitForIdle()
-        assertEquals(1, scanClicks)
-        assertEquals(listOf("帮我扫描附近可以连接的设备"), quickPrompts)
-        compose.onAllNodes(hasTestTag(BotChatTags.WELCOME_DEVICE_CARD)).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag(BotChatTags.ONBOARDING_SETUP_BUBBLE)).assertCountEquals(0)
     }
 }

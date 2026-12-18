@@ -49,6 +49,11 @@ final class GitHubConnectorModel {
 
     func restore() async {
         guard case .disconnected = state, !needsDeleteRetry else { return }
+        guard isConfigured else {
+            connectionNotice = nil
+            canRetryRestore = false
+            return
+        }
         canRetryRestore = false
         let stored: String?
         do {
@@ -73,7 +78,6 @@ final class GitHubConnectorModel {
             }
             return
         }
-        guard isConfigured else { return }
         await authenticate(token: token, persist: false, expiresAt: nil)
     }
 

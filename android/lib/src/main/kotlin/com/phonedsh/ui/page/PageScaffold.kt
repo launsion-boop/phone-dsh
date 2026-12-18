@@ -49,11 +49,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.disclosure.PdshChevron
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.surface.BACK_GLYPH
+import com.phonedsh.ui.surface.SettingsChevron
 import com.phonedsh.ui.surface.SettingsNavAction
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
@@ -309,10 +313,17 @@ internal fun InfoRow(
     tone: PageTone = PageTone.NORMAL,
     subtitle: String? = null,
     enabled: Boolean = true,
+    leadingIcon: PdshIcon? = null,
+    trailingChevron: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
+    val iconTint = when {
+        !enabled -> tokens.colors.textTertiary
+        tone == PageTone.DEGRADED -> tone.ink(tokens)
+        else -> tokens.colors.textPrimary
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -338,6 +349,14 @@ internal fun InfoRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
         ) {
+            if (leadingIcon != null) {
+                PdshIconView(
+                    icon = leadingIcon,
+                    size = HomeMetrics.navIcon,
+                    tint = iconTint,
+                    contentDescription = null,
+                )
+            }
             BasicText(
                 text = pdshLocalize(title),
                 style = type.homeBody.copy(
@@ -349,7 +368,11 @@ internal fun InfoRow(
                 BasicText(
                     text = pdshLocalize(value),
                     style = type.homeBody.copy(color = tone.ink(tokens)),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+            }
+            if (trailingChevron) {
+                SettingsChevron()
             }
         }
         if (subtitle != null) {

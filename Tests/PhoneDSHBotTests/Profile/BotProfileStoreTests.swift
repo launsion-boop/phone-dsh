@@ -64,9 +64,29 @@ final class BotProfileStoreTests: XCTestCase {
         ]]
         try JSONSerialization.data(withJSONObject: index).write(to: indexURL(directory))
         let profiles = try await store(at: directory, clock: TestClock(5)).profiles()
-        XCTAssertEqual(profiles.first(where: { $0.id == "main" })?.name, "小智")
+        XCTAssertEqual(profiles.first(where: { $0.id == "main" })?.name, "小智 Bot")
         // Only the main Bot is migrated; another Bot keeps its chosen name.
         XCTAssertEqual(profiles.first(where: { $0.id == "agent-x" })?.name, "大肥鱼")
+    }
+
+    func testMainBotWithImplicitPreviousDefaultMigratesWhileExplicitRenameStays() async throws {
+        let dir1 = try ProfileTestSupport.temporaryDirectory("prev-default-implicit")
+        defer { try? FileManager.default.removeItem(at: dir1) }
+        let implicitIndex: [String: Any] = ["schemaVersion": 3, "agents": [
+            ["schema": 3, "id": "main", "name": "小智", "name_explicit": false, "created_at": 1, "updated_at": 1],
+        ]]
+        try JSONSerialization.data(withJSONObject: implicitIndex).write(to: indexURL(dir1))
+        let implicitProfiles = try await store(at: dir1, clock: TestClock(5)).profiles()
+        XCTAssertEqual(implicitProfiles.first(where: { $0.id == "main" })?.name, "小智 Bot")
+
+        let dir2 = try ProfileTestSupport.temporaryDirectory("prev-default-explicit")
+        defer { try? FileManager.default.removeItem(at: dir2) }
+        let explicitIndex: [String: Any] = ["schemaVersion": 3, "agents": [
+            ["schema": 3, "id": "main", "name": "小智", "name_explicit": true, "created_at": 1, "updated_at": 1],
+        ]]
+        try JSONSerialization.data(withJSONObject: explicitIndex).write(to: indexURL(dir2))
+        let explicitProfiles = try await store(at: dir2, clock: TestClock(5)).profiles()
+        XCTAssertEqual(explicitProfiles.first(where: { $0.id == "main" })?.name, "小智")
     }
 
     func testBootstrapCreatesExplicitClassicMainAndPointer() async throws {
@@ -77,7 +97,7 @@ final class BotProfileStoreTests: XCTestCase {
 
         let profile = try await store.bootstrapMainIfNeeded(legacyName: nil)
         XCTAssertEqual(profile.id, "main")
-        XCTAssertEqual(profile.name, "小智")
+        XCTAssertEqual(profile.name, "小智 Bot")
         XCTAssertEqual(profile.fishColor, .purple)
         XCTAssertEqual(profile.fishHairstyle, .long)
         XCTAssertEqual(profile.nameExplicit, false)
@@ -96,7 +116,7 @@ final class BotProfileStoreTests: XCTestCase {
         let record = agents[0]
         XCTAssertEqual(number(record["schema"]), 3)
         XCTAssertEqual(record["id"] as? String, "main")
-        XCTAssertEqual(record["name"] as? String, "小智")
+        XCTAssertEqual(record["name"] as? String, "小智 Bot")
         XCTAssertEqual(record["fish_color"] as? String, "purple")
         XCTAssertEqual(record["fish_hairstyle"] as? String, "long")
         XCTAssertEqual(record["name_explicit"] as? Bool, false)

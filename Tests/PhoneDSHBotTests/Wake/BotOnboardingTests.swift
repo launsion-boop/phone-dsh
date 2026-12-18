@@ -44,4 +44,37 @@ final class BotOnboardingTests: XCTestCase {
         let items = try await inbox.items()
         XCTAssertEqual(items.count, 1)
     }
+
+    func testGrantRecoveryBeforeFreshPresetOnboardingPreservesReopenInvariant() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pdsh-onboarding-grant-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let dbURL = root.appendingPathComponent("domain.sqlite")
+        let store = try SQLiteDomainStore(fileURL: dbURL, now: { 1_000 })
+
+        // First-install order: recover grants on empty log first (seeds authz.grant_snapshot),
+        // then enqueue preset onboarding items for main and device-hub.
+        let grants = BotGrantStore(eventLog: store, now: { 1_000 })
+        try await grants.recover()
+
+        let mainInbox = WakeInbox(store: SQLiteWakeInboxStore(domainStore: store, botId: "main"))
+        let hubInbox = WakeInbox(
+            store: SQLiteWakeInboxStore(domainStore: store, botId: BotProfile.deviceHubPresetID))
+        _ = try await mainInbox.enqueue(try BotOnboarding.item(botID: "main", now: 1_001))
+        _ = try await hubInbox.enqueue(
+            try BotOnboarding.item(botID: BotProfile.deviceHubPresetID, now: 1_002))
+
+        let mainPending = await BotOnboarding.hasPending(in: mainInbox)
+        let hubPending = await BotOnboarding.hasPending(in: hubInbox)
+        XCTAssertTrue(mainPending)
+        XCTAssertTrue(hubPending)
+
+        // Reopening on a subsequent launch must recover grants cleanly (no missingSnapshot).
+        let reopenedStore = try SQLiteDomainStore(fileURL: dbURL, now: { 2_000 })
+        let reopenedGrants = BotGrantStore(eventLog: reopenedStore, now: { 2_000 })
+        try await reopenedGrants.recover()
+        let listed = await reopenedGrants.list()
+        XCTAssertTrue(listed.isEmpty)
+    }
 }

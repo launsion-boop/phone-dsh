@@ -222,10 +222,11 @@ private fun BotColorStrip(
     val selectedIndex = colors.indexOf(appearance.color).coerceAtLeast(0)
     val listState = rememberLazyListState()
 
-    // `BotAppearancePicker.swift:80-84`: the selected swatch is visible as soon
-    // as the page opens, without an animation.
+    // `BotAppearancePicker.swift:80-84`: keep swatch 0 fully unclipped when the
+    // default purple (index 5) or earlier swatches open, and scroll smoothly to
+    // keep later swatches comfortably centered.
     LaunchedEffect(appearance.color) {
-        listState.scrollToItem(selectedIndex)
+        listState.scrollToItem(if (selectedIndex <= 5) 0 else (selectedIndex - 4).coerceAtLeast(0))
     }
 
     LazyRow(
@@ -241,18 +242,30 @@ private fun BotColorStrip(
             // (`BotAppearancePicker.swift:63-79`).
             .drawWithContent {
                 drawContent()
-                if (size.width <= 0f) return@drawWithContent
-                val leading = BotAppearanceMetrics.FADE_LEADING.toPx()
-                val trailing = BotAppearanceMetrics.FADE_TRAILING.toPx()
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        (leading / size.width).coerceIn(0f, 1f) to Color.Black,
-                        (1f - trailing / size.width).coerceIn(0f, 1f) to Color.Black,
-                        1f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
+                val contentWidth = size.width
+                if (contentWidth <= 0f) return@drawWithContent
+                val leading = if (listState.canScrollBackward) BotAppearanceMetrics.FADE_LEADING.toPx() else 0f
+                val trailing = if (listState.canScrollForward) BotAppearanceMetrics.FADE_TRAILING.toPx() else 0f
+                if (leading > 0f || trailing > 0f) {
+                    val stops = buildList {
+                        if (leading > 0f) {
+                            add(0f to Color.Transparent)
+                            add((leading / contentWidth).coerceIn(0f, 1f) to Color.Black)
+                        } else {
+                            add(0f to Color.Black)
+                        }
+                        if (trailing > 0f) {
+                            add((1f - trailing / contentWidth).coerceIn(0f, 1f) to Color.Black)
+                            add(1f to Color.Transparent)
+                        } else {
+                            add(1f to Color.Black)
+                        }
+                    }
+                    drawRect(
+                        brush = Brush.horizontalGradient(colorStops = stops.toTypedArray()),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
             },
         contentPadding = PaddingValues(
             horizontal = tokens.geometry.pageOuterMarginH,

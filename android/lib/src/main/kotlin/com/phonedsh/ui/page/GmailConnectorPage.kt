@@ -57,10 +57,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.surface.BACK_GLYPH
 import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsFootnoteRow
@@ -178,17 +181,39 @@ public fun GmailConnectorPage(
             item(key = "account.header") { SettingsSectionLabel(native("Google 账号", "Google account")) }
             when (facts.phase) {
                 GmailAccountPhase.UNCONFIGURED -> item(key = "account.unconfigured") {
+                    val tokens = LocalUiTokens.current
                     SettingsGroupCard {
-                        GmailSecondaryText(native("当前版本未配置 Gmail 登录", "Gmail sign-in is not configured in this build"))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = tokens.geometry.pageRowMinHeight)
+                                .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.iconText),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+                        ) {
+                            PdshIconView(
+                                icon = PdshIcon.INFO,
+                                size = com.phonedsh.ui.HomeMetrics.navIcon,
+                                tint = tokens.colors.textPrimary,
+                                contentDescription = null,
+                            )
+                            BasicText(
+                                text = native("当前版本未配置 Gmail 登录", "Gmail sign-in is not configured in this build"),
+                                style = LocalUiType.current.homeBody.copy(color = tokens.colors.textPrimary),
+                            )
+                        }
                     }
                 }
                 GmailAccountPhase.DISCONNECTED, GmailAccountPhase.RECONNECT -> item(key = "account.connect") {
-                    InfoRow(
-                        title = native("连接 Google 账号", "Connect Google account"),
-                        value = null,
-                        modifier = Modifier.testTag(GmailConnectorPageTags.CONNECT),
-                        onClick = { onAction(GmailConnectorAction.Connect) },
-                    )
+                    SettingsGroupCard {
+                        InfoRow(
+                            title = native("连接 Google 账号", "Connect Google account"),
+                            value = null,
+                            leadingIcon = PdshIcon.PERSON_CIRCLE,
+                            modifier = Modifier.testTag(GmailConnectorPageTags.CONNECT),
+                            onClick = { onAction(GmailConnectorAction.Connect) },
+                        )
+                    }
                 }
                 GmailAccountPhase.CONNECTING -> item(key = "account.connecting") {
                     GmailProgressRow(native("正在连接 Gmail…", "Connecting to Gmail…"))
@@ -223,6 +248,8 @@ public fun GmailConnectorPage(
                     InfoRow(
                         title = native("让 DSH 读写 Gmail", "Let DSH read and send Gmail"),
                         value = null,
+                        leadingIcon = PdshIcon.SPARKLE,
+                        trailingChevron = true,
                         onClick = { onAction(GmailConnectorAction.OpenAppPasswordSetup) },
                     )
                 }

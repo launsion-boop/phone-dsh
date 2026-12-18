@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -42,10 +43,14 @@ class TonoAccountSessionTest {
         val refreshTokensSent: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
         val logoutAuthorizations = ArrayList<String>()
         val paths = ArrayList<String>()
+        val urls = ArrayList<String>()
 
         override fun send(request: TonoAccountRequest): TonoAccountAnswer {
             val path = java.net.URI(request.url).path
-            synchronized(this) { paths += path }
+            synchronized(this) {
+                paths += path
+                urls += request.url
+            }
             return when (path) {
                 "/v1/auth/otp/send" -> json(200, """{"challenge_id":"ch_TEST_0001"}""")
                 "/v1/oauth/token" -> if (request.headers["content-type"] == "application/json") {
@@ -389,5 +394,58 @@ class TonoAccountSessionTest {
             fail("fell back to the shared key")
         } catch (_: com.phonedsh.gateway.CredentialUnavailableException) {
         }
+    }
+
+    @Test
+    fun switchEnvironmentIsolatesSessionsAndOriginsAtomically() {
+        assertEquals(TonoEnvironment.PRODUCTION, TonoEnvironment.stored(null))
+        assertEquals(TonoEnvironment.PRODUCTION, TonoEnvironment.stored("staging"))
+        assertEquals(TonoEnvironment.DEV, TonoEnvironment.stored("dev"))
+        assertEquals("https://account.tonoai.cn", TonoEnvironment.PRODUCTION.accountOrigin)
+        assertEquals("https://pdsh.tonoai.cn", TonoEnvironment.PRODUCTION.cloudOrigin)
+        assertEquals("https://account.dev.tonolive.cn", TonoEnvironment.DEV.accountOrigin)
+        assertEquals("https://pdsh.dev.tonolive.cn", TonoEnvironment.DEV.cloudOrigin)
+
+        val prodService = FakeService()
+        val devService = FakeService()
+        val prodStore = MemoryStore()
+        val devStore = MemoryStore()
+        val clock = Clock()
+
+        val session = TonoAccountSession(
+            client = TonoAccountClient(prodService, TonoEnvironment.PRODUCTION.accountOrigin),
+            store = prodStore,
+            device = device,
+            clock = clock::now,
+            environment = TonoEnvironment.PRODUCTION,
+            clientFactory = { env ->
+                val svc = if (env == TonoEnvironment.DEV) devService else prodService
+                TonoAccountClient(svc, env.accountOrigin)
+            },
+            storeFactory = { env -> if (env == TonoEnvironment.DEV) devStore else prodStore },
+        )
+
+        signIn(session)
+        assertTrue(session.state is TonoAccountState.SignedIn)
+        assertNotNull(prodStore.value)
+        assertNull(devStore.value)
+
+        // Switching to DEV drops in-memory prod access token and shows signed-out for DEV.
+        session.switchEnvironment(TonoEnvironment.DEV)
+        assertEquals(TonoEnvironment.DEV, session.environment)
+        assertTrue(session.state is TonoAccountState.SignedOut)
+        assertNull(session.accessToken())
+        assertTrue("prod session remains untouched in its own store", prodStore.value != null)
+
+        // Signing in on DEV hits the dev origin and writes only to devStore.
+        signIn(session)
+        assertTrue(session.state is TonoAccountState.SignedIn)
+        assertNotNull(devStore.value)
+        assertTrue(devService.urls.isNotEmpty() && devService.urls.all { it.startsWith(TonoEnvironment.DEV.accountOrigin) })
+
+        // Switching back to PRODUCTION restores the prod session without mixing tokens.
+        session.switchEnvironment(TonoEnvironment.PRODUCTION)
+        assertEquals(TonoEnvironment.PRODUCTION, session.environment)
+        assertTrue(session.state is TonoAccountState.SignedIn)
     }
 }

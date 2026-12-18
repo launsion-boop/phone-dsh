@@ -316,21 +316,6 @@ final class BotCaptureUITests: XCTestCase {
     /// F5: a memory row is a `NavigationLink(value: BotMemoryDocumentInfo)`.
     /// The info page must use a type-erased path so the second value type is
     /// pushed; a typed `[BotInfoSection]` path only highlights the row.
-    /// P09 bot-info §在场状态: the read-only connection line is human copy with
-    /// a time; the host's internal failure code stays in the diagnostic log.
-    func testInfoPresenceBridgeStatusIsHuman() throws {
-        launch("infoPresence")
-        let bridge = app.descendants(matching: .any)["bot.info.presence.bridge"]
-        XCTAssertTrue(bridge.waitForExistence(timeout: 3))
-        let label = bridge.label
-        XCTAssertTrue(label.contains("最近一次与 App 的连接校验失败"), "bridge label: \(label)")
-        for internalWord in ["unauthorized", "identity-bridge", "身份登记", "unknown_session"] {
-            XCTAssertFalse(label.localizedCaseInsensitiveContains(internalWord),
-                           "bridge label leaks \(internalWord): \(label)")
-        }
-        XCTAssertTrue(label.contains("月") && label.contains(":"), "bridge label has no local time: \(label)")
-    }
-
     func testInfoMemoryDocumentRowPushesTheDetailPage() throws {
         launch("infoMemory")
         let row = app.descendants(matching: .any)["bot.memory.document.agent/profile.md"]
