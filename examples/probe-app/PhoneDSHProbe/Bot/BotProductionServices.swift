@@ -1273,11 +1273,18 @@ actor BotProductionInfoService {
     func rename(_ name: String) async throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw BotProductionError.invalidService("Bot 名不能为空。") }
+        guard trimmed.utf16.count <= 60 else {
+            throw BotProductionError.invalidService("名称最多 60 个字符，当前 \(trimmed.utf16.count) 个。")
+        }
+        let sessionID = await environment.sessionID
         let eventID = "bot-rename-\(UUID().uuidString.lowercased())"
         let event = BotEvent(
             type: "ui.system_event", eventId: eventID, time: botProductionNowMilliseconds(),
             origin: .local(source: "user"), traceId: eventID,
-            principal: BotPrincipal(botId: environment.botID, sessionId: nil, kind: "ui"),
+            principal: BotPrincipal(
+                botId: environment.botID,
+                sessionId: sessionID.isEmpty ? nil : sessionID,
+                kind: "chat"),
             causationId: nil, correlationId: nil,
             data: .object(["event": .string("renamed"), "botName": .string(trimmed)]))
         _ = try await environment.domain.append(event)

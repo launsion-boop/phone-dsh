@@ -46,6 +46,7 @@ import com.phonedsh.ui.page.ProviderKeyStatus
 import com.phonedsh.ui.page.ProviderProfile
 import com.phonedsh.ui.page.RuntimeDetailsScreenState
 import com.phonedsh.ui.page.RuntimeFacts
+import com.phonedsh.ui.page.RuntimeLastError
 import com.phonedsh.ui.page.RuntimeSnapshot
 import com.phonedsh.ui.page.SettingsAppearance
 import com.phonedsh.ui.page.SettingsFacts
@@ -214,9 +215,9 @@ object SettingsParitySamples {
         ),
     )
 
-    /** `page-settings-runtime`: the engine is stopped, which is what the shot shows. */
+    /** `page-settings-runtime`: the engine is stopped, matching iOS (`状态: 已停止`, `最近没有出错`). */
     fun runtimeState(): RuntimeDetailsScreenState = RuntimeDetailsScreenState.from(
-        RuntimeFacts(snapshot = RuntimeSnapshot(engine = FactState.NO)),
+        RuntimeFacts(snapshot = RuntimeSnapshot(engine = FactState.NO, lastError = RuntimeLastError(null))),
     )
 
     /**

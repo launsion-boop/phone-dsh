@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 package com.phonedsh.probe.browser
 
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.os.Build
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -37,6 +40,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +53,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -63,13 +69,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.phonedsh.browser.BrowserSearchEngine
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.icon.PdshIconView
+import com.phonedsh.ui.theme.LocalUiDarkTheme
 import com.phonedsh.ui.theme.LocalUiTokens
+import com.phonedsh.ui.theme.SyncDialogWindowSystemBars
 
 private data class ViaQuickDial(val label: String, val icon: PdshIcon, val url: String)
 
@@ -95,6 +105,46 @@ internal fun BuiltInBrowserOverlay(
             dismissOnClickOutside = false,
         ),
     ) {
+        SyncDialogWindowSystemBars()
+        val view = LocalView.current
+        val darkTheme = LocalUiDarkTheme.current
+        val pageBgArgb = LocalUiTokens.current.colors.page.toArgb()
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR,
+            )
+            window.setBackgroundDrawable(ColorDrawable(pageBgArgb))
+            window.setGravity(android.view.Gravity.FILL)
+            window.setLayout(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            window.attributes = window.attributes.apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    fitInsetsTypes = 0
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.setDimAmount(0f)
+            @Suppress("DEPRECATION")
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+            androidx.core.view.ViewCompat.requestApplyInsets(window.decorView)
+        }
         BuiltInBrowserContent(host = host, languageId = languageId)
     }
 }
@@ -171,8 +221,11 @@ private fun BuiltInBrowserContent(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .minimumInteractiveComponentSize()
+                        .padding(start = 6.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
+                        .background(tokens.colors.surface, CircleShape)
+                        .border(tokens.stroke.hairline, tokens.colors.borderList, CircleShape)
                         .semantics {
                             contentDescription = backLabel
                             role = Role.Button
@@ -184,7 +237,7 @@ private fun BuiltInBrowserContent(
                 ) {
                     PdshIconView(
                         icon = PdshIcon.CHEVRON_LEFT,
-                        size = 20.dp,
+                        size = 18.dp,
                         tint = tokens.colors.primary,
                         contentDescription = null,
                     )

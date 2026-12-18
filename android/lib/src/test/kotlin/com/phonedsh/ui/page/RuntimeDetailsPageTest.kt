@@ -198,34 +198,39 @@ class RuntimeDetailsPageTest {
     }
 
     @Test
-    fun `an unmeasured value is 未知 with an explanation, never zero`() {
+    fun `unmeasured rows and engineering disclaimers are hidden instead of showing 未知 or zeros`() {
         val state = RuntimeDetailsScreenState.from(partialFacts())
         assertEquals(RuntimeStatus.READY, state.status)
         assertTrue(state.hasUnmeasuredValues)
+        // Only measured sections survive: engine, webView (provider only), memory (tier only).
+        assertEquals(
+            listOf(
+                RuntimeDetailsScreenState.ENGINE_SECTION_ID,
+                RuntimeDetailsScreenState.WEBVIEW_SECTION_ID,
+                RuntimeDetailsScreenState.MEMORY_SECTION_ID,
+            ),
+            state.sections.map { it.id },
+        )
         show(state)
-        compose.onNodeWithTag(UiPageTags.RUNTIME_UNMEASURED).assertIsDisplayed()
-        compose.onNodeWithText(UiStrings.RUNTIME_UNMEASURED_HINT).assertIsDisplayed()
 
-        // Step 1: scroll to the memory group; only then is its row composed, so the
-        // absent-number assertion below is about that region and not about the window.
+        // Engineering disclaimer and 未知 / 读取不到 placeholders are hidden from normal users.
+        compose.onNodeWithTag(UiPageTags.RUNTIME_UNMEASURED).assertDoesNotExist()
+        compose.onNodeWithText(UiStrings.RUNTIME_UNMEASURED_HINT).assertDoesNotExist()
+        compose.onNodeWithText(UiStrings.UNKNOWN).assertDoesNotExist()
+        compose.onNodeWithText(UiStrings.RUNTIME_ERROR_UNREAD).assertDoesNotExist()
+
+        // Engine action capsule still renders even when 最近出错 was unread.
+        compose.onNodeWithTag(UiPageTags.RUNTIME_STOP).assertIsDisplayed()
+
+        // Measured rows stay visible while unmeasured rows are omitted (never fabricated as 0 B / 0%).
         compose.onNodeWithTag(UiPageTags.RUNTIME_LIST)
             .performScrollToNode(hasTestTag(UiPageTags.RUNTIME_SECTION_PREFIX + "runtime.memory"))
-        compose.onNodeWithText(UiStrings.RUNTIME_MEMORY_BUDGET).assertIsDisplayed()
+        compose.onNodeWithText("standard").assertIsDisplayed()
+        compose.onNodeWithText(UiStrings.RUNTIME_MEMORY_BUDGET).assertDoesNotExist()
         compose.onNodeWithText("0 B").assertDoesNotExist()
-        assertTrue(
-            "a row in the located memory group must say 未知",
-            compose.onAllNodesWithText(UiStrings.UNKNOWN).fetchSemanticsNodes().size >= 2,
-        )
-
-        // Step 2: the same for the power group, whose battery value is unmeasured.
-        compose.onNodeWithTag(UiPageTags.RUNTIME_LIST)
-            .performScrollToNode(hasTestTag(UiPageTags.RUNTIME_SECTION_PREFIX + "runtime.power"))
-        compose.onNodeWithText(UiStrings.RUNTIME_BATTERY).assertIsDisplayed()
         compose.onNodeWithText("0%").assertDoesNotExist()
-        assertTrue(
-            "a row in the located power group must say 未知",
-            compose.onAllNodesWithText(UiStrings.UNKNOWN).fetchSemanticsNodes().isNotEmpty(),
-        )
+        compose.onNodeWithTag(UiPageTags.RUNTIME_SECTION_PREFIX + "runtime.power").assertDoesNotExist()
+        compose.onNodeWithTag(UiPageTags.RUNTIME_SECTION_PREFIX + "runtime.fgs").assertDoesNotExist()
     }
 
     @Test
@@ -380,28 +385,17 @@ class RuntimeDetailsPageTest {
     }
 
     @Test
-    fun `an unread counter and an unread error say 读取不到, never zero`() {
+    fun `unread counters and unread error are omitted without fabricating zeros or no-error claims`() {
         val state = RuntimeDetailsScreenState.from(partialFacts())
-        val run = state.sections.first { it.id == RuntimeDetailsScreenState.RUN_SECTION_ID }
-        assertEquals(
-            listOf(UiStrings.UNKNOWN, UiStrings.UNKNOWN, UiStrings.UNKNOWN),
-            run.rows.map { it.value },
-        )
-        assertTrue(run.rows.all { it.tone == PageTone.UNKNOWN })
-        // L76: the repeated 读取不到 sentence is gone from the rows; the page says
-        // it ONCE, with the group names (`RuntimeDetailsScreenState.unmeasuredGroups`).
-        assertTrue(run.rows.all { it.subtitle == null })
+        assertTrue(state.sections.none { it.id == RuntimeDetailsScreenState.RUN_SECTION_ID })
+        assertTrue(state.sections.none { it.id == RuntimeDetailsScreenState.ERROR_SECTION_ID })
         assertTrue(state.unmeasuredGroups.contains(UiStrings.RUNTIME_SECTION_RUN))
-        val error = state.sections.first { it.id == RuntimeDetailsScreenState.ERROR_SECTION_ID }
-        val sentence = error.rows.single()
-        assertEquals(UiStrings.RUNTIME_ERROR_UNREAD, sentence.title)
-        assertEquals(RuntimeRowKind.TEXT, sentence.kind)
-        assertEquals(PageTone.UNKNOWN, sentence.tone)
+        assertTrue(state.unmeasuredGroups.contains(UiStrings.RUNTIME_SECTION_ERROR))
         assertTrue(state.hasUnmeasuredValues)
 
         show(state)
-        compose.onNodeWithText(UiStrings.RUNTIME_ERROR_UNREAD).assertIsDisplayed()
-        // A fabricated "0" would claim the engine ran and did nothing; it must not exist.
+        compose.onNodeWithText(UiStrings.RUNTIME_SECTION_RUN).assertDoesNotExist()
+        compose.onNodeWithText(UiStrings.RUNTIME_ERROR_UNREAD).assertDoesNotExist()
         compose.onNodeWithText("0").assertDoesNotExist()
         compose.onNodeWithText(UiStrings.RUNTIME_NO_ERROR).assertDoesNotExist()
     }
@@ -452,25 +446,19 @@ class RuntimeDetailsPageTest {
         assertEquals(UiStrings.RUNTIME_UPTIME_HOURS_MINUTES.format(1, 5), formatUptime(3_900_000))
     }
     @Test
-    fun `the page explains unmeasured values once, with the group names`() {
+    fun `unmeasured groups are tracked on ScreenState without printing engineering disclaimer copy`() {
         val state = RuntimeDetailsScreenState.from(partialFacts())
         assertTrue(state.unmeasuredGroups.isNotEmpty())
         assertTrue(state.unmeasuredGroups.contains(UiStrings.RUNTIME_SECTION_MEMORY))
         show(state)
-        val sentence = UiStrings.RUNTIME_UNMEASURED_GROUPS.format(
-            state.unmeasuredGroups.joinToString(UiStrings.RUNTIME_UNMEASURED_GROUPS_SEPARATOR),
-        )
-        // One node, one sentence: the six copies L64 counted on one screen (16 in
-        // the whole page) are gone, and no row repeats the explanation.
         assertEquals(
-            1,
-            compose.onAllNodesWithText(sentence).fetchSemanticsNodes().size,
+            0,
+            compose.onAllNodesWithText(UiStrings.RUNTIME_UNMEASURED_HINT).fetchSemanticsNodes().size,
         )
         assertEquals(
             0,
             compose.onAllNodesWithText(UiStrings.SETTINGS_UNKNOWN_HINT).fetchSemanticsNodes().size,
         )
-        compose.onNodeWithText(UiStrings.RUNTIME_UNMEASURED_HINT).assertIsDisplayed()
     }
 
     @Test

@@ -595,7 +595,14 @@ private fun LazyListScope.modeGroup(
     }
     if (state.mode == WebSearchMode.FOLLOW_MODEL) {
         item(key = "mode.follow.hint") {
-            SettingsFootnoteRow(text = state.followHint)
+            SettingsFootnoteRow(
+                text = state.followHint,
+                leadingIcon = if (state.followHint == UiStrings.WEB_SEARCH_FOLLOW_SUPPORTED) {
+                    com.phonedsh.ui.icon.PdshIcon.CHECK
+                } else {
+                    com.phonedsh.ui.icon.PdshIcon.WARNING
+                },
+            )
         }
     }
 }
@@ -715,27 +722,33 @@ private fun LazyListScope.applyGroup(
     onStop: () -> Unit,
 ) {
     item(key = "apply.header") {
-        SettingsSectionLabel(UiStrings.WEB_SEARCH_SECTION_APPLY)
+        WebSearchSectionHeader(
+            title = UiStrings.WEB_SEARCH_SECTION_APPLY,
+            top = com.phonedsh.ui.HomeMetrics.navTop / 2,
+        )
     }
-    item(key = "apply.hint") {
-        SettingsFootnoteRow(text = state.restartHint)
-    }
-    if (state.canStopEngine) {
-        item(key = "apply.stop") {
-            SessionTextAction(
-                label = UiStrings.WEB_SEARCH_STOP_ENGINE,
-                onClick = onStop,
-                tone = SessionActionTone.DANGER,
+    item(key = "apply.card") {
+        SettingsGroupCard {
+            SettingsFootnoteRow(
+                text = state.restartHint,
+                leadingIcon = com.phonedsh.ui.icon.PdshIcon.REFRESH,
             )
-        }
-    }
-    if (state.canStartEngine) {
-        item(key = "apply.start") {
-            SessionTextAction(
-                label = UiStrings.WEB_SEARCH_START_ENGINE,
-                onClick = onStart,
-                tone = SessionActionTone.ACCENT,
-            )
+            if (state.canStopEngine) {
+                SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                SessionTextAction(
+                    label = UiStrings.WEB_SEARCH_STOP_ENGINE,
+                    onClick = onStop,
+                    tone = SessionActionTone.DANGER,
+                )
+            }
+            if (state.canStartEngine) {
+                SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                SessionTextAction(
+                    label = UiStrings.WEB_SEARCH_START_ENGINE,
+                    onClick = onStart,
+                    tone = SessionActionTone.ACCENT,
+                )
+            }
         }
     }
 }
@@ -746,7 +759,10 @@ private fun LazyListScope.warningGroup(warning: String) {
         SettingsSectionLabel(UiStrings.WEB_SEARCH_SECTION_WARNING)
     }
     item(key = "warning.line") {
-        SettingsFootnoteRow(text = warning)
+        SettingsFootnoteRow(
+            text = warning,
+            leadingIcon = com.phonedsh.ui.icon.PdshIcon.WARNING,
+        )
     }
     item(key = "warning.tail") {
         SettingsFootnoteRow(text = pdshLocalize(UiStrings.WEB_SEARCH_WARNING_TAIL))

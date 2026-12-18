@@ -61,16 +61,15 @@ struct BotAppearancePicker: View {
                         .padding(.vertical, 2)
                     }
                     .mask {
-                        // Fade both horizontal edges: the trailing fade reveals
-                        // the clipped next swatch as the "scroll for more" hint.
+                        // Subtle leading fade plus trailing fade hinting more swatches off-edge.
                         HStack(spacing: 0) {
                             LinearGradient(colors: [.clear, .black],
                                            startPoint: .leading, endPoint: .trailing)
-                                .frame(width: 12)
+                                .frame(width: 6)
                             Color.black
                             LinearGradient(colors: [.black, .clear],
                                            startPoint: .leading, endPoint: .trailing)
-                                .frame(width: 24)
+                                .frame(width: 28)
                         }
                     }
                     // Bleed into the row inset so the trailing fade and the
@@ -78,9 +77,12 @@ struct BotAppearancePicker: View {
                     // above is applied first and therefore spans the bleed.
                     .padding(.horizontal, -16)
                     .onAppear {
-                        // No animation: the selected swatch is already in view
-                        // as soon as the page or dialog opens.
-                        proxy.scrollTo(appearance.color, anchor: .center)
+                        // Keep swatch 0 fully unclipped for the first 6 colors (matching Android
+                        // `BotAppearancePicker.kt`); only scroll to center for later swatches.
+                        let idx = BotFishColor.allCases.firstIndex(of: appearance.color) ?? 0
+                        if idx > 5 {
+                            proxy.scrollTo(appearance.color, anchor: .center)
+                        }
                     }
                 }
             }

@@ -26,16 +26,16 @@ enum ToolCategory: String {
     /// 权限卡的标题,一律是问句。
     var permissionTitle: String {
         switch self {
-        case .read: return "要读一个文件,可以吗?"
-        case .write: return "要写一个文件,可以吗?"
-        case .edit: return "要改这个文件,可以吗?"
-        case .delete: return "要删掉一个文件,可以吗?"
-        case .move: return "要挪动一个文件,可以吗?"
-        case .search: return "要在文件夹里搜东西,可以吗?"
-        case .execute: return "要跑一条命令,可以吗?"
-        case .fetch: return "要打开一个网页,可以吗?"
-        case .android: return "要操作 Android 手机,可以吗?"
-        case .other: return "要继续吗?"
+        case .read: return "要读一个文件，可以吗？"
+        case .write: return "要写一个文件，可以吗？"
+        case .edit: return "要改这个文件，可以吗？"
+        case .delete: return "要删掉一个文件，可以吗？"
+        case .move: return "要挪动一个文件，可以吗？"
+        case .search: return "要在文件夹里搜东西，可以吗？"
+        case .execute: return "要跑一条命令，可以吗？"
+        case .fetch: return "要打开一个网页，可以吗？"
+        case .android: return "要操作 Android 手机，可以吗？"
+        case .other: return "要继续吗？"
         }
     }
 }

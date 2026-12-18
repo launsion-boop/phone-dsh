@@ -9,6 +9,9 @@ import SwiftUI
 
 /// Where `BotChatPage` puts the banner: directly below the transcript, above the activity band.
 struct BotSignInBannerSlot: ViewModifier {
+    /// Suppressed on an empty chat that is already showing the inline
+    /// onboarding setup reminder bubble (`bot.chat.onboarding.setup_bubble`).
+    var suppressed: Bool = false
     /// Cached: the page body re-runs on every streamed token, and this reads UserDefaults and the
     /// Keychain, so it is refreshed only on an account change, on appear and when the sheet closes.
     @State private var requirement: BotSignInRequirement = .none
@@ -18,7 +21,7 @@ struct BotSignInBannerSlot: ViewModifier {
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
             content
-            if case .signIn = requirement {
+            if !suppressed, case .signIn = requirement {
                 BotSignInBanner(requirement: requirement) { showingSignIn = true }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }

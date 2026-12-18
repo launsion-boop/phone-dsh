@@ -404,6 +404,10 @@ public fun WorkspaceFoldersPage(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag(UiPageTags.WORKSPACE_LIST),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        top = tokens.spacing.cardInset,
+                        bottom = com.phonedsh.ui.surface.SettingsCardGap,
+                    ),
                 ) {
                     if (!state.canWrite) {
                         item(key = "read-only") {
@@ -426,12 +430,19 @@ public fun WorkspaceFoldersPage(
                                 item(key = "unmeasured") { UnmeasuredHint() }
                             }
                             itemsIndexed(items = state.folders, key = { _, folder -> folder.id }) { index, folder ->
-                                FolderRow(
-                                    folder = folder,
-                                    onOpenFiles = onOpenFiles,
-                                )
-                                if (index < state.folders.lastIndex) {
-                                    SessionHairline(modifier = Modifier.padding(horizontal = tokens.geometry.pageOuterMarginH))
+                                com.phonedsh.ui.surface.SettingsGroupCardSlice(
+                                    first = index == 0,
+                                    last = index == state.folders.lastIndex,
+                                ) {
+                                    if (index > 0) {
+                                        com.phonedsh.ui.surface.SettingsHairline(
+                                            modifier = Modifier.padding(horizontal = HomeMetrics.chromeInset),
+                                        )
+                                    }
+                                    FolderRow(
+                                        folder = folder,
+                                        onOpenFiles = onOpenFiles,
+                                    )
                                 }
                             }
                         }
@@ -621,7 +632,6 @@ private fun FolderRow(folder: WorkspaceFolderView, onOpenFiles: (WorkspaceFolder
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(tokens.colors.surface)
             .testTag(UiPageTags.WORKSPACE_ROW)
             // Folder opening is a read; the grouped-list row stays available in
             // the host's read-only mode.
@@ -825,7 +835,6 @@ internal object WorkspaceFoldersPageTokens {
         UiTokenNames.COLORS_ON_ACCENT,
         UiTokenNames.COLORS_WARNING,
         UiTokenNames.COLORS_INPUT,
-        UiTokenNames.COLORS_SURFACE,
         UiTokenNames.RADIUS_CARD,
         UiTokenNames.TYPOGRAPHY_BODY,
         UiTokenNames.TYPOGRAPHY_SECONDARY,

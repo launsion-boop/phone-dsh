@@ -2,8 +2,10 @@
 package com.phonedsh.probe
 
 import android.Manifest
+import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -61,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +82,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -97,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -142,6 +147,7 @@ internal fun AndroidOnboardingScreen(
     onFinish: () -> Unit,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -156,6 +162,29 @@ internal fun AndroidOnboardingScreen(
 
     var step by remember { mutableIntStateOf(restored?.step ?: 0) }
     var isDark by remember { mutableStateOf(restored?.isDark ?: true) }
+
+    // Keep system status & navigation bar glyphs legible over onboarding's own dark/light canvas.
+    // SideEffect ensures onboarding wins over PdshTheme's SideEffect on every recomposition.
+    SideEffect {
+        val window = context.findOnboardingActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        if (controller != null) {
+            controller.isAppearanceLightStatusBars = !isDark
+            controller.isAppearanceLightNavigationBars = !isDark
+        }
+    }
+    DisposableEffect(view) {
+        val window = context.findOnboardingActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val previousLightStatus = controller?.isAppearanceLightStatusBars
+        val previousLightNav = controller?.isAppearanceLightNavigationBars
+        onDispose {
+            if (controller != null) {
+                if (previousLightStatus != null) controller.isAppearanceLightStatusBars = previousLightStatus
+                if (previousLightNav != null) controller.isAppearanceLightNavigationBars = previousLightNav
+            }
+        }
+    }
     var authMode by remember { mutableStateOf(restored?.authMode ?: OnboardingAuthMode.SIGN_IN) }
     var phoneNumber by remember { mutableStateOf("") }
     var smsCode by remember { mutableStateOf("") }
@@ -295,8 +324,8 @@ internal fun AndroidOnboardingScreen(
     val inkPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0C1017)
     val inkSecondary = inkPrimary.copy(alpha = if (isDark) 0.62f else 0.58f)
     val inkTertiary = inkPrimary.copy(alpha = if (isDark) 0.36f else 0.38f)
-    val glassFill = if (isDark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.80f)
-    val glassBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+    val glassFill = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.80f)
+    val glassBorder = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f)
     val statusColors = remember(isDark) { OnboardingStatusColors.resolve(isDark) }
 
     // Reduce Motion: with the system animator scale at 0 the hero fish keeps its static pose
@@ -396,7 +425,7 @@ internal fun AndroidOnboardingScreen(
                     )
                 } else {
                     GlassIconCircleButton(
-                        icon = PdshIcon.MOON,
+                        icon = if (isDark) PdshIcon.SUN else PdshIcon.MOON,
                         label = OnboardingCopy.themeToggle(isDark),
                         tint = inkPrimary,
                         fill = glassFill,
@@ -729,8 +758,7 @@ private fun Step0Welcome(
             fontWeight = FontWeight.Medium,
             modifier = Modifier
                 .clip(CircleShape)
-                .background(glassFill)
-                .border(0.8.dp, glassBorder, CircleShape)
+                .background(if (isDark) Color.White.copy(alpha = 0.09f) else glassFill)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
         )
         Spacer(Modifier.height(20.dp))
@@ -754,6 +782,7 @@ private fun Step0Welcome(
             title = OnboardingCopy.welcomeCta(),
             isDark = isDark,
             enabled = true,
+            trailingArrow = true,
             onClick = onStart,
         )
     }
@@ -1677,7 +1706,9 @@ private fun OnboardingPrimaryCta(
     isDark: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    trailingArrow: Boolean = false,
 ) {
+    val ink = if (isDark) Color(0xFF080A0F) else Color.White
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1688,13 +1719,32 @@ private fun OnboardingPrimaryCta(
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = title,
-            color = if (isDark) Color(0xFF080A0F) else Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                color = ink,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (trailingArrow) {
+                Text(
+                    text = "→",
+                    color = ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
+}
+
+private tailrec fun Context.findOnboardingActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findOnboardingActivity()
+    else -> null
 }
 
 /**

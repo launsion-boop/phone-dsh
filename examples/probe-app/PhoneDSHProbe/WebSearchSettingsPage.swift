@@ -132,7 +132,7 @@ struct WebSearchSettingsPage: View {
     // 一句一行,两句同长;切换时不改变这一栏的高度。
     private func modeSubtitle(_ value: PhoneWebSearchMode) -> String {
         switch value {
-        case .followModel: return "不填地址,用那边配好的搜索。"
+        case .followModel: return "不填地址，用那边配好的搜索。"
         case .searchAPI: return "填地址和密钥,单独连一个搜索服务。"
         }
     }
@@ -298,7 +298,7 @@ struct WebSearchSettingsPage: View {
 
     private var restartHint: String {
         guard hostRunning else { return "下次启动本地引擎时才生效。" }
-        return "重启本地引擎之后生效;工作文件夹和会话都不变。"
+        return "重启本地引擎之后生效；工作文件夹和会话都不变。"
     }
 
     // MARK: - 提交

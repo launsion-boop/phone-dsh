@@ -24,7 +24,7 @@ enum BotUIFixtureCase: String, CaseIterable, Identifiable {
     case drawer, drawerAdd, drawerManage, reactionLive, reactionHeader
     case composerAttachments, composerLongDraft, infoAppearance
     case info, infoEmpty, infoError, infoLong, infoMemory, infoGrants, infoRoutines, infoReconcile
-    case infoPresence, infoApprovals, infoMemoryDocument
+    case infoApprovals, infoMemoryDocument
     /// Each erasure confirmation is captured with its real dialog so the
     /// "tool operation log may still keep the original text" clause is visible.
     case infoEraseMemory, infoEraseShared, infoEraseSharedFinal, infoEraseDocument
@@ -543,7 +543,7 @@ enum BotUIFixtures {
                               text: "收到。我会先读 PDF，再看图片，然后把要点整理成一页摘要。"),
             ]
         case .infoAppearance, .info, .infoEmpty, .infoError, .infoLong, .infoMemory,
-             .infoGrants, .infoRoutines, .infoReconcile, .infoPresence, .infoApprovals,
+             .infoGrants, .infoRoutines, .infoReconcile, .infoApprovals,
              .infoMemoryDocument, .infoEraseMemory, .infoEraseShared,
              .infoEraseSharedFinal, .infoEraseDocument:
             return []
@@ -887,22 +887,6 @@ enum BotUIFixtures {
                 approvals: full.approvals, grants: full.grants,
                 reconciliations: full.reconciliations)
         }
-        if fixture == .infoPresence {
-            // The capture case exists to show all three presence rows, including
-            // the read-only bridge line after a rejected identity registration.
-            // Use the same human shape the production adapter builds.
-            var snapshot = infoSnapshot(for: .info)
-            var components = DateComponents()
-            components.year = 2026
-            components.month = 11
-            components.day = 11
-            components.hour = 22
-            components.minute = 44
-            let bridgeDate = Calendar.current.date(from: components) ?? Date()
-            snapshot.bridgeStatus = BotUIFormat.bridgeFailure(
-                atMilliseconds: Int64(bridgeDate.timeIntervalSince1970 * 1_000))
-            return snapshot
-        }
         if fixture == .infoLong {
             return BotInfoSnapshot(botName: "大肥鱼 · 一个用于验证长名称的 Bot", memories: [
                 memoryDocument(
@@ -1175,8 +1159,6 @@ struct BotUIFixtureRootView: View {
                 fixtureActions: true)
         }
         switch fixture {
-        case .infoPresence:
-            break
         case .settledCards:
             if let dismissed = chat.rows.first(where: { $0.id == "settled-question-dismissed" }) {
                 chat.dismiss(row: dismissed)
@@ -1353,25 +1335,6 @@ struct BotUIFixtureRootView: View {
             case .infoEraseSharedFinal:
                 BotInfoPage(model: infoModel, initialSection: .memory,
                             memoryConfirmationPreview: .eraseSharedFinal)
-            case .infoPresence:
-                NavigationStack {
-                    List {
-                        Section {
-                            BotPresenceSection(model: infoModel)
-                        } header: {
-                            Text("在场")
-                        }
-                        Section {
-                            BotDisruptionSection(model: infoModel)
-                        } header: {
-                            Text("打扰")
-                        }
-                    }
-                    .homeGroupedList()
-                    .navigationTitle("Bot 信息")
-                    .navigationBarTitleDisplayMode(.inline)
-                }
-
             case .drawer, .drawerAdd, .drawerManage, .reactionLive, .reactionHeader:
                 BotDrawerFixtureRootView(fixture: fixture)
             default:

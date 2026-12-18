@@ -287,6 +287,7 @@ final class LANServiceResolver: @unchecked Sendable {
     public static var debugEventSink: (@Sendable (_ event: String, _ fields: [String: String]) -> Void)?
 
     @ObservationIgnored private var browser: NetServiceBrowser?
+    internal var activeLegacyBrowserForTest: NetServiceBrowser? { browser }
     @ObservationIgnored private var modernBrowser: NWBrowser?
     @ObservationIgnored private var services: [String: NetService] = [:]
     /// One `DNSServiceResolve` per `name@interface`; removed on its reply or on `stop()`.
@@ -312,8 +313,11 @@ final class LANServiceResolver: @unchecked Sendable {
 
     /// `keepingResults`: a background re-scan keeps what is listed, so rows
     /// don't blink out while the browse runs again.
-    public func start(keepingResults: Bool = false) {
-        stop()
+    /// `autoStopAfter`: defaults to 15s for one-shot scans (e.g. MCP settings);
+    /// pass `nil` on foreground-only device pages that stop explicitly in `onDisappear`
+    /// so the browse stays alive without flashing "未发现设备 / stopped" mid-scan.
+    public func start(keepingResults: Bool = false, autoStopAfter: Duration? = .seconds(15)) {
+        let _ = teardownBrowsers()
         expiryTask?.cancel(); expiryTask = nil
         if !keepingResults { table = LANDiscoveryTable() }
         permissionDenied = false
@@ -331,21 +335,25 @@ final class LANServiceResolver: @unchecked Sendable {
         emit("lan.scan.start", ["service_type": Self.serviceType, "domain": Self.serviceDomain])
         browser.searchForServices(ofType: "\(Self.serviceType).", inDomain: Self.serviceDomain)
         startModernBrowser()
-        scanTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(15))
-            guard !Task.isCancelled, let self else { return }
-            self.stop()
-        }
-        expiryTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(120))
-            guard !Task.isCancelled, let self else { return }
-            self.table = LANDiscoveryTable()
-            self.publish()
-            self.status = "扫描结果已过期，请重新扫描"
+        if let autoStopAfter {
+            scanTask = Task { [weak self] in
+                try? await Task.sleep(for: autoStopAfter)
+                guard !Task.isCancelled, let self else { return }
+                self.stop()
+            }
+            expiryTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(120))
+                guard !Task.isCancelled, let self else { return }
+                self.table = LANDiscoveryTable()
+                self.publish()
+                self.status = "扫描结果已过期，请重新扫描"
+            }
         }
     }
 
-    public func stop() {
+    /// Cancels active browsers and resolvers without mutating `scanning`, `status`,
+    /// or `browserState`, so a seamless refresh never flashes `stopped` / `未发现设备`.
+    private func teardownBrowsers() -> Bool {
         scanTask?.cancel(); scanTask = nil
         browser?.delegate = nil
         browser?.stop(); browser = nil
@@ -359,12 +367,19 @@ final class LANServiceResolver: @unchecked Sendable {
             service.remove(from: .main, forMode: .common)
         }
         services.removeAll()
-        for resolver in resolvers.values { resolver.invalidate() }
         let hadResolvers = !resolvers.isEmpty
+        for resolver in resolvers.values { resolver.invalidate() }
         resolvers.removeAll()
+        return hadResolvers
+    }
+
+    public func stop() {
+        let hadResolvers = teardownBrowsers()
         let wasScanning = scanning
         scanning = false
-        status = candidates.isEmpty ? "未发现设备，可重新扫描或手动添加" : "选择设备并确认地址与凭证"
+        if !permissionDenied {
+            status = candidates.isEmpty ? "未发现设备，可重新扫描或手动添加" : "选择设备并确认地址与凭证"
+        }
         noteBrowserState("stopped")
         if wasScanning || hadResolvers {
             emit("lan.scan.stop", ["candidates": String(candidates.count)])
@@ -491,7 +506,7 @@ final class LANServiceResolver: @unchecked Sendable {
         }
     }
 
-    private func noteBrowserWaiting(_ error: NWError) {
+    internal func noteBrowserWaiting(_ error: NWError) {
         guard scanning else { return }
         var code = ""
         var denied = false
@@ -512,6 +527,10 @@ final class LANServiceResolver: @unchecked Sendable {
             "code": code,
             "permission_denied": denied ? "true" : "false",
         ])
+        if denied {
+            let _ = teardownBrowsers()
+            scanning = false
+        }
     }
 
     private func noteBrowserFailed(_ error: NWError) {
@@ -669,6 +688,13 @@ final class LANServiceResolver: @unchecked Sendable {
             "codes": errorDict[NetService.errorCode]?.stringValue ?? "",
             "domain": errorDict[NetService.errorDomain]?.stringValue ?? "",
         ])
+        // Rule 3: `NetServiceBrowser` is a non-destructive fallback. When the
+        // modern `NWBrowser` pass is active, retire only the failed fallback
+        // instead of aborting the whole scan mid-flight.
+        self.browser?.delegate = nil
+        self.browser?.stop()
+        self.browser = nil
+        guard modernBrowser == nil else { return }
         stop(); status = "局域网扫描失败，请检查本地网络权限"
     }
 

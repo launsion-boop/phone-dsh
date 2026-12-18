@@ -1193,6 +1193,42 @@ public fun ModelProviderSettingsPage(
                                 onValueChange = { draft = draft.copy(name = it) },
                                 tag = PROVIDER_FIELD_TAG_PREFIX + UiStrings.PROVIDER_FIELD_NAME,
                             )
+                            com.phonedsh.ui.surface.SettingsHairline(
+                                modifier = Modifier.padding(horizontal = HomeMetrics.chromeInset),
+                            )
+                            val savedHost = currentSavedRow?.endpointLabel
+                                ?.removePrefix(UiStrings.PROVIDER_ENDPOINT.substringBefore("%s"))
+                                ?.trim()
+                                ?.takeIf { it.isNotEmpty() }
+                            val endpointPlaceholder = if (!draft.isNew) {
+                                if (savedHost != null) {
+                                    if (english) {
+                                        "$savedHost (keep)"
+                                    } else {
+                                        "$savedHost（留空保持）"
+                                    }
+                                } else {
+                                    pdshText("留空保持原地址", "Leave blank to keep URL")
+                                }
+                            } else {
+                                ProviderDraft.DEFAULT_ENDPOINT
+                            }
+                            ProviderField(
+                                label = pdshText("接口地址", "API URL"),
+                                value = draft.endpoint,
+                                placeholder = endpointPlaceholder,
+                                enabled = state.canWrite,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    capitalization = KeyboardCapitalization.None,
+                                    autoCorrectEnabled = false,
+                                ),
+                                onValueChange = { draft = draft.copy(endpoint = it) },
+                                tag = PROVIDER_FIELD_TAG_PREFIX + UiStrings.PROVIDER_API_URL,
+                            )
+                            com.phonedsh.ui.surface.SettingsHairline(
+                                modifier = Modifier.padding(horizontal = HomeMetrics.chromeInset),
+                            )
                             ProviderField(
                                 label = pdshText("密钥", "API key"),
                                 value = draft.apiKey,
@@ -1229,38 +1265,11 @@ public fun ModelProviderSettingsPage(
                                     }
                                 },
                             )
-                            val savedHost = currentSavedRow?.endpointLabel
-                                ?.removePrefix(UiStrings.PROVIDER_ENDPOINT.substringBefore("%s"))
-                                ?.trim()
-                                ?.takeIf { it.isNotEmpty() }
-                            val endpointPlaceholder = if (!draft.isNew) {
-                                if (savedHost != null) {
-                                    if (english) {
-                                        "Saved ($savedHost), leave blank to keep"
-                                    } else {
-                                        "已保存（$savedHost），留空保持"
-                                    }
-                                } else {
-                                    pdshText("留空保持原地址", "Leave blank to keep saved URL")
-                                }
-                            } else {
-                                ProviderDraft.DEFAULT_ENDPOINT
-                            }
-                            ProviderField(
-                                label = pdshText("接口地址", "API URL"),
-                                value = draft.endpoint,
-                                placeholder = endpointPlaceholder,
-                                enabled = state.canWrite,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Uri,
-                                    capitalization = KeyboardCapitalization.None,
-                                    autoCorrectEnabled = false,
-                                ),
-                                onValueChange = { draft = draft.copy(endpoint = it) },
-                                tag = PROVIDER_FIELD_TAG_PREFIX + UiStrings.PROVIDER_API_URL,
+                            com.phonedsh.ui.surface.SettingsHairline(
+                                modifier = Modifier.padding(horizontal = HomeMetrics.chromeInset),
                             )
 
-                            // Collapsible "连接与密钥" disclosure
+                            // Collapsible key status & connection test disclosure
                             com.phonedsh.ui.disclosure.PdshDisclosure(
                                 expanded = showConnectionAdvanced,
                                 onToggle = { showConnectionAdvanced = !showConnectionAdvanced },
@@ -1272,7 +1281,7 @@ public fun ModelProviderSettingsPage(
                                         modifier = Modifier.testTag(PROVIDER_CONNECTION_ADVANCED_TAG),
                                     ) {
                                         com.phonedsh.ui.surface.SettingsRowLabel(
-                                            text = pdshText("连接与密钥", "Connection & key"),
+                                            text = pdshText("连接检测与密钥状态", "Connection test & key status"),
                                             modifier = Modifier.weight(1f),
                                         )
                                         PdshIconView(

@@ -236,7 +236,7 @@ struct SessionsPage: View {
                                 .font(.system(size: HomeSpec.bodySize, weight: .semibold))
                                 .foregroundStyle(SessionsPage.dark)
                                 .multilineTextAlignment(.center)
-                            Text("选一个文件夹,会话和文件都放在里面。")
+                            Text("选一个文件夹，会话和文件都放在里面。")
                                 .font(.system(size: 13))
                                 .foregroundStyle(SessionsPage.ink)
                                 .multilineTextAlignment(.center)
@@ -544,7 +544,7 @@ struct SessionsPage: View {
 
     /// 新建会话这一行为什么按不动,一句话说清;能按就是 nil。
     private var newSessionBlocked: String? {
-        if !chat.isStarted { return "先启动本地引擎,才能新建会话。" }
+        if !chat.isStarted { return "先启动本地引擎，才能新建会话。" }
         if chat.busy || chat.turnRunning || chat.keepingAlive { return "这一轮跑完就能新建" }
         return nil
     }

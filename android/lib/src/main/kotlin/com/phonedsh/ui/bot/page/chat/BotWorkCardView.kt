@@ -775,10 +775,12 @@ private fun BotApprovalCardView(
                 } else {
                     BotCardButton(
                         label = BotChatCopy.APPROVAL_ONCE,
-                        kind = BotCardButtonKind.SECONDARY,
+                        kind = if (highRisk) BotCardButtonKind.PRIMARY else BotCardButtonKind.SECONDARY,
                         modifier = Modifier.weight(1f),
                         enabled = !busy,
                         tag = BotChatTags.APPROVAL_ONCE,
+                        primaryColor = if (highRisk) botToneInk(BotCardTone.APPROVAL) else tokens.colors.primaryButton,
+                        primaryInk = if (highRisk) (if (tokens.dark) Color(0xFF141416) else Color.White) else tokens.colors.primaryButtonInk,
                         onClick = {
                             onInteraction()
                             onApproval(row.id, BotApprovalDecision.ALLOW_ONCE)
@@ -786,7 +788,7 @@ private fun BotApprovalCardView(
                     )
                     BotCardButton(
                         label = BotChatCopy.APPROVAL_ALWAYS,
-                        kind = BotCardButtonKind.PRIMARY,
+                        kind = if (highRisk) BotCardButtonKind.SECONDARY else BotCardButtonKind.PRIMARY,
                         modifier = Modifier.weight(1f),
                         enabled = !busy,
                         tag = BotChatTags.APPROVAL_ALWAYS,

@@ -6,6 +6,7 @@
 package com.phonedsh.ui.page
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -188,6 +189,7 @@ public fun MailConnectorPage(
                         InfoRow(
                             title = t("连接", "Connect"),
                             value = null,
+                            leadingIcon = PdshIcon.PERSON_CIRCLE,
                             modifier = Modifier.testTag(MailConnectorPageTags.CONNECT),
                             onClick = { onAction(MailConnectorAction.Add(providerId, address, secret)) },
                         )
@@ -242,8 +244,10 @@ private fun MailFieldRow(value: String, placeholder: String, tag: String, secret
             .heightIn(min = tokens.geometry.pageRowMinHeight)
             .padding(horizontal = tokens.geometry.pageOuterMarginH, vertical = tokens.spacing.iconText),
         decorationBox = { inner ->
-            if (value.isEmpty()) BasicText(text = placeholder, style = settingsValueStyle().copy(color = tokens.colors.tertiary))
-            inner()
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) BasicText(text = placeholder, style = settingsValueStyle().copy(color = tokens.colors.tertiary))
+                inner()
+            }
         },
     )
 }

@@ -30,15 +30,18 @@ internal class AppBotProfileStore(directory: File, private val clock: () -> Long
             fun flag(name: String) = (record[name] as? JsonBool)?.value == true
 
             val id = text("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val nameExplicit = flag("name_explicit")
             BotProfile(
                 id = id,
                 name = (text("name") ?: id).let {
-                    // The main Bot still named after the retired default reads as the new one.
-                    if (id == AppBotRoster.DEFAULT_BOT_ID && it == BotProfile.LEGACY_MAIN_NAME) BotProfile.DEFAULT_MAIN_NAME else it
+                    // The main Bot still named after a retired default reads as the new one.
+                    val isRetired = it == BotProfile.LEGACY_MAIN_NAME ||
+                        (!nameExplicit && it == BotProfile.PREVIOUS_DEFAULT_MAIN_NAME)
+                    if (id == AppBotRoster.DEFAULT_BOT_ID && isRetired) BotProfile.DEFAULT_MAIN_NAME else it
                 },
                 fishColor = BotProfileNormalizer.fishColor(text("fish_color")),
                 fishHairstyle = BotProfileNormalizer.fishHairstyle(text("fish_hairstyle")),
-                nameExplicit = flag("name_explicit"),
+                nameExplicit = nameExplicit,
                 createdAt = number("created_at") ?: 0,
                 updatedAt = number("updated_at") ?: 0,
                 description = text("description").orEmpty(),

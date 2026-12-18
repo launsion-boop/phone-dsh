@@ -143,7 +143,6 @@ struct PCPairingPage: View {
                         .font(.system(size: 18, weight: .semibold))
                     Text("扫码连接")
                         .font(.system(size: HomeSpec.bodySize, weight: .semibold))
-                    Spacer(minLength: 0)
                 }
                 .foregroundStyle(HomeSpec.primaryButtonInk)
                 .frame(maxWidth: .infinity)

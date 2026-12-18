@@ -1703,7 +1703,13 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
                 nativeMcp = com.phonedsh.probe.connectors.NativeMcpChain.get(getApplication()),
                 nativeAdmission = { controller.admission == Admission.OPEN },
                 routineAvailable = {
-                    appForeground && !userStoppedEngine && host.ready.value && controller.admission == Admission.OPEN
+                    val launch = ProbeLaunchConfig.active()
+                    val hasModelKey = launch.deepseekBaseUrl != null &&
+                        (!launch.modelProxy || launch.keyFact().status == com.phonedsh.ui.page.ProviderKeyStatus.CONFIGURED)
+                    val hasTonoSession = TonoAccountHost.activeSession()?.hasSession == true
+                    appForeground && !userStoppedEngine && host.ready.value &&
+                        controller.admission == Admission.OPEN &&
+                        (hasModelKey || hasTonoSession)
                 },
                 targetModel = {
                     val launch = runtimeSnapshot.value.launchConfig
@@ -1871,16 +1877,6 @@ class ProbeEngineViewModel private constructor(application: Application) : Andro
         withContext(botInfoIo) {
             checkNotNull(appBotRuntime?.info) { "Bot 服务暂不可用" }.handle(id, intent, onNotice)
         }
-
-    internal suspend fun readBotPresence(botID: String) = withContext(Dispatchers.IO) {
-        appBotRuntime?.presence(botID, appForeground)?.let { fact ->
-            com.phonedsh.ui.bot.state.RoutinePresence(
-                com.phonedsh.ui.bot.state.RoutinePresenceLevel.fromWire(fact.level.rawValue),
-                fact.deferred.map { com.phonedsh.ui.bot.state.RoutinePresenceDeferred(it.routineId, it.title, it.scheduledFor, it.deferredUntil) },
-                fact.scheduledNotificationCount,
-            )
-        }
-    }
 
     internal fun updateBotAppearance(botID: String, intent: com.phonedsh.ui.bot.state.BotAppearanceIntent) {
         viewModelScope.launch(Dispatchers.IO) {

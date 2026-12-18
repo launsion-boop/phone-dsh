@@ -15,7 +15,7 @@ import PhoneDSH
 import SwiftUI
 
 struct TonoAccountPage: View {
-    /// A section to scroll to on open: `TonoAccountPage.topupSection` or `.usageSection`.
+    /// Where the page was opened from: `topupSection` raises the top-up sheet; `usageSection` only marks the usage card.
     var focus: String? = nil
     static let topupSection = "account.section.topup"
     static let usageSection = "account.section.usage"
@@ -38,8 +38,7 @@ struct TonoAccountPage: View {
     @State private var credits = CloudCreditsCenter.shared
 
     var body: some View {
-        TonoWalletPage(refresh: { await refreshAll() },
-                       scrollTarget: focus == Self.usageSection ? focus : nil) {
+        TonoWalletPage(refresh: { await refreshAll() }) {
             if case .signedIn(let summary) = state {
                 walletHero(summary)
                 usedUsageSection

@@ -943,10 +943,30 @@ internal fun HostShell(
     val selectedBot = botPlatform?.context?.botID
     var info by remember(selectedBot) { mutableStateOf(BotInfoModelState.initial(hasDriver = true)) }
     var notice by remember { mutableStateOf<String?>(null) }
-    // 模型服务 › 语音识别 / 语音合成. ASR is the meeting pipeline's own config; TTS its own store.
+    // 模型服务 › 语音识别 / 语音合成 / UI 操作. ASR is the meeting pipeline's own config; TTS & UI-Venus have dedicated stores.
     val voiceTtsStore = remember(context) { com.phonedsh.probe.voice.VoiceTtsSettingsStore(context) }
+    val venusStore = remember(context) { com.phonedsh.probe.control.VenusSettingsStore.get(context) }
     var voiceFacts by remember { mutableStateOf(com.phonedsh.ui.page.VoiceServiceFacts()) }
-    LaunchedEffect(voiceTtsStore) { voiceFacts = voiceFacts.copy(tts = voiceTtsStore.facts()) }
+    LaunchedEffect(voiceTtsStore, venusStore) {
+        voiceFacts = voiceFacts.copy(
+            tts = voiceTtsStore.facts(),
+            ui = venusStore.facts(voiceFacts.ui.availableModels),
+        )
+    }
+    val uiLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(uiLifecycleOwner, venusStore) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                providerProbeScope.launch {
+                    voiceFacts = voiceFacts.copy(
+                        ui = venusStore.facts(voiceFacts.ui.availableModels),
+                    )
+                }
+            }
+        }
+        uiLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { uiLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     fun voiceText(zh: String, en: String) = com.phonedsh.ui.UiStrings.settingsNativeText(preferences.language?.id, zh, en)
     // The route stack and the contract's push state move as one value: the tab
     // bar, the drawer overlay and the coordinator all read the same [hostBack],
@@ -1901,6 +1921,33 @@ internal fun HostShell(
                     status = botStatus,
                 )
                 val isAtChatRoot = nav.current == PdshRoute.Chat && !probeOpen && hostBack.meLocalOverlay == null
+                // 勿扰 / 夜间安静 (P09 `bot-info.md`): the global ProactiveSettings every Bot
+                // scheduler reads through its settingsProvider on each evaluation.
+                var quietSettings by remember { mutableStateOf<com.phonedsh.ui.page.QuietSettingsState?>(null) }
+                LaunchedEffect(Unit) {
+                    quietSettings = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { engine.appBotRuntime?.proactiveSettings?.load()?.normalized() }.getOrNull()
+                    }?.let { com.phonedsh.ui.page.QuietSettingsState(it.dnd, it.quietStart, it.quietEnd) }
+                }
+                val botNeedsModelSetup = !providerConfigured && !tonoAccountFacts.signedIn
+                LaunchedEffect(botNeedsModelSetup, state) {
+                    if (!botNeedsModelSetup && state is EngineHostState.Running) {
+                        engine.appBotRuntime?.wakePendingOnboardings(botPlatform?.context?.botID)
+                    }
+                }
+                val handleQuietSettingsChange: (com.phonedsh.ui.page.QuietSettingsState) -> Unit = { next ->
+                    providerProbeScope.launch {
+                        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                val store = checkNotNull(engine.appBotRuntime?.proactiveSettings)
+                                store.save(store.load().copy(dnd = next.dnd, quietStart = next.quietStart, quietEnd = next.quietEnd))
+                                store.load().normalized()
+                            }
+                        }
+                        saved.onSuccess { quietSettings = com.phonedsh.ui.page.QuietSettingsState(it.dnd, it.quietStart, it.quietEnd) }
+                            .onFailure { Log.w("PdshHostShell", "quiet settings save failed: ${it.javaClass.simpleName}") }
+                    }
+                }
                 val handleSettingsWrite: (SettingsWrite) -> Unit = { write ->
                     if (write is SettingsWrite.DefaultPermissionTier) {
                         providerProbeScope.launch {
@@ -2283,6 +2330,8 @@ internal fun HostShell(
                                 onPreferenceWrite = handlePreferenceWrite,
                                 onSelectFontFamily = handleSelectFontFamily,
                                 onToggleDeveloperTools = handleToggleDeveloperTools,
+                                quietSettings = quietSettings,
+                                onQuietSettingsChange = handleQuietSettingsChange,
                                 connectedComputerValue = pcConnectedValue,
                                 currentWorkspaceIsBot = nav.selectedTab == HomeTab.BOT,
                                 onSelectWorkspaceMode = if (showBotTab) {
@@ -2487,7 +2536,6 @@ internal fun HostShell(
                         botFish = { lifecycle, appearance, crowned, size, paused, modifier ->
                             com.phonedsh.ui.bot.fish.BotFishView(lifecycle, appearance, crowned, size, paused, modifier)
                         },
-                        readBotPresence = engine::readBotPresence,
                         onBotAppearanceIntent = { intent -> botPlatform?.context?.botID?.let { engine.updateBotAppearance(it, intent) } },
                         botInfoState = info,
                         onBotInfoIntent = ::handleInfo,
@@ -2522,6 +2570,9 @@ internal fun HostShell(
                         onBotDrawerIntent = engine::handleBotDrawer,
                         botIsMainBot = botPlatform?.isMainBot ?: true,
                         botDescription = botPlatform?.description.orEmpty(),
+                        quietSettings = quietSettings,
+                        onQuietSettingsChange = handleQuietSettingsChange,
+                        botNeedsModelSetup = botNeedsModelSetup,
                         // §2 rule 9 / §4 rule 5: the same chain the SHEET layer
                         // above dispatches to, so a page-owned or route-presented
                         // sheet is the layer this host's back closes first.
@@ -2569,7 +2620,21 @@ internal fun HostShell(
                             // dispatched by the 开发者工具 index's 工作文件夹 row, so
                             // the person lands on the files page with one back to
                             // the index (the drawer no longer carries either page).
-                            if (action.wire.startsWith("bluetooth.")) {
+                            if (action == PdshHostAction.OpenBluetoothSettings) {
+                                runCatching {
+                                    val intent = if (bluetoothFacts.status.contains("权限")) {
+                                        android.content.Intent(
+                                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            android.net.Uri.fromParts("package", context.packageName, null),
+                                        )
+                                    } else {
+                                        android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                                    }.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    notice = voiceText("无法打开系统蓝牙设置", "Unable to open Bluetooth settings")
+                                }
+                            } else if (action.wire.startsWith("bluetooth.")) {
                                 // The page owns its result line (结果); no host note.
                                 bleDevices.handle(action)
                             } else if (action.wire.startsWith("ssh.")) {
@@ -2662,6 +2727,53 @@ internal fun HostShell(
                                     }
                                     val result = com.phonedsh.probe.voice.VoiceServiceProbe.run(action, stored, preferences.language?.id)
                                     voiceFacts = voiceFacts.copy(testing = false, notice = result)
+                                }
+                            } else if (action is PdshHostAction.SaveUiOperation) {
+                                providerProbeScope.launch {
+                                    val err = try {
+                                        venusStore.save(action.baseUrl, action.model, action.apiKey, action.clearKey)
+                                        null
+                                    } catch (failure: Exception) {
+                                        failure.message ?: voiceText("保存失败", "Failed to save")
+                                    }
+                                    val updatedUi = venusStore.facts(voiceFacts.ui.availableModels)
+                                    voiceFacts = voiceFacts.copy(
+                                        ui = updatedUi,
+                                        notice = err ?: voiceText(
+                                            if (action.clearKey) "已删除密钥" else "已保存",
+                                            if (action.clearKey) "Key deleted" else "Saved",
+                                        ),
+                                    )
+                                }
+                            } else if (action is PdshHostAction.TestUiOperation) {
+                                providerProbeScope.launch {
+                                    voiceFacts = voiceFacts.copy(testing = true, notice = null)
+                                    val probe = venusStore.saveAndProbeModels(
+                                        baseUrl = action.baseUrl,
+                                        model = action.model,
+                                        apiKey = action.apiKey,
+                                        languageId = preferences.language?.id,
+                                    )
+                                    val models = probe.models.ifEmpty { voiceFacts.ui.availableModels }
+                                    voiceFacts = voiceFacts.copy(
+                                        ui = venusStore.facts(models),
+                                        testing = false,
+                                        notice = probe.message,
+                                    )
+                                }
+                            } else if (action == PdshHostAction.OpenAccessibilitySettings) {
+                                runCatching {
+                                    val intent = android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                }.onFailure {
+                                    notice = voiceText("无法打开系统无障碍设置", "Unable to open Accessibility settings")
+                                }
+                            } else if (action == PdshHostAction.RefreshUiOperation) {
+                                providerProbeScope.launch {
+                                    voiceFacts = voiceFacts.copy(
+                                        ui = venusStore.facts(voiceFacts.ui.availableModels),
+                                    )
                                 }
                             } else if (action is PdshHostAction.TestProvider) {
                                 coordinator.testProvider(action.draft)
@@ -3638,6 +3750,11 @@ private fun actionLabel(action: PdshHostAction): String = when (action) {
     is PdshHostAction.SaveVoiceAsr -> "保存语音识别服务"
     is PdshHostAction.SaveVoiceTts -> "保存语音合成服务"
     is PdshHostAction.TestVoiceService -> "测试语音服务"
+    is PdshHostAction.SaveUiOperation -> "保存 UI 操作模型"
+    is PdshHostAction.TestUiOperation -> "测试 UI 操作模型"
+    PdshHostAction.OpenAccessibilitySettings -> "打开系统无障碍设置"
+    PdshHostAction.OpenBluetoothSettings -> "打开系统蓝牙设置"
+    PdshHostAction.RefreshUiOperation -> "刷新 UI 操作状态"
     PdshHostAction.RevokeUbuntuApproval -> "撤销本地 Ubuntu 授权"
     is PdshHostAction.SetWebSearchEnabled -> "网页搜索开关"
     is PdshHostAction.SelectWebSearchBackend -> "网页搜索后端"
@@ -3673,6 +3790,7 @@ private fun actionLabel(action: PdshHostAction): String = when (action) {
     is PdshHostAction.TonoAccountSignIn -> "登录 Tono 账号"
     PdshHostAction.TonoAccountSignOut -> "退出 Tono 账号"
     is PdshHostAction.TonoAccountSetCloudTasks -> "云端任务开关"
+    is PdshHostAction.TonoAccountSwitchEnvironment -> "切换云端环境"
     PdshHostAction.TonoAccountClaimCredits -> "领取积分"
     PdshHostAction.TonoAccountDismissCreditsNotice -> "关闭积分提示"
     is PdshHostAction.TonoAccountLoadActivity -> "读取明细"

@@ -733,12 +733,11 @@ activates the page.
   markers the main row says 原文包含执行提示 and the original stays in 详情.
 - Grants: only `scope != once`; each row can revoke; unknown state shows the read failure, not zero.
 - Approvals: human-readable parameter summary + actual decision; never raw ids/digests/secret values.
-- Presence: `foreground` = app active; `backgroundKeepAlive` = not active with the silent-audio
-  keep-alive; else `scheduledNotification`. The scheduled count is the number of notifications the
-  host actually registered, not the routine count. Deferred rows come only from `quiet_defer`.
-- Disturbance: `dnd` + quiet start/end (`HH:mm`, default 23:00–08:00), persisted immediately to
-  `phone-dsh.bot.proactive-settings.v1`; no save button; a read failure keeps the old value and shows
-  the error.
+- Presence is not shown on the info page (PC-20261217-bot-info-compact). A routine's quiet-hours
+  deferral comes only from `quiet_defer` and is shown on that routine's main row.
+- Disturbance (`dnd` + quiet start/end, `HH:mm`, default 23:00–08:00) is edited on the App 更多设置 page,
+  not here; it is persisted immediately to `phone-dsh.bot.proactive-settings.v1` (shared by every Bot);
+  no save button; a read failure keeps the old value and shows the error.
 
 ### 4.13 Deep link resolution
 

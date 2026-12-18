@@ -79,6 +79,8 @@ private enum CapsuleSelection: Equatable {
 struct ModelProviderSettingsPage: View {
     /// The tab to open on: 对话模型, 语音识别 or 语音合成.
     var initialKind: ModelServiceKind = .chat
+    /// Start directly on the blank custom-provider form when opened from an "add new" entry.
+    var startWithNewCustom: Bool = false
     @State private var serviceKind: ModelServiceKind = .chat
     @State private var appliedInitialKind = false
     @State private var model = ChatModel.shared
@@ -398,7 +400,7 @@ struct ModelProviderSettingsPage: View {
             }
             Button(NativeText("取消", "Cancel"), role: .cancel) {}
         } message: {
-            Text(NativeText("会删掉这个服务的配置,以及存在这台手机上的密钥。", "This deletes the provider configuration and the key stored on this phone."))
+            Text(NativeText("会删掉这个服务的配置，以及存在这台手机上的密钥。", "This deletes the provider configuration and the key stored on this phone."))
         }
         .task {
             if !hasLoadedInitial {
@@ -476,7 +478,7 @@ struct ModelProviderSettingsPage: View {
                 .accessibilityIdentifier("provider.tonoAccount.open")
             } else {
                 HomeFieldRow(title: NativeText("接口地址", "API URL")) {
-                    TextField("", text: $draft.baseURL, prompt: Text("https://api.example.com/v1"))
+                    TextField("", text: $draft.baseURL, prompt: Text(verbatim: "https://api.example.com/v1"))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
@@ -694,6 +696,10 @@ struct ModelProviderSettingsPage: View {
 
     private func loadInitialState() {
         refreshSnapshot()
+        if startWithNewCustom {
+            selectNewCustom()
+            return
+        }
         if let selected = snapshot.selected {
             if let preset = ProviderPreset.builtIn.first(where: { matchedProfile(for: $0)?.id == selected.id }) {
                 selection = .preset(preset.id)
@@ -1246,13 +1252,17 @@ struct ModelProviderSettingsPage: View {
 
 /// Compatibility shim for legacy preview/snapshot call sites (`NativeShell.swift`).
 struct ModelProviderEditorPage: View {
+    private let startWithNewCustom: Bool
+
     init(profile: ProviderProfile,
          isNew: Bool,
          onSaved: @escaping (ProviderProfile) -> Void,
-         onDeleted: (() -> Void)? = nil) {}
+         onDeleted: (() -> Void)? = nil) {
+        self.startWithNewCustom = isNew
+    }
 
     var body: some View {
-        ModelProviderSettingsPage()
+        ModelProviderSettingsPage(startWithNewCustom: startWithNewCustom)
         .trackDebugPage("model_provider_editor_page")
     }
 }

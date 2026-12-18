@@ -349,7 +349,7 @@ object ScreenshotSamples {
     fun automationState(): AutomationScreenState = AutomationScreenState.from(
         AutomationFacts(
             snapshot = AutomationSnapshot(schedules = emptyList()),
-            failure = "The operation couldn't be completed. (ProbeKit.ProbeHostError error 3.)",
+            failure = "本地运行环境尚未启动，请稍后刷新重试。",
         ),
     )
 }

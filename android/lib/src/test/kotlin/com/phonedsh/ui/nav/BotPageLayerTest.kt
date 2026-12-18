@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -100,7 +101,7 @@ class BotPageLayerTest {
         onAppearanceIntent: (BotAppearanceIntent) -> Unit = {},
     ) {
         compose.setContent {
-            PdshTheme(darkTheme = false) {
+            PdshTheme(darkTheme = false, languageId = "zh") {
                 PdshNavHost(
                     nav = navState.value,
                     facts = PdshNavFacts(),
@@ -199,10 +200,18 @@ class BotPageLayerTest {
         )
 
         compose.onNodeWithTag(BotChatTags.INFO_OPEN).performClick()
-        compose.onNodeWithContentDescription(BotInfoCopy.REFRESH).performSemanticsAction(SemanticsActions.OnClick)
-        // BotInfoPage fires Load once on mount (LaunchedEffect) and once on explicit Refresh.
+        // BotInfoPage fires Load once on mount (LaunchedEffect); opening 记忆 exposes Refresh.
+        compose.onNodeWithTag(BotInfoTags.LIST)
+            .performScrollToNode(hasTestTag(BotInfoTags.DATA_MEMORY))
+        compose.onNodeWithTag(BotInfoTags.DATA_MEMORY)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription(BotInfoCopy.REFRESH)
+            .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf(BotInfoIntent.Load, BotInfoIntent.Load), infoIntents)
-        compose.onNodeWithText(BotInfoCopy.DONE).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription(UiStrings.BACK)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText(BotInfoCopy.DONE)
+            .performSemanticsAction(SemanticsActions.OnClick)
 
         openDrawer()
         compose.onNodeWithTag(BotDrawerTags.row(mainBot.id))
@@ -261,7 +270,7 @@ class BotPageLayerTest {
     fun `an inactive layer closes its overlay without leaving the composition`() {
         val active = mutableStateOf(true)
         compose.setContent {
-            PdshTheme(darkTheme = false) {
+            PdshTheme(darkTheme = false, languageId = "zh") {
                 BotPageLayer(
                     active = active.value,
                     botRoster = roster,

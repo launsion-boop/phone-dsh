@@ -39,14 +39,22 @@
 // the token table through `LocalUiTokens`/`LocalUiType`.
 package com.phonedsh.ui.page
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import com.phonedsh.ui.i18n.BasicText
@@ -54,16 +62,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.components.PdshButton
+import com.phonedsh.ui.components.PdshButtonSize
+import com.phonedsh.ui.components.PdshButtonVariant
+import com.phonedsh.ui.components.PdshDs
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
-import com.phonedsh.ui.surface.SettingsSubPageFrame
 import com.phonedsh.ui.surface.SettingsFormRow
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsHairline
 import com.phonedsh.ui.surface.SettingsSectionHeader
-import com.phonedsh.ui.surface.SETTINGS_CLOSE_GLYPH
+import com.phonedsh.ui.surface.SettingsSubPageFrame
 
 // ---------------------------------------------------------------------------
 // Facts
@@ -607,14 +622,17 @@ public data class RuntimeDetailsScreenState(
                     },
                 ),
             )
-            // The baseline's block order, with the Android-only diagnostics after
-            // the blocks it does draw: 状态 (`:4183`), 本次运行 (`:4194`), 最近出错
-            // (`:4208`), the stop/start action (`:4211-4231`) and its footer
-            // (`:4232`), then WebView / 内存 / 电源与散热 / 前台服务 — the four
-            // `androidOnly` groups `spec/ui/v1/pages/_android-only-items.json`
-            // registers. 本次运行 still hides itself when the baseline's
-            // `hasCounts` is false (a measured, all-zero run).
-            val runVisible = measured.run?.isIdle != true
+            val measuredRunRows = runRows.filter { it.tone != PageTone.UNKNOWN }
+            val measuredErrorRows = errorRows.filter { it.tone != PageTone.UNKNOWN }
+            val measuredWebViewRows = webViewRows.filter { it.tone != PageTone.UNKNOWN }
+            val measuredMemoryRows = memoryRows.filter { it.tone != PageTone.UNKNOWN }
+            val measuredPowerRows = powerRows.filter { it.tone != PageTone.UNKNOWN }
+            val measuredFgsRows = fgsRows.filter { it.tone != PageTone.UNKNOWN }
+
+            // User-facing projection omits unmeasured 未知 / 读取不到 rows and empty optional
+            // diagnostics groups so normal users never see raw placeholder noise, while
+            // never fabricating zeros or claiming "no error" for an unread host state.
+            val runVisible = measured.run?.isIdle != true && measuredRunRows.isNotEmpty()
             val sections = buildList {
                 add(
                     RuntimeSectionView(
@@ -629,23 +647,33 @@ public data class RuntimeDetailsScreenState(
                         RuntimeSectionView(
                             RUN_SECTION_ID,
                             UiStrings.RUNTIME_SECTION_RUN,
-                            runRows,
+                            measuredRunRows,
                             true,
                         ),
                     )
                 }
-                add(
-                    RuntimeSectionView(
-                        ERROR_SECTION_ID,
-                        UiStrings.RUNTIME_SECTION_ERROR,
-                        errorRows,
-                        true,
-                    ),
-                )
-                add(RuntimeSectionView(WEBVIEW_SECTION_ID, UiStrings.RUNTIME_SECTION_WEBVIEW, webViewRows, true))
-                add(RuntimeSectionView(MEMORY_SECTION_ID, UiStrings.RUNTIME_SECTION_MEMORY, memoryRows, true))
-                add(RuntimeSectionView(POWER_SECTION_ID, UiStrings.RUNTIME_SECTION_POWER, powerRows, true))
-                add(RuntimeSectionView(FGS_SECTION_ID, UiStrings.RUNTIME_SECTION_FGS, fgsRows, true))
+                if (measuredErrorRows.isNotEmpty()) {
+                    add(
+                        RuntimeSectionView(
+                            ERROR_SECTION_ID,
+                            UiStrings.RUNTIME_SECTION_ERROR,
+                            measuredErrorRows,
+                            true,
+                        ),
+                    )
+                }
+                if (measuredWebViewRows.isNotEmpty()) {
+                    add(RuntimeSectionView(WEBVIEW_SECTION_ID, UiStrings.RUNTIME_SECTION_WEBVIEW, measuredWebViewRows, true))
+                }
+                if (measuredMemoryRows.isNotEmpty()) {
+                    add(RuntimeSectionView(MEMORY_SECTION_ID, UiStrings.RUNTIME_SECTION_MEMORY, measuredMemoryRows, true))
+                }
+                if (measuredPowerRows.isNotEmpty()) {
+                    add(RuntimeSectionView(POWER_SECTION_ID, UiStrings.RUNTIME_SECTION_POWER, measuredPowerRows, true))
+                }
+                if (measuredFgsRows.isNotEmpty()) {
+                    add(RuntimeSectionView(FGS_SECTION_ID, UiStrings.RUNTIME_SECTION_FGS, measuredFgsRows, true))
+                }
             }.map { section ->
                 section.copy(expanded = local.fold.isExpanded(section.id))
             }
@@ -692,14 +720,19 @@ public data class RuntimeDetailsScreenState(
                     )
                 }
             }
-            // ONE answer for every unmeasured value (L76): the groups whose rows
-            // are 未知, in block order. The page renders this list once, above the
-            // blocks; no row repeats the sentence. The baseline has no such line —
-            // it is the Android replacement for a read the baseline performs
-            // in-process, and it is the only place that says it.
-            val unmeasuredGroups = sections
-                .filter { section -> section.rows.any { row -> row.tone == PageTone.UNKNOWN } }
-                .map { section -> section.title }
+            // Track which groups had unmeasured host reads internally without printing
+            // engineering disclaimers in the user-facing list.
+            val unmeasuredGroups = buildList {
+                if (engine == FactState.UNKNOWN) add(UiStrings.RUNTIME_SECTION_ENGINE)
+                if (measured.run?.isIdle != true && runRows.any { it.tone == PageTone.UNKNOWN }) {
+                    add(UiStrings.RUNTIME_SECTION_RUN)
+                }
+                if (errorRows.any { it.tone == PageTone.UNKNOWN }) add(UiStrings.RUNTIME_SECTION_ERROR)
+                if (webViewRows.any { it.tone == PageTone.UNKNOWN }) add(UiStrings.RUNTIME_SECTION_WEBVIEW)
+                if (memoryRows.any { it.tone == PageTone.UNKNOWN }) add(UiStrings.RUNTIME_SECTION_MEMORY)
+                if (powerRows.any { it.tone == PageTone.UNKNOWN }) add(UiStrings.RUNTIME_SECTION_POWER)
+                if (fgsRows.any { it.tone == PageTone.UNKNOWN }) add(UiStrings.RUNTIME_SECTION_FGS)
+            }
             return RuntimeDetailsScreenState(
                 status = RuntimeStatus.READY,
                 engine = engine,
@@ -907,8 +940,9 @@ public fun RuntimeDetailsPage(
     onDismissFailure: (() -> Unit)? = null,
 ) {
     SettingsSubPageFrame(
-        backGlyph = SETTINGS_CLOSE_GLYPH,
-        largeTitle = UiStrings.RUNTIME_TITLE,
+        title = pdshLocalize(UiStrings.RUNTIME_TITLE),
+        backGlyph = PAGE_BACK_GLYPH,
+        pageFill = true,
         onBack = onBack,
         modifier = modifier,
         rootTag = UiPageTags.RUNTIME_ROOT,
@@ -954,41 +988,25 @@ private fun RuntimeContent(
     onConfirmStop: () -> Unit,
     onRestart: () -> Unit,
 ) {
+    val actionAnchorSectionId = when {
+        state.sections.any { it.id == RuntimeDetailsScreenState.ERROR_SECTION_ID } ->
+            RuntimeDetailsScreenState.ERROR_SECTION_ID
+        state.sections.any { it.id == RuntimeDetailsScreenState.RUN_SECTION_ID } ->
+            RuntimeDetailsScreenState.RUN_SECTION_ID
+        else -> RuntimeDetailsScreenState.ENGINE_SECTION_ID
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag(UiPageTags.RUNTIME_LIST),
-        verticalArrangement = Arrangement.Top,
+        contentPadding = PaddingValues(
+            top = pageListGap,
+            bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + HomeMetrics.chromeInset,
+        ),
+        verticalArrangement = Arrangement.spacedBy(pageListGap),
     ) {
-        if (state.hasUnmeasuredValues) {
-            // The page's ONE explanation for every unmeasured value. The baseline
-            // has no such sentence (its model is in-process), so this is where the
-            // Android read has to say what it could not get — once, and with the
-            // group names, instead of the same 读取不到 sentence under 16 rows
-            // (6 of them fit on one screen; L64 counted those).
-            item(key = "runtime.unmeasured") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    RuntimeNoteRow(
-                        text = pdshLocalize(UiStrings.RUNTIME_UNMEASURED_GROUPS).format(
-                            state.unmeasuredGroups.joinToString(
-                                UiStrings.RUNTIME_UNMEASURED_GROUPS_SEPARATOR,
-                            ),
-                        ),
-                        tone = PageTone.UNKNOWN,
-                        tag = UiPageTags.RUNTIME_UNMEASURED,
-                    )
-                    RuntimeNoteRow(
-                        text = pdshLocalize(UiStrings.RUNTIME_UNMEASURED_HINT),
-                        tone = PageTone.UNKNOWN,
-                    )
-                }
-            }
-        }
         state.sections.forEach { section ->
             item(key = "header-${section.id}") {
-                // The baseline's `groupHeader` is a bare title (`ChatPage.swift:4150-4160`):
-                // no count, no trailing slot. The count Android used to add here was
-                // the only "N 项" the baseline page never shows.
                 SettingsSectionHeader(
                     title = section.title,
                     expanded = section.expanded,
@@ -996,25 +1014,29 @@ private fun RuntimeContent(
                     tag = UiPageTags.RUNTIME_SECTION_PREFIX + section.id,
                 )
             }
-            if (section.expanded) {
-                items(count = section.rows.size, key = { index -> section.rows[index].id }) { index ->
-                    val row = section.rows[index]
-                    when (row.kind) {
-                        RuntimeRowKind.LABEL_VALUE -> SettingsFormRow(
-                            title = row.title,
-                            value = row.value,
-                            tone = row.tone,
-                            subtitle = row.subtitle,
-                        )
-                        RuntimeRowKind.TEXT -> RuntimeTextRow(row)
+            if (section.expanded && section.rows.isNotEmpty()) {
+                item(key = "card-${section.id}") {
+                    SettingsGroupCard {
+                        Column(Modifier.fillMaxWidth()) {
+                            section.rows.forEachIndexed { index, row ->
+                                if (index > 0) SettingsHairline(Modifier.padding(horizontal = HomeMetrics.chromeInset))
+                                when (row.kind) {
+                                    RuntimeRowKind.LABEL_VALUE -> SettingsFormRow(
+                                        title = row.title,
+                                        value = row.value,
+                                        tone = row.tone,
+                                        subtitle = row.subtitle,
+                                    )
+                                    RuntimeRowKind.TEXT -> RuntimeTextRow(row)
+                                }
+                            }
+                        }
                     }
                 }
             }
-            // The baseline's stop/start section sits directly under 最近出错
-            // (`ChatPage.swift:4211-4231`), before anything else. On Android the
-            // four diagnostics-only groups follow it, which is the same relative
-            // place the baseline gives the action.
-            if (section.id == RuntimeDetailsScreenState.ERROR_SECTION_ID) {
+            // Place the engine stop/start capsule directly below the core status/run/error block
+            // and before any measured Android diagnostics groups.
+            if (section.id == actionAnchorSectionId) {
                 item(key = "runtime.action") {
                     RuntimeActionBlock(
                         state = state,
@@ -1154,7 +1176,7 @@ private fun RuntimeActionBlock(
     }
 }
 
-/** One full-width action row; the ink is a token, the floor a page-level token. */
+/** Full-width capsule primary/destructive engine action (matching iOS RuntimeDetailsPage). */
 @Composable
 private fun RuntimeActionRow(
     label: String,
@@ -1163,26 +1185,40 @@ private fun RuntimeActionRow(
     onClick: () -> Unit,
 ) {
     val tokens = LocalUiTokens.current
-    val type = LocalUiType.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(tag)
-            .clickable(role = Role.Button, onClick = onClick)
-            // Page-level geometry: an action is a page row, not a signature button.
-            .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
-            .padding(
-                horizontal = tokens.geometry.pageOuterMarginH,
-                vertical = tokens.spacing.iconText,
+    if (danger) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = tokens.geometry.pageOuterMarginH,
+                    vertical = tokens.spacing.badgeInsetV,
+                )
+                .clip(CircleShape)
+                .background(PdshDs.colors.surfaceCard)
+                .border(PdshDs.size.hairline, PdshDs.colors.borderDefault, CircleShape),
+        ) {
+            PdshButton(
+                title = label,
+                onClick = onClick,
+                variant = PdshButtonVariant.Destructive,
+                size = PdshButtonSize.Large,
+                fullWidth = true,
+                modifier = Modifier.testTag(tag),
             )
-            .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicText(
-            text = label,
-            style = type.body.copy(
-                color = if (danger) tokens.colors.danger else tokens.colors.accent,
-            ),
+        }
+    } else {
+        PdshButton(
+            title = label,
+            onClick = onClick,
+            variant = PdshButtonVariant.Primary,
+            size = PdshButtonSize.Large,
+            fullWidth = true,
+            modifier = Modifier
+                .padding(
+                    horizontal = tokens.geometry.pageOuterMarginH,
+                    vertical = tokens.spacing.badgeInsetV,
+                )
+                .testTag(tag),
         )
     }
 }
@@ -1245,7 +1281,6 @@ private fun RuntimeFailureBlock(
 /** Every token this file reads; kept equal to the source by `PageTokenReferenceTest`. */
 internal object RuntimeDetailsTokens {
     val refs: List<String> = listOf(
-        "colors.accent",
         "colors.danger",
         "colors.primary",
         "colors.secondary",

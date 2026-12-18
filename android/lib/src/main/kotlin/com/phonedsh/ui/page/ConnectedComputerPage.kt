@@ -31,13 +31,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.PcMetrics
 import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.surface.SettingsCardGap
+import com.phonedsh.ui.surface.SettingsGroupCard
 import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.SettingsSubPageFrame
 import com.phonedsh.ui.theme.LocalUiTokens
@@ -94,8 +99,24 @@ public fun ConnectedComputerPage(
             val record = state.record
             if (record == null) {
                 item(key = "empty") {
-                    com.phonedsh.ui.surface.SettingsGroupCard(Modifier.padding(top = com.phonedsh.ui.surface.SettingsSubPageGroupedTopInset + PcMetrics.SECTION_GAP)) {
+                    SettingsGroupCard(Modifier.padding(top = com.phonedsh.ui.surface.SettingsSubPageGroupedTopInset + PcMetrics.SECTION_GAP)) {
                         ConnectedComputerEmptySection(onOpenPairing = onOpenPairing)
+                    }
+                }
+                item(key = "guide") {
+                    Spacer(Modifier.height(SettingsCardGap))
+                    SettingsSectionLabel(pdshLocalize("接入指引"))
+                    SettingsGroupCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = PcMetrics.PAGE_INSET, vertical = PcMetrics.ROW_VERTICAL),
+                            verticalArrangement = Arrangement.spacedBy(com.phonedsh.ui.HomeMetrics.paragraphGap),
+                        ) {
+                            ComputerGuideStepRow("1", pdshLocalize("在电脑端启动 PCLink"))
+                            ComputerGuideStepRow("2", pdshLocalize("手机扫码完成加密配对"))
+                            ComputerGuideStepRow("3", pdshLocalize("在侧栏切换电脑工作区"))
+                        }
                     }
                 }
             } else {
@@ -312,6 +333,37 @@ private fun ConnectedComputerEmptySection(onOpenPairing: () -> Unit) {
             label = UiStrings.PC_CONNECT_COMPUTER,
             onClick = onOpenPairing,
             modifier = Modifier.testTag(ConnectedComputerPageTags.CONNECT),
+        )
+    }
+}
+
+@Composable
+private fun ComputerGuideStepRow(number: String, text: String) {
+    val tokens = LocalUiTokens.current
+    val type = LocalUiType.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(com.phonedsh.ui.HomeMetrics.paragraphGap),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(com.phonedsh.ui.HomeMetrics.navIcon)
+                .clip(CircleShape)
+                .background(DiscoverDevice.COMPUTER.accentColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = number,
+                style = type.caption.copy(
+                    color = tokens.colors.primaryButtonInk,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+        }
+        BasicText(
+            text = text,
+            style = type.homeBody.copy(color = tokens.colors.textPrimary),
         )
     }
 }

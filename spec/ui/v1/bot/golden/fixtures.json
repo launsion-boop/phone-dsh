@@ -1543,10 +1543,6 @@
       "reason": "same data as info with only routine-2; routine-2 is already in info."
     },
     {
-      "scenario": "infoPresence",
-      "reason": "same data as info; presence is included in the snapshot."
-    },
-    {
       "scenario": "infoApprovals",
       "reason": "same data as info with initialSection .approvals."
     },

@@ -52,6 +52,9 @@ public object PcMetrics {
     /** The install command's monospaced size (`PCPairingPage.swift:122`). */
     public val COMMAND_TEXT_SIZE = 11.5.sp
 
+    /** Tight monospaced line height for the install command box (matches iOS `PCInstallCommandCard`). */
+    public val COMMAND_LINE_HEIGHT = 15.sp
+
     /** Online-status dot (`ConnectedComputerPage.swift:70`). */
     public val STATUS_DOT = 7.dp
 

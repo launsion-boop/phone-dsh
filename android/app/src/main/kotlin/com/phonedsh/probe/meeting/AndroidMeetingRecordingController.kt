@@ -5,9 +5,12 @@
 
 package com.phonedsh.probe.meeting
 
+import android.Manifest
 import android.bluetooth.BluetoothDevice
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import com.phonedsh.domain.device.tonolink.meeting.AudioNotifyDemux
 import com.phonedsh.domain.device.tonolink.meeting.AudioNotifyPacket
 import com.phonedsh.domain.device.tonolink.meeting.FileDurableByteSink
@@ -42,6 +45,7 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,19 +78,68 @@ public data class MeetingDetailUiState(
     public val statusNotice: String? = null,
 )
 
+public enum class MeetingAudioSourceKind {
+    PHONE_MIC,
+    LINK_HARDWARE,
+}
+
+public data class MeetingAudioSource(
+    public val id: String,
+    public val kind: MeetingAudioSourceKind,
+    public val nameZh: String,
+    public val nameEn: String,
+    public val isAvailable: Boolean = true,
+) {
+    public fun label(languageId: String?): String =
+        com.phonedsh.ui.UiStrings.settingsNativeText(languageId, nameZh, nameEn)
+
+    public companion object {
+        public const val PHONE_MIC_ID: String = "phone-builtin-mic"
+        public const val LINK_HARDWARE_ID: String = "tonolink-ble"
+
+        public fun phoneMic(): MeetingAudioSource = MeetingAudioSource(
+            id = PHONE_MIC_ID,
+            kind = MeetingAudioSourceKind.PHONE_MIC,
+            nameZh = "手机内置麦克风",
+            nameEn = "Built-in Microphone",
+            isAvailable = true,
+        )
+
+        public fun linkHardware(deviceName: String, connected: Boolean): MeetingAudioSource {
+            val clean = deviceName.trim().ifEmpty { "小智 Link" }
+            return MeetingAudioSource(
+                id = LINK_HARDWARE_ID,
+                kind = MeetingAudioSourceKind.LINK_HARDWARE,
+                nameZh = clean,
+                nameEn = clean,
+                isAvailable = connected,
+            )
+        }
+    }
+}
+
 public data class MeetingUiState(
     public val ble: TonoLinkBleState = TonoLinkBleState(),
+    public val selectedSource: MeetingAudioSource = MeetingAudioSource.phoneMic(),
+    public val availableSources: List<MeetingAudioSource> = listOf(MeetingAudioSource.phoneMic()),
+    public val activeSource: MeetingAudioSource? = null,
     public val activeRecording: MeetingReceiverSnapshot? = null,
     public val activeFolderName: String? = null,
+    public val liveAmplitude: Float = 0f,
     public val linkRecState: LinkRecordingState = LinkRecordingState.IDLE,
     public val linkRecId: Long = 0L,
     public val linkRecBuf: Int = 0,
     public val sessions: List<MeetingSessionRecord> = emptyList(),
+    public val summaryPreviews: Map<String, String> = emptyMap(),
     public val selectedDetail: MeetingDetailUiState? = null,
     public val pipelineConfig: MeetingPipelineConfig = MeetingPipelineConfig(),
     public val notice: String? = null,
     public val recentLogs: List<String> = emptyList(),
-)
+) {
+    public val canStartRecording: Boolean
+        get() = activeRecording?.takeIf { !it.finalized } == null &&
+            (selectedSource.kind == MeetingAudioSourceKind.PHONE_MIC || ble.phase == TonoLinkBlePhase.READY)
+}
 
 /**
  * Coordinates the full Android meeting recording lifecycle:
@@ -118,14 +171,30 @@ public class AndroidMeetingRecordingController private constructor(
         scope.launch(Dispatchers.IO) {
             val config = configStore.load()
             val sessions = repository.listSessions()
+            val previews = loadSummaryPreviews(sessions)
             _state.update { current ->
                 current.copy(
                     pipelineConfig = config,
                     sessions = if (current.sessions.isEmpty()) sessions else current.sessions,
+                    summaryPreviews = if (current.summaryPreviews.isEmpty()) previews else current.summaryPreviews,
                 )
             }
         }
     }
+
+    private data class PhoneMicSession(
+        val recId: UInt,
+        val record: MeetingSessionRecord,
+        var state: MeetingSessionState,
+        var resumeElapsedMs: Long,
+        var accumulatedMs: Long,
+        val marks: MutableList<MeetingMark> = mutableListOf(),
+        var lastPersistMs: Long = 0L,
+    )
+
+    private val phoneMicRecorder = AndroidPhoneMicRecorder(appContext)
+    private var activePhoneMicSession: PhoneMicSession? = null
+    private var phoneMicTickerJob: Job? = null
 
     private var activeReceiver: MeetingReliableReceiver? = null
     private var activeRecord: MeetingSessionRecord? = null
@@ -193,9 +262,55 @@ public class AndroidMeetingRecordingController private constructor(
 
         scope.launch {
             bleClient.state.collect { bleState ->
-                _state.value = _state.value.copy(ble = bleState)
+                _state.update { current ->
+                    val sources = buildAvailableSources(bleState)
+                    val refreshedSelected = sources.firstOrNull { it.id == current.selectedSource.id }
+                        ?: MeetingAudioSource.phoneMic()
+                    current.copy(
+                        ble = bleState,
+                        availableSources = sources,
+                        selectedSource = refreshedSelected,
+                    )
+                }
             }
         }
+    }
+
+    public fun hasMicPermission(): Boolean =
+        ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    public fun selectAudioSource(sourceId: String) {
+        if (_state.value.activeRecording?.takeIf { !it.finalized } != null) return
+        _state.update { current ->
+            val target = current.availableSources.firstOrNull { it.id == sourceId }
+                ?: MeetingAudioSource.phoneMic()
+            current.copy(selectedSource = target)
+        }
+    }
+
+    public fun refreshAudioSources() {
+        _state.update { current ->
+            val sources = buildAvailableSources(current.ble)
+            val refreshedSelected = sources.firstOrNull { it.id == current.selectedSource.id }
+                ?: MeetingAudioSource.phoneMic()
+            current.copy(
+                availableSources = sources,
+                selectedSource = refreshedSelected,
+            )
+        }
+    }
+
+    private fun buildAvailableSources(bleState: TonoLinkBleState): List<MeetingAudioSource> {
+        val list = mutableListOf(MeetingAudioSource.phoneMic())
+        if (bleState.phase == TonoLinkBlePhase.READY || bleState.deviceName.isNotBlank()) {
+            list.add(
+                MeetingAudioSource.linkHardware(
+                    deviceName = bleState.deviceName,
+                    connected = bleState.phase == TonoLinkBlePhase.READY,
+                ),
+            )
+        }
+        return list
     }
 
     public fun scanAndConnectLink() {
@@ -285,8 +400,14 @@ public class AndroidMeetingRecordingController private constructor(
     }
 
     public fun startRecording(recId: UInt? = null) {
+        if (_state.value.activeRecording?.takeIf { !it.finalized } != null) return
+        val source = _state.value.selectedSource
+        if (source.kind == MeetingAudioSourceKind.PHONE_MIC) {
+            startPhoneMicRecording()
+            return
+        }
         if (!bleClient.isReady()) {
-            setNotice("请先连接 PhoneAgent Link 硬件")
+            setNotice("请先连接小智 Link 硬件，或切换为「手机内置麦克风」")
             return
         }
         val seq = bleClient.nextCommandSeq()
@@ -294,7 +415,108 @@ public class AndroidMeetingRecordingController private constructor(
         appendLog("发送 rec_start${recId?.let { " $it" } ?: ""} (seq=$seq) -> ${if (ok) "已入队" else "失败"}")
     }
 
+    private fun startPhoneMicRecording() {
+        if (!hasMicPermission()) {
+            setNotice("请先授予麦克风权限后再开始录音")
+            return
+        }
+        val recId = Random.nextInt(100_000, Int.MAX_VALUE).toUInt()
+        val record = repository.createMeetingFolder(recId = recId.toLong(), deviceId = "phone-mic")
+        val audioFile = repository.audioFile(record.folderName)
+        try {
+            phoneMicRecorder.start(audioFile)
+        } catch (err: Throwable) {
+            repository.deleteMeeting(record.folderName)
+            setNotice("启动手机麦克风失败：${err.message ?: err.javaClass.simpleName}")
+            appendLog("启动手机麦克风失败：${err.message ?: err.javaClass.simpleName}")
+            return
+        }
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val session = PhoneMicSession(
+            recId = recId,
+            record = record,
+            state = MeetingSessionState.RECORDING,
+            resumeElapsedMs = nowElapsed,
+            accumulatedMs = 0L,
+            lastPersistMs = nowElapsed,
+        )
+        synchronized(receiverLock) {
+            activePhoneMicSession = session
+        }
+        _state.update { it.copy(activeSource = MeetingAudioSource.phoneMic(), notice = null) }
+        appendLog("已开始使用手机内置麦克风录音：${record.folderName}")
+        syncActiveSnapshot()
+        refreshSessions()
+        startPhoneMicTicker()
+    }
+
+    private fun startPhoneMicTicker() {
+        phoneMicTickerJob?.cancel()
+        phoneMicTickerJob = scope.launch {
+            while (isActive) {
+                delay(120L)
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val amp = phoneMicRecorder.pollAmplitudeNormalized()
+                val shouldContinue = synchronized(receiverLock) {
+                    val session = activePhoneMicSession ?: return@synchronized false
+                    val elapsed = currentPhoneMicDurationMsLocked(session, nowElapsed)
+                    if (nowElapsed - session.lastPersistMs >= 3_000L) {
+                        session.lastPersistMs = nowElapsed
+                        persistPhoneMicSessionLocked(session, elapsed, finalized = false)
+                    }
+                    true
+                }
+                if (!shouldContinue) break
+                syncActiveSnapshot(amplitude = amp)
+            }
+        }
+    }
+
+    private fun currentPhoneMicDurationMsLocked(session: PhoneMicSession, nowElapsed: Long): Long =
+        if (session.state == MeetingSessionState.RECORDING) {
+            session.accumulatedMs + (nowElapsed - session.resumeElapsedMs).coerceAtLeast(0L)
+        } else {
+            session.accumulatedMs
+        }
+
+    private fun persistPhoneMicSessionLocked(
+        session: PhoneMicSession,
+        durationMs: Long,
+        finalized: Boolean,
+    ): MeetingSessionRecord {
+        val approxFrames = (durationMs / 20L).coerceAtLeast(0L)
+        val updated = session.record.copy(
+            durationMs = durationMs,
+            totalFrames = approxFrames,
+            droppedFrames = 0L,
+            marks = session.marks.toList(),
+            state = if (finalized) MeetingSessionState.FINALIZING else session.state,
+            endedAt = if (finalized) {
+                DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.now().atZone(ZoneId.systemDefault()))
+            } else {
+                session.record.endedAt
+            },
+        )
+        runCatching { repository.saveSession(updated) }
+        return updated
+    }
+
     public fun pauseRecording() {
+        val phoneSession = synchronized(receiverLock) { activePhoneMicSession }
+        if (phoneSession != null) {
+            runCatching { phoneMicRecorder.pause() }
+            synchronized(receiverLock) {
+                val s = activePhoneMicSession ?: return@synchronized
+                if (s.state == MeetingSessionState.RECORDING) {
+                    val now = SystemClock.elapsedRealtime()
+                    s.accumulatedMs = currentPhoneMicDurationMsLocked(s, now)
+                    s.state = MeetingSessionState.PAUSED
+                    persistPhoneMicSessionLocked(s, s.accumulatedMs, finalized = false)
+                }
+            }
+            syncActiveSnapshot(amplitude = 0f)
+            return
+        }
         val targetId = currentTargetRecId()
         val seq = bleClient.nextCommandSeq()
         bleClient.enqueueCommand(MeetingCommand.recPause(seq, targetId))
@@ -302,6 +524,20 @@ public class AndroidMeetingRecordingController private constructor(
     }
 
     public fun resumeRecording() {
+        val phoneSession = synchronized(receiverLock) { activePhoneMicSession }
+        if (phoneSession != null) {
+            runCatching { phoneMicRecorder.resume() }
+            synchronized(receiverLock) {
+                val s = activePhoneMicSession ?: return@synchronized
+                if (s.state == MeetingSessionState.PAUSED || s.state == MeetingSessionState.PAUSED_BY_CALL) {
+                    s.resumeElapsedMs = SystemClock.elapsedRealtime()
+                    s.state = MeetingSessionState.RECORDING
+                    persistPhoneMicSessionLocked(s, s.accumulatedMs, finalized = false)
+                }
+            }
+            syncActiveSnapshot()
+            return
+        }
         val targetId = currentTargetRecId()
         val seq = bleClient.nextCommandSeq()
         bleClient.enqueueCommand(MeetingCommand.recResume(seq, targetId))
@@ -309,6 +545,25 @@ public class AndroidMeetingRecordingController private constructor(
     }
 
     public fun addMark() {
+        val phoneSession = synchronized(receiverLock) { activePhoneMicSession }
+        if (phoneSession != null) {
+            synchronized(receiverLock) {
+                val s = activePhoneMicSession ?: return@synchronized
+                val now = SystemClock.elapsedRealtime()
+                val durationMs = currentPhoneMicDurationMsLocked(s, now)
+                val wall = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.now().atZone(ZoneId.systemDefault()))
+                s.marks.add(
+                    MeetingMark(
+                        seq = (durationMs / 20L).coerceAtLeast(0L),
+                        tsMs = durationMs,
+                        wallTime = wall,
+                    ),
+                )
+                persistPhoneMicSessionLocked(s, durationMs, finalized = false)
+            }
+            syncActiveSnapshot()
+            return
+        }
         val targetId = currentTargetRecId()
         val seq = bleClient.nextCommandSeq()
         bleClient.enqueueCommand(MeetingCommand.recMark(seq, targetId))
@@ -316,6 +571,11 @@ public class AndroidMeetingRecordingController private constructor(
     }
 
     public fun stopRecording() {
+        val hasPhoneMic = synchronized(receiverLock) { activePhoneMicSession != null }
+        if (hasPhoneMic) {
+            stopPhoneMicRecording()
+            return
+        }
         disconnectAutoEndJob?.cancel()
         disconnectAutoEndJob = null
         if (!bleClient.isReady()) {
@@ -328,6 +588,24 @@ public class AndroidMeetingRecordingController private constructor(
         appendLog("发送 rec_stop $targetId (seq=$seq) -> ${if (ok) "已入队" else "失败"}")
         if (!ok) {
             finalizeActiveRecordingLocally("无法发送停止指令，已本地保存并结束录音")
+        }
+    }
+
+    private fun stopPhoneMicRecording() {
+        phoneMicTickerJob?.cancel()
+        phoneMicTickerJob = null
+        phoneMicRecorder.stop()
+        val folderName = synchronized(receiverLock) {
+            val s = activePhoneMicSession ?: return@synchronized null
+            val durationMs = currentPhoneMicDurationMsLocked(s, SystemClock.elapsedRealtime())
+            persistPhoneMicSessionLocked(s, durationMs, finalized = true)
+            activePhoneMicSession = null
+            s.record.folderName
+        }
+        _state.update { it.copy(activeSource = null, liveAmplitude = 0f) }
+        syncActiveSnapshot(amplitude = 0f)
+        if (folderName != null) {
+            onRecordingFinalized(folderName, speechFlags = emptyList())
         }
     }
 
@@ -365,8 +643,40 @@ public class AndroidMeetingRecordingController private constructor(
     }
 
     public fun refreshSessions() {
-        val list = repository.listSessions()
-        _state.value = _state.value.copy(sessions = list)
+        scope.launch(Dispatchers.IO) {
+            val list = repository.listSessions()
+            val previews = loadSummaryPreviews(list)
+            _state.update { it.copy(sessions = list, summaryPreviews = previews) }
+        }
+    }
+
+    private fun loadSummaryPreviews(sessions: List<MeetingSessionRecord>): Map<String, String> {
+        val result = LinkedHashMap<String, String>(sessions.size)
+        for (session in sessions) {
+            val md = repository.loadSummary(session.folderName)
+            val quote = extractSummaryQuote(md)
+            if (quote != null) {
+                result[session.folderName] = quote
+            }
+        }
+        return result
+    }
+
+    private fun extractSummaryQuote(markdown: String?): String? {
+        if (markdown.isNullOrBlank()) return null
+        for (rawLine in markdown.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("|") || line.startsWith("---")) continue
+            val stripped = line
+                .removePrefix("- ")
+                .removePrefix("* ")
+                .replace("**", "")
+                .trim()
+            if (stripped.startsWith("时间：") || stripped.startsWith("时长：") || stripped.startsWith("语言：")) continue
+            val clean = stripped.removePrefix("一句话摘要：").trim()
+            if (clean.length >= 6) return clean.take(120)
+        }
+        return null
     }
 
     public fun openMeetingDetail(folderName: String) {
@@ -735,12 +1045,27 @@ public class AndroidMeetingRecordingController private constructor(
         val transcriptResult = withContext(Dispatchers.IO) {
             runCatching {
                 val rawBytes = audioFile.readBytes()
-                val slices = MeetingAudioChunker.chunkIfNeeded(rawBytes, speechFlags = speechFlags)
-                val chunks = slices.map { slice ->
-                    AsrAudioChunk(
-                        bytes = slice.bytes,
-                        startOffsetMs = slice.startOffsetMs,
-                        fileName = if (slices.size == 1) "audio.opus" else "audio_part_${slice.index}.opus",
+                val isOgg = rawBytes.size >= 4 &&
+                    rawBytes[0] == 'O'.code.toByte() &&
+                    rawBytes[1] == 'g'.code.toByte() &&
+                    rawBytes[2] == 'g'.code.toByte() &&
+                    rawBytes[3] == 'S'.code.toByte()
+                val chunks = if (isOgg) {
+                    val slices = MeetingAudioChunker.chunkIfNeeded(rawBytes, speechFlags = speechFlags)
+                    slices.map { slice ->
+                        AsrAudioChunk(
+                            bytes = slice.bytes,
+                            startOffsetMs = slice.startOffsetMs,
+                            fileName = if (slices.size == 1) "audio.opus" else "audio_part_${slice.index}.opus",
+                        )
+                    }
+                } else {
+                    listOf(
+                        AsrAudioChunk(
+                            bytes = rawBytes,
+                            startOffsetMs = 0L,
+                            fileName = "audio.m4a",
+                        ),
                     )
                 }
                 val netResult = asrClient.transcribeChunks(
@@ -852,9 +1177,44 @@ public class AndroidMeetingRecordingController private constructor(
         )
     }
 
-    private fun syncActiveSnapshot() {
-        val (snap, folder) = synchronized(receiverLock) {
-            activeReceiver?.snapshot() to activeRecord?.folderName
+    private fun syncActiveSnapshot(amplitude: Float = _state.value.liveAmplitude) {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val (snap, folder, activeSrc) = synchronized(receiverLock) {
+            val phone = activePhoneMicSession
+            if (phone != null) {
+                val dur = currentPhoneMicDurationMsLocked(phone, nowElapsed)
+                val frames = (dur / 20L).coerceAtLeast(0L)
+                Triple(
+                    MeetingReceiverSnapshot(
+                        recId = phone.recId,
+                        state = phone.state,
+                        expectedSeq = frames,
+                        durableSeq = frames,
+                        lastAckedSeq = frames,
+                        highestSeenSeq = frames,
+                        receivedFrames = frames,
+                        duplicateFrames = 0L,
+                        droppedFrames = 0L,
+                        durationMs = dur,
+                        vadSpeech = amplitude > 0.08f,
+                        pausedByCall = phone.state == MeetingSessionState.PAUSED_BY_CALL,
+                        linkBufferedFrames = 0,
+                        expectedTotalFrames = null,
+                        marks = phone.marks.toList(),
+                        finalized = false,
+                    ),
+                    phone.record.folderName,
+                    MeetingAudioSource.phoneMic(),
+                )
+            } else {
+                val bleSnap = activeReceiver?.snapshot()
+                val bleSrc = if (bleSnap != null && !bleSnap.finalized) {
+                    MeetingAudioSource.linkHardware(_state.value.ble.deviceName, connected = true)
+                } else {
+                    null
+                }
+                Triple(bleSnap, activeRecord?.folderName, bleSrc)
+            }
         }
         if (snap != null && !snap.finalized) {
             val totalSec = (snap.durationMs / 1_000L).coerceAtLeast(0L)
@@ -873,11 +1233,15 @@ public class AndroidMeetingRecordingController private constructor(
             hadActiveLiveCaption = false
             LiveVoiceCaptionHub.endLiveStream()
         }
-        _state.value = _state.value.copy(
-            activeRecording = snap,
-            activeFolderName = folder,
-            recentLogs = logs.toList(),
-        )
+        _state.update {
+            it.copy(
+                activeRecording = snap,
+                activeFolderName = folder,
+                activeSource = activeSrc,
+                liveAmplitude = if (snap != null && !snap.finalized) amplitude else 0f,
+                recentLogs = logs.toList(),
+            )
+        }
     }
 
     private fun setNotice(text: String) {

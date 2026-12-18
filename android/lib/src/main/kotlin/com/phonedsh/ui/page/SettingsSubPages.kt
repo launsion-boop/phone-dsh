@@ -235,7 +235,7 @@ public fun GeneralDisplaySettingsPage(
         fun native(zh: String, en: String): String = if (isEnglish) en else zh
         val navTitle = when (subPage) {
             GeneralDisplaySubPage.ROOT -> native("通用与显示", "General & display")
-            GeneralDisplaySubPage.FONT_SIZE -> native("字号大小", "Text size")
+            GeneralDisplaySubPage.FONT_SIZE -> native("字号", "Text size")
             GeneralDisplaySubPage.CONVERSATION -> native(UiStrings.SETTINGS_ROW_WORK_DETAILS, UiStrings.SETTINGS_ROW_WORK_DETAILS_EN)
         }
         val sections = listOf(
@@ -273,7 +273,7 @@ public fun GeneralDisplaySettingsPage(
                     ),
                     SettingsIndexEntry(
                         id = "general.fontSize",
-                        title = native("字号大小", "Text size"),
+                        title = native("字号", "Text size"),
                         icon = PdshIcon.TEXT_SIZE,
                         value = fontSizeValue,
                         callback = { subPage = GeneralDisplaySubPage.FONT_SIZE },
@@ -282,7 +282,7 @@ public fun GeneralDisplaySettingsPage(
             ),
             SettingsIndexSection(
                 id = "general.conversation",
-                title = native("对话与操作", "Conversation & actions"),
+                title = native("对话体验", "Conversation"),
                 entries = buildList {
                     add(
                         SettingsIndexEntry(
@@ -309,6 +309,7 @@ public fun GeneralDisplaySettingsPage(
                 onNavigate = onNavigate,
                 onToggleBackgroundKeepAlive = onToggleBackgroundKeepAlive,
                 isEnglish = isEnglish,
+                includeDebugEntries = false,
             ),
         )
 
@@ -452,88 +453,33 @@ public fun AboutHubSettingsPage(
     onReplayOnboarding: (() -> Unit)? = null,
     backLevel: PdshBackLevel? = null,
 ) {
-    val languageId = state.preferences.language?.id ?: LocalAppLocale.current.languageId
     WithSettingsLocale(state.preferences.language?.id) {
-        val tokens = LocalUiTokens.current
-        val isEnglish = pdshIsEnglish(languageId)
         var subPage by remember { mutableStateOf(AboutHubSubPage.ROOT) }
         RouteBackLevel(backLevel, subPage != AboutHubSubPage.ROOT) {
             subPage = AboutHubSubPage.ROOT
         }
-        val unknownLabel = pdshString(R.string.pdsh_common_unknown)
-        val versionValue = state.versionName?.let { PdshStrings.localize(it, isEnglish) } ?: unknownLabel
-        val aboutTitle = pdshString(R.string.pdsh_settings_about_app)
-        val licensesTitle = pdshString(R.string.pdsh_settings_licenses)
-        val sections = listOf(
-            SettingsIndexSection(
-                id = "about.hub",
-                title = "",
-                entries = listOfNotNull(
-                    SettingsIndexEntry(
-                        id = "about.detail",
-                        title = aboutTitle,
-                        icon = PdshIcon.INFO,
-                        callback = onOpenAboutDetail,
-                    ),
-                    SettingsIndexEntry(
-                        id = "about.version",
-                        title = pdshString(R.string.pdsh_settings_version),
-                        icon = PdshIcon.NUMBER,
-                        value = versionValue,
-                    ),
-                    SettingsIndexEntry(
-                        id = "about.licenses",
-                        title = licensesTitle,
-                        icon = PdshIcon.DOCUMENT,
-                        callback = { subPage = AboutHubSubPage.LICENSES },
-                    ),
-                    onReplayOnboarding?.let { replay ->
-                        SettingsIndexEntry(
-                            id = "about.replayOnboarding",
-                            title = if (isEnglish) "Replay onboarding" else "重新体验新手引导",
-                            icon = PdshIcon.SPARKLE,
-                            callback = replay,
-                        )
-                    },
-                ),
+        val aboutLocal = remember { mutableStateOf(AboutLocalState()) }
+        val aboutState = AboutScreenState.from(
+            facts = AboutFacts(
+                version = state.rawVersionName ?: state.versionName,
+                buildNumber = state.buildNumber,
             ),
+            local = aboutLocal.value,
         )
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(tokens.colors.page)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .testTag(SettingsSubPageTags.ABOUT_HUB_ROOT),
-        ) {
-            SettingsNavBar(
-                title = if (subPage == AboutHubSubPage.ROOT) aboutTitle else licensesTitle,
-                onBack = if (subPage == AboutHubSubPage.ROOT) onBack else null,
-                backTag = SettingsSubPageTags.ABOUT_HUB_BACK,
-                leading = if (subPage == AboutHubSubPage.ROOT) null else {
-                    {
-                        SettingsNavAction(
-                            text = BACK_GLYPH,
-                            onClick = { subPage = AboutHubSubPage.ROOT },
-                            tag = "pdsh.settings.aboutHub.subBack",
-                            description = pdshString(R.string.pdsh_common_back),
-                        )
-                    }
-                },
+        when (subPage) {
+            AboutHubSubPage.ROOT -> AboutPage(
+                state = aboutState,
+                onToggleSection = { id -> aboutLocal.value = aboutLocal.value.apply(AboutUiEvent.ToggleSection(id)) },
+                onBack = onBack,
+                onOpenLicenses = { subPage = AboutHubSubPage.LICENSES },
+                modifier = modifier.testTag(SettingsSubPageTags.ABOUT_HUB_ROOT),
             )
-            androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (subPage) {
-                    AboutHubSubPage.ROOT -> SettingsAggregatorSectionList(
-                        sections = sections,
-                        listTag = SettingsSubPageTags.ABOUT_HUB_LIST,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AboutHubSubPage.LICENSES -> LicensesPage(
-                        entries = licenseEntries,
-                        embedded = true,
-                        onBack = { subPage = AboutHubSubPage.ROOT },
-                    )
-                }
-            }
+            AboutHubSubPage.LICENSES -> LicensesPage(
+                entries = licenseEntries,
+                embedded = false,
+                onBack = { subPage = AboutHubSubPage.ROOT },
+                modifier = modifier,
+            )
         }
     }
 }

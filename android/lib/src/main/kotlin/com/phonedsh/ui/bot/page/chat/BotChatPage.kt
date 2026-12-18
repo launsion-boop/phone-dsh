@@ -173,18 +173,17 @@ public fun BotChatPage(
     /** Opens the meeting transcript from the live caption dock; null hides the pill. */
     onOpenTranscript: (() -> Unit)? = null,
     languageId: String? = null,
-    /** Direct prompt submission for hardware welcome chips and welcome-card chat connect. */
+    /** Direct prompt submission for hardware welcome chips. */
     onQuickPrompt: ((String) -> Unit)? = null,
-    /** Enables the initial device welcome card for unbound main Bot / device-hub sessions. */
-    showDeviceWelcomeCard: Boolean = false,
-    isDeviceBot: Boolean = false,
-    boundDeviceCount: Int = 0,
+    /** True when neither Tono sign-in nor a stored model API key is available. */
+    needsModelSetup: Boolean = false,
+    /** Opens the Tono account sign-in page from the onboarding setup bubble. */
+    onOpenSignIn: (() -> Unit)? = null,
 ) {
     val pageActive = LocalBotPageActive.current
     val tokens = LocalUiTokens.current
     var sourceRow by remember { mutableStateOf<BotRow?>(null) }
     var documentRow by remember { mutableStateOf<BotRow?>(null) }
-    var welcomeDeviceCardDismissed by remember(state.context.botID) { mutableStateOf(false) }
     val submitQuickPrompt: (String) -> Unit = { prompt ->
         onInteraction()
         if (onQuickPrompt != null) {
@@ -195,13 +194,6 @@ public fun BotChatPage(
         }
     }
     val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
-    val shouldShowDeviceWelcomeCard = showDeviceWelcomeCard &&
-        !welcomeDeviceCardDismissed &&
-        state.runningTurnID == null &&
-        state.rows.none { it.role == "user" } && (
-            state.context.botID == com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_PRESET_ID ||
-                (state.isMainBot && !isDeviceBot && boundDeviceCount == 0)
-            )
     val transcriptState = rememberLazyListState()
     val liveSplit = state.liveInsertIndex.coerceIn(0, state.rows.size)
     val beforeLiveRows = remember(state.rows, liveSplit) { state.rows.take(liveSplit) }
@@ -455,10 +447,10 @@ public fun BotChatPage(
                                 fish = fish,
                                 pageActive = pageActive,
                                 isEnglish = isEnglish,
-                                showDeviceWelcomeCard = shouldShowDeviceWelcomeCard,
+                                needsModelSetup = needsModelSetup && state.runningTurnID == null,
                                 onQuickPrompt = submitQuickPrompt,
-                                onConnectDevice = onConnectDevice,
-                                onDismissWelcomeCard = { welcomeDeviceCardDismissed = true },
+                                onOpenSignIn = onOpenSignIn ?: onConfigureModelProvider ?: {},
+                                onConfigureKey = onConfigureModelProvider ?: onOpenSettings ?: {},
                             )
                         }
                     }
@@ -486,22 +478,6 @@ public fun BotChatPage(
                 }
                 items(visibleRows.drop(liveSplit), key = { it.id }, contentType = ::botRowContentType) { row ->
                     transcriptRow(row)
-                }
-                if (!state.isEmpty && shouldShowDeviceWelcomeCard) {
-                    item(key = "welcome-device-card", contentType = "welcome-device-card") {
-                        BotDeviceWelcomeCard(
-                            onScanNearby = onConnectDevice,
-                            onChatConnect = {
-                                submitQuickPrompt(
-                                    if (isEnglish) "Scan nearby devices I can connect" else "帮我扫描附近可以连接的设备",
-                                )
-                            },
-                            onDismiss = { welcomeDeviceCardDismissed = true },
-                            modifier = Modifier
-                                .padding(horizontal = HomeMetrics.contentInset)
-                                .padding(top = DsSpace.gapRelated),
-                        )
-                    }
                 }
                 item(key = "transcript-bottom", contentType = "transcript-bottom") {
                     Spacer(Modifier.height(BotChatMetrics.GAP_1_PT.dp))
@@ -684,10 +660,10 @@ private fun BotEmptyState(
     fish: BotFishSlot,
     pageActive: Boolean,
     isEnglish: Boolean = false,
-    showDeviceWelcomeCard: Boolean = false,
+    needsModelSetup: Boolean = false,
     onQuickPrompt: (String) -> Unit = {},
-    onConnectDevice: () -> Unit = {},
-    onDismissWelcomeCard: () -> Unit = {},
+    onOpenSignIn: () -> Unit = {},
+    onConfigureKey: () -> Unit = {},
 ) {
     val tokens = LocalUiTokens.current
     val emptyHardwareAvatar = com.phonedsh.ui.icon.LocalBotHardwareAvatarResolver.current(
@@ -695,6 +671,7 @@ private fun BotEmptyState(
         state.botName,
     )
     val hardwareWelcome = emptyHardwareAvatar?.let { hardwareBotWelcomeContent(it, isEnglish) }
+    val showingSetupBubble = needsModelSetup && emptyHardwareAvatar == null
     val deviceHubDesc = if (state.context.botID == com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_PRESET_ID) {
         if (isEnglish) {
             "Discover, pair, and manage your nearby smart hardware."
@@ -720,70 +697,72 @@ private fun BotEmptyState(
                 circular = true,
             )
         } else {
+            val fishSize = if (showingSetupBubble) 80.dp else BotChatMetrics.EMPTY_AVATAR_PT.dp
             fish(
                 state.fishState,
                 state.appearance,
                 state.isMainBot,
-                BotChatMetrics.EMPTY_AVATAR_PT.dp,
+                fishSize,
                 !pageActive,
-                Modifier.size(BotChatMetrics.EMPTY_AVATAR_PT.dp),
+                Modifier.size(fishSize),
             )
         }
         Spacer(Modifier.height(DsSpace.gapRelated))
         BasicText(
-            text = pdshString(R.string.pdsh_bot_empty_title, state.botName),
+            text = if (showingSetupBubble) state.botName else pdshString(R.string.pdsh_bot_empty_title, state.botName),
             style = PdshDs.type.headline.copy(
                 color = PdshDs.colors.textPrimary,
                 textAlign = TextAlign.Center,
             ),
             modifier = Modifier.semantics { heading() },
         )
-        Spacer(Modifier.height(DsSpace.gapRelated))
-        BasicText(
-            text = hardwareWelcome?.description ?: deviceHubDesc ?: pdshString(R.string.pdsh_bot_empty_body),
-            style = PdshDs.type.secondary.copy(
-                color = PdshDs.colors.textSecondary,
-                textAlign = TextAlign.Center,
-            ),
-            modifier = Modifier.widthIn(max = DsSize.emptyStateMaxWidth),
-        )
-        if (hardwareWelcome != null && hardwareWelcome.prompts.isNotEmpty()) {
+        if (showingSetupBubble) {
             Spacer(Modifier.height(DsSpace.s14))
-            Column(
+            Row(modifier = Modifier.fillMaxWidth()) {
+                BotOnboardingSetupBubble(
+                    botName = state.botName,
+                    isDeviceHub = state.context.botID == com.phonedsh.bot.profile.BotProfile.DEVICE_HUB_PRESET_ID,
+                    onSignIn = onOpenSignIn,
+                    onConfigureKey = onConfigureKey,
+                )
+            }
+        } else {
+            Spacer(Modifier.height(DsSpace.gapRelated))
+            BasicText(
+                text = hardwareWelcome?.description ?: deviceHubDesc ?: pdshString(R.string.pdsh_bot_empty_body),
+                style = PdshDs.type.secondary.copy(
+                    color = PdshDs.colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                ),
                 modifier = Modifier.widthIn(max = DsSize.emptyStateMaxWidth),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                var chipIndex = 0
-                hardwareWelcome.prompts.chunked(2).forEach { rowPrompts ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(DsSpace.gapRelated, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        rowPrompts.forEach { prompt ->
-                            val idx = chipIndex++
-                            PdshChip(
-                                label = prompt,
-                                onClick = { onQuickPrompt(prompt) },
-                                variant = PdshChipVariant.Action,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .testTag("pdsh.bot.empty.prompt.$idx"),
-                            )
+            )
+            if (hardwareWelcome != null && hardwareWelcome.prompts.isNotEmpty()) {
+                Spacer(Modifier.height(DsSpace.s14))
+                Column(
+                    modifier = Modifier.widthIn(max = DsSize.emptyStateMaxWidth),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    var chipIndex = 0
+                    hardwareWelcome.prompts.chunked(2).forEach { rowPrompts ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(DsSpace.gapRelated, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            rowPrompts.forEach { prompt ->
+                                val idx = chipIndex++
+                                PdshChip(
+                                    label = prompt,
+                                    onClick = { onQuickPrompt(prompt) },
+                                    variant = PdshChipVariant.Action,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .testTag("pdsh.bot.empty.prompt.$idx"),
+                                )
+                            }
                         }
                     }
                 }
             }
-        } else if (showDeviceWelcomeCard) {
-            Spacer(Modifier.height(DsSpace.s14))
-            BotDeviceWelcomeCard(
-                onScanNearby = onConnectDevice,
-                onChatConnect = {
-                    onQuickPrompt(
-                        if (isEnglish) "Scan nearby devices I can connect" else "帮我扫描附近可以连接的设备",
-                    )
-                },
-                onDismiss = onDismissWelcomeCard,
-            )
         }
     }
 }

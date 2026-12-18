@@ -491,7 +491,14 @@ class AppBotChatDriver(
                 // Keep the staged key so the next wake checks receipt or retries idempotently.
                 return@withContext
             }
-            if (result.status == "completed" || runCatching { runInterruptible { hasUserMessageReceipt(session, key) } }.getOrDefault(false)) {
+            val pureOnboarding = batch.all { it.kind == BotOnboarding.KIND }
+            if (result.status == "completed") {
+                runCatching { inbox.commit(key) }
+            } else if (pureOnboarding) {
+                // Keep first-run onboarding pending when its turn fails (e.g. missing
+                // credentials or transient offline error) so it retries once ready.
+                runCatching { inbox.revert(key) }
+            } else if (runCatching { runInterruptible { hasUserMessageReceipt(session, key) } }.getOrDefault(false)) {
                 runCatching { inbox.commit(key) }
             }
         }
@@ -640,6 +647,7 @@ class AppBotChatDriver(
             } catch (_: Exception) {
                 // History is best effort; the page keeps whatever it has.
             } finally {
+                markInitialLocalHistoryLoaded()
                 historyLoadRunning.set(false)
                 if (!closed.get() && historyLoadRequested.compareAndSet(true, false)) {
                     requestHistoryLoad()
@@ -648,11 +656,20 @@ class AppBotChatDriver(
         }
     }
 
+    private fun markInitialLocalHistoryLoaded() {
+        if (initialLocalHistoryLoaded.compareAndSet(false, true)) {
+            synchronized(lock) { bumpLocked() }
+        }
+    }
+
     /** One pass over every known epoch; false means a retry may help. */
     private fun loadHistoryOnce(): Boolean {
         // Load the durable epoch chain before the optional legacy lookup: a
         // persisted `runtime.started` is already enough to read its journal.
         var completed = loadTargets(knownTargets())
+        if (completed) {
+            markInitialLocalHistoryLoaded()
+        }
         if (!legacyDiscoveryDone) {
             val discovered = try {
                 discoverLegacySessions()

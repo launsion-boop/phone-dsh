@@ -3,6 +3,9 @@
 #if canImport(ProbeKit)
 import ProbeKit
 #endif
+#if canImport(PhoneDSH)
+import PhoneDSH
+#endif
 import PhoneDSHBLE
 import PhoneDSHBot
 import PhotosUI
@@ -50,6 +53,8 @@ struct BotChatPage: View {
     @State private var meetingStore = MeetingRecordingStore.shared
     @State private var timelineMeetingToOpen: MeetingDirectory?
     @State private var showingProviderSettings = false
+    @State private var showingSetupSignIn = false
+    @State private var needsModelSetup = false
     /// The attachment card's native preview. A path the host cannot resolve
     /// never reaches this state: `canOpenPath` hides the button instead.
     @State private var previewTarget: PreviewTarget?
@@ -59,8 +64,6 @@ struct BotChatPage: View {
     @State private var composerDockHeight: CGFloat = 0
     /// Bumped by the send button so the transcript can scroll after layout.
     @State private var sendScrollTick = 0
-    /// The Main Bot welcome card is dismissible for this page's lifetime.
-    @State private var welcomeDeviceCardDismissed = false
     /// A haptic turn is one this page sent; opening history must stay quiet.
     @State private var hapticTurnActive = false
     /// One coalesced autoscroll at a time. A streamed answer changes its
@@ -184,11 +187,33 @@ struct BotChatPage: View {
             }
             .sheet(isPresented: $showingProviderSettings, onDismiss: {
                 model.refreshModelProviderPrompt()
+                refreshModelSetupReadiness(wakeIfReady: true)
             }) {
                 NavigationStack {
                     ModelProviderSettingsPage().homeSheetDone()
                 }
                 .homeSheetChrome()
+            }
+            .sheet(isPresented: $showingSetupSignIn, onDismiss: {
+                model.refreshModelProviderPrompt()
+                refreshModelSetupReadiness(wakeIfReady: true)
+            }) {
+                TonoSignInSheet()
+            }
+            .onAppear {
+                refreshModelSetupReadiness(wakeIfReady: true)
+            }
+            .onChange(of: botPageActive) { _, active in
+                if active {
+                    refreshModelSetupReadiness(wakeIfReady: true)
+                }
+            }
+            .task {
+                #if canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+                for await state in await TonoAccountSession.shared.states() {
+                    updateModelSetupReadiness(signedIn: state.isSignedIn, wakeIfReady: true)
+                }
+                #endif
             }
             .alert("无法定位消息", isPresented: Binding(
                 get: { model.deepLinkError != nil },
@@ -229,7 +254,7 @@ struct BotChatPage: View {
         }
         .background {
             HomeChromeEdgeFade(edge: .top)
-                .padding(.bottom, -24)
+                .padding(.bottom, -28)
                 .ignoresSafeArea(edges: .top)
         }
     }
@@ -244,7 +269,7 @@ struct BotChatPage: View {
                 .frame(height: 0)
                 .allowsHitTesting(false)
                 .modifier(XiaozhiChatProgressSlot(botID: model.context.botID))
-                .modifier(BotSignInBannerSlot())
+                .modifier(BotSignInBannerSlot(suppressed: showingOnboardingSetupBubble))
                 .zIndex(1)
             if let prompt = model.modelProviderPrompt {
                 BotModelProviderPromptBanner(
@@ -785,25 +810,6 @@ struct BotChatPage: View {
             transcriptRow(row)
                 .id(row.id)
         }
-        if !isEmpty && shouldShowDeviceWelcomeCard {
-            BotContentWidth {
-                BotDeviceWelcomeCard(
-                    onScanNearby: { onConnectDevice() },
-                    onChatConnect: {
-                        sendScrollTick &+= 1
-                        model.send(text: NativeText("帮我扫描附近可以连接的设备", "Scan nearby devices I can connect"))
-                    },
-                    onDismiss: {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                            welcomeDeviceCardDismissed = true
-                        }
-                    }
-                )
-            }
-            .padding(.horizontal, HomeSpec.contentInset)
-            .padding(.vertical, HomeSpec.blockGap / 2)
-            .id("bot-device-welcome-card")
-        }
         if let handoff = builtInBrowser.activeHandoff, !builtInBrowser.isPresented {
             BotContentWidth {
                 BrowserHandoffChatCard(
@@ -1048,48 +1054,50 @@ struct BotChatPage: View {
             if let hardwareSpec {
                 HardwareAvatarView(spec: hardwareSpec, size: 76, circular: true)
             } else {
-                BotFishView(state: model.fishState, size: 96, appearance: model.appearance,
+                BotFishView(state: model.fishState, size: showingOnboardingSetupBubble ? 80 : 96,
+                            appearance: model.appearance,
                             crowned: isMainBot, allowsPoke: true, reaction: model.reaction)
             }
-            Text(NativeText("嗨，我是 \(localizedBotName)", "Hi, I'm \(localizedBotName)"))
+            Text(showingOnboardingSetupBubble
+                 ? localizedBotName
+                 : NativeText("嗨，我是 \(localizedBotName)", "Hi, I'm \(localizedBotName)"))
                 .botFont(size: welcome != nil ? 18 : 15, lineHeight: welcome != nil ? 25 : 22, weight: .semibold, style: .body)
                 .foregroundStyle(HomeSpec.textPrimary)
-            Text(
-                welcome?.description ?? (
-                    model.context.botID == BotProfile.deviceHubPresetID
-                        ? NativeText(
-                            BotProfile.deviceHubDefaultDescription,
-                            "Discover, pair, and manage your nearby smart hardware."
-                        )
-                        : NativeText(
-                            "我可以处理任务、整理文件和查找资料。\n想让我帮你做什么？",
-                            "I can handle tasks, organize files, and look things up.\nWhat can I help you with?"
-                        )
-                )
-            )
-                .botFont(size: 13.5, lineHeight: 20, style: .body)
-                .foregroundStyle(HomeSpec.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 296)
 
-            if let prompts = welcome?.prompts, !prompts.isEmpty {
-                hardwarePromptGrid(prompts)
-                    .padding(.top, 6)
-            } else if shouldShowDeviceWelcomeCard {
-                BotDeviceWelcomeCard(
-                    onScanNearby: { onConnectDevice() },
-                    onChatConnect: {
-                        sendScrollTick &+= 1
-                        model.send(text: NativeText("帮我扫描附近可以连接的设备", "Scan nearby devices I can connect"))
-                    },
-                    onDismiss: {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                            welcomeDeviceCardDismissed = true
-                        }
-                    }
+            if showingOnboardingSetupBubble {
+                HStack(spacing: 0) {
+                    BotOnboardingSetupBubble(
+                        botName: localizedBotName,
+                        isDeviceHub: model.context.botID == BotProfile.deviceHubPresetID,
+                        onSignIn: { showingSetupSignIn = true },
+                        onConfigureKey: { showingProviderSettings = true }
+                    )
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 6)
+            } else {
+                Text(
+                    welcome?.description ?? (
+                        model.context.botID == BotProfile.deviceHubPresetID
+                            ? NativeText(
+                                BotProfile.deviceHubDefaultDescription,
+                                "Discover, pair, and manage your nearby smart hardware."
+                            )
+                            : NativeText(
+                                "我可以处理任务、整理文件和查找资料。\n想让我帮你做什么？",
+                                "I can handle tasks, organize files, and look things up.\nWhat can I help you with?"
+                            )
+                    )
                 )
-                .frame(maxWidth: 320)
-                .padding(.top, 8)
+                    .botFont(size: 13.5, lineHeight: 20, style: .body)
+                    .foregroundStyle(HomeSpec.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 296)
+
+                if let prompts = welcome?.prompts, !prompts.isEmpty {
+                    hardwarePromptGrid(prompts)
+                        .padding(.top, 6)
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -1101,23 +1109,29 @@ struct BotChatPage: View {
         model.botName
     }
 
-    /// Main Bot / device-hub welcome card: only when no device is bound yet and the
-    /// user has not started a turn. Rendered inside the transcript, never as a banner.
-    private var shouldShowDeviceWelcomeCard: Bool {
-        guard !welcomeDeviceCardDismissed,
-              model.runningTurnID == nil,
-              !model.displayRows.contains(where: { $0.role == "user" }) else {
-            return false
+    /// Shows the neutral onboarding setup bubble when a fresh/empty non-hardware
+    /// Bot has neither a signed-in account nor a configured model API key.
+    private var showingOnboardingSetupBubble: Bool {
+        guard isEmpty, needsModelSetup, model.runningTurnID == nil else { return false }
+        let hardwareSpec = HardwareAvatarSpec.forBot(botID: model.context.botID, botName: model.botName)
+        return hardwareSpec == nil
+    }
+
+    private func refreshModelSetupReadiness(wakeIfReady: Bool) {
+        #if canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+        updateModelSetupReadiness(signedIn: TonoAccountSession.shared.hasSession, wakeIfReady: wakeIfReady)
+        #endif
+    }
+
+    private func updateModelSetupReadiness(signedIn: Bool, wakeIfReady: Bool) {
+        #if canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
+        let wasNeeded = needsModelSetup
+        let nowNeeded = ModelProviderReadiness.needsSetup(signedIn: signedIn)
+        needsModelSetup = nowNeeded
+        if wakeIfReady && !nowNeeded && (wasNeeded || (isEmpty && model.runningTurnID == nil)) {
+            let botID = model.context.botID
+            Task { await ChatModel.shared.botRuntime?.wakePendingOnboardingsIfReady(preferredBotID: botID) }
         }
-        if model.context.botID == BotProfile.deviceHubPresetID {
-            return true
-        }
-        guard isMainBot else { return false }
-        #if canImport(PhoneDSHBLE) && canImport(UIKit) && !PDSH_PROBE_HOSTLESS_TESTS
-        let discovery = DeviceDiscoveryCoordinator.shared
-        return !discovery.isDeviceBot(model.context.botID) && discovery.boundDeviceCount == 0
-        #else
-        return false
         #endif
     }
 
@@ -2263,71 +2277,89 @@ private extension BotChatPage {
     }
 }
 
-/// Main Bot initial welcome-stream card (`spec/ui/v1/pages/bot-chat.md`).
-/// Rendered strictly inside `transcriptContent`, never as a floating banner.
-private struct BotDeviceWelcomeCard: View {
-    var onScanNearby: () -> Void
-    var onChatConnect: () -> Void
-    var onDismiss: () -> Void
+/// Neutral onboarding reminder bubble shown when a fresh Bot has neither a
+/// signed-in account nor a configured model API key (`spec/ui/v1/pages/bot-chat.md`).
+/// Uses a quiet bulleted feature-jump list instead of heavy action buttons.
+private struct BotOnboardingSetupBubble: View {
+    let botName: String
+    let isDeviceHub: Bool
+    let onSignIn: () -> Void
+    let onConfigureKey: () -> Void
+
+    private var introText: String {
+        if isDeviceHub {
+            return NativeText(
+                "嗨，我是\(botName)。配好账号或模型密钥就能帮你发现、配对和管理附近的智能硬件，点下面任一项直接设置：",
+                "Hi, I'm \(botName). Sign in or add a model API key so I can discover, pair, and manage your nearby devices:"
+            )
+        }
+        return NativeText(
+            "嗨，我是\(botName)。配好账号或模型密钥就能开始干活，也可以帮你连上附近的设备，点下面任一项直接设置：",
+            "Hi, I'm \(botName). Sign in or add a model API key so I can get started and help connect your nearby devices:"
+        )
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "dot.radiowaves.left.and.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                Text(NativeText("连接你的设备", "Connect your devices"))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(HomeSpec.textPrimary)
-                Spacer(minLength: 8)
-                Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(HomeSpec.textSecondary)
-                        .frame(width: 24, height: 24)
-                        .background(HomeSpec.userBubble, in: Circle())
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, -10)
-                .padding(.trailing, -10)
-                .accessibilityLabel(NativeText("关闭引导卡", "Dismiss card"))
-                .accessibilityIdentifier("bot.chat.welcome.device_card.dismiss")
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            Text(introText)
+                .font(.system(size: 15))
+                .lineSpacing(4)
+                .foregroundStyle(HomeSpec.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 8) {
-                Button(action: onScanNearby) {
-                    Text(NativeText("打开设备列表", "Open device list"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(HomeSpec.primaryButtonInk)
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .background(HomeSpec.primaryButton, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("bot.chat.welcome.scan_devices")
-
-                Button(action: onChatConnect) {
-                    Text(NativeText("对话连接", "Connect in chat"))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(HomeSpec.textPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .background(HomeSpec.userBubble, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("bot.chat.welcome.chat_connect")
+            VStack(alignment: .leading, spacing: 2) {
+                jumpRow(
+                    title: NativeText("登录账号", "Sign in"),
+                    systemImage: "person.crop.circle",
+                    accessibilityID: "bot.chat.onboarding.setup.login",
+                    action: onSignIn
+                )
+                jumpRow(
+                    title: NativeText("配置 API Key", "Configure API Key"),
+                    systemImage: "gearshape",
+                    accessibilityID: "bot.chat.onboarding.setup.apikey",
+                    action: onConfigureKey
+                )
             }
         }
-        .padding(12)
-        .background(HomeSpec.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .frame(maxWidth: 320, alignment: .leading)
+        .background(HomeSpec.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(HomeSpec.borderList, lineWidth: 0.75)
         )
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("bot.chat.welcome.device_card")
+        .accessibilityIdentifier("bot.chat.onboarding.setup_bubble")
+    }
+
+    private func jumpRow(
+        title: String,
+        systemImage: String,
+        accessibilityID: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Circle()
+                    .fill(HomeSpec.textSecondary.opacity(0.6))
+                    .frame(width: 5, height: 5)
+                    .padding(.leading, 3)
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(HomeSpec.textPrimary.opacity(0.85))
+                    .frame(width: 18, alignment: .center)
+                Text(title)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(HomeSpec.textPrimary)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityID)
     }
 }
 

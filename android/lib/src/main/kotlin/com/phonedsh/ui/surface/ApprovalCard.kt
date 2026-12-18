@@ -36,9 +36,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.UiTags
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.generated.UiTokenNames
@@ -128,15 +134,49 @@ public fun ApprovalCard(
                 .verticalScroll(rememberScrollState()),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(tokens.spacing.iconText)) {
-                BasicText(
-                    text = title,
-                    style = type.pageTitle.copy(color = tokens.colors.primary, lineHeight = TextUnit.Unspecified),
-                    modifier = Modifier.semantics { heading() },
-                )
-                BasicText(
-                    text = subtitle,
-                    style = type.processBody.copy(color = tokens.colors.primary, fontWeight = FontWeight.SemiBold, lineHeight = TextUnit.Unspecified),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PdshIconView(
+                        icon = PdshIcon.HAND,
+                        size = 18.dp,
+                        tint = tokens.colors.primary,
+                        contentDescription = null,
+                    )
+                    BasicText(
+                        text = title,
+                        style = type.pageTitle.copy(color = tokens.colors.primary, lineHeight = TextUnit.Unspecified),
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+                val newlineIdx = subtitle.indexOf('\n')
+                if (newlineIdx >= 0 && newlineIdx < subtitle.lastIndex) {
+                    val styledSubtitle = buildAnnotatedString {
+                        withStyle(SpanStyle(color = tokens.colors.primary, fontWeight = FontWeight.SemiBold)) {
+                            append(subtitle.substring(0, newlineIdx))
+                        }
+                        append('\n')
+                        withStyle(
+                            SpanStyle(
+                                color = tokens.colors.secondary,
+                                fontWeight = FontWeight.Normal,
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        ) {
+                            append(subtitle.substring(newlineIdx + 1))
+                        }
+                    }
+                    BasicText(
+                        text = styledSubtitle,
+                        style = type.processBody.copy(color = tokens.colors.primary, lineHeight = TextUnit.Unspecified),
+                    )
+                } else {
+                    BasicText(
+                        text = subtitle,
+                        style = type.processBody.copy(color = tokens.colors.primary, fontWeight = FontWeight.SemiBold, lineHeight = TextUnit.Unspecified),
+                    )
+                }
             }
         }
         Box(

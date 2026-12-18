@@ -444,4 +444,45 @@ class TonoAccountPageTest {
         compose.onNode(hasTestTag(PdshDsTags.DIALOG_CONFIRM)).performClick()
         assertEquals(1, signOuts)
     }
+
+    @Test
+    fun `environment card stays hidden in release and confirms switch in debug`() {
+        val switched = mutableListOf<Boolean>()
+        val facts = mutableStateOf(
+            TonoAccountFacts(
+                available = true,
+                environmentSwitchAvailable = false,
+                isDevEnvironment = false,
+            ),
+        )
+        compose.setContent {
+            PdshTheme {
+                TonoAccountPage(
+                    facts = facts.value,
+                    onBack = {},
+                    onRequestCode = {},
+                    onSignIn = {},
+                    onSignOut = {},
+                    onSwitchEnvironment = { switched += it },
+                    languageId = "zh",
+                )
+            }
+        }
+        compose.onAllNodesWithTag(UiPageTags.TONO_ACCOUNT_ENV_CARD).assertCountEquals(0)
+
+        facts.value = facts.value.copy(environmentSwitchAvailable = true)
+        compose.waitForIdle()
+        scrollTo("环境")
+        compose.onNodeWithTag(UiPageTags.TONO_ACCOUNT_ENV_CARD).assertExists()
+        compose.onNodeWithText("测试联调").performClick()
+        assertEquals("tapping segment asks before switching", emptyList<Boolean>(), switched)
+        compose.onNodeWithText("切换到测试联调？").assertExists()
+        compose.onNode(hasTestTag(PdshDsTags.DIALOG_CONFIRM)).performClick()
+        assertEquals(listOf(true), switched)
+
+        facts.value = facts.value.copy(isDevEnvironment = true)
+        compose.waitForIdle()
+        scrollTo("联调测试环境：仅账号/钱包/内购可用，模型与语音请切回生产")
+        compose.onNodeWithText("联调测试环境：仅账号/钱包/内购可用，模型与语音请切回生产").assertExists()
+    }
 }

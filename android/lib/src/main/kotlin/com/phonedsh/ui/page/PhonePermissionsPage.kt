@@ -99,6 +99,7 @@ import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -1111,6 +1112,7 @@ private fun CapabilitySwitch(
     row: PhoneCapabilityRowState,
     onToggleCapability: (PhoneCapability, Boolean) -> Unit,
 ) {
+    val tokens = LocalUiTokens.current
     val toggleDescription = row.toggleDescription.resolve()
     Box {
         Switch(
@@ -1119,6 +1121,20 @@ private fun CapabilitySwitch(
             enabled = row.action != PhoneCapabilityAction.BLOCKED &&
                 row.action != PhoneCapabilityAction.ALWAYS_ON &&
                 !row.requesting,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = tokens.colors.primaryButtonInk,
+                checkedTrackColor = tokens.colors.primaryButton,
+                checkedBorderColor = tokens.colors.primaryButton,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = tokens.colors.borderList,
+                uncheckedBorderColor = tokens.colors.borderList,
+                disabledCheckedThumbColor = Color.White,
+                disabledCheckedTrackColor = tokens.colors.borderList,
+                disabledCheckedBorderColor = tokens.colors.borderList,
+                disabledUncheckedThumbColor = Color.White,
+                disabledUncheckedTrackColor = tokens.colors.borderList.copy(alpha = 0.6f),
+                disabledUncheckedBorderColor = tokens.colors.borderList.copy(alpha = 0.6f),
+            ),
             modifier = Modifier
                 .testTag(UiPageTags.PHONE_PERMISSIONS_TOGGLE_PREFIX + row.capability.id)
                 .semantics { contentDescription = toggleDescription },
@@ -1456,6 +1472,9 @@ internal object PhonePermissionsPageTokens {
         UiTokenNames.COLORS_TERTIARY,
         UiTokenNames.COLORS_TEXT_PRIMARY,
         UiTokenNames.COLORS_BORDER,
+        UiTokenNames.COLORS_BORDER_LIST,
+        UiTokenNames.COLORS_PRIMARY_BUTTON,
+        UiTokenNames.COLORS_PRIMARY_BUTTON_INK,
         UiTokenNames.COLORS_SUCCESS,
         UiTokenNames.COLORS_WARNING,
         UiTokenNames.COLORS_DANGER,

@@ -6,7 +6,7 @@ import PhoneDSHSSH
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct SavedSSHConnection: Codable, Identifiable {
+struct SavedSSHConnection: Codable, Identifiable, Hashable {
     var id = UUID().uuidString
     var alias = ""
     var host = ""
@@ -107,7 +107,7 @@ struct SSHSettingsPage: View {
     }
 }
 
-private struct SSHConnectionEditor: View {
+struct SSHConnectionEditor: View {
     @State var connection: SavedSSHConnection
     @State private var credentials = SSHSecrets()
     @State private var error: String?
@@ -165,6 +165,9 @@ private struct SSHConnectionEditor: View {
             }
         }
         .task {
+            guard SSHSettingsStore.shared.connections.contains(where: { $0.id == connection.id }) else {
+                return
+            }
             do { credentials = try SSHSettingsStore.shared.credentials(for: connection) }
             catch { self.error = error.localizedDescription }
         }

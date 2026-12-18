@@ -416,8 +416,8 @@ private struct BotApprovalCardView: View {
             }
         }
         .buttonStyle(BotCardButtonStyle(
-            kind: onceOnlyCard ? .primary : .secondary,
-            tint: onceOnlyCard ? theme.accent : nil
+            kind: (onceOnlyCard || highRisk) ? .primary : .secondary,
+            tint: (onceOnlyCard || highRisk) ? theme.accent : nil
         ))
         .accessibilityIdentifier("bot.approval.once")
     }
@@ -426,7 +426,10 @@ private struct BotApprovalCardView: View {
         if let standingScope {
             Button(standingScope.buttonTitle) { model.decide(row: row, decision: .always) }
                 .lineLimit(1).minimumScaleFactor(0.8)
-                .buttonStyle(BotCardButtonStyle(kind: .primary, tint: theme.accent))
+                .buttonStyle(BotCardButtonStyle(
+                    kind: highRisk ? .secondary : .primary,
+                    tint: highRisk ? nil : theme.accent
+                ))
                 .accessibilityIdentifier("bot.approval.always")
         }
         // Once-only operations (for example installing an app on a device) show no "始终允许": a

@@ -50,6 +50,7 @@ import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,7 +76,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.surface.SecretVisualTransformation
+import com.phonedsh.ui.surface.SettingsCardGap
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsGroupCardSlice
+import com.phonedsh.ui.surface.SettingsHairline
+import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.SettingsSubPageFootnote
+import com.phonedsh.ui.surface.SettingsSwitch
 import com.phonedsh.ui.surface.secretInputSemantics
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
@@ -714,121 +721,144 @@ public fun MCPEditorPage(
                     // can be brought clear of the keyboard (spec §5 row `insets`).
                     .imePadding()
                     .testTag(UiPageTags.MCP_EDITOR_LIST),
-                verticalArrangement = Arrangement.spacedBy(pageListGap),
+                contentPadding = PaddingValues(bottom = SettingsCardGap),
+                verticalArrangement = Arrangement.Top,
             ) {
                 // 服务器 (`MCPSettingsPage.swift:188`).
                 item(key = "server.label") {
-                    SessionSectionLabel(
-                        text = pdshLocalize(UiStrings.MCP_SECTION_SERVER),
+                    SettingsSectionLabel(
+                        title = pdshLocalize(UiStrings.MCP_SECTION_SERVER),
+                        indent = com.phonedsh.ui.HomeMetrics.contentInset,
                         modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_SERVER_SECTION),
                     )
                 }
                 item(key = "transport.stdio") {
-                    InfoRow(
-                        title = UiStrings.MCP_TRANSPORT_STDIO,
-                        subtitle = UiStrings.MCP_TRANSPORT_STDIO_HINT,
-                        value = if (state.draft.transport == MCPTransport.STDIO) {
-                            UiStrings.SELECTED
-                        } else {
-                            null
-                        },
-                        tone = PageTone.ON,
-                        modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_TRANSPORT_STDIO),
-                        onClick = { onSelectTransport(MCPTransport.STDIO) },
-                    )
+                    SettingsGroupCardSlice(first = true, last = false) {
+                        InfoRow(
+                            title = UiStrings.MCP_TRANSPORT_STDIO,
+                            subtitle = UiStrings.MCP_TRANSPORT_STDIO_HINT,
+                            value = if (state.draft.transport == MCPTransport.STDIO) {
+                                UiStrings.SELECTED
+                            } else {
+                                null
+                            },
+                            tone = PageTone.ON,
+                            modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_TRANSPORT_STDIO),
+                            onClick = { onSelectTransport(MCPTransport.STDIO) },
+                        )
+                    }
                 }
                 item(key = "transport.http") {
-                    InfoRow(
-                        title = UiStrings.MCP_TRANSPORT_HTTP,
-                        subtitle = UiStrings.MCP_TRANSPORT_HTTP_HINT,
-                        value = if (state.draft.transport == MCPTransport.HTTP) {
-                            UiStrings.SELECTED
-                        } else {
-                            null
-                        },
-                        tone = PageTone.ON,
-                        modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_TRANSPORT_HTTP),
-                        onClick = { onSelectTransport(MCPTransport.HTTP) },
-                    )
+                    SettingsGroupCardSlice(first = false, last = false) {
+                        SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                        InfoRow(
+                            title = UiStrings.MCP_TRANSPORT_HTTP,
+                            subtitle = UiStrings.MCP_TRANSPORT_HTTP_HINT,
+                            value = if (state.draft.transport == MCPTransport.HTTP) {
+                                UiStrings.SELECTED
+                            } else {
+                                null
+                            },
+                            tone = PageTone.ON,
+                            modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_TRANSPORT_HTTP),
+                            onClick = { onSelectTransport(MCPTransport.HTTP) },
+                        )
+                    }
                 }
                 item(key = "field.name") {
-                    FieldBlock(
-                        label = UiStrings.MCP_FIELD_NAME,
-                        value = state.draft.name,
-                        onValueChange = onEditName,
-                        placeholder = UiStrings.MCP_FIELD_NAME_PLACEHOLDER,
-                        hint = UiStrings.MCP_FIELD_NAME_HINT,
-                        storedLabel = null,
-                        error = state.errorFor(MCPField.NAME),
-                        tag = UiPageTags.MCP_EDITOR_NAME,
-                        errorTag = UiPageTags.MCP_EDITOR_NAME_ERROR,
-                    )
+                    SettingsGroupCardSlice(first = false, last = false) {
+                        SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                        FieldBlock(
+                            label = UiStrings.MCP_FIELD_NAME,
+                            value = state.draft.name,
+                            onValueChange = onEditName,
+                            placeholder = UiStrings.MCP_FIELD_NAME_PLACEHOLDER,
+                            hint = UiStrings.MCP_FIELD_NAME_HINT,
+                            storedLabel = null,
+                            error = state.errorFor(MCPField.NAME),
+                            tag = UiPageTags.MCP_EDITOR_NAME,
+                            errorTag = UiPageTags.MCP_EDITOR_NAME_ERROR,
+                        )
+                    }
                 }
                 if (state.draft.transport == MCPTransport.STDIO) {
                     item(key = "field.command") {
-                        FieldBlock(
-                            label = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_bridge_command_field),
-                            value = state.draft.command,
-                            onValueChange = onEditCommand,
-                            placeholder = UiStrings.MCP_FIELD_COMMAND_PLACEHOLDER,
-                            hint = UiStrings.MCP_FIELD_COMMAND_HINT,
-                            storedLabel = state.commandStoredLabel,
-                            error = state.errorFor(MCPField.COMMAND),
-                            tag = UiPageTags.MCP_EDITOR_COMMAND,
-                            errorTag = UiPageTags.MCP_EDITOR_COMMAND_ERROR,
-                        )
+                        SettingsGroupCardSlice(first = false, last = false) {
+                            SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                            FieldBlock(
+                                label = com.phonedsh.ui.i18n.pdshString(com.phonedsh.lib.R.string.pdsh_bridge_command_field),
+                                value = state.draft.command,
+                                onValueChange = onEditCommand,
+                                placeholder = UiStrings.MCP_FIELD_COMMAND_PLACEHOLDER,
+                                hint = UiStrings.MCP_FIELD_COMMAND_HINT,
+                                storedLabel = state.commandStoredLabel,
+                                error = state.errorFor(MCPField.COMMAND),
+                                tag = UiPageTags.MCP_EDITOR_COMMAND,
+                                errorTag = UiPageTags.MCP_EDITOR_COMMAND_ERROR,
+                            )
+                        }
                     }
                 } else {
                     item(key = "field.url") {
-                        FieldBlock(
-                            label = UiStrings.MCP_FIELD_URL,
-                            value = state.draft.url,
-                            onValueChange = onEditUrl,
-                            placeholder = UiStrings.MCP_FIELD_URL_PLACEHOLDER,
-                            hint = UiStrings.MCP_FIELD_URL_HINT,
-                            storedLabel = state.urlStoredLabel,
-                            error = state.errorFor(MCPField.URL),
-                            tag = UiPageTags.MCP_EDITOR_URL,
-                            errorTag = UiPageTags.MCP_EDITOR_URL_ERROR,
-                            keyboardType = KeyboardType.Uri,
-                        )
+                        SettingsGroupCardSlice(first = false, last = false) {
+                            SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                            FieldBlock(
+                                label = UiStrings.MCP_FIELD_URL,
+                                value = state.draft.url,
+                                onValueChange = onEditUrl,
+                                placeholder = UiStrings.MCP_FIELD_URL_PLACEHOLDER,
+                                hint = UiStrings.MCP_FIELD_URL_HINT,
+                                storedLabel = state.urlStoredLabel,
+                                error = state.errorFor(MCPField.URL),
+                                tag = UiPageTags.MCP_EDITOR_URL,
+                                errorTag = UiPageTags.MCP_EDITOR_URL_ERROR,
+                                keyboardType = KeyboardType.Uri,
+                            )
+                        }
                     }
                 }
                 // 启用 (`MCPSettingsPage.swift:198`): a labelled toggle, and the whole
                 // row is the tap target.
                 item(key = "enabled") {
-                    McpToggleRow(
-                        label = UiStrings.MCP_FIELD_ENABLED,
-                        value = if (state.draft.enabled) {
-                            UiStrings.MCP_ENABLED_ON
-                        } else {
-                            UiStrings.MCP_ENABLED_OFF
-                        },
-                        checked = state.draft.enabled,
-                        enabled = state.canSubmit,
-                        onToggle = onToggleEnabled,
-                        tag = UiPageTags.MCP_EDITOR_ENABLED,
-                    )
+                    SettingsGroupCardSlice(first = false, last = false) {
+                        SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                        McpToggleRow(
+                            label = UiStrings.MCP_FIELD_ENABLED,
+                            value = if (state.draft.enabled) {
+                                UiStrings.MCP_ENABLED_ON
+                            } else {
+                                UiStrings.MCP_ENABLED_OFF
+                            },
+                            checked = state.draft.enabled,
+                            enabled = state.canSubmit,
+                            onToggle = onToggleEnabled,
+                            tag = UiPageTags.MCP_EDITOR_ENABLED,
+                        )
+                    }
                 }
                 // 工具调用超时 (`:199`): blank is the host's default, not a zero.
                 item(key = "field.timeout") {
-                    FieldBlock(
-                        label = UiStrings.MCP_FIELD_TIMEOUT,
-                        value = state.draft.toolCallTimeoutMs,
-                        onValueChange = onEditTimeout,
-                        placeholder = UiStrings.MCP_FIELD_TIMEOUT_PLACEHOLDER,
-                        hint = UiStrings.MCP_FIELD_TIMEOUT_HINT,
-                        storedLabel = null,
-                        error = null,
-                        tag = UiPageTags.MCP_EDITOR_TIMEOUT,
-                        errorTag = UiPageTags.MCP_EDITOR_TIMEOUT + ".error",
-                        keyboardType = KeyboardType.Number,
-                    )
+                    SettingsGroupCardSlice(first = false, last = true) {
+                        SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                        FieldBlock(
+                            label = UiStrings.MCP_FIELD_TIMEOUT,
+                            value = state.draft.toolCallTimeoutMs,
+                            onValueChange = onEditTimeout,
+                            placeholder = UiStrings.MCP_FIELD_TIMEOUT_PLACEHOLDER,
+                            hint = UiStrings.MCP_FIELD_TIMEOUT_HINT,
+                            storedLabel = null,
+                            error = null,
+                            tag = UiPageTags.MCP_EDITOR_TIMEOUT,
+                            errorTag = UiPageTags.MCP_EDITOR_TIMEOUT + ".error",
+                            keyboardType = KeyboardType.Number,
+                        )
+                    }
                 }
                 // 认证头与设备密钥 (`:203`).
                 item(key = "auth.label") {
-                    SessionSectionLabel(
-                        text = pdshLocalize(UiStrings.MCP_SECTION_AUTH),
+                    SettingsSectionLabel(
+                        title = pdshLocalize(UiStrings.MCP_SECTION_AUTH),
+                        indent = com.phonedsh.ui.HomeMetrics.contentInset,
                         modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_AUTH_SECTION),
                     )
                 }
@@ -836,22 +866,41 @@ public fun MCPEditorPage(
                     count = state.headers.size,
                     key = { index -> "auth.row.$index" },
                 ) { index ->
-                    McpHeaderRow(
-                        index = index,
-                        row = state.headers[index],
-                        onEditName = onEditHeaderName,
-                        onEditEnv = onEditHeaderEnv,
-                        onEditValue = onEditHeaderValue,
-                        onRemove = onRemoveHeader,
-                    )
+                    SettingsGroupCardSlice(first = index == 0, last = false) {
+                        if (index > 0) {
+                            SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                        }
+                        McpHeaderRow(
+                            index = index,
+                            row = state.headers[index],
+                            onEditName = onEditHeaderName,
+                            onEditEnv = onEditHeaderEnv,
+                            onEditValue = onEditHeaderValue,
+                            onRemove = onRemoveHeader,
+                        )
+                    }
                 }
                 item(key = "auth.add") {
-                    SessionTextAction(
-                        label = UiStrings.MCP_ACTION_ADD_HEADER,
-                        onClick = onAddHeader,
-                        tone = SessionActionTone.ACCENT,
-                        modifier = Modifier.testTag(UiPageTags.MCP_EDITOR_ADD_HEADER),
-                    )
+                    SettingsGroupCardSlice(first = state.headers.isEmpty(), last = true) {
+                        if (state.headers.isNotEmpty()) {
+                            SettingsHairline(Modifier.padding(horizontal = com.phonedsh.ui.HomeMetrics.chromeInset))
+                        }
+                        val tokens = LocalUiTokens.current
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = tokens.geometry.pageOuterMarginH),
+                        ) {
+                            SessionTextAction(
+                                label = UiStrings.MCP_ACTION_ADD_HEADER,
+                                onClick = onAddHeader,
+                                tone = SessionActionTone.ACCENT,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(UiPageTags.MCP_EDITOR_ADD_HEADER),
+                            )
+                        }
+                    }
                 }
                 if (state.submitted && state.errors.isNotEmpty()) {
                     item(key = "errors.summary") {
@@ -887,30 +936,32 @@ public fun MCPEditorPage(
                         // its own file. Same ink and same tap target as every other
                         // page action.
                         val tokens = LocalUiTokens.current
-                        BasicText(
-                            text = pdshLocalize(UiStrings.MCP_ACTION_DELETE_SERVER),
-                            style = LocalUiType.current.body.copy(
-                                color = if (onDeleteServer != null) {
-                                    tokens.colors.danger
-                                } else {
-                                    tokens.colors.tertiary
-                                },
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = tokens.geometry.pageRowMinHeight)
-                                .testTag(UiPageTags.MCP_EDITOR_DELETE)
-                                .clickable(enabled = onDeleteServer != null) {
-                                    onDeleteServer?.invoke()
-                                }
-                                .semantics {
-                                    contentDescription = UiStrings.MCP_ACTION_DELETE_SERVER
-                                }
-                                .padding(
-                                    horizontal = tokens.geometry.pageOuterMarginH,
-                                    vertical = tokens.spacing.badgeInsetV,
+                        SettingsGroupCard(modifier = Modifier.padding(top = pageListGap)) {
+                            BasicText(
+                                text = pdshLocalize(UiStrings.MCP_ACTION_DELETE_SERVER),
+                                style = LocalUiType.current.body.copy(
+                                    color = if (onDeleteServer != null) {
+                                        tokens.colors.danger
+                                    } else {
+                                        tokens.colors.tertiary
+                                    },
                                 ),
-                        )
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = tokens.geometry.pageRowMinHeight)
+                                    .testTag(UiPageTags.MCP_EDITOR_DELETE)
+                                    .clickable(enabled = onDeleteServer != null) {
+                                        onDeleteServer?.invoke()
+                                    }
+                                    .semantics {
+                                        contentDescription = UiStrings.MCP_ACTION_DELETE_SERVER
+                                    }
+                                    .padding(
+                                        horizontal = tokens.geometry.pageOuterMarginH,
+                                        vertical = tokens.spacing.badgeInsetV,
+                                    ),
+                            )
+                        }
                     }
                 }
             }
@@ -962,16 +1013,18 @@ private fun McpToggleRow(
                 color = if (enabled) tokens.colors.primary else tokens.colors.tertiary,
             ),
         )
-        BasicText(
-            text = value,
-            style = type.caption.copy(
-                color = when {
-                    !enabled -> tokens.colors.tertiary
-                    checked -> tokens.colors.success
-                    else -> tokens.colors.tertiary
-                },
-            ),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.badgeInsetV),
+        ) {
+            BasicText(
+                text = value,
+                style = type.caption.copy(
+                    color = if (enabled) tokens.colors.secondary else tokens.colors.tertiary,
+                ),
+            )
+            SettingsSwitch(checked = checked, enabled = enabled)
+        }
     }
 }
 
@@ -1175,7 +1228,6 @@ internal object MCPEditorPageTokens {
         UiTokenNames.COLORS_DANGER,
         UiTokenNames.COLORS_PRIMARY,
         UiTokenNames.COLORS_SECONDARY,
-        UiTokenNames.COLORS_SUCCESS,
         UiTokenNames.COLORS_TERTIARY,
         UiTokenNames.COLORS_WARNING,
         UiTokenNames.TYPOGRAPHY_BODY,

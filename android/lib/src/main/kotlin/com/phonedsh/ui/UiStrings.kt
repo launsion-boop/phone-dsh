@@ -709,7 +709,7 @@ public object UiStrings {
     public const val AUTOMATION_EMPTY: String = "还没有定时任务"
     // `NativeAutomationPage.swift:23`: the baseline's sentence uses a half-width
     // comma; L11 recorded the difference and left the copy alone, L82 aligns it.
-    public const val AUTOMATION_EMPTY_HINT: String = "到点让它自己跑,结果回到原会话。"
+    public const val AUTOMATION_EMPTY_HINT: String = "到点让它自己跑，结果回到原会话。"
     public const val AUTOMATION_NEW: String = "新建任务"
     // The bar's 新建 and the empty block's 新建任务 are two different labels in the
     // baseline: the toolbar item is 新建 (`NativeAutomationPage.swift:83`), the
@@ -1264,13 +1264,13 @@ public object UiStrings {
     // ---------------------------------------------------------------------
 
     // Drawer: the new-session row and why it can be blocked.
-    public const val SESSIONS_NEW_BLOCKED_ENGINE: String = "先启动本地引擎,才能新建会话。"
+    public const val SESSIONS_NEW_BLOCKED_ENGINE: String = "先启动本地引擎，才能新建会话。"
     public const val SESSIONS_NEW_BLOCKED_TURN: String = "这一轮跑完就能新建"
 
     // Drawer: the completely-empty block (no folder, no session, no archive).
     // The baseline's title is the same literal as `WORKSPACE_EMPTY`; that entry
     // belongs to the folder page and is reused instead of duplicated.
-    public const val SESSIONS_EMPTY_WORKSPACE_HINT: String = "选一个文件夹,会话和文件都放在里面。"
+    public const val SESSIONS_EMPTY_WORKSPACE_HINT: String = "选一个文件夹，会话和文件都放在里面。"
     public const val SESSIONS_NEW_WORKSPACE: String = "新建工作文件夹"
 
     // Drawer: one workspace row and its overflow menu.
@@ -1601,7 +1601,7 @@ public object UiStrings {
     // add/delete flow (`NativeShell.swift:466`, `:470`, `:482`, `:512`, `:496`,
     // `:667`, `:670`, `:661`).
     public const val EGRESS_ALLOW_ALL_TOGGLE: String = "允许连任何网站"
-    public const val EGRESS_ALLOW_ALL_FOOTER: String = "打开之后,下面这些地址就不起作用了。"
+    public const val EGRESS_ALLOW_ALL_FOOTER: String = "打开之后，下面这些地址就不起作用了。"
     public const val EGRESS_INACTIVE: String = "现在不起作用"
     public const val EGRESS_RESTORE_DEFAULTS: String = "恢复成默认的"
     public const val EGRESS_ADD_ADDRESS: String = "添加地址"
@@ -2021,7 +2021,7 @@ public object UiStrings {
     // button without a label (its visible text is the copy below).
     public const val WEB_SEARCH_SECTION_MODE: String = "用哪一份搜索"
     public const val WEB_SEARCH_MODE_FOLLOW: String = "用模型服务自带的"
-    public const val WEB_SEARCH_MODE_FOLLOW_HINT: String = "不填地址,用那边配好的搜索。"
+    public const val WEB_SEARCH_MODE_FOLLOW_HINT: String = "不填地址，用那边配好的搜索。"
     public const val WEB_SEARCH_MODE_API: String = "自己填一个"
     public const val WEB_SEARCH_MODE_API_HINT: String = "填地址和密钥,单独连一个搜索服务。"
     public const val WEB_SEARCH_FOLLOW_NO_PROFILE: String = "还没有设置模型服务。到「模型服务」选好官方 DeepSeek 并保存密钥后，搜索和抓取会自动启用。"
@@ -2052,7 +2052,7 @@ public object UiStrings {
     public const val WEB_SEARCH_START_ENGINE: String = "启动本地引擎"
     public const val WEB_SEARCH_STOP_ENGINE: String = "停止本地引擎"
     public const val WEB_SEARCH_RESTART_HINT_IDLE: String = "下次启动本地引擎时才生效。"
-    public const val WEB_SEARCH_RESTART_HINT_RUNNING: String = "重启本地引擎之后生效;工作文件夹和会话都不变。"
+    public const val WEB_SEARCH_RESTART_HINT_RUNNING: String = "重启本地引擎之后生效；工作文件夹和会话都不变。"
     public const val WEB_SEARCH_SECTION_WARNING: String = "需要处理"
     public const val WEB_SEARCH_WARNING_TAIL: String = "重启本地引擎之后这行提示会自己消失。"
     public const val WEB_SEARCH_SECTION_NOTES: String = "还要知道"

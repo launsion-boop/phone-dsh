@@ -510,6 +510,73 @@ public fun SettingsNavIconAction(
     }
 }
 
+/** One icon action inside a grouped [SettingsNavIconPill]. */
+public data class SettingsNavPillItem(
+    public val icon: PdshIcon,
+    public val onClick: () -> Unit,
+    public val a11yLabel: String,
+    public val tag: String? = null,
+    public val enabled: Boolean = true,
+    public val exposeTextSemantics: Boolean = true,
+)
+
+/**
+ * Grouped white bordered capsule holding multiple nav-bar icon actions side by
+ * side (matches iOS grouped toolbar pills such as 刷新 + 新建 on 定时任务).
+ */
+@Composable
+public fun SettingsNavIconPill(
+    items: List<SettingsNavPillItem>,
+    modifier: Modifier = Modifier,
+) {
+    if (items.isEmpty()) return
+    if (items.size == 1) {
+        val single = items[0]
+        SettingsNavIconAction(
+            icon = single.icon,
+            onClick = single.onClick,
+            a11yLabel = single.a11yLabel,
+            modifier = modifier,
+            tag = single.tag,
+            enabled = single.enabled,
+        )
+        return
+    }
+    val tokens = LocalUiTokens.current
+    val shape = androidx.compose.foundation.shape.CircleShape
+    Row(
+        modifier = modifier
+            .heightIn(min = 40.dp)
+            .clip(shape)
+            .background(tokens.colors.surface, shape)
+            .border(tokens.stroke.hairline, tokens.colors.borderList, shape)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEach { item ->
+            val localizedDesc = pdshLocalize(item.a11yLabel)
+            val iconTint = if (item.enabled) tokens.colors.textPrimary else tokens.colors.textTertiary
+            Box(
+                modifier = Modifier
+                    .then(if (item.tag != null) Modifier.testTag(item.tag) else Modifier)
+                    .heightIn(min = 40.dp)
+                    .widthIn(min = 38.dp)
+                    .clip(shape)
+                    .clickable(enabled = item.enabled, role = Role.Button, onClick = item.onClick)
+                    .semantics {
+                        contentDescription = localizedDesc
+                        if (item.exposeTextSemantics) {
+                            this.text = AnnotatedString(localizedDesc)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                PdshIconView(item.icon, 18.dp, iconTint, null)
+            }
+        }
+    }
+}
+
 @Composable
 public fun SettingsNavAction(
     text: String,
@@ -652,6 +719,34 @@ public fun SettingsGroupCard(modifier: Modifier = Modifier, content: @Composable
             .padding(horizontal = SettingsCardMargin)
             .clip(RoundedCornerShape(SettingsCardRadius))
             .background(tokens.colors.surface),
+    ) {
+        content()
+    }
+}
+
+/**
+ * One lazy-list slice of an inset-grouped card so long lists keep true `LazyColumn`
+ * virtualization while preserving rounded top/bottom corners and white card chrome.
+ */
+@Composable
+public fun SettingsGroupCardSlice(
+    first: Boolean,
+    last: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    val shape = RoundedCornerShape(
+        topStart = if (first) SettingsCardRadius else 0.dp,
+        topEnd = if (first) SettingsCardRadius else 0.dp,
+        bottomStart = if (last) SettingsCardRadius else 0.dp,
+        bottomEnd = if (last) SettingsCardRadius else 0.dp,
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsCardMargin)
+            .background(tokens.colors.surface, shape),
     ) {
         content()
     }
@@ -812,21 +907,52 @@ public fun SettingsFootnoteRow(
     modifier: Modifier = Modifier,
     dividerBelow: Boolean = false,
     centre: Boolean = false,
+    leadingIcon: PdshIcon? = null,
+    leadingIconTint: Color? = null,
 ) {
     val tokens = LocalUiTokens.current
+    val ink = settingsFootnoteInk()
     val body: @Composable () -> Unit = {
-        BasicText(
-            text = pdshLocalize(text),
-            style = settingsFootnoteStyle().copy(color = settingsFootnoteInk()),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
-                    end = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
-                    top = tokens.spacing.iconText,
-                    bottom = tokens.spacing.iconText,
-                ),
-        )
+        if (leadingIcon == null) {
+            BasicText(
+                text = pdshLocalize(text),
+                style = settingsFootnoteStyle().copy(color = ink),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
+                        end = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
+                        top = tokens.spacing.iconText,
+                        bottom = tokens.spacing.iconText,
+                    ),
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
+                        end = SettingsMetrics.ROW_CONTENT_INSET_PT.dp,
+                        top = tokens.spacing.iconText,
+                        bottom = tokens.spacing.iconText,
+                    ),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+            ) {
+                PdshIconView(
+                    icon = leadingIcon,
+                    size = 15.dp,
+                    tint = leadingIconTint ?: ink,
+                    contentDescription = null,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+                BasicText(
+                    text = pdshLocalize(text),
+                    style = settingsFootnoteStyle().copy(color = ink),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
     Box(modifier = modifier.fillMaxWidth()) {
         Box(
@@ -1471,13 +1597,11 @@ public fun SettingsSwitch(checked: Boolean, modifier: Modifier = Modifier, enabl
     val tokens = LocalUiTokens.current
     val track = when {
         !enabled -> tokens.colors.borderList
-        // iOS draws its default `systemGreen` on-tint here: the baseline's
-        // Toggle has no `.tint()`, so the theme accent was never involved.
-        // Nearest reviewed HomeSpec green. The current Android theme does not
-        // resolve UIKit's adaptive `systemGreen` value.
-        checked -> tokens.colors.homeSuccess
+        // Unified monochrome on-track matching iOS `.tint(.primary)` and EgressAllowListPage.
+        checked -> tokens.colors.primaryButton
         else -> tokens.colors.borderList
     }
+    val thumbColor = if (checked && enabled) tokens.colors.primaryButtonInk else Color.White
     Canvas(modifier = modifier.size(width = SettingsSwitchWidth, height = SettingsSwitchHeight)) {
         val radius = SettingsSwitchTrackRadius.toPx().coerceAtMost(size.height / 2f)
         drawRoundRect(
@@ -1491,7 +1615,7 @@ public fun SettingsSwitch(checked: Boolean, modifier: Modifier = Modifier, enabl
         } else {
             inset + thumbRadius
         }
-        drawCircle(color = Color.White, radius = thumbRadius, center = Offset(x, size.height / 2f))
+        drawCircle(color = thumbColor, radius = thumbRadius, center = Offset(x, size.height / 2f))
     }
 }
 

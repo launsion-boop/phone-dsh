@@ -1353,6 +1353,36 @@ final class BotDSHRemoteRuntimeTests: XCTestCase {
         XCTAssertTrue(remaining.isEmpty)
     }
 
+    func testFailedOnboardingWakeRevertsPendingUntilSucceeded() async throws {
+        let fixture = try makeBotMCPFixture()
+        defer { fixture.cleanup() }
+        let transport = BotScriptedRemoteTransport(scripts: [
+            "gb-main": [
+                [.turn(), .assistant("ready"), .end()],
+                [.turn(2), .end("failed", turn: 2)],
+                [.turn(3), .assistant("opening ok"), .end(turn: 3)],
+            ],
+        ])
+        let inbox = WakeInbox(store: SQLiteWakeInboxStore(domainStore: fixture.store, botId: "main"))
+        let remote = try await BotDSHRemoteRuntime(
+            transport: transport, runtime: fixture.runtime,
+            wakeInbox: inbox, now: { 1_000 })
+        _ = try await remote.sendUserMessage("establish")
+        _ = try await inbox.enqueue(try BotOnboarding.item(botID: "main", now: 1_000))
+
+        // First wake fails -> pure onboarding item must revert to pending (not be consumed).
+        try await remote.wakeWithHeldMessages()
+        let afterFail = try await inbox.items()
+        XCTAssertEqual(afterFail.count, 1)
+        XCTAssertEqual(afterFail.first?.kind, "onboarding")
+        XCTAssertEqual(afterFail.first?.state, .pending)
+
+        // Second wake succeeds -> onboarding item is committed and cleared.
+        try await remote.wakeWithHeldMessages()
+        let afterSuccess = try await inbox.items()
+        XCTAssertTrue(afterSuccess.isEmpty)
+    }
+
     /// Regression for the empty-body held wake: the prompt is exactly the
     /// escaped held block plus the historical trailing blank line. The block
     /// must not absorb the user turn separator or drop it.

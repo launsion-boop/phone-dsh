@@ -151,6 +151,9 @@ public object UiPageTags {
     public const val TONO_ACCOUNT_CREDITS_CLAIM: String = "pdsh.tonoaccount.credits.claim"
     public const val TONO_ACCOUNT_TOPUP: String = "pdsh.tonoaccount.topup"
     public const val TONO_ACCOUNT_TOPUP_OPEN: String = "pdsh.tonoaccount.topup.open"
+    public const val TONO_ACCOUNT_ENV_CARD: String = "pdsh.tonoaccount.env.card"
+    public const val TONO_ACCOUNT_ENV_PICKER: String = "pdsh.tonoaccount.env.picker"
+    public const val TONO_ACCOUNT_DEV_BADGE: String = "pdsh.tonoaccount.dev.badge"
     public const val CREDITS_BANNER: String = "pdsh.credits.banner"
     public const val CREDITS_BANNER_CLAIM: String = "pdsh.credits.banner.claim"
 

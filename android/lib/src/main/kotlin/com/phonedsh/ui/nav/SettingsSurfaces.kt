@@ -59,10 +59,15 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.unit.dp
 import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -177,6 +182,7 @@ internal fun AboutSurface(
     facts: PdshNavFacts,
     onBack: () -> Unit,
     backLevel: PdshBackLevel? = null,
+    onOpenLicenses: (() -> Unit)? = null,
 ) {
     // One registration while this surface is the sheet's body: `PdshBackLevel` holds
     // one entry, so the surface owns it and the page never nests a second one.
@@ -192,7 +198,7 @@ internal fun AboutSurface(
         ),
         onToggleSection = { id -> local = local.apply(AboutUiEvent.ToggleSection(id)) },
         onBack = onBack,
-        onOpenLicenses = null,
+        onOpenLicenses = onOpenLicenses,
         onOpenDeveloper = null,
     )
 }
@@ -243,14 +249,21 @@ internal fun DeveloperToolsSurface(
     val tool = open
     if (tool == null) {
         PageFrame(title = DEV_TOOLS_TITLE, onBack = onBack) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = 8.dp,
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
+                ),
+            ) {
                 items(DevTool.entries.size) { index ->
                     val entry = DevTool.entries[index]
                     InfoRow(
                         title = entry.label,
-                        // The read-only sentence is the row's value, so it is read
-                        // before the page opens rather than discovered by tapping.
-                        value = entry.readOnly,
+                        // Render long explanatory read-only sentences as subtitle below the
+                        // title instead of squeezing the title column horizontally.
+                        value = null,
+                        subtitle = entry.readOnly,
                         onClick = {
                             answer = null
                             open = entry
@@ -262,7 +275,8 @@ internal fun DeveloperToolsSurface(
                         title = REVOKE_UBUNTU_TITLE,
                         // The value is the host's answer, never a local guess: the
                         // row only says something after the host wrote back.
-                        value = revoked,
+                        value = null,
+                        subtitle = revoked,
                         onClick = {
                             revoked = null
                             onAction(PdshHostAction.RevokeUbuntuApproval)

@@ -20,6 +20,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -780,8 +781,21 @@ private fun BotDrawerRow(
             Modifier
                 .fillMaxWidth()
                 .height(BotDrawerMetrics.ROW_HEIGHT)
+                .then(
+                    if (selected) {
+                        Modifier
+                            .shadow(
+                                elevation = 3.dp,
+                                shape = rowShape,
+                                ambientColor = Color.Black.copy(alpha = 0.08f),
+                                spotColor = Color.Black.copy(alpha = 0.08f),
+                            )
+                            .background(tokens.colors.recessedCard, rowShape)
+                    } else {
+                        Modifier
+                    },
+                )
                 .clip(rowShape)
-                .pdshDrawerRowSelected(selected)
                 .rowPressed(interaction, shape = rowShape)
                 .padding(horizontal = BotDrawerMetrics.ROW_INNER_INSET)
                 .semantics {
@@ -1087,9 +1101,10 @@ private fun BotAddDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.88f)
                 .widthIn(max = 480.dp)
                 .clip(sheetShape)
-                .background(tokens.colors.surface, sheetShape)
+                .background(tokens.colors.page, sheetShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1097,10 +1112,17 @@ private fun BotAddDialog(
                 )
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp, vertical = 10.dp)
                 .testTag(BotDrawerTags.ADD_PANEL),
             verticalArrangement = Arrangement.spacedBy(DsSpace.s16),
         ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(tokens.colors.textPlaceholder.copy(alpha = 0.5f)),
+            )
             Box(Modifier.fillMaxWidth()) {
                 com.phonedsh.ui.surface.SettingsNavAction(
                     text = pdshLocalize(UiStrings.CANCEL),
@@ -1139,6 +1161,7 @@ private fun BotAddDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -1149,7 +1172,7 @@ private fun BotAddDialog(
                         .testTag(BotDrawerTags.ADD_PREVIEW),
                     contentAlignment = Alignment.Center,
                 ) {
-                    fish(BotFishLifecycle.IDLE, appearance, false, 76.dp, true, Modifier)
+                    fish(BotFishLifecycle.IDLE, appearance, false, 104.dp, true, Modifier)
                 }
                 BasicText(
                     text = BotDrawerCopy.NAME_SECTION,
@@ -1163,19 +1186,26 @@ private fun BotAddDialog(
                     clearTag = BotDrawerTags.ADD_NAME_CLEAR,
                     clearLabel = BotDrawerCopy.CLEAR_NAME,
                 )
-                BotAppearancePicker(
-                    appearance = appearance,
-                    onIntent = { intent ->
-                        when (intent) {
-                            is BotAppearanceIntent.SelectColor -> color = intent.color
-                            is BotAppearanceIntent.SelectHairstyle -> hairstyle = intent.hairstyle
-                            is BotAppearanceIntent.Rename -> Unit
-                        }
-                    },
-                    fish = fish,
-                    identifierPrefix = BotAppearanceTags.ADD_PREFIX,
-                    showsPreview = false,
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(com.phonedsh.ui.surface.SettingsCardRadius))
+                        .background(tokens.colors.surface),
+                ) {
+                    BotAppearancePicker(
+                        appearance = appearance,
+                        onIntent = { intent ->
+                            when (intent) {
+                                is BotAppearanceIntent.SelectColor -> color = intent.color
+                                is BotAppearanceIntent.SelectHairstyle -> hairstyle = intent.hairstyle
+                                is BotAppearanceIntent.Rename -> Unit
+                            }
+                        },
+                        fish = fish,
+                        identifierPrefix = BotAppearanceTags.ADD_PREFIX,
+                        showsPreview = false,
+                    )
+                }
                 if (error != null) {
                     BasicText(
                         text = error.orEmpty(),

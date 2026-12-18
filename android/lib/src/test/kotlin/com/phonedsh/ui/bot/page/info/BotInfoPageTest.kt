@@ -125,18 +125,8 @@ class BotInfoPageTest {
         // The header fish itself is covered by the picker/preview tests; this
         // page test asserts the data sections below.
 
-        scrollRootTo(BotInfoTags.PRESENCE)
-        compose.onNodeWithText(BotInfoCopy.PRESENCE_LEVEL_SCHEDULED).assertIsDisplayed()
-        compose.onNodeWithText(BotInfoCopy.PRESENCE_NOTIFICATIONS).assertIsDisplayed()
-        compose.onNodeWithText("1 条").assertIsDisplayed()
-        scrollIn(BotInfoTags.LIST, BotInfoTags.presenceDeferred("routine-1"))
-        compose.onNodeWithText("晨间简报").assertIsDisplayed()
-
-        scrollRootTo(BotInfoTags.DND)
-        compose.onNodeWithText(BotInfoCopy.DND).assertIsDisplayed()
-        compose.onNodeWithTag(BotInfoTags.QUIET_START, useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag(BotInfoTags.QUIET_END, useUnmergedTree = true).assertExists()
-
+        // Presence and quiet-hours controls moved to More Settings; the compact
+        // Bot info root keeps appearance + the four data rows directly below.
         scrollRootTo(BotInfoTags.DATA_MEMORY)
         compose.onNodeWithContentDescription("记忆，2 个").assertIsDisplayed()
         scrollRootTo(BotInfoTags.DATA_ROUTINES)
@@ -189,7 +179,6 @@ class BotInfoPageTest {
         compose.onNodeWithTag(BotInfoTags.DATA_ROUTINES).assertDoesNotExist()
         compose.onNodeWithTag(BotInfoTags.DATA_APPROVALS).assertDoesNotExist()
         compose.onNodeWithTag(BotInfoTags.DATA_GRANTS).assertDoesNotExist()
-        assertTrue(!textShown(BotInfoCopy.PRESENCE_NOTIFICATIONS))
     }
 
     @Test

@@ -80,7 +80,6 @@ struct PhonePermissionsPage: View {
                     row(capability)
                         .opacity(status(capability).blocksInteraction ? 0.4 : 1)
                         .listRowSeparatorTint(NativePagePalette.hairline)
-                        .listRowBackground(NativePagePalette.page)
                 }
             }
         }
@@ -93,7 +92,6 @@ struct PhonePermissionsPage: View {
                 Text("暂无。只有在 DSH 会话里点过「总是允许」才会出现；24 小时后自动失效。")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                    .listRowBackground(NativePagePalette.page)
             } else {
                 ForEach(dshApprovals) { grant in
                     VStack(alignment: .leading, spacing: 3) {
@@ -106,13 +104,11 @@ struct PhonePermissionsPage: View {
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
-                    .listRowBackground(NativePagePalette.page)
                 }
                 Button("清空 DSH 常用授权", role: .destructive) {
                     DSHApprovalMemory.clearAll()
                     dshApprovals = []
                 }
-                .listRowBackground(NativePagePalette.page)
             }
         }
     }
@@ -124,22 +120,17 @@ struct PhonePermissionsPage: View {
                 Text("还没有足够的数据。此统计只留在本机，不上传。")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                    .listRowBackground(NativePagePalette.page)
             } else {
                 Text("含 2–4 个下一步的回合：\(nextStepsUsage.turnsWithOptions)")
-                    .listRowBackground(NativePagePalette.page)
                 Text("其中出现建议卡：\(nextStepsUsage.turnsWithStepsCard)")
-                    .listRowBackground(NativePagePalette.page)
                 Text("使用率：\(Int((nextStepsUsage.usageRate * 100).rounded()))%")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(nextStepsUsage.usageRate >= 0.9
                                      ? NativePagePalette.accent : NativePagePalette.warning)
-                    .listRowBackground(NativePagePalette.page)
                 Button("清空本地统计", role: .destructive) {
                     BotNextStepsMetrics.clear()
                     nextStepsUsage = BotNextStepsMetrics.snapshot()
                 }
-                .listRowBackground(NativePagePalette.page)
             }
         }
     }
@@ -150,7 +141,6 @@ struct PhonePermissionsPage: View {
             if audit.isEmpty {
                 Text("暂无使用记录")
                     .foregroundStyle(.secondary)
-                    .listRowBackground(NativePagePalette.page)
             } else {
                 ForEach(Array(audit.prefix(20).enumerated()), id: \.offset) { _, record in
                     PhoneCapabilityAuditRow(record: record)
@@ -338,7 +328,6 @@ private struct PhoneCapabilityAuditRow: View {
                 .foregroundStyle(.secondary)
         }
         .listRowSeparatorTint(NativePagePalette.hairline)
-        .listRowBackground(NativePagePalette.page)
     }
 }
 

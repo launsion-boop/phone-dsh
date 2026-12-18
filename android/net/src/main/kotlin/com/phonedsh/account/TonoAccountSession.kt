@@ -191,9 +191,12 @@ class TonoAccountChallenge internal constructor(val phone: String, val challenge
 }
 
 class TonoAccountSession(
-    private val client: TonoAccountClient,
-    private val store: TonoAccountStore,
+    client: TonoAccountClient,
+    store: TonoAccountStore,
     private val device: TonoDeviceInfo,
+    environment: TonoEnvironment = TonoEnvironment.PRODUCTION,
+    private val clientFactory: ((TonoEnvironment) -> TonoAccountClient)? = null,
+    private val storeFactory: ((TonoEnvironment) -> TonoAccountStore)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : TonoAccessTokenSource {
 
@@ -215,9 +218,43 @@ class TonoAccountSession(
     private var notice: TonoAccountNotice? = null
 
     @Volatile
+    private var currentEnvironment: TonoEnvironment = environment
+
+    @Volatile
+    private var activeClient: TonoAccountClient = client
+
+    @Volatile
+    private var activeStore: TonoAccountStore = store
+
+    @Volatile
     private var sessionHint: Boolean? = null
 
     private val states = MutableStateFlow<TonoAccountState>(TonoAccountState.SignedOut(null))
+
+    /** The active deployment (§12). */
+    val environment: TonoEnvironment get() = currentEnvironment
+
+    /**
+     * §12.1 atomic deployment switch: invalidates in-flight refreshes, drops the
+     * in-memory token, switches client & secret item together, and reloads the
+     * target deployment's session record.
+     */
+    fun switchEnvironment(target: TonoEnvironment) = synchronized(lock) {
+        if (target == currentEnvironment) return@synchronized
+        generation++
+        inFlight = null
+        record = null
+        access = null
+        persistPending = false
+        notice = null
+        loaded = false
+        sessionHint = null
+        currentEnvironment = target
+        clientFactory?.let { activeClient = it(target) }
+        storeFactory?.let { activeStore = it(target) }
+        loadIfNeededLocked()
+        publishLocked()
+    }
 
     /** Every state change; read [state] once for the current value. */
     val stateFlow: StateFlow<TonoAccountState> get() {
@@ -229,8 +266,9 @@ class TonoAccountSession(
 
     override val hasSession: Boolean get() {
         sessionHint?.let { return it }
+        val storeForRead = activeStore
         val present = try {
-            store.load()?.let { TonoAccountProtocol.decodeRecord(it) } != null
+            storeForRead.load()?.let { TonoAccountProtocol.decodeRecord(it) } != null
         } catch (_: Exception) {
             false
         }
@@ -251,7 +289,8 @@ class TonoAccountSession(
     fun requestCode(rawPhone: String): TonoAccountChallenge {
         val phone = TonoAccountProtocol.canonicalPhone(rawPhone)
             ?: throw TonoAccountException(TonoAccountFailure.INVALID_PHONE)
-        return when (val outcome = client.sendCode(phone)) {
+        val clientForCall = synchronized(lock) { activeClient }
+        return when (val outcome = clientForCall.sendCode(phone)) {
             is TonoOtpOutcome.Challenge -> TonoAccountChallenge(phone, outcome.challengeId)
             TonoOtpOutcome.ProtocolError -> throw TonoAccountException(TonoAccountFailure.PROTOCOL_ERROR)
             TonoOtpOutcome.Rejected -> throw TonoAccountException(TonoAccountFailure.REJECTED)
@@ -265,8 +304,11 @@ class TonoAccountSession(
     fun signIn(challenge: TonoAccountChallenge, rawCode: String) {
         val code = TonoAccountProtocol.canonicalCode(rawCode)
             ?: throw TonoAccountException(TonoAccountFailure.INVALID_CODE)
-        when (val outcome = client.signIn(challenge.phone, challenge.challengeId, code, device)) {
+        val (envForCall, clientForCall) = synchronized(lock) { currentEnvironment to activeClient }
+        when (val outcome = clientForCall.signIn(challenge.phone, challenge.challengeId, code, device)) {
             is TonoLoginOutcome.SignedIn -> synchronized(lock) {
+                // Never land a sign-in from a previous deployment into the newly selected one (§12.1).
+                if (currentEnvironment != envForCall) return@synchronized
                 loadIfNeededLocked()
                 val nowMs = clock()
                 generation++
@@ -290,17 +332,18 @@ class TonoAccountSession(
 
     /** §3 sign-out: local state is cleared first and unconditionally; the server call is best effort. */
     fun signOut() {
-        val token = synchronized(lock) {
+        val (token, clientForCall) = synchronized(lock) {
             loadIfNeededLocked()
             val current = access
             val held = record
             val usable = current != null && held != null &&
                 TonoAccountProtocol.clockDecision(current.issuedAtMs, current.expiresIn, held.loginAtMs, clock()) ==
                 TonoClockDecision.USE
+            val targetClient = activeClient
             endLocally(null)
-            if (usable) current?.token else null
+            (if (usable) current?.token else null) to targetClient
         }
-        if (token != null) client.signOut(token)
+        if (token != null) clientForCall.signOut(token)
     }
 
     // ---- TonoAccessTokenSource
@@ -351,7 +394,8 @@ class TonoAccountSession(
     }
 
     private fun performRefresh(gen: Long, refreshToken: String): RefreshResult {
-        val outcome = client.refresh(refreshToken)
+        val clientForCall = synchronized(lock) { activeClient }
+        val outcome = clientForCall.refresh(refreshToken)
         synchronized(lock) {
             if (inFlight?.first == gen) inFlight = null
             val current = record
@@ -392,7 +436,7 @@ class TonoAccountSession(
     private fun loadIfNeededLocked() {
         if (loaded) return
         val bytes = try {
-            store.load()
+            activeStore.load()
         } catch (_: Exception) {
             // Locked or unreadable store: stay unloaded and read again later.
             return
@@ -405,7 +449,7 @@ class TonoAccountSession(
 
     private fun persistLocked(value: TonoSessionRecord) {
         persistPending = try {
-            store.save(TonoAccountProtocol.encodeRecord(value))
+            activeStore.save(TonoAccountProtocol.encodeRecord(value))
             false
         } catch (_: Exception) {
             true
@@ -420,7 +464,7 @@ class TonoAccountSession(
         access = null
         persistPending = false
         loaded = true
-        runCatching { store.delete() }
+        runCatching { activeStore.delete() }
         sessionHint = false
         notice = reason
         publishLocked()

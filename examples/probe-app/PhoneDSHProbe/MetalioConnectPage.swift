@@ -549,7 +549,7 @@ struct MetalioConnectPage: View {
         }
         .onAppear {
             if !lanDiscovery.scanning {
-                lanDiscovery.start()
+                lanDiscovery.start(keepingResults: true, autoStopAfter: nil)
             }
         }
         .onDisappear {
@@ -757,8 +757,8 @@ struct MetalioConnectPage: View {
                         }
                     }
                     Text(NativeText(
-                        "请确保墨水屏已开机，并与手机连接同一 Wi-Fi",
-                        "Make sure Metalio is powered on and on the same Wi-Fi network"
+                        "请确保墨水屏已开机并解锁，并与手机连接同一 Wi-Fi",
+                        "Make sure Metalio is powered on, unlocked, and on the same Wi-Fi network"
                     ))
                     .font(.system(size: 12.5))
                     .foregroundStyle(HomeSpec.textPlaceholder)
@@ -830,7 +830,7 @@ struct MetalioConnectPage: View {
                 } else {
                     Button {
                         pageErrorText = ""
-                        lanDiscovery.start()
+                        lanDiscovery.start(keepingResults: true, autoStopAfter: nil)
                     } label: {
                         Text(NativeText("重新扫描", "Rescan"))
                             .font(.system(size: 12.5, weight: .medium))

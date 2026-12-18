@@ -1093,9 +1093,13 @@ private fun SessionsList(
                         block = state.newSessionBlock,
                         onNewSession = onNewSession,
                     )
-                    // `SessionsPage.swift:153-158`: an overlay, `.bottom`, 288 wide, so
-                    // it is centred in the row's content box and costs no height.
-                    SessionSeparator(Modifier.align(Alignment.BottomCenter))
+                    // Full-width inset hairline: spans 288 pt inside a 320 pt drawer and stays
+                    // aligned to the 16 pt outer margin in full-window layouts too.
+                    SessionSeparator(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = tokens.geometry.pageOuterMarginH),
+                    )
                 }
                 if (state.newSessionBlock != null) {
                     BasicText(
@@ -1192,7 +1196,7 @@ private fun SessionsList(
                                 // drawer the state is captured in, `ios-sessions-empty.png`
                                 // y 438). It stays an overlay, like every other line here.
                                 Box {
-                                    SessionSeparator(Modifier.align(Alignment.BottomStart).padding(start = SessionsMetrics.SEPARATOR_INSET_PT.dp))
+                                    SessionSeparator(Modifier.align(Alignment.BottomStart).padding(horizontal = SessionsMetrics.SEPARATOR_INSET_PT.dp))
                                 }
                             }
                         } else {
@@ -1270,7 +1274,7 @@ private fun SessionSeparator(modifier: Modifier = Modifier) {
     val tokens = LocalUiTokens.current
     Box(
         modifier = modifier
-            .width(SessionsMetrics.SEPARATOR_WIDTH_PT.dp)
+            .fillMaxWidth()
             .height(tokens.stroke.hairline)
             .background(tokens.colors.border),
     )
@@ -1485,7 +1489,7 @@ private fun SessionItem(
         SessionSeparator(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = SessionsMetrics.SEPARATOR_INSET_PT.dp),
+                .padding(horizontal = SessionsMetrics.SEPARATOR_INSET_PT.dp),
         )
     }
 }

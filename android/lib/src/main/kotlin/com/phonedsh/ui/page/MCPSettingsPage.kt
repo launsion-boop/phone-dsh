@@ -47,19 +47,33 @@ import androidx.compose.foundation.layout.Arrangement
 import com.phonedsh.ui.i18n.pdshLocalize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.UiStrings
+import com.phonedsh.ui.icon.PdshIcon
 import com.phonedsh.ui.theme.generated.UiTokenNames
+import com.phonedsh.ui.surface.SettingsFootnoteRow
+import com.phonedsh.ui.surface.SettingsFormRow
+import com.phonedsh.ui.surface.SettingsGroupCard
+import com.phonedsh.ui.surface.SettingsGroupCardSlice
+import com.phonedsh.ui.surface.SettingsHairline
+import com.phonedsh.ui.surface.SettingsNavIconAction
+import com.phonedsh.ui.surface.SettingsSectionHeader
+import com.phonedsh.ui.surface.SettingsSectionLabel
 import com.phonedsh.ui.surface.SettingsSubPageFootnote
 import com.phonedsh.ui.surface.SettingsSubPageFrame
-import com.phonedsh.ui.surface.SettingsFormRow
-import com.phonedsh.ui.surface.SettingsSectionHeader
-import com.phonedsh.ui.surface.SETTINGS_CLOSE_GLYPH
 
 // ---------------------------------------------------------------------------
 // Facts
@@ -332,46 +346,76 @@ public fun MCPSettingsPage(
     onLanCandidate: (LanCandidateFact) -> Unit = {},
 ) {
     SettingsSubPageFrame(
-        backGlyph = SETTINGS_CLOSE_GLYPH,
-        // The baseline's heading (`MCPSettingsPage.swift:101`), not the drawer
-        // row's word: iOS titles this sheet "MCP 网络与密钥".
-        largeTitle = UiStrings.MCP_NETWORK_TITLE,
+        title = pdshLocalize(UiStrings.MCP_NETWORK_TITLE),
+        backGlyph = PAGE_BACK_GLYPH,
+        pageFill = true,
         onBack = onBack,
         rootTag = UiPageTags.MCP_ROOT,
         modifier = modifier,
         trailing = {
-            SessionTextAction(
-                label = UiStrings.MCP_ACTION_ADD_SERVER,
+            SettingsNavIconAction(
+                icon = PdshIcon.PLUS,
                 onClick = onAdd,
-                tone = SessionActionTone.ACCENT,
-                modifier = Modifier.testTag(UiPageTags.MCP_ADD),
+                a11yLabel = UiStrings.MCP_ACTION_ADD_SERVER,
+                tag = UiPageTags.MCP_ADD,
             )
         },
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+        ) {
             if (state.failure != null) {
                 SessionFailureLine(
                     message = state.failure,
                     tag = UiPageTags.MCP_FAILURE,
                 )
             }
-            // The group takes the room above 操作; every state keeps 操作 reachable,
-            // so a reader can recover without leaving the page.
-            Box(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.weight(1f, fill = false)) {
                 when {
-                    state.isUnknown -> EmptyHint(
-                        title = UiStrings.MCP_UNKNOWN_STATE,
-                        hint = UiStrings.MCP_UNKNOWN_HINT,
-                        tag = UiPageTags.MCP_UNKNOWN,
-                    )
+                    state.isUnknown -> Column(Modifier.fillMaxWidth()) {
+                        SettingsSectionHeader(
+                            title = UiStrings.MCP_LIST_SECTION,
+                            expanded = state.serversExpanded,
+                            onToggle = onToggleServers,
+                            trailing = null,
+                            tag = UiPageTags.MCP_SERVERS_SECTION,
+                        )
+                        if (state.serversExpanded) {
+                            SettingsGroupCard {
+                                SettingsFormRow(
+                                    title = UiStrings.MCP_UNKNOWN_STATE,
+                                    value = null,
+                                    subtitle = UiStrings.MCP_UNKNOWN_HINT,
+                                    tone = PageTone.UNKNOWN,
+                                    modifier = Modifier.testTag(UiPageTags.MCP_UNKNOWN),
+                                )
+                            }
+                        }
+                    }
 
                     state.isFailed && state.rows.isEmpty() -> Unit
 
-                    state.isEmpty -> EmptyHint(
-                        title = UiStrings.MCP_EMPTY,
-                        hint = UiStrings.MCP_EMPTY_HINT,
-                        tag = UiPageTags.MCP_EMPTY,
-                    )
+                    state.isEmpty -> Column(Modifier.fillMaxWidth()) {
+                        SettingsSectionHeader(
+                            title = UiStrings.MCP_LIST_SECTION,
+                            expanded = state.serversExpanded,
+                            onToggle = onToggleServers,
+                            trailing = null,
+                            tag = UiPageTags.MCP_SERVERS_SECTION,
+                        )
+                        if (state.serversExpanded) {
+                            SettingsGroupCard {
+                                SettingsFormRow(
+                                    title = UiStrings.MCP_EMPTY,
+                                    value = null,
+                                    subtitle = UiStrings.MCP_EMPTY_HINT,
+                                    modifier = Modifier.testTag(UiPageTags.MCP_EMPTY),
+                                )
+                            }
+                        }
+                    }
 
                     else -> LazyColumn(
                         modifier = Modifier
@@ -389,97 +433,116 @@ public fun MCPSettingsPage(
                             )
                         }
                         if (state.serversExpanded) {
-                            items(
-                                count = state.rows.size,
-                                key = { index -> "row.${state.rows[index].id}" },
-                            ) { index ->
-                                val row = state.rows[index]
-                                SettingsFormRow(
-                                    title = row.name,
-                                    value = row.connection,
-                                    tone = row.connectionTone,
-                                    subtitle = row.tools,
-                                    modifier = Modifier.testTag(UiPageTags.MCP_ROW_PREFIX + row.id),
-                                    onClick = { onEdit(row.id) },
-                                )
+                            itemsIndexed(state.rows, key = { _, row -> "row.${row.id}" }) { index, row ->
+                                SettingsGroupCardSlice(
+                                    first = index == 0,
+                                    last = index == state.rows.lastIndex,
+                                ) {
+                                    SettingsFormRow(
+                                        title = row.name,
+                                        value = row.connection,
+                                        tone = row.connectionTone,
+                                        subtitle = row.tools,
+                                        chevron = true,
+                                        dividerBelow = index < state.rows.lastIndex,
+                                        modifier = Modifier.testTag(UiPageTags.MCP_ROW_PREFIX + row.id),
+                                        onClick = { onEdit(row.id) },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-            // 局域网设备 (`MCPSettingsPage.swift:101`), above 操作 as in the baseline.
-            // The verb toggles like iOS (`:102`); a host without discovery
-            // (status UNAVAILABLE) shows it disabled with its own status line.
             SessionSectionLabel(
                 text = pdshLocalize(UiStrings.MCP_LAN_SECTION),
                 modifier = Modifier.testTag(UiPageTags.MCP_LAN_SECTION),
             )
-            if (lan.scanning) {
-                SessionTextAction(
-                    label = UiStrings.MCP_LAN_STOP,
-                    onClick = { onLanScan(false) },
-                    tone = SessionActionTone.ACCENT,
-                    modifier = Modifier.testTag(UiPageTags.MCP_LAN_SCAN),
-                )
-            } else {
-                SessionTextAction(
-                    label = UiStrings.MCP_LAN_SCAN,
-                    onClick = { onLanScan(true) },
-                    tone = SessionActionTone.ACCENT,
-                    enabled = lan.available,
-                    modifier = Modifier.testTag(UiPageTags.MCP_LAN_SCAN),
-                )
+            SettingsGroupCard {
+                Column(Modifier.fillMaxWidth()) {
+                    if (lan.scanning) {
+                        SessionTextAction(
+                            label = UiStrings.MCP_LAN_STOP,
+                            onClick = { onLanScan(false) },
+                            tone = SessionActionTone.ACCENT,
+                            modifier = Modifier
+                                .padding(horizontal = HomeMetrics.chromeInset)
+                                .testTag(UiPageTags.MCP_LAN_SCAN),
+                        )
+                    } else {
+                        SessionTextAction(
+                            label = UiStrings.MCP_LAN_SCAN,
+                            onClick = { onLanScan(true) },
+                            tone = SessionActionTone.ACCENT,
+                            enabled = lan.available,
+                            modifier = Modifier
+                                .padding(horizontal = HomeMetrics.chromeInset)
+                                .testTag(UiPageTags.MCP_LAN_SCAN),
+                        )
+                    }
+                    if (lan.statusText.isNotBlank()) {
+                        SettingsHairline(Modifier.padding(horizontal = HomeMetrics.chromeInset))
+                        SettingsFootnoteRow(
+                            text = lan.statusText,
+                            modifier = Modifier.testTag(UiPageTags.MCP_LAN_STATUS),
+                        )
+                    }
+                }
             }
-            SettingsSubPageFootnote(
-                text = lan.statusText,
-                modifier = Modifier.testTag(UiPageTags.MCP_LAN_STATUS),
-            )
             if (lan.candidates.isNotEmpty()) {
-                // At most the remaining half of the page: the server group keeps
-                // its weight and 操作 stays reachable however many devices answer.
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .testTag(UiPageTags.MCP_LAN_CANDIDATES),
                 ) {
-                    items(count = lan.candidates.size, key = { index -> "lan.${lan.candidates[index].id}" }) { index ->
-                        val candidate = lan.candidates[index]
-                        SettingsFormRow(
-                            title = candidate.name,
-                            value = UiStrings.MCP_LAN_UNVERIFIED,
-                            tone = PageTone.DEGRADED,
-                            subtitle = candidate.url,
-                            modifier = Modifier.testTag(UiPageTags.MCP_LAN_CANDIDATE_PREFIX + candidate.id),
-                            onClick = { onLanCandidate(candidate) },
-                        )
+                    itemsIndexed(lan.candidates, key = { _, candidate -> "lan.${candidate.id}" }) { index, candidate ->
+                        SettingsGroupCardSlice(
+                            first = index == 0,
+                            last = index == lan.candidates.lastIndex,
+                        ) {
+                            SettingsFormRow(
+                                title = candidate.name,
+                                value = UiStrings.MCP_LAN_UNVERIFIED,
+                                tone = PageTone.DEGRADED,
+                                subtitle = candidate.url,
+                                chevron = true,
+                                dividerBelow = index < lan.candidates.lastIndex,
+                                modifier = Modifier.testTag(UiPageTags.MCP_LAN_CANDIDATE_PREFIX + candidate.id),
+                                onClick = { onLanCandidate(candidate) },
+                            )
+                        }
                     }
                 }
-                // The iOS note (`:117`) qualifies the results, so it is drawn with
-                // them; without candidates the page keeps its height for the
-                // server group (the status line already says what happened).
                 SettingsSubPageFootnote(
                     text = pdshLocalize(UiStrings.MCP_LAN_NOTE),
                     modifier = Modifier.testTag(UiPageTags.MCP_LAN_NOTE),
                 )
             }
-            // 操作 (`MCPSettingsPage.swift:83`): the two verbs, in the baseline's order.
             SessionSectionLabel(
                 text = pdshLocalize(UiStrings.MCP_ACTION_SECTION),
                 modifier = Modifier.testTag(UiPageTags.MCP_ACTIONS_SECTION),
             )
-            SessionTextAction(
-                label = UiStrings.MCP_ACTION_REFRESH,
-                onClick = { onRefresh?.invoke() },
-                tone = SessionActionTone.ACCENT,
-                enabled = onRefresh != null,
-                modifier = Modifier.testTag(UiPageTags.MCP_ACTION_REFRESH),
-            )
-            SessionTextAction(
-                label = UiStrings.MCP_ACTION_ADD_SERVER,
-                onClick = onAdd,
-                tone = SessionActionTone.ACCENT,
-                modifier = Modifier.testTag(UiPageTags.MCP_ACTION_ADD_SERVER),
-            )
+            SettingsGroupCard {
+                Column(Modifier.fillMaxWidth()) {
+                    SessionTextAction(
+                        label = UiStrings.MCP_ACTION_REFRESH,
+                        onClick = { onRefresh?.invoke() },
+                        tone = SessionActionTone.ACCENT,
+                        enabled = onRefresh != null,
+                        leadingIcon = PdshIcon.REFRESH,
+                        modifier = Modifier.testTag(UiPageTags.MCP_ACTION_REFRESH),
+                    )
+                    SettingsHairline(Modifier.padding(horizontal = HomeMetrics.chromeInset))
+                    SessionTextAction(
+                        label = UiStrings.MCP_ACTION_ADD_SERVER,
+                        onClick = onAdd,
+                        tone = SessionActionTone.ACCENT,
+                        leadingIcon = PdshIcon.PLUS,
+                        chevron = true,
+                        modifier = Modifier.testTag(UiPageTags.MCP_ACTION_ADD_SERVER),
+                    )
+                }
+            }
         }
     }
 }

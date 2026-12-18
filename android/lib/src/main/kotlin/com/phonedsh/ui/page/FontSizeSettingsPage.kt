@@ -120,7 +120,13 @@ private data class FontSizeRole(
 )
 
 @Composable
-private fun FontSizeStepper(role: FontSizeRole, languageId: String?, enabled: Boolean, onChange: (Int) -> Unit) {
+private fun FontSizeStepper(
+    role: FontSizeRole,
+    languageId: String?,
+    enabled: Boolean,
+    showDivider: Boolean = true,
+    onChange: (Int) -> Unit,
+) {
     val size = requireNotNull(role.size)
     val tokens = LocalUiTokens.current
     Column {
@@ -133,7 +139,11 @@ private fun FontSizeStepper(role: FontSizeRole, languageId: String?, enabled: Bo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SettingsRowLabel(text = UiStrings.settingsNativeText(languageId, "字号", UiStrings.SETTINGS_ROW_FONT_SIZE_EN), modifier = Modifier.weight(1f))
-            BasicText(text = "$size pt", style = settingsLabelStyle().copy(color = tokens.colors.textSecondary))
+            BasicText(
+                text = "$size pt",
+                style = settingsLabelStyle().copy(color = tokens.colors.textSecondary),
+                modifier = Modifier.padding(end = HomeMetrics.paragraphGap),
+            )
             StepperControl(
                 enabled = enabled,
                 canDecrease = size > role.range.first,
@@ -143,7 +153,7 @@ private fun FontSizeStepper(role: FontSizeRole, languageId: String?, enabled: Bo
                 roleId = role.rowId,
             )
         }
-        SettingsHairline()
+        if (showDivider) SettingsHairline()
     }
 }
 

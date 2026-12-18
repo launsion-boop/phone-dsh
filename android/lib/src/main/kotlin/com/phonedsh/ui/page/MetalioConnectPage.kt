@@ -358,8 +358,8 @@ public fun MetalioConnectPage(
                                 Text(
                                     text = UiStrings.settingsNativeText(
                                         languageId,
-                                        "请确保墨水屏已开机，并与手机连接同一 Wi-Fi",
-                                        "Make sure Metalio is powered on and on the same Wi-Fi network",
+                                        "请确保墨水屏已开机并解锁，并与手机连接同一 Wi-Fi",
+                                        "Make sure Metalio is powered on, unlocked, and on the same Wi-Fi network",
                                     ),
                                     fontSize = MetalioConnectMetrics.metalioConnectTextSize12_5,
                                     color = tokens.colors.textPlaceholder,

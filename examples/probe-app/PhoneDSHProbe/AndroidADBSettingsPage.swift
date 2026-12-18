@@ -34,16 +34,24 @@ struct AndroidADBSettingsPage: View {
 
     var body: some View {
         List {
-            Section {
-                ForEach(primaryCandidates) { candidate in
-                    candidateRow(candidate)
+            // Same layout as every 发现 device page: 已添加 → 附近设备 → 添加设备 → 接入指引.
+            if !boundCandidates.isEmpty {
+                Section {
+                    ForEach(boundCandidates) { candidate in
+                        candidateRow(candidate)
+                    }
+                } header: {
+                    deviceListSectionHeader(NativeText("已添加", "Added"))
                 }
-                if primaryCandidates.isEmpty {
-                    Text(scanning
-                         ? NativeText("正在找附近的设备…", "Looking for nearby devices…")
-                         : NativeText("附近没有找到设备，下拉可以重新找", "No devices nearby. Pull down to search again."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
+            }
+            Section {
+                if nearbyCandidates.isEmpty && otherCandidates.isEmpty {
+                    nearbyEmptyRow(scanning: scanning)
+                }
+                ForEach(nearbyCandidates) { candidate in
+                    candidateRow(candidate)
                 }
                 if !otherCandidates.isEmpty {
                     DisclosureGroup(isExpanded: $showOtherCandidates) {
@@ -53,31 +61,27 @@ struct AndroidADBSettingsPage: View {
                     } label: {
                         Text(NativeText("其他设备（\(otherCandidates.count)）", "Other devices (\(otherCandidates.count))"))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(HomeSpec.textSecondary)
                     }
                 }
-            } footer: {
-                if scanning && !primaryCandidates.isEmpty {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini)
-                        Text(NativeText("正在找附近的设备…", "Looking for nearby devices…"))
-                    }
+            } header: {
+                nearbySectionHeader(scanning: scanning, id: "tv.nearby.rescan") {
+                    guard connectingID == nil else { return }
+                    scan(trigger: "manual")
                 }
             }
-            Section {
-                Button {
-                    manualAddress = host.isEmpty ? "" : "\(host):\(port)"
-                    failed = false; status = ""
-                    showManualAdd = true
-                } label: {
-                    Text(NativeText("没找到？输入 IP 添加", "Not listed? Add by IP"))
-                        .frame(maxWidth: .infinity)
-                }
-                .disabled(connectingID != nil)
+            .listRowSeparator(.hidden)
+            .listSectionSeparator(.hidden)
+            DeviceAddEntrySection(title: NativeText("没找到？输入 IP 添加", "Not listed? Add by IP"), id: "tv.manualAdd") {
+                guard connectingID == nil else { return }
+                manualAddress = host.isEmpty ? "" : "\(host):\(port)"
+                failed = false; status = ""
+                showManualAdd = true
             }
-            .listRowBackground(Color.clear)
+            DeviceGuideSection(device: .androidTV)
         }
-        .refreshable { scan(trigger: "pull") }
+        .homeGroupedList()
+        .listSectionSpacing(16)
         .sheet(isPresented: $showManualAdd) { manualAddSheet }
         .alert(
             NativeText("删除 \(pendingDelete.map(displayName) ?? "")？", "Delete \(pendingDelete.map(displayName) ?? "")?"),
@@ -97,7 +101,7 @@ struct AndroidADBSettingsPage: View {
         .fullScreenCover(isPresented: $showTVMotionController) {
             TVMotionControllerView(initialHost: host, initialPort: Int(port))
         }
-        .navigationTitle(NativeText("电视", "TV"))
+        .navigationTitle(DiscoverDevice.androidTV.title)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             let saved = ADBSettings.shared.load()
@@ -112,7 +116,7 @@ struct AndroidADBSettingsPage: View {
             // separate "允许控制 Android" switch is gone from this page.
             if saved.host.isEmpty { enabled = true }
             // Opening the page starts one foreground scan (and triggers iOS's
-            // one-time local-network prompt); pull to refresh scans again.
+            // one-time local-network prompt); the ↻ on 附近设备 scans again.
             if !scanning, connectingID == nil { scan(trigger: "appear") }
         }
         .onDisappear { cancelTasks() }
@@ -135,77 +139,57 @@ struct AndroidADBSettingsPage: View {
         }
     }
 
-    /// One line under the name: the connection phase while connecting,
-    /// otherwise 已连接 / 离线 / 在附近.
-    private func subtitle(_ candidate: TVCandidate, bound: Bool) -> (String, Color) {
-        if let phase = connectionPhases[candidate.id] {
-            switch phase {
-            case .probing:
-                return (NativeText("正在连接…", "Connecting…"), .secondary)
-            case .awaitingAuthorization:
-                return (NativeText("请在设备屏幕上点「允许」", "Tap Allow on the device's screen"), .primary)
-            case .connected:
-                return (NativeText("已连接", "Connected"), HomeSpec.success)
-            case .failed(_, let message):
-                return (message, .red)
-            case .idle:
-                break
-            }
-        }
-        if bound {
-            return isOnline(candidate) || scanning
-                ? (NativeText("● 已连接", "● Connected"), HomeSpec.success)
-                : (NativeText("离线", "Offline"), .secondary)
-        }
-        return (NativeText("在附近", "Nearby"), .secondary)
-    }
-
     /// `adb-<serial>` is the raw `_adb._tcp` service name; say what it is.
     private func displayName(_ candidate: TVCandidate) -> String {
         DeviceDiscoveryCoordinator.friendlyAndroidName(candidate.displayName)
     }
 
+    /// The shared device row: 连接 (spinner while connecting) for a new or
+    /// offline TV, 对话 for a connected one. Remote, cancel and delete are in
+    /// the long-press menu.
     @ViewBuilder
     private func candidateRow(_ candidate: TVCandidate) -> some View {
         let bound = isBound(candidate)
         let inProgress = isConnectionInProgress(candidate)
-        let line = subtitle(candidate, bound: bound)
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(displayName(candidate))
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-                Text(line.0)
-                    .font(.footnote)
-                    .foregroundStyle(line.1)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 8)
+        let phase = connectionPhases[candidate.id]
+        let justConnected: Bool = {
+            if case .connected = phase { return true }
+            return false
+        }()
+        let online = bound && (isOnline(candidate) || scanning || justConnected)
+        let connectID = "tv.connect.\(candidate.id)"
+        let action: DiscoverRowAction = {
             if inProgress {
-                Button(NativeText("取消", "Cancel")) { cancelConnection() }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-            } else if bound {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            } else {
-                Button(NativeText("连接", "Connect")) { connect(candidate) }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .tint(HomeSpec.textPrimary)
-                    .disabled(busy || connectingID != nil)
+                return .cancel(id: "tv.cancel.\(candidate.id)") { cancelConnection() }
             }
-        }
-        .padding(.vertical, 2)
+            if bound && online {
+                return .chat(id: "tv.chat.\(candidate.id)") {
+                    guard connectingID == nil else { return }
+                    Task { await openTVBot(targetHost: candidate.host, targetPort: candidate.port, autoDismiss: true) }
+                }
+            }
+            return .connect(busy: false, enabled: !busy && connectingID == nil, id: connectID) { connect(candidate) }
+        }()
+        let error: String? = {
+            if case .failed(_, let message) = phase { return message }
+            return nil
+        }()
+        let note: String? = {
+            switch phase {
+            case .probing: return NativeText("正在连接…", "Connecting…")
+            case .awaitingAuthorization: return NativeText("请在电视上点「允许」", "Tap Allow on the TV")
+            default: return nil
+            }
+        }()
+        DiscoverDeviceRow(
+            device: .androidTV,
+            title: displayName(candidate),
+            online: bound ? online : nil,
+            error: error,
+            note: note,
+            action: action
+        )
         .contentShape(Rectangle())
-        .onTapGesture {
-            // A connected TV opens its Bot chat; others connect on the button.
-            guard bound, !inProgress, connectingID == nil else { return }
-            Task { await openTVBot(targetHost: candidate.host, targetPort: candidate.port, autoDismiss: true) }
-        }
         .contextMenu {
             if bound {
                 Button {
@@ -214,12 +198,6 @@ struct AndroidADBSettingsPage: View {
                 } label: {
                     Label(NativeText("遥控器", "Remote"), systemImage: "appletvremote.gen4.fill")
                 }
-                Button {
-                    connect(candidate)
-                } label: {
-                    Label(NativeText("重新连接", "Reconnect"), systemImage: "arrow.clockwise")
-                }
-                .disabled(busy || connectingID != nil)
                 Button(role: .destructive) {
                     pendingDelete = candidate
                 } label: {
@@ -317,6 +295,16 @@ struct AndroidADBSettingsPage: View {
 
     private var primaryCandidates: [TVCandidate] {
         sortedCandidates.filter(isLikelyAndroidTV)
+    }
+
+    /// 已添加: TVs that already have their own Bot.
+    private var boundCandidates: [TVCandidate] {
+        primaryCandidates.filter(isBound)
+    }
+
+    /// 附近设备: likely TVs found nearby that are not added yet.
+    private var nearbyCandidates: [TVCandidate] {
+        primaryCandidates.filter { !isBound($0) }
     }
 
     private var otherCandidates: [TVCandidate] {

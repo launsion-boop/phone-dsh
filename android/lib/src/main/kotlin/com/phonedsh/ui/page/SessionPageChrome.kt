@@ -38,8 +38,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import com.phonedsh.ui.HomeMetrics
 import com.phonedsh.ui.UiStrings
 import com.phonedsh.ui.i18n.pdshLocalize
+import com.phonedsh.ui.icon.PdshIcon
+import com.phonedsh.ui.icon.PdshIconView
+import com.phonedsh.ui.surface.SettingsChevronSlot
 import com.phonedsh.ui.theme.LocalUiTokens
 import com.phonedsh.ui.theme.LocalUiType
 import com.phonedsh.ui.theme.generated.UiTokenNames
@@ -146,6 +150,8 @@ internal fun SessionTextAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     description: String = label,
+    leadingIcon: PdshIcon? = null,
+    chevron: Boolean = false,
 ) {
     val tokens = LocalUiTokens.current
     val type = LocalUiType.current
@@ -158,18 +164,52 @@ internal fun SessionTextAction(
         tone == SessionActionTone.SECONDARY -> tokens.colors.textSecondary
         else -> tokens.colors.textTertiary
     }
-    BasicText(
-        text = localizedLabel,
-        style = type.homeBody.copy(color = ink),
-        maxLines = 1,
-        modifier = modifier
-            // Page-level geometry: a text action is a page control, so its floor is
-            // the page row minimum rather than the approval card's button height.
-            .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = localizedDesc }
-            .padding(tokens.spacing.iconText),
-    )
+    if (leadingIcon == null && !chevron) {
+        BasicText(
+            text = localizedLabel,
+            style = type.homeBody.copy(color = ink),
+            maxLines = 1,
+            modifier = modifier
+                // Page-level geometry: a text action is a page control, so its floor is
+                // the page row minimum rather than the approval card's button height.
+                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = localizedDesc }
+                .padding(tokens.spacing.iconText),
+        )
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = tokens.geometry.pageRowMinHeight)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = localizedDesc }
+                .padding(
+                    horizontal = tokens.geometry.pageOuterMarginH,
+                    vertical = tokens.spacing.iconText,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.iconText),
+        ) {
+            if (leadingIcon != null) {
+                PdshIconView(
+                    icon = leadingIcon,
+                    size = HomeMetrics.navIcon,
+                    tint = ink,
+                    contentDescription = null,
+                )
+            }
+            BasicText(
+                text = localizedLabel,
+                style = type.homeBody.copy(color = ink),
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            if (chevron) {
+                SettingsChevronSlot(withChevron = true)
+            }
+        }
+    }
 }
 
 /** A section caption above a group of rows. */

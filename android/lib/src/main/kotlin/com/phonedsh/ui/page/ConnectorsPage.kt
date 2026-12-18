@@ -75,6 +75,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -164,7 +165,7 @@ public enum class DiscoverDevice(
     )
 
     internal fun title(languageId: String?): String = when (this) {
-        XIAOZHI_LINK -> UiStrings.settingsNativeText(languageId, "小智Link", "XiaoZhi Link")
+        XIAOZHI_LINK -> UiStrings.settingsNativeText(languageId, "小智 Link", "XiaoZhi Link")
         METALIO_EINK -> UiStrings.settingsNativeText(languageId, "Metalio 墨水屏", "Metalio E-Ink 4 Plus")
         BLUETOOTH_PERIPHERALS -> UiStrings.settingsNativeText(languageId, "蓝牙外设", "Bluetooth peripherals")
         COMPUTER -> UiStrings.settingsNativeText(languageId, "电脑（Mac / PC）", "Computer (Mac / PC)")
@@ -218,7 +219,7 @@ public enum class DiscoverDevice(
         XIAOZHI_LINK -> UiStrings.settingsNativeText(languageId, "蓝牙扫描并连接新设备", "Scan & connect a new device")
         METALIO_EINK -> UiStrings.settingsNativeText(languageId, "连接 Metalio 墨水屏", "Connect Metalio E-Ink")
         BLUETOOTH_PERIPHERALS -> UiStrings.settingsNativeText(languageId, "扫描附近蓝牙设备", "Scan nearby Bluetooth devices")
-        COMPUTER -> UiStrings.settingsNativeText(languageId, "前往电脑配对与管理", "Pair or manage computer")
+        COMPUTER -> UiStrings.settingsNativeText(languageId, "扫码配对新电脑", "Pair a computer by QR code")
         ANDROID_TV -> UiStrings.settingsNativeText(languageId, "扫描局域网电视 / ADB", "Scan LAN TVs / ADB")
         SSH_HOST -> UiStrings.settingsNativeText(languageId, "管理 SSH 主机", "Manage SSH hosts")
     }
@@ -229,7 +230,7 @@ public enum class DiscoverDevice(
             XIAOZHI_LINK -> listOf(
                 GuideStep(
                     1,
-                    t("给小智Link 上电并开启蓝牙", "Power on XiaoZhi Link & Bluetooth"),
+                    t("给小智 Link 上电并开启蓝牙", "Power on XiaoZhi Link & Bluetooth"),
                     t(
                         "用 USB-C 给板子上电，确认指示灯亮起，并开启手机蓝牙与附近设备权限。",
                         "Power the board over USB-C, confirm the indicator lights up, and keep Bluetooth on.",
@@ -239,7 +240,7 @@ public enum class DiscoverDevice(
                     2,
                     t("蓝牙扫描并连接板子", "Scan and connect over Bluetooth"),
                     t(
-                        "点击上方按钮进入蓝牙页扫描，选择以 PhoneAgent- 开头的设备连接。连上后会自动创建「小智Link」专属 Bot 并开启控制能力。",
+                        "点击上方按钮进入蓝牙页扫描，选择以 PhoneAgent- 开头的设备连接。连上后会自动创建「小智 Link」专属 Bot 并开启控制能力。",
                         "Open Bluetooth Devices, tap Scan, and connect to PhoneAgent-xxxx to create its dedicated XiaoZhi Link Bot.",
                     ),
                 ),
@@ -255,18 +256,18 @@ public enum class DiscoverDevice(
             METALIO_EINK -> listOf(
                 GuideStep(
                     1,
-                    t("唤醒墨水屏并连上同一 Wi-Fi", "Wake Metalio and join the same Wi-Fi"),
+                    t("保持墨水屏开机并解锁", "Keep Metalio powered on and unlocked"),
                     t(
-                        "墨水屏唤醒、处于开机状态即可，无需打开任何传输页面，也无需扫码；手机会自动发现附近的 Metalio 设备。",
-                        "Just wake the Metalio on the same Wi-Fi. No transfer page or QR scan is needed; the phone finds it automatically.",
+                        "确保墨水屏开机解锁并与手机连在同一局域网，无需扫码，手机会自动发现附近的 Metalio 设备。",
+                        "Keep Metalio powered on, unlocked, and on the same Wi-Fi as your phone. No QR scan needed — your phone discovers nearby Metalio devices automatically.",
                     ),
                 ),
                 GuideStep(
                     2,
-                    t("在「附近的设备」点选并在墨水屏点「允许」", "Tap it under Nearby devices, then Allow on the Metalio screen"),
+                    t("点一下连接并在墨水屏点「允许」", "Tap to pair & tap Allow on Metalio"),
                     t(
-                        "点选发现的墨水屏后，墨水屏会弹出配对请求，在设备端点「允许」即可完成 TLS 证书固定并进入「Metalio 墨水屏」对话；不会显示任何验证码。",
-                        "Tap the discovered unit, then tap Allow on the device to pin TLS and open its Bot. The app never shows a verification code.",
+                        "点「配对连接」后，墨水屏会弹出配对请求，在设备端点「允许」即可完成 TLS 证书固定并进入「Metalio 墨水屏」对话；后续可直接一键连接。",
+                        "Tap Pair, then tap Allow on the Metalio screen to pin TLS and open its Bot. Future connections take just one tap.",
                     ),
                 ),
             )
@@ -315,7 +316,7 @@ public enum class DiscoverDevice(
                 ),
                 GuideStep(
                     3,
-                    t("切换电脑工作区远程协作", "Switch to computer workspace"),
+                    t("在侧栏切换电脑工作区", "Switch to computer workspace"),
                     t(
                         "配对完成后在左侧栏切换到电脑端，即可远程查看并操作电脑上的 DSH 会话。",
                         "Switch to your computer workspace in the left drawer to run desktop DSH tasks.",
@@ -351,7 +352,7 @@ public enum class DiscoverDevice(
                 ),
                 GuideStep(
                     2,
-                    t("新增主机并测试连接", "Add host & test connectivity"),
+                    t("添加主机并测试连通", "Add host & test connectivity"),
                     t(
                         "在 SSH 主机页添加连接（密钥仅存本机 Android 密钥库），测试通过后即可在对话中使用。",
                         "Save the host in SSH Settings (credentials stay in Android Keystore) and verify connectivity.",
@@ -570,7 +571,25 @@ public object ConnectorsPageTags {
     public const val BOUND_TV_REMOTE_PREFIX: String = "pdsh.connectors.bound.tvRemote."
     public const val METALIO_PAIRING: String = "pdsh.connectors.metalio.pairing"
     public const val METALIO_PAIRING_CANCEL: String = "pdsh.connectors.metalio.pairingCancel"
+    public const val BLE_OPEN_SETTINGS: String = "pdsh.connectors.ble.openSettings"
+    public const val BLE_NEARBY_CONNECT_PREFIX: String = "pdsh.connectors.ble.connect."
+    public const val BLE_ADDED_DISCONNECT_PREFIX: String = "pdsh.connectors.ble.disconnect."
 }
+
+/**
+ * Inline Bluetooth peripheral host actions used by the single-page
+ * `DiscoverDevice.BLUETOOTH_PERIPHERALS` view inside [ConnectorsPage] (matching
+ * iOS `DiscoverDeviceGuidePage` `.bluetoothPeripherals`: inline scan, connect,
+ * disconnect, and system `去设置` when Bluetooth or permission is blocked).
+ */
+public class BluetoothInlineActions(
+    public val facts: BluetoothFacts,
+    public val onVisible: (Boolean) -> Unit,
+    public val onScan: (Boolean) -> Unit,
+    public val onConnect: (String) -> Unit,
+    public val onDisconnect: (String) -> Unit,
+    public val onOpenSettings: () -> Unit,
+)
 
 /**
  * Inline Android TV / ADB host actions used by the single-page
@@ -612,6 +631,8 @@ public fun ConnectorsPage(
     deviceStatus: DiscoverDeviceStatusSummary = DiscoverDeviceStatusSummary(),
     onOpenDevice: (DiscoverDevice) -> Unit = { onOpen(DiscoverConnector.DEVICES) },
     initialTab: DiscoverTab = DiscoverTab.DEVICES,
+    selectedTab: DiscoverTab? = null,
+    onSelectTab: ((DiscoverTab) -> Unit)? = null,
     /** Live `附近设备` scan results shown on top of the 设备 tab and inside category pages. */
     nearbyCandidates: List<DiscoverNearbyCandidate> = emptyList(),
     nearbyScanning: Boolean = false,
@@ -639,9 +660,18 @@ public fun ConnectorsPage(
     onPairMetalioNearby: ((DiscoverNearbyCandidate) -> Unit)? = null,
     /** 删除设备 on a single-instance page (iOS: Computer unpair). `null` hides the button. */
     onDeleteDevice: ((DiscoverDevice) -> Unit)? = null,
+    /** Inline BLE actions for `DiscoverDevice.BLUETOOTH_PERIPHERALS` (no extra hop to BluetoothDevicesPage). */
+    bluetoothActions: BluetoothInlineActions? = null,
+    /** Direct QR pairing callback for unpaired `DiscoverDevice.COMPUTER` (`PdshRoute.PcPairing`). `null` falls back to [onOpenDevice]. */
+    onOpenComputerPairing: (() -> Unit)? = null,
 ) {
     val tokens = LocalUiTokens.current
-    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
+    var localSelectedTab by rememberSaveable { mutableStateOf(initialTab) }
+    val activeTab = selectedTab ?: localSelectedTab
+    val selectTab: (DiscoverTab) -> Unit = { tab ->
+        localSelectedTab = tab
+        onSelectTab?.invoke(tab)
+    }
     var selectedDeviceName by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedDevice = selectedDeviceName?.let { name ->
         DiscoverDevice.entries.firstOrNull { it.name == name }
@@ -652,12 +682,22 @@ public fun ConnectorsPage(
     }
 
     if (selectedDevice != null) {
+        val selectedPhase = discoverConnectionPhase(selectedDevice, deviceStatus)
         DiscoverDeviceGuideView(
             device = selectedDevice,
             deviceStatus = deviceStatus,
             languageId = languageId,
             onBack = { selectedDeviceName = null },
-            onPrimaryAction = { onOpenDevice(selectedDevice) },
+            onPrimaryAction = {
+                if (selectedDevice == DiscoverDevice.COMPUTER &&
+                    selectedPhase == DiscoverConnectionPhase.UNPAIRED &&
+                    onOpenComputerPairing != null
+                ) {
+                    onOpenComputerPairing()
+                } else {
+                    onOpenDevice(selectedDevice)
+                }
+            },
             modifier = modifier,
             nearbyCandidates = nearbyCandidates,
             nearbyScanning = nearbyScanning,
@@ -677,6 +717,7 @@ public fun ConnectorsPage(
             metalioPairingStatus = metalioPairingStatus,
             onCancelMetalioPairing = onCancelMetalioPairing,
             androidAdbActions = androidAdbActions,
+            bluetoothActions = bluetoothActions,
             onOpenTvMotionController = onOpenTvMotionController,
         )
         return
@@ -699,8 +740,8 @@ public fun ConnectorsPage(
         )
         PdshSegmentedControl(
             segments = segments,
-            selectedIndex = selectedTab.ordinal,
-            onSelect = { selectedTab = DiscoverTab.entries[it] },
+            selectedIndex = activeTab.ordinal,
+            onSelect = { selectTab(DiscoverTab.entries[it]) },
             modifier = Modifier.padding(horizontal = DsSpace.insetChrome, vertical = DsSpace.s8),
         )
         LazyColumn(
@@ -712,7 +753,7 @@ public fun ConnectorsPage(
             ),
             verticalArrangement = Arrangement.spacedBy(DsSpace.gapParagraph),
         ) {
-            if (selectedTab == DiscoverTab.DEVICES) {
+            if (activeTab == DiscoverTab.DEVICES) {
                 // 设备 hub (iOS DevicesHubPage): 我的设备 → 附近发现 → 添加设备.
                 val myDevices = DiscoverDevice.entries.filter { isDeviceSetUp(it, deviceStatus) }
                 val toAdd = DiscoverDevice.entries.filterNot { isDeviceSetUp(it, deviceStatus) }
@@ -1102,6 +1143,11 @@ internal fun multiHardwareFooterLabel(
     hasBoundUnits: Boolean,
     languageId: String?,
 ): String? = when (device) {
+    DiscoverDevice.ANDROID_TV -> UiStrings.settingsNativeText(
+        languageId,
+        "没找到？输入 IP 添加",
+        "Not found? Add by IP",
+    )
     DiscoverDevice.XIAOZHI_LINK -> if (hasBoundUnits) {
         UiStrings.settingsNativeText(languageId, "蓝牙与控制设置", "Bluetooth & device controls")
     } else {
@@ -1149,6 +1195,7 @@ private fun DiscoverDeviceGuideView(
     metalioPairingStatus: String? = null,
     onCancelMetalioPairing: (() -> Unit)? = null,
     androidAdbActions: AndroidAdbInlineActions? = null,
+    bluetoothActions: BluetoothInlineActions? = null,
     onOpenTvMotionController: (() -> Unit)? = null,
     onDeleteDevice: (() -> Unit)? = null,
 ) {
@@ -1158,15 +1205,30 @@ private fun DiscoverDeviceGuideView(
     // The Android TV device page scans and connects inline (`D-22`), like iOS's
     // category scan, instead of sending the user to the standalone ADB page.
     val inlineAdb = device == DiscoverDevice.ANDROID_TV && androidAdbActions != null
+    val inlineBluetooth = device == DiscoverDevice.BLUETOOTH_PERIPHERALS
     val adbFacts = deviceStatus.androidAdb
     val phase = discoverConnectionPhase(device, deviceStatus)
-    val statusRows = if (multiHardware) emptyList() else deviceStatusRows(device, deviceStatus, languageId)
+    val statusRows = if (multiHardware || inlineBluetooth) emptyList() else deviceStatusRows(device, deviceStatus, languageId)
     // iOS: the guide is a collapsed disclosure except on an unpaired single-instance page.
     var guideExpanded by rememberSaveable(device.name) { mutableStateOf(false) }
     var pendingDeleteBotId by rememberSaveable(device.name) { mutableStateOf<String?>(null) }
     var showDeleteDeviceConfirm by rememberSaveable(device.name) { mutableStateOf(false) }
     var showManualAdbDialog by rememberSaveable(device.name) { mutableStateOf(false) }
     var hasAutoScannedAdb by rememberSaveable(device.name) { mutableStateOf(false) }
+    if (inlineBluetooth && bluetoothActions != null) {
+        DisposableEffect(Unit) {
+            bluetoothActions.onVisible(true)
+            val blocked = !bluetoothActions.facts.available ||
+                statusAlertMessage(bluetoothActions.facts.status) != null
+            if (!blocked && !bluetoothActions.facts.scanning) {
+                bluetoothActions.onScan(true)
+            }
+            onDispose {
+                bluetoothActions.onScan(false)
+                bluetoothActions.onVisible(false)
+            }
+        }
+    }
     LaunchedEffect(inlineAdb, adbFacts.available) {
         // One automatic scan when the TV page opens with nothing discovered yet
         // (iOS scans on appear); 重新扫描 stays available afterwards.
@@ -1295,66 +1357,124 @@ private fun DiscoverDeviceGuideView(
                     }
                 }
 
-                item(key = "footer") {
-                    PdshSection {
-                        if (footerLabel != null && footerAction != null) {
+                if (footerLabel != null && footerAction != null) {
+                    item(key = "footer_action") {
+                        PdshSection(
+                            title = if (device == DiscoverDevice.ANDROID_TV) {
+                                UiStrings.settingsNativeText(languageId, "添加设备", "Add device")
+                            } else {
+                                null
+                            },
+                        ) {
                             PdshListRow(
                                 title = footerLabel,
                                 onClick = footerAction,
                                 modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_GUIDE_SECONDARY),
-                                dividerBelow = true,
                             )
                         }
-                        DiscoverGuideDisclosure(
-                            device = device,
-                            expanded = guideExpanded,
+                    }
+                }
+
+                item(key = "footer") {
+                    PdshSection(
+                        title = UiStrings.settingsNativeText(languageId, "接入指引", "Setup guide"),
+                        modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_GUIDE_TOGGLE),
+                    ) {
+                        DiscoverGuideStepsList(device = device, languageId = languageId)
+                    }
+                }
+            } else if (inlineBluetooth) {
+                // iOS `singleKindSections` `.bluetoothPeripherals`: 已添加 → 附近设备 (inline scan / 去设置) → 接入指引.
+                val bleFacts = bluetoothActions?.facts ?: BluetoothFacts(
+                    available = true,
+                    status = "",
+                    scanning = nearbyScanning,
+                    devices = deviceStatus.bluetoothDevices,
+                )
+                val bleBlockedMsg = when {
+                    !bleFacts.available -> statusAlertMessage(bleFacts.status)
+                        ?: UiStrings.settingsNativeText(languageId, "蓝牙未开启或缺少附近设备权限", "Bluetooth is off or permission is required")
+                    else -> statusAlertMessage(bleFacts.status)
+                }
+                val addedBle = bleFacts.devices.filter {
+                    it.phase == BluetoothDevicePhase.CONNECTED || it.phase == BluetoothDevicePhase.CONNECTING
+                }
+                val nearbyBle = bleFacts.devices.filter {
+                    it.phase == BluetoothDevicePhase.IDLE && it.visibleByDefault
+                }
+                if (addedBle.isNotEmpty()) {
+                    item(key = "ble_added") {
+                        DiscoverInlineBluetoothAddedSection(
+                            devices = addedBle,
                             languageId = languageId,
-                            onToggle = { guideExpanded = !guideExpanded },
+                            onDisconnect = { id -> bluetoothActions?.onDisconnect?.invoke(id) },
                         )
+                    }
+                }
+                item(key = "ble_nearby") {
+                    DiscoverInlineBluetoothNearbySection(
+                        devices = nearbyBle,
+                        scanning = bleFacts.scanning,
+                        blockedMessage = bleBlockedMsg,
+                        languageId = languageId,
+                        onRescan = {
+                            if (bluetoothActions != null) {
+                                bluetoothActions.onScan(true)
+                            } else {
+                                onNearbyRescan?.invoke()
+                            }
+                        },
+                        onConnect = { id -> bluetoothActions?.onConnect?.invoke(id) },
+                        onOpenSettings = {
+                            if (bluetoothActions != null) {
+                                bluetoothActions.onOpenSettings()
+                            } else {
+                                onPrimaryAction()
+                            }
+                        },
+                    )
+                }
+                item(key = "ble_guide") {
+                    PdshSection(
+                        title = UiStrings.settingsNativeText(languageId, "接入指引", "Setup guide"),
+                        modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_GUIDE_TOGGLE),
+                    ) {
+                        DiscoverGuideStepsList(device = device, languageId = languageId)
                     }
                 }
             } else {
                 item(key = "hero") {
-                    SettingsGroupCard {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = HomeMetrics.contentInset, vertical = HomeMetrics.contentInset),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(tokens.spacing.cardInset),
-                        ) {
-                            val badge = guideLiveSummary(device, deviceStatus, languageId)
-                            DiscoverDeviceIcon(device = device, size = HomeMetrics.homePrimaryButtonHeight)
-                            BasicText(
-                                text = device.title(languageId),
-                                style = type.headline.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = tokens.colors.textPrimary,
-                                ),
-                            )
-                            if (phase == DiscoverConnectionPhase.UNPAIRED) {
-                                BasicText(
-                                    text = device.subtitle(languageId),
-                                    style = type.listItem.copy(
-                                        color = tokens.colors.textPlaceholder,
-                                        textAlign = TextAlign.Center,
-                                    ),
-                                )
-                            } else {
-                                PdshBadge(
-                                    text = badge.text,
-                                    variant = PdshBadgeVariant.Dot,
-                                    dotTone = if (badge.active) PdshBadgeVariant.Success else PdshBadgeVariant.Warning,
-                                )
-                            }
-                            PdshButton(
+                    if (phase == DiscoverConnectionPhase.UNPAIRED) {
+                        val sectionTitle = when (device) {
+                            DiscoverDevice.BLUETOOTH_PERIPHERALS ->
+                                UiStrings.settingsNativeText(languageId, "附近设备", "Nearby devices")
+                            else ->
+                                UiStrings.settingsNativeText(languageId, "添加设备", "Add device")
+                        }
+                        PdshSection(title = sectionTitle) {
+                            PdshListRow(
                                 title = discoverPrimaryLabel(device, phase, languageId),
+                                subtitle = device.subtitle(languageId),
+                                leading = { DiscoverDeviceAvatar(device = device) },
                                 onClick = onPrimaryAction,
-                                variant = PdshButtonVariant.Primary,
-                                size = PdshButtonSize.Large,
-                                modifier = Modifier
-                                    .padding(top = ConnectorsMetrics.aboutRowSpacing)
-                                    .testTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY),
+                                modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY),
+                            )
+                        }
+                    } else {
+                        val badge = guideLiveSummary(device, deviceStatus, languageId)
+                        PdshSection {
+                            PdshListRow(
+                                title = discoverPrimaryLabel(device, phase, languageId),
+                                leading = { DiscoverDeviceAvatar(device = device) },
+                                valueContent = {
+                                    PdshBadge(
+                                        text = badge.text,
+                                        variant = PdshBadgeVariant.Dot,
+                                        dotTone = if (badge.active) PdshBadgeVariant.Success else PdshBadgeVariant.Warning,
+                                    )
+                                },
+                                onClick = onPrimaryAction,
+                                modifier = Modifier.testTag(ConnectorsPageTags.DEVICE_GUIDE_PRIMARY),
                             )
                         }
                     }
@@ -2223,6 +2343,158 @@ private fun DiscoverInlineAndroidAdbSection(
             if (facts.scanning && primary.isNotEmpty()) {
                 PdshDivider(inset = DsSpace.s16)
                 DiscoverScanningRow(text = scanningText)
+            }
+        }
+    }
+}
+
+/** Inline BLE added devices section for `DiscoverDevice.BLUETOOTH_PERIPHERALS` (iOS parity). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun DiscoverInlineBluetoothAddedSection(
+    devices: List<BluetoothDeviceFact>,
+    languageId: String?,
+    onDisconnect: (String) -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    PdshSection(title = UiStrings.settingsNativeText(languageId, "已添加", "Added")) {
+        devices.forEachIndexed { index, dev ->
+            if (index > 0) PdshDivider(inset = AvatarRowDividerInset)
+            var menuOpen by remember(dev.id) { mutableStateOf(false) }
+            val connected = dev.phase == BluetoothDevicePhase.CONNECTED
+            val connecting = dev.phase == BluetoothDevicePhase.CONNECTING
+            Box {
+                PdshListRow(
+                    title = dev.name.ifBlank { UiStrings.settingsNativeText(languageId, "未知设备", "Unknown device") },
+                    variant = PdshListRowVariant.Custom,
+                    modifier = Modifier.combinedClickable(
+                        role = Role.Button,
+                        onClick = {},
+                        onLongClick = { menuOpen = true },
+                    ),
+                    leading = { DiscoverDeviceAvatar(DiscoverDevice.BLUETOOTH_PERIPHERALS) },
+                    trailing = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DsSpace.s8),
+                        ) {
+                            PdshBadge(
+                                text = when {
+                                    connected -> UiStrings.settingsNativeText(languageId, "已连接", "Connected")
+                                    connecting -> UiStrings.settingsNativeText(languageId, "连接中…", "Connecting…")
+                                    else -> UiStrings.settingsNativeText(languageId, "已离线", "Offline")
+                                },
+                                variant = PdshBadgeVariant.Dot,
+                                dotTone = if (connected) PdshBadgeVariant.Success else PdshBadgeVariant.Warning,
+                            )
+                            if (connected) {
+                                PdshButton(
+                                    title = UiStrings.settingsNativeText(languageId, "断开", "Disconnect"),
+                                    onClick = { onDisconnect(dev.id) },
+                                    variant = PdshButtonVariant.Secondary,
+                                    size = PdshButtonSize.Small,
+                                    fullWidth = false,
+                                    modifier = Modifier.testTag(ConnectorsPageTags.BLE_ADDED_DISCONNECT_PREFIX + dev.id),
+                                )
+                            }
+                        }
+                    },
+                )
+                com.phonedsh.ui.theme.PdshDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = {
+                            androidx.compose.material3.Text(
+                                UiStrings.settingsNativeText(languageId, "断开", "Disconnect"),
+                                color = tokens.colors.danger,
+                            )
+                        },
+                        colors = com.phonedsh.ui.theme.pdshMenuItemColors(tokens),
+                        onClick = { menuOpen = false; onDisconnect(dev.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Inline BLE nearby scan / blocked 去设置 section for `DiscoverDevice.BLUETOOTH_PERIPHERALS`. */
+@Composable
+private fun DiscoverInlineBluetoothNearbySection(
+    devices: List<BluetoothDeviceFact>,
+    scanning: Boolean,
+    blockedMessage: String?,
+    languageId: String?,
+    onRescan: () -> Unit,
+    onConnect: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val scanningText = UiStrings.settingsNativeText(languageId, "正在扫描附近设备…", "Scanning nearby devices…")
+    Column(modifier = Modifier.testTag(ConnectorsPageTags.NEARBY_SECTION)) {
+        PdshSection(
+            title = UiStrings.settingsNativeText(languageId, "附近设备", "Nearby devices"),
+            headerAction = if (blockedMessage == null) {
+                {
+                    RescanHeaderAction(
+                        scanning = scanning,
+                        enabled = !scanning,
+                        languageId = languageId,
+                        onClick = onRescan,
+                    )
+                }
+            } else {
+                null
+            },
+        ) {
+            if (blockedMessage != null) {
+                PdshListRow(
+                    title = blockedMessage,
+                    variant = PdshListRowVariant.Custom,
+                    trailing = {
+                        PdshButton(
+                            title = UiStrings.settingsNativeText(languageId, "去设置", "Settings"),
+                            onClick = onOpenSettings,
+                            variant = PdshButtonVariant.Primary,
+                            size = PdshButtonSize.Small,
+                            fullWidth = false,
+                            modifier = Modifier.testTag(ConnectorsPageTags.BLE_OPEN_SETTINGS),
+                        )
+                    },
+                )
+            } else if (devices.isEmpty()) {
+                if (scanning) {
+                    DiscoverScanningRow(text = scanningText)
+                } else {
+                    DiscoverNearbyEmptyRow(
+                        languageId = languageId,
+                        showShortcuts = false,
+                        onOpenBluetooth = {},
+                        onOpenManualIp = {},
+                    )
+                }
+            } else {
+                devices.forEachIndexed { index, dev ->
+                    if (index > 0) PdshDivider(inset = AvatarRowDividerInset)
+                    PdshListRow(
+                        title = dev.name.ifBlank { UiStrings.settingsNativeText(languageId, "未知设备", "Unknown device") },
+                        subtitle = signalLabel(dev.rssi),
+                        variant = PdshListRowVariant.Custom,
+                        leading = { DiscoverDeviceAvatar(DiscoverDevice.BLUETOOTH_PERIPHERALS) },
+                        trailing = {
+                            PdshButton(
+                                title = UiStrings.settingsNativeText(languageId, "连接", "Connect"),
+                                onClick = { onConnect(dev.id) },
+                                variant = PdshButtonVariant.Primary,
+                                size = PdshButtonSize.Small,
+                                fullWidth = false,
+                                modifier = Modifier.testTag(ConnectorsPageTags.BLE_NEARBY_CONNECT_PREFIX + dev.id),
+                            )
+                        },
+                    )
+                }
+                if (scanning) {
+                    PdshDivider(inset = DsSpace.s16)
+                    DiscoverScanningRow(text = scanningText)
+                }
             }
         }
     }

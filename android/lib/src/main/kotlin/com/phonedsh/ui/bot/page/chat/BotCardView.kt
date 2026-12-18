@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.phonedsh.ui.i18n.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -951,51 +952,106 @@ private fun deviceCategoryIcon(category: String): PdshIcon = when (category.lowe
 }
 
 /**
- * Main Bot / device-hub initial welcome card (`spec/ui/v1/pages/bot-chat.md`,
- * iOS `BotDeviceWelcomeCard`). Rendered strictly inside the transcript/empty
- * state, never as a floating banner.
+ * Neutral onboarding setup reminder bubble shown when a fresh Bot has neither a
+ * signed-in account nor a configured model API key (`spec/ui/v1/pages/bot-chat.md`,
+ * iOS `BotOnboardingSetupBubble`). Uses a quiet bulleted feature-jump list.
  */
 @Composable
-internal fun BotDeviceWelcomeCard(
-    onScanNearby: () -> Unit,
-    onChatConnect: () -> Unit,
-    onDismiss: () -> Unit,
+internal fun BotOnboardingSetupBubble(
+    botName: String,
+    isDeviceHub: Boolean,
+    onSignIn: () -> Unit,
+    onConfigureKey: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tokens = LocalUiTokens.current
     val isEnglish = com.phonedsh.ui.i18n.pdshIsEnglish()
+    val introText = if (isDeviceHub) {
+        if (isEnglish) {
+            "Hi, I'm $botName. Sign in or add a model API key so I can discover, pair, and manage your nearby devices:"
+        } else {
+            "嗨，我是${botName}。配好账号或模型密钥就能帮你发现、配对和管理附近的智能硬件，点下面任一项直接设置："
+        }
+    } else {
+        if (isEnglish) {
+            "Hi, I'm $botName. Sign in or add a model API key so I can get started and help connect your nearby devices:"
+        } else {
+            "嗨，我是${botName}。配好账号或模型密钥就能开始干活，也可以帮你连上附近的设备，点下面任一项直接设置："
+        }
+    }
+    val shape = RoundedCornerShape(20.dp)
     BotContentWidth(modifier = modifier) {
-        PdshCard(
-            title = if (isEnglish) "Connect your devices" else "连接你的设备",
-            leadingIcon = PdshIcon.DEVICE_RADIO,
-            tag = {
-                PdshIconButton(
-                    icon = PdshIcon.CLOSE,
-                    contentDescription = BotChatCopy.DISMISS_CARD,
-                    onClick = onDismiss,
-                    size = PdshIconButtonSize.Small,
-                    variant = PdshIconButtonVariant.Filled,
-                    modifier = Modifier.testTag(BotChatTags.WELCOME_DEVICE_DISMISS),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(tokens.colors.surface)
+                .border(0.75.dp, tokens.colors.borderList, shape)
+                .padding(horizontal = 16.dp, vertical = 13.dp)
+                .testTag(BotChatTags.ONBOARDING_SETUP_BUBBLE),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            BasicText(
+                text = introText,
+                style = botBodyStyle().copy(
+                    color = tokens.colors.textPrimary,
+                ),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                OnboardingSetupJumpRow(
+                    title = if (isEnglish) "Sign in" else "登录账号",
+                    icon = PdshIcon.PERSON_CIRCLE,
+                    testTag = BotChatTags.ONBOARDING_SETUP_LOGIN,
+                    onClick = onSignIn,
                 )
-            },
-            actions = {
-                PdshButton(
-                    title = if (isEnglish) "Open device list" else "打开设备列表",
-                    onClick = onScanNearby,
-                    variant = PdshButtonVariant.Primary,
-                    size = PdshButtonSize.Compact,
-                    fullWidth = true,
-                    modifier = Modifier.weight(1f).testTag(BotChatTags.WELCOME_DEVICE_SCAN),
+                OnboardingSetupJumpRow(
+                    title = if (isEnglish) "Configure API Key" else "配置 API Key",
+                    icon = PdshIcon.GEAR,
+                    testTag = BotChatTags.ONBOARDING_SETUP_APIKEY,
+                    onClick = onConfigureKey,
                 )
-                PdshButton(
-                    title = if (isEnglish) "Chat to connect" else "对话连接",
-                    onClick = onChatConnect,
-                    variant = PdshButtonVariant.Secondary,
-                    size = PdshButtonSize.Compact,
-                    fullWidth = true,
-                    modifier = Modifier.weight(1f).testTag(BotChatTags.WELCOME_DEVICE_CHAT),
-                )
-            },
-            modifier = Modifier.testTag(BotChatTags.WELCOME_DEVICE_CARD),
-        ) {}
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingSetupJumpRow(
+    title: String,
+    icon: PdshIcon,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val tokens = LocalUiTokens.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(start = 3.dp)
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(tokens.colors.textSecondary.copy(alpha = 0.6f)),
+        )
+        PdshIconView(
+            icon = icon,
+            size = 16.dp,
+            tint = tokens.colors.textPrimary.copy(alpha = 0.85f),
+            contentDescription = null,
+        )
+        BasicText(
+            text = title,
+            style = botBodyStyle().copy(
+                fontWeight = FontWeight.Medium,
+                color = tokens.colors.textPrimary,
+            ),
+        )
     }
 }

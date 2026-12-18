@@ -125,10 +125,15 @@ private fun ChoiceRow(
     dividerBelow: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val tokens = LocalUiTokens.current
     SettingsGroupedRow(
         title = title,
         value = current ?: UiStrings.UNKNOWN,
-        chevron = true,
+        trailing = {
+            com.phonedsh.ui.surface.SettingsTrailingSlot(width = com.phonedsh.ui.surface.SettingsMenuChevronSlot) {
+                com.phonedsh.ui.surface.SettingsMenuChevron(ink = tokens.colors.textPlaceholder)
+            }
+        },
         enabled = enabled,
         dividerBelow = dividerBelow && !expanded,
         modifier = Modifier.testTag(tag),
@@ -202,7 +207,7 @@ private fun collapseLabel(id: String, languageId: String?): String = when (id) {
 
 private fun performanceLabel(id: String, languageId: String?): String = when (id) {
     PerformanceUsage.COMPACT.id -> UiStrings.settingsNativeText(languageId, UiStrings.WORK_DETAILS_COMPACT, UiStrings.WORK_DETAILS_COMPACT_EN)
-    PerformanceUsage.DETAILED.id -> UiStrings.settingsNativeText(languageId, UiStrings.WORK_DETAILS_VERBOSE, "Detailed")
+    PerformanceUsage.DETAILED.id -> UiStrings.settingsNativeText(languageId, "详细", "Detailed")
     else -> id
 }
 

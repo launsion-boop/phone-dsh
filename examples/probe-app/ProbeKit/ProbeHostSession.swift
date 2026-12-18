@@ -15,7 +15,7 @@ import PhoneDSH
 import PhoneDSHEngine
 
 /// Errors of the probe host session.
-public enum ProbeHostError: Error, CustomStringConvertible, Sendable {
+public enum ProbeHostError: Error, LocalizedError, CustomStringConvertible, Sendable {
     case bundleMissing(String)
     case anchorNotAttached
     case notStarted
@@ -28,6 +28,19 @@ public enum ProbeHostError: Error, CustomStringConvertible, Sendable {
             return "the one-point probe host view is not attached to a window"
         case .notStarted: return "the probe host has not been started"
         case .bootFailed(let detail): return "the probe host failed to boot: \(detail)"
+        }
+    }
+
+    public var errorDescription: String? {
+        switch self {
+        case .bundleMissing:
+            return "应用运行环境资源缺失，请重新安装后再试。"
+        case .anchorNotAttached:
+            return "界面尚未就绪，请稍后重试。"
+        case .notStarted:
+            return "本地运行环境尚未启动，请稍后刷新重试。"
+        case .bootFailed(let detail):
+            return "运行环境启动失败：\(detail)"
         }
     }
 }
