@@ -58,7 +58,6 @@
 | 你的硬件 | 协议 | 连接与能力 | 规范与参考代码 |
 | :--- | :--- | :--- | :--- |
 | Wi-Fi / 局域网设备：ESP32、墨水屏、树莓派、Linux 服务 | **`open-device-v1`** | 局域网 mDNS 自动发现，支持蓝牙配网、扫码或设备屏幕点按配对；自签 HTTPS 通道直接调用 MCP 工具 | [协议规范](spec/device/v1/open-device.md) · [ESP32 组件](firmware/components/pdsh_open_device/) · [Python 示例](examples/lan-mcp-device/) |
-| 纯蓝牙自定义硬件：无 Wi-Fi 的 ESP32、nRF52、随身配件 | **`ble-link-v1`** | 蓝牙直连免配 Wi-Fi，支持大载荷工具调用与断线防重放 | [协议规范](spec/device/v1/ble-link.md) · [纯 C 编解码核](firmware/components/pdsh_link_wire/) · [ESP32 固件](firmware/esp32-reference/) |
 | 标准蓝牙传感器与寻物器 | **标准 BLE GATT** | 零 JSON 代码，直接读取电量、温湿度、设备信息与触发提醒 | [接入说明](docs/ble-devices.md) · [样例](examples/ble-standard-device/) |
 | Android 电视、机顶盒与投影仪 | **无线 ADB** | 同局域网开启网络 ADB，遥控器确认一次即可截屏识图、按键与飞鼠操控 | [接入说明](docs/android-adb.md) |
 
@@ -84,11 +83,7 @@ python3 examples/lan-mcp-device/test_discovery.py
 python3 examples/lan-mcp-device/test_server.py
 ```
 
-带屏幕点按配对与 `device.skills` 的模拟服务见 [`examples/metalio-open-device/`](examples/metalio-open-device/)；纯蓝牙参考固件位于 [`firmware/esp32-reference`](firmware/esp32-reference/)：
-
-```bash
-cd firmware/esp32-reference && idf.py set-target esp32s3 && idf.py build flash monitor
-```
+带屏幕点按配对与 `device.skills` 的模拟服务见 [`examples/metalio-open-device/`](examples/metalio-open-device/)。
 
 <details>
 <summary><b>查看 ESP32 Wi-Fi 最小接入代码</b></summary>

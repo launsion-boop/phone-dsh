@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="420" viewBox="0 0 1080 420" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
   <title id="title">小智 Bot 开放硬件接入</title>
-  <desc id="desc">四类硬件通过公开协议接入小智 Bot 原生宿主，生成 1:1 专属设备 Bot</desc>
+  <desc id="desc">三类硬件通过公开协议接入小智 Bot 原生宿主，生成 1:1 专属设备 Bot</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#FFFFFF"/>
@@ -20,39 +20,32 @@
     <text x="32" y="46" font-size="24" font-weight="700" fill="#0F172A">开放硬件接入流程</text>
     <text x="32" y="70" font-size="13.5" fill="#475569">选定对应协议后，手机自动发现并配对，为每台硬件创建独立 1:1 设备 Bot</text>
 
-    <text x="32" y="104" font-size="12" font-weight="700" fill="#64748B">1 · 四类硬件协议</text>
+    <text x="32" y="104" font-size="12" font-weight="700" fill="#64748B">1 · 三类硬件协议</text>
     <text x="456" y="104" font-size="12" font-weight="700" fill="#1D4ED8">2 · 小智 Bot 宿主</text>
     <text x="774" y="104" font-size="12" font-weight="700" fill="#6D28D9">3 · 专属设备 Bot</text>
 
     <!-- Card 1 -->
-    <rect x="32" y="118" width="376" height="60" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
-    <rect x="32" y="118" width="6" height="60" rx="3" fill="#2563EB"/>
-    <text x="50" y="143" font-size="14.5" font-weight="700" fill="#0F172A">Wi-Fi / 局域网硬件 · open-device-v1</text>
-    <text x="50" y="164" font-size="12" fill="#475569">ESP32、墨水屏、树莓派 · 局域网 HTTPS MCP</text>
+    <rect x="32" y="118" width="376" height="80" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
+    <rect x="32" y="118" width="6" height="80" rx="3" fill="#2563EB"/>
+    <text x="52" y="148" font-size="15" font-weight="700" fill="#0F172A">Wi-Fi / 局域网硬件 · open-device-v1</text>
+    <text x="52" y="174" font-size="12.5" fill="#475569">ESP32、墨水屏、树莓派 · 局域网 HTTPS MCP</text>
 
     <!-- Card 2 -->
-    <rect x="32" y="190" width="376" height="60" rx="12" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.4"/>
-    <rect x="32" y="190" width="6" height="60" rx="3" fill="#EA580C"/>
-    <text x="50" y="215" font-size="14.5" font-weight="700" fill="#0F172A">纯蓝牙自定义硬件 · ble-link-v1</text>
-    <text x="50" y="236" font-size="12" fill="#475569">无 Wi-Fi 节点与随身配件 · 蓝牙直连工具调用</text>
+    <rect x="32" y="216" width="376" height="80" rx="12" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.4"/>
+    <rect x="32" y="216" width="6" height="80" rx="3" fill="#16A34A"/>
+    <text x="52" y="246" font-size="15" font-weight="700" fill="#0F172A">标准蓝牙传感器 · BLE GATT</text>
+    <text x="52" y="272" font-size="12.5" fill="#475569">电量、温湿度、寻物器 · 零 JSON 代码直连</text>
 
     <!-- Card 3 -->
-    <rect x="32" y="262" width="376" height="60" rx="12" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.4"/>
-    <rect x="32" y="262" width="6" height="60" rx="3" fill="#16A34A"/>
-    <text x="50" y="287" font-size="14.5" font-weight="700" fill="#0F172A">标准蓝牙传感器 · BLE GATT</text>
-    <text x="50" y="308" font-size="12" fill="#475569">电量、温湿度、寻物器 · 零 JSON 代码直连</text>
-
-    <!-- Card 4 -->
-    <rect x="32" y="334" width="376" height="60" rx="12" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="1.4"/>
-    <rect x="32" y="334" width="6" height="60" rx="3" fill="#0284C7"/>
-    <text x="50" y="359" font-size="14.5" font-weight="700" fill="#0F172A">Android 电视与投影 · 无线 ADB</text>
-    <text x="50" y="380" font-size="12" fill="#475569">截屏识图、遥控按键、打开应用与体感飞鼠</text>
+    <rect x="32" y="314" width="376" height="80" rx="12" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="1.4"/>
+    <rect x="32" y="314" width="6" height="80" rx="3" fill="#0284C7"/>
+    <text x="52" y="344" font-size="15" font-weight="700" fill="#0F172A">Android 电视与投影 · 无线 ADB</text>
+    <text x="52" y="370" font-size="12.5" fill="#475569">截屏识图、遥控按键、打开应用与体感飞鼠</text>
 
     <!-- Connectors Left -> Center -->
-    <line x1="412" y1="148" x2="450" y2="196" stroke="#2563EB" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
-    <line x1="412" y1="220" x2="450" y2="238" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
-    <line x1="412" y1="292" x2="450" y2="282" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
-    <line x1="412" y1="364" x2="450" y2="330" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="412" y1="158" x2="450" y2="206" stroke="#2563EB" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
+    <line x1="412" y1="256" x2="450" y2="256" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="412" y1="354" x2="450" y2="310" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
 
     <!-- Center Native Host -->
     <rect x="456" y="118" width="268" height="276" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>

@@ -58,7 +58,6 @@ Any supported device implementing a protocol below is automatically discovered a
 | Your Hardware | Protocol | Connection & Capabilities | Spec & Reference |
 | :--- | :--- | :--- | :--- |
 | Wi-Fi / LAN hardware: ESP32, E-Ink boards, Raspberry Pi, Linux services | **`open-device-v1`** | mDNS discovery, BLE setup / QR / on-device tap pairing, self-signed HTTPS MCP tool calls | [Spec](spec/device/v1/open-device.md) · [ESP32 Component](firmware/components/pdsh_open_device/) · [Python Example](examples/lan-mcp-device/) |
-| Pure BLE custom hardware: no-Wi-Fi ESP32, nRF52, wearables | **`ble-link-v1`** | Direct BLE without Wi-Fi setup, large-payload tool RPC and disconnect-safe idempotency | [Spec](spec/device/v1/ble-link.md) · [C Codec](firmware/components/pdsh_link_wire/) · [ESP32 Firmware](firmware/esp32-reference/) |
 | Standard BLE sensors & tags | **Standard BLE GATT** | Zero JSON code; direct battery, temperature/humidity, device info, and alert access | [Guide](docs/ble-devices.md) · [Sample](examples/ble-standard-device/) |
 | Android TV, set-top boxes & projectors | **Wireless ADB** | Enable network ADB on LAN and confirm once on TV for vision, remote keys, and air mouse | [Guide](docs/android-adb.md) |
 
@@ -84,11 +83,7 @@ python3 examples/lan-mcp-device/test_discovery.py
 python3 examples/lan-mcp-device/test_server.py
 ```
 
-See [`examples/metalio-open-device/`](examples/metalio-open-device/) for on-device tap pairing and `device.skills`, or flash the pure BLE ESP32 reference firmware:
-
-```bash
-cd firmware/esp32-reference && idf.py set-target esp32s3 && idf.py build flash monitor
-```
+See [`examples/metalio-open-device/`](examples/metalio-open-device/) for on-device tap pairing and `device.skills`.
 
 ---
 
