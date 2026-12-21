@@ -31,12 +31,12 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-bot-chat.png" width="225" alt="XiaoZhi Bot chat"><br>
-      <sub><b>XiaoZhi Bot Chat</b><br>Local workspace &amp; multi-turn execution</sub>
+      <img src="docs/assets/screenshot-bot-chat.png" width="225" alt="XiaoZhi Bot main chat"><br>
+      <sub><b>XiaoZhi Bot Chat</b><br>Hardware control, task steps &amp; next actions</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/screenshot-discover-devices.png" width="225" alt="Open hardware discovery"><br>
-      <sub><b>Open Hardware Discovery</b><br>Exact protocol signature filtering</sub>
+      <sub><b>Open Hardware Discovery</b><br>Open devices · BLE · PC · TV · SSH</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/screenshot-discover-connectors.png" width="225" alt="Office and remote connectors"><br>
@@ -70,16 +70,16 @@ Any supported device implementing a protocol below is automatically discovered a
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-welcome.png" width="210" alt="XiaoZhi Bot welcome screen"><br>
-      <sub><b>3D Bot &amp; Voice Wake</b><br>Customizable styles &amp; live state reactions</sub>
+      <img src="docs/assets/screenshot-bot-drawer.png" width="210" alt="Multi-Bot and 1:1 Device Bot drawer"><br>
+      <sub><b>Multi-Bot &amp; 1:1 Device Bots</b><br>Main assistant, bound devices &amp; live status</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-bot-drawer.png" width="210" alt="Multi-Bot drawer"><br>
-      <sub><b>Multi-Bot Drawer</b><br>Built-in XiaoZhi Bot &amp; My Devices</sub>
+      <img src="docs/assets/screenshot-bot-hardware.png" width="210" alt="Device Bot offline ELF build and write approval"><br>
+      <sub><b>Offline Build &amp; Write Approval</b><br>On-device ELF builds with once-only confirmation</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-bot-info.png" width="210" alt="Bot customization"><br>
-      <sub><b>Custom Bot Settings</b><br>Scoped memory, permissions &amp; routines</sub>
+      <img src="docs/assets/screenshot-bot-routines.png" width="210" alt="Scheduled routines and proactive briefing chat"><br>
+      <sub><b>Routines &amp; Proactive Briefings</b><br>Night checks, morning digest &amp; checklist</sub>
     </td>
   </tr>
 </table>
@@ -96,13 +96,35 @@ Any supported device implementing a protocol below is automatically discovered a
 
 ## Architecture
 
-iOS, Android, and HarmonyOS share one protocol suite and local execution core, while the native host owns permissions, storage, and hardware links.
+iOS, Android, and HarmonyOS share one protocol suite and local execution core, while the native host owns permissions, storage, and hardware links. See [`docs/architecture.md`](docs/architecture.md) for details.
 
 ![XiaoZhi Bot architecture](docs/assets/architecture-en.svg)
 
-- **Local Credential Isolation**: model API keys, mail secrets, and device tokens stay in Keychain or Keystore and are injected natively only for matched targets; the chat sandbox never sees raw secrets.
-- **Crash-Safe Local Storage**: workspace files and session state write to local durable logs so app kills or restarts recover cleanly.
-- **Platforms & Specs**: native hosts target iOS in Swift 6, Android in Kotlin and Jetpack Compose with an embeddable `com.phonedsh:lib` AAR, and experimental HarmonyOS. See [`spec/README.md`](spec/README.md) for protocol specs and [`docs/architecture.md`](docs/architecture.md) for architecture details.
+<details>
+<summary><b>Platform Matrix &amp; Protocol Registry</b></summary>
+
+### Platform Matrix
+
+| Dimension | iOS · Swift 6 | Android · Kotlin + Compose | HarmonyOS · Experimental |
+| :--- | :--- | :--- | :--- |
+| Targets | iOS 17.0+, SwiftPM `Sources/PhoneDSH*` &amp; [`examples/probe-app`](examples/probe-app/) | API 26+, Gradle `android/` with `:app` &amp; embeddable `com.phonedsh:lib` AAR | `harmony/` ArkTS &amp; Rust host bridge |
+| Sandbox Host | Isolated `WKWebView` `WebContent` process with crash recovery | Isolated `Android WebView` locked to `127.0.0.1` CSP | `harmony/web` engine adapter |
+| Local Toolchain | Rust `XCFramework` + WASI CPython / jq / LLVM RISC-V | Rust JNI + WASI + on-demand proot Ubuntu 24.04 in [`android/README.md`](android/README.md) | Rust `pdsh_host` ABI adapter |
+| Hardware &amp; Net | `CoreBluetooth`, `Network.framework` Bonjour + SPKI Pin, native ADB/SSH | Android BLE GATT, `NsdManager` + SPKI Pin, Kotlin NIO ADB/SSH | Basic host bridge &amp; permissions |
+
+### Protocol Registry
+
+Full registry and shared test vectors live in [`spec/README.md`](spec/README.md):
+
+| Domain | Normative Spec | Scope |
+| :--- | :--- | :--- |
+| **P01 / P02** | [`spec/v1/channel.md`](spec/v1/channel.md) · [`spec/v1/wal.md`](spec/v1/wal.md) | Host-sandbox binary channel, VFS mutations &amp; WAL recovery |
+| **P05** | [`gateway-security.md`](spec/v1/gateway-security.md) · [`native-mcp.md`](spec/v1/native-mcp.md) | Egress allow-list, Keychain secret injection, native &amp; remote MCP |
+| **P07** | [`spec/device/v1/`](spec/device/v1/) | `open-device-v1`, `lan-mcp`, `device-bot`, `device-skills`, `metalio-elf-app` |
+| **P25 – P27** | [`spec/bot/v1/README.md`](spec/bot/v1/README.md) · [`spec/bot/v2/README.md`](spec/bot/v2/README.md) | Bot event log, tool &amp; approval policies, memory, routines &amp; cards |
+| **P28** | [`spec/pclink/v1/README.md`](spec/pclink/v1/README.md) | Phone ↔ Mac / PC pairing &amp; end-to-end encrypted relay |
+
+</details>
 
 ---
 

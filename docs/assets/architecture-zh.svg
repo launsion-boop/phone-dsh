@@ -1,74 +1,131 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="492" viewBox="0 0 1040 492" xml:lang="zh-CN" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="580" viewBox="0 0 1120 580" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
   <title id="title">小智 Bot 系统架构</title>
+  <desc id="desc">手机本地原生宿主进程负责权限、密钥隔离、本地存储与硬件连接，隔离的 WebView Worker 仅通过回环通道执行 Bot 回合，不直接访问外部网络或密钥</desc>
   <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
-      <path d="M0 0.5 L7.5 4 L0 7.5 Z" fill="#475569"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+    <marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
+      <path d="M0 0.8 L7.2 4 L0 7.2 Z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
+      <path d="M0 0.8 L7.2 4 L0 7.2 Z" fill="#059669"/>
+    </marker>
+    <marker id="arrowOrange" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
+      <path d="M0 0.8 L7.2 4 L0 7.2 Z" fill="#D97706"/>
     </marker>
   </defs>
 
-  <rect width="1040" height="492" fill="#FFFFFF"/>
+  <rect x="0.5" y="0.5" width="1119" height="579" rx="20" fill="url(#bg)" stroke="#CBD5E1"/>
 
   <g font-family="Inter, -apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
-    <text x="32" y="48" font-size="26" font-weight="700" fill="#0F172A">小智 Bot 系统架构</text>
+    <!-- Title -->
+    <text x="32" y="44" font-size="22" font-weight="700" fill="#0F172A">小智 Bot 系统架构</text>
+    <text x="32" y="67" font-size="13" fill="#475569">原生宿主统一托管密钥、本地存储与硬件通信；隔离沙箱只通过本地回环执行任务，无法直连外网</text>
 
-    <!-- Row 1: Native UI -->
-    <rect x="32" y="76" width="976" height="62" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
-    <text x="54" y="113" font-size="18" font-weight="700" fill="#1E3A8A">原生交互层</text>
-    <text x="190" y="112" font-size="14" font-weight="500" fill="#334155">iOS SwiftUI / Android Jetpack Compose · 多 Bot 流式对话 · 语音 · 审批确认卡 · 硬件发现</text>
+    <!-- LEFT: ON-DEVICE BOUNDARY -->
+    <rect x="32" y="88" width="756" height="460" rx="16" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.3"/>
+    <text x="50" y="114" font-size="12" font-weight="700" fill="#334155" letter-spacing="0.6">手机本地 · iOS / Android / HarmonyOS</text>
 
-    <!-- Connector Row 1 <-> Row 2 -->
-    <line x1="520" y1="142" x2="520" y2="170" stroke="#475569" stroke-width="1.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <!-- Native Host Process -->
+    <rect x="48" y="128" width="724" height="218" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.4"/>
+    <rect x="64" y="142" width="24" height="24" rx="6" fill="#2563EB" fill-opacity="0.12"/>
+    <path d="M4 6h16v12H4zM4 10h16" transform="translate(67 145) scale(0.75)" fill="none" stroke="#1D4ED8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="96" y="159" font-size="15.5" font-weight="700" fill="#1E3A8A">原生宿主进程</text>
+    <text x="206" y="158" font-size="12" fill="#3B82F6">Swift · Kotlin · ArkTS</text>
 
-    <!-- Row 2: Three Flat Native Host Modules -->
-    <rect x="32" y="174" width="312" height="78" rx="10" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
-    <text x="52" y="205" font-size="16" font-weight="700" fill="#0F172A">本地回环与安全出网网关</text>
-    <text x="52" y="232" font-size="13" fill="#475569">127.0.0.1 总线 · Keychain / Keystore 凭据注入</text>
+    <!-- Native UI Layer Strip -->
+    <rect x="64" y="176" width="692" height="46" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2"/>
+    <text x="80" y="204" font-size="13.5" font-weight="700" fill="#0F172A">原生交互层</text>
+    <text x="172" y="203" font-size="12.5" fill="#475569">多 Bot 对话 · 语音与会议 · 例行任务 · 硬件发现 · 一次性写操作审批卡</text>
 
-    <rect x="364" y="174" width="312" height="78" rx="10" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
-    <text x="384" y="205" font-size="16" font-weight="700" fill="#0F172A">WAL 持久化与工作区恢复</text>
-    <text x="384" y="232" font-size="13" fill="#475569">实时落盘 VFS 变更 · 杀进程与掉电可恢复</text>
+    <!-- 4 Core Host Subsystems -->
+    <rect x="64" y="234" width="164" height="96" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2"/>
+    <text x="78" y="258" font-size="13.5" font-weight="700" fill="#0F172A">安全出网网关</text>
+    <text x="78" y="278" font-size="11.5" font-weight="600" fill="#2563EB">127.0.0.1 回环</text>
+    <text x="78" y="298" font-size="11.5" fill="#475569">目标白名单校验</text>
+    <text x="78" y="316" font-size="11.5" fill="#475569">钥匙串密钥注入</text>
 
-    <rect x="696" y="174" width="312" height="78" rx="10" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
-    <text x="716" y="205" font-size="16" font-weight="700" fill="#0F172A">移动端生命周期与门禁</text>
-    <text x="716" y="232" font-size="13" fill="#475569">前后台排空恢复 · 内存温控 · 工具副作用审批</text>
+    <rect x="240" y="234" width="164" height="96" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2"/>
+    <text x="254" y="258" font-size="13.5" font-weight="700" fill="#0F172A">WAL 持久化</text>
+    <text x="254" y="278" font-size="11.5" font-weight="600" fill="#2563EB">本地沙箱落盘</text>
+    <text x="254" y="298" font-size="11.5" fill="#475569">工作区实时同步</text>
+    <text x="254" y="316" font-size="11.5" fill="#475569">杀进程与掉电恢复</text>
 
-    <!-- Connectors Row 2 -> Row 3 -->
-    <line x1="154" y1="256" x2="154" y2="296" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
-    <text x="166" y="282" font-size="12" font-weight="600" fill="#475569">HTTPS 凭据注入</text>
+    <rect x="416" y="234" width="164" height="96" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2"/>
+    <text x="430" y="258" font-size="13.5" font-weight="700" fill="#0F172A">硬件与连接器桥</text>
+    <text x="430" y="278" font-size="11.5" font-weight="600" fill="#2563EB">原生系统栈</text>
+    <text x="430" y="298" font-size="11.5" fill="#475569">mDNS · BLE · ADB</text>
+    <text x="430" y="316" font-size="11.5" fill="#475569">邮箱 · SSH · PCLink</text>
 
-    <line x1="496" y1="256" x2="496" y2="296" stroke="#475569" stroke-width="1.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-    <text x="508" y="282" font-size="12" font-weight="600" fill="#475569">同源 HTTP + 有序二进制 WS</text>
+    <rect x="592" y="234" width="164" height="96" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.2"/>
+    <text x="606" y="258" font-size="13.5" font-weight="700" fill="#92400E">Rust 工具核</text>
+    <text x="606" y="278" font-size="11.5" font-weight="600" fill="#B45309">xz-shell · C ABI / JNI</text>
+    <text x="606" y="298" font-size="11.5" fill="#78350F">rg · jaq · tree-sitter</text>
+    <text x="606" y="316" font-size="11.5" fill="#78350F">WASI 离线工具链</text>
 
-    <line x1="858" y1="256" x2="858" y2="296" stroke="#475569" stroke-width="1.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-    <text x="870" y="282" font-size="12" font-weight="600" fill="#475569">原生 MCP 路由</text>
+    <!-- IPC Boundary between Host and Sandbox -->
+    <line x1="184" y1="352" x2="184" y2="394" stroke="#2563EB" stroke-width="1.8" marker-start="url(#arrowBlue)" marker-end="url(#arrowBlue)"/>
+    <text x="200" y="370" font-size="12.5" font-weight="700" fill="#1D4ED8">同源 HTTP + 有序二进制 WebSocket</text>
+    <text x="200" y="388" font-size="11.5" fill="#475569">唯一通信通道 · 沙箱无外部网络权限、不接触真实密钥</text>
 
-    <!-- Row 3 Left: External Model & Remote MCP -->
-    <rect x="32" y="300" width="244" height="160" rx="10" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
-    <text x="52" y="334" font-size="16" font-weight="700" fill="#065F46">模型服务与远程 MCP</text>
-    <text x="52" y="368" font-size="13" fill="#047857">上游域名白名单出网</text>
-    <text x="52" y="398" font-size="13" fill="#047857">OAuth 2.1 托管连接器</text>
-    <text x="52" y="428" font-size="13" fill="#047857">Worker 不接触真实密钥</text>
+    <!-- Isolated WebView Sandbox Process (dashed security boundary) -->
+    <rect x="48" y="402" width="724" height="130" rx="14" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="1.4" stroke-dasharray="6 4"/>
+    <rect x="64" y="416" width="24" height="24" rx="6" fill="#7C3AED" fill-opacity="0.12"/>
+    <path d="M9 3v2m6-2v2M9 19v2m6-2v2M3 9h2m-2 6h2m14-6h2m-2 6h2M6 6h12v12H6z" transform="translate(67 419) scale(0.75)" fill="none" stroke="#6D28D9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="96" y="433" font-size="15.5" font-weight="700" fill="#4C1D95">隔离执行沙箱 · WebView 独立进程</text>
+    <text x="364" y="432" font-size="12" fill="#6D28D9">Web Worker · DSH 0.2.2-rc.1</text>
 
-    <!-- Row 3 Center: Web Worker + Rust Accelerator -->
-    <rect x="298" y="300" width="396" height="64" rx="10" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
-    <text x="318" y="328" font-size="16" font-weight="700" fill="#4C1D95">Web Worker · DSH 0.2.2-rc.1</text>
-    <text x="318" y="351" font-size="13" fill="#5B21B6">WKWebView / Android WebView · 内存 VFS · bash / git</text>
+    <!-- 3 Sandbox Boxes -->
+    <rect x="64" y="450" width="220" height="66" rx="10" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.2"/>
+    <text x="78" y="476" font-size="13.5" font-weight="700" fill="#3B0764">内存工作区 VFS</text>
+    <text x="78" y="498" font-size="12" fill="#5B21B6">按 Bot 隔离文件目录与变更流</text>
 
-    <line x1="496" y1="368" x2="496" y2="394" stroke="#475569" stroke-width="1.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <rect x="300" y="450" width="220" height="66" rx="10" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.2"/>
+    <text x="314" y="476" font-size="13.5" font-weight="700" fill="#3B0764">本地工具与 MCP 编排</text>
+    <text x="314" y="498" font-size="12" fill="#5B21B6">bash · git · python3 · 工具路由</text>
 
-    <rect x="298" y="398" width="396" height="62" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
-    <text x="318" y="425" font-size="16" font-weight="700" fill="#92400E">Rust 原生只读加速器 xz-shell</text>
-    <text x="318" y="447" font-size="13" fill="#B45309">C ABI / JNI · rg 全文搜索 · jaq/jq · tree-sitter · WASI</text>
+    <rect x="536" y="450" width="220" height="66" rx="10" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.2"/>
+    <text x="550" y="476" font-size="13.5" font-weight="700" fill="#3B0764">会话与记忆状态</text>
+    <text x="550" y="498" font-size="12" fill="#5B21B6">多轮对话 · 长期记忆 · 子任务</text>
 
-    <!-- Row 3 Right: Hardware & Connectors -->
-    <rect x="716" y="300" width="292" height="64" rx="10" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.5"/>
-    <text x="736" y="328" font-size="16" font-weight="700" fill="#9A3412">开放硬件直连</text>
-    <text x="736" y="351" font-size="13" fill="#C2410C">open-device-v1 · BLE GATT · 无线 ADB</text>
+    <!-- Connectors Host -> External Zones -->
+    <!-- Top: Host -> Cloud -->
+    <path d="M 772 204 L 844 204" fill="none" stroke="#059669" stroke-width="1.8" marker-start="url(#arrowGreen)" marker-end="url(#arrowGreen)"/>
+    <text x="808" y="194" font-size="11" font-weight="700" fill="#047857" text-anchor="middle">HTTPS</text>
 
-    <line x1="862" y1="368" x2="862" y2="394" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="4 3"/>
+    <!-- Bottom: Host -> Nearby Hardware & PC -->
+    <path d="M 772 292 L 808 292 L 808 426 L 844 426" fill="none" stroke="#D97706" stroke-width="1.8" marker-start="url(#arrowOrange)" marker-end="url(#arrowOrange)"/>
+    <text x="814" y="362" font-size="11" font-weight="700" fill="#B45309">LAN</text>
+    <text x="814" y="378" font-size="11" font-weight="700" fill="#B45309">BLE</text>
 
-    <rect x="716" y="398" width="292" height="62" rx="10" fill="#F0F9FF" stroke="#7DD3FC" stroke-width="1.5"/>
-    <text x="736" y="425" font-size="16" font-weight="700" fill="#075985">办公与电脑连接器</text>
-    <text x="736" y="447" font-size="13" fill="#0369A1">邮箱 · GitHub · 腾讯文档 · SSH · PCLink</text>
+    <!-- RIGHT TOP: CLOUD -->
+    <rect x="850" y="88" width="238" height="222" rx="16" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.4"/>
+    <text x="868" y="114" font-size="12" font-weight="700" fill="#065F46" letter-spacing="0.6">云端服务 · 出网受控</text>
+
+    <rect x="866" y="130" width="206" height="76" rx="10" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.2"/>
+    <text x="880" y="156" font-size="14" font-weight="700" fill="#064E3B">模型服务商</text>
+    <text x="880" y="177" font-size="11.5" fill="#047857">用户自配接口与 Key</text>
+    <text x="880" y="194" font-size="11.5" fill="#047857">SSE 流式输出与重试</text>
+
+    <rect x="866" y="218" width="206" height="76" rx="10" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.2"/>
+    <text x="880" y="244" font-size="14" font-weight="700" fill="#064E3B">远程 MCP 与办公</text>
+    <text x="880" y="265" font-size="11.5" fill="#047857">OAuth 2.1 · 精确路径鉴权</text>
+    <text x="880" y="282" font-size="11.5" fill="#047857">邮箱 · GitHub · 腾讯文档</text>
+
+    <!-- RIGHT BOTTOM: NEARBY HARDWARE & PC -->
+    <rect x="850" y="326" width="238" height="222" rx="16" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.4"/>
+    <text x="868" y="352" font-size="12" font-weight="700" fill="#9A3412" letter-spacing="0.6">身边硬件与电脑</text>
+
+    <rect x="866" y="368" width="206" height="76" rx="10" fill="#FFFFFF" stroke="#FED7AA" stroke-width="1.2"/>
+    <text x="880" y="394" font-size="14" font-weight="700" fill="#7C2D12">开放硬件与外设</text>
+    <text x="880" y="415" font-size="11.5" fill="#C2410C">open-device-v1 HTTPS MCP</text>
+    <text x="880" y="432" font-size="11.5" fill="#C2410C">标准 BLE GATT 传感器</text>
+
+    <rect x="866" y="456" width="206" height="76" rx="10" fill="#FFFFFF" stroke="#FED7AA" stroke-width="1.2"/>
+    <text x="880" y="482" font-size="14" font-weight="700" fill="#7C2D12">电视与电脑协同</text>
+    <text x="880" y="503" font-size="11.5" fill="#C2410C">Android 电视无线 ADB</text>
+    <text x="880" y="520" font-size="11.5" fill="#C2410C">Mac / PC pclink-v1 · SSH</text>
   </g>
 </svg>

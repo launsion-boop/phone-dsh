@@ -32,11 +32,11 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/assets/screenshot-bot-chat.png" width="225" alt="小智 Bot 主对话界面"><br>
-      <sub><b>小智 Bot 对话</b><br>本地工作区与多轮执行</sub>
+      <sub><b>小智 Bot 对话</b><br>硬件控制、任务追踪与下一步建议</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/screenshot-discover-devices.png" width="225" alt="开放硬件发现界面"><br>
-      <sub><b>开放硬件发现</b><br>按公开签名过滤附近设备</sub>
+      <sub><b>开放硬件发现</b><br>开放硬件 · 蓝牙 · 电脑 · 电视 · SSH</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/screenshot-discover-connectors.png" width="225" alt="办公与远程连接器界面"><br>
@@ -126,16 +126,16 @@ void start_esp32_lamp_server(void) {
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-welcome.png" width="210" alt="小智 Bot 欢迎界面"><br>
-      <sub><b>3D 形象与语音唤醒</b><br>多造型配色与状态动作反馈</sub>
+      <img src="docs/assets/screenshot-bot-drawer.png" width="210" alt="多角色 Bot 与 1:1 设备 Bot 列表"><br>
+      <sub><b>多角色与 1:1 设备 Bot</b><br>主助手、绑定硬件与实时状态</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-bot-drawer.png" width="210" alt="多 Bot 侧边抽屉"><br>
-      <sub><b>多角色 Bot 列表</b><br>内置「小智 Bot」与「我的设备」</sub>
+      <img src="docs/assets/screenshot-bot-hardware.png" width="210" alt="设备 Bot 离线编译与一次性写审批界面"><br>
+      <sub><b>离线编译与写操作确认</b><br>手机编译 ELF 应用，安装前逐次审批</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-bot-info.png" width="210" alt="Bot 定制界面"><br>
-      <sub><b>自定义角色与配置</b><br>独立记忆、权限与定时例行任务</sub>
+      <img src="docs/assets/screenshot-bot-routines.png" width="210" alt="定时例行任务与主动汇报界面"><br>
+      <sub><b>定时例行任务与主动汇报</b><br>夜间巡检、晨间简报与待办清单</sub>
     </td>
   </tr>
 </table>
@@ -152,13 +152,35 @@ void start_esp32_lamp_server(void) {
 
 ## 系统架构
 
-iOS、Android 与 HarmonyOS 共用同一套跨端协议和本地执行核，系统权限、本地存储与硬件通信由原生层直接托管。
+iOS、Android 与 HarmonyOS 共用同一套跨端协议和本地执行核，系统权限、本地存储与硬件通信由原生层直接托管，详细设计见 [`docs/architecture.md`](docs/architecture.md)。
 
 ![小智 Bot 系统架构](docs/assets/architecture-zh.svg)
 
-- **密钥本地隔离**：模型 API Key、邮箱凭据和硬件 Token 仅存系统钥匙串，由原生层校验目标地址后注入，对话沙箱拿不到真实密钥。
-- **本地持久化**：工作区文件与对话状态实时写入本地日志，应用重启或杀进程后可继续恢复。
-- **跨端实现与规范**：iOS 使用 Swift 6，Android 使用 Kotlin 与 Jetpack Compose 并提供可嵌入的 `com.phonedsh:lib` AAR，HarmonyOS 为实验适配；完整跨端规范见 [`spec/README.md`](spec/README.md)，详细架构见 [`docs/architecture.md`](docs/architecture.md)。
+<details>
+<summary><b>查看多端实现与跨端协议明细</b></summary>
+
+### 多端实现
+
+| 维度 | iOS · Swift 6 | Android · Kotlin + Compose | HarmonyOS · 实验适配 |
+| :--- | :--- | :--- | :--- |
+| 系统与工程 | iOS 17.0+，SwiftPM 模块 `Sources/PhoneDSH*` 与 [`examples/probe-app`](examples/probe-app/) | API 26+，Gradle 多模块 `android/`，含 `:app` 示例与可嵌入 `com.phonedsh:lib` AAR | `harmony/` ArkTS 与 Rust host 适配 |
+| Worker 承载 | `WKWebView` 独立 `WebContent` 进程，支持内存回收后恢复 | 独立 `Android WebView`，严格 CSP 锁定 `127.0.0.1` | `harmony/web` 引擎适配 |
+| 本地工具链 | Rust `XCFramework` + 端侧 WASI CPython / jq / LLVM RISC-V | Rust JNI + WASI + 按次授权 proot Ubuntu 24.04，见 [`android/README.md`](android/README.md) | Rust `pdsh_host` ABI 适配 |
+| 硬件与网络栈 | `CoreBluetooth`、`Network.framework` Bonjour + SPKI Pin、原生 ADB/SSH | Android BLE GATT、`NsdManager` + `X509TrustManager` SPKI Pin、Kotlin NIO ADB/SSH | 基础宿主桥接与权限适配 |
+
+### 跨端协议注册表
+
+完整注册表与共享测试向量见 [`spec/README.md`](spec/README.md)：
+
+| 协议域 | 规范入口 | 覆盖范围 |
+| :--- | :--- | :--- |
+| **P01 / P02** | [`spec/v1/channel.md`](spec/v1/channel.md) · [`spec/v1/wal.md`](spec/v1/wal.md) | 宿主与沙箱通信帧、VFS 变更与 WAL 持久化恢复 |
+| **P05** | [`gateway-security.md`](spec/v1/gateway-security.md) · [`native-mcp.md`](spec/v1/native-mcp.md) | 出网白名单、钥匙串凭据注入、原生与远程 MCP |
+| **P07** | [`spec/device/v1/`](spec/device/v1/) | `open-device-v1`、`lan-mcp`、`device-bot`、`device-skills`、`metalio-elf-app` |
+| **P25 – P27** | [`spec/bot/v1/README.md`](spec/bot/v1/README.md) · [`spec/bot/v2/README.md`](spec/bot/v2/README.md) | Bot 事件日志、工具与审批策略、记忆、例行任务与交互卡片 |
+| **P28** | [`spec/pclink/v1/README.md`](spec/pclink/v1/README.md) | 手机与 Mac / PC 配对认证及端到端加密通道 |
+
+</details>
 
 ---
 
