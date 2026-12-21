@@ -27,21 +27,17 @@
 
 <table>
   <tr>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshot-bot-chat.png" width="205" alt="XiaoZhi Bot main chat"><br>
+    <td align="center" width="33%">
+      <img src="docs/assets/screenshot-bot-chat.png" width="225" alt="XiaoZhi Bot main chat"><br>
       <sub><b>XiaoZhi Bot Chat</b><br>Local DSH runtime &amp; quick setup</sub>
     </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshot-discover-devices.png" width="205" alt="Unified hardware discovery"><br>
+    <td align="center" width="33%">
+      <img src="docs/assets/screenshot-discover-devices.png" width="225" alt="Unified hardware discovery"><br>
       <sub><b>Unified Hardware Discovery</b><br>Xiaozhi Link / E-Ink / BLE / TV / PC</sub>
     </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshot-discover-connectors.png" width="205" alt="Office and MCP connectors"><br>
+    <td align="center" width="33%">
+      <img src="docs/assets/screenshot-discover-connectors.png" width="225" alt="Office and MCP connectors"><br>
       <sub><b>Office &amp; MCP Connectors</b><br>Mail / GitHub / Docs / Custom MCP</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshot-pc-pairing.png" width="205" alt="PCLink computer QR pairing"><br>
-      <sub><b>PCLink Computer Bridge</b><br>One-liner + QR E2E encrypted link</sub>
     </td>
   </tr>
 </table>
@@ -55,7 +51,7 @@
 Building AI hardware (ESP32 boards, BLE sensors, E-Ink displays, desktop robots) or controlling home TVs and computers from a phone AI usually forces an unpleasant trade-off: **either build and maintain custom iOS/Android companion apps and cloud relays for every device, or settle for a thin chat wrapper that cannot access local files or nearby hardware.**
 
 Phone DSH solves both with one open stack:
-1. **Your phone becomes a universal local MCP client & hardware hub**: inspired by [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32), any device that advertises one of the open signatures below automatically gets **native discovery cards, secure pairing, custom vector icons, zero-UI native control panels, and a 1:1 isolated Device Bot — with zero custom companion app and zero cloud relay**.
+1. **Your phone becomes a universal local MCP client & hardware hub**: inspired by [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32), any device that advertises one of the open signatures below automatically gets **native discovery cards, secure pairing, custom vector icons, and a 1:1 isolated Device Bot — with zero custom companion app and zero cloud relay**.
 2. **Your phone runs the full DeepSeek Harness runtime locally**: unmodified DSH inside an isolated Web Worker paired with a crash-recoverable WAL workspace, Rust read-only accelerators (`xz-shell`), an offline WASI LLVM compiler, multi-Bot collaboration, and once-only approval gates for sensitive writes.
 
 ---
@@ -72,8 +68,8 @@ Phone DSH's discovery engine **only surfaces devices matching a supported protoc
 
 | Target Device / Service | Protocol | **Exact Discovery Signature / Entry** | Security & Trust Model | Automatic Capabilities on Phone | Spec & Reference |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Wi-Fi Hardware / LAN Services**<br>(ESP32-C3/S3/S31, E-Ink, Raspberry Pi, Linux/Python/Go) | **`open-device-v1`**<br>`lan-mcp-v1`<br>(`implemented`) | mDNS **`_pdsh-mcp._tcp.local.`**<br>SRV → canonical `H:<port>`<br>TXT: **`profile=pdsh-mcp-1`** | Self-signed ECDSA P-256 TLS 1.2+ **fail-closed SPKI pinning** + `Bearer` token; **Improv BLE (`0x4677`) / QR / 2-step tap pairing (`pdsh-lan-pair-v1`)** | Discovery card + custom vector logo + auto native UI panel + 1:1 Device Bot + optional extensions (ELF apps / skills / OTA / audio) | [`open-device.md`](spec/device/v1/open-device.md) · [`lan-mcp.md`](spec/device/v1/lan-mcp.md)<br>[`pdsh_open_device`](firmware/components/pdsh_open_device/) · [`lan-mcp-device`](examples/lan-mcp-device/) |
-| **Pure BLE Tool Hardware**<br>(No-Wi-Fi ESP32, nRF52, battery nodes, wearables) | **`ble-link-v1`**<br>(`implemented`) | BLE **PDSH Link Service**:<br>`6e400100-7f1b-4c5a-9a1e-786c696e6b00`<br>(without `0x4677`) | Bonded encrypted BLE + `HELLO` caps negotiation (`bit10`/`bit20`) + 4096 B 3-phase RPC + 16-slot NVS idempotent receipts | **Zero Wi-Fi provisioning** + native panel + 1:1 Device Bot + disconnect-safe idempotency | [`ble-link.md`](spec/device/v1/ble-link.md) · [`tonolink-board.md`](spec/device/v1/tonolink-board.md)<br>[`pdsh_link_wire`](firmware/components/pdsh_link_wire/) · [`esp32-reference`](firmware/esp32-reference/) |
+| **Wi-Fi Hardware / LAN Services**<br>(ESP32-C3/S3/S31, E-Ink, Raspberry Pi, Linux/Python/Go) | **`open-device-v1`**<br>`lan-mcp-v1`<br>(`implemented`) | mDNS **`_pdsh-mcp._tcp.local.`**<br>SRV → canonical `H:<port>`<br>TXT: **`profile=pdsh-mcp-1`** | Self-signed ECDSA P-256 TLS 1.2+ **fail-closed SPKI pinning** + `Bearer` token; **Improv BLE (`0x4677`) / QR / 2-step tap pairing (`pdsh-lan-pair-v1`)** | Discovery card + custom vector logo + 1:1 Device Bot + optional extensions (ELF apps / skills / OTA / audio) | [`open-device.md`](spec/device/v1/open-device.md) · [`lan-mcp.md`](spec/device/v1/lan-mcp.md)<br>[`pdsh_open_device`](firmware/components/pdsh_open_device/) · [`lan-mcp-device`](examples/lan-mcp-device/) |
+| **Pure BLE Tool Hardware**<br>(No-Wi-Fi ESP32, nRF52, battery nodes, wearables) | **`ble-link-v1`**<br>(`implemented`) | BLE **PDSH Link Service**:<br>`6e400100-7f1b-4c5a-9a1e-786c696e6b00`<br>(without `0x4677`) | Bonded encrypted BLE + `HELLO` caps negotiation (`bit10`/`bit20`) + 4096 B 3-phase RPC + 16-slot NVS idempotent receipts | **Zero Wi-Fi provisioning** + 1:1 Device Bot + disconnect-safe idempotency | [`ble-link.md`](spec/device/v1/ble-link.md) · [`tonolink-board.md`](spec/device/v1/tonolink-board.md)<br>[`pdsh_link_wire`](firmware/components/pdsh_link_wire/) · [`esp32-reference`](firmware/esp32-reference/) |
 | **Standard BLE Sensors & Tags** | **Standard BLE GATT**<br>(`implemented`) | `0x180F` Battery · `0x181A` Env<br>`0x180A` Device Info · `0x1802` Alert | System BLE + per-device Read / Alert toggles inside the app | **Zero JSON / MCP code** — exposed directly via `ble_devices` / `ble_read` / `ble_alert` | [`docs/ble-devices.md`](docs/ble-devices.md)<br>[`ble-standard-device`](examples/ble-standard-device/) |
 | **Android TV / Set-Top Box / Projector** | **Wireless TCP/IP ADB**<br>(`implemented`) | LAN **`TCP 5555`** + Bonjour (`_androidtvremote2._tcp`, `_googlecast._tcp`) & bounded subnet probe | On-phone RSA keypair + one-time TV remote prompt | **Stock firmware, no companion app**; `android_*` tools + screenshot vision loop + 60 Hz gyro air mouse | [`docs/android-adb.md`](docs/android-adb.md) |
 | **Mac / PC Workspace** | **`pclink-v1`**<br>(`P28`, frozen spec) | One-line terminal installer + QR / manual pairing code | Single-use screen secret (`pair.auth`) + end-to-end encrypted relay | Drive PC DSH sessions, shell, files & approvals directly from your phone | [`spec/pclink/v1/README.md`](spec/pclink/v1/README.md) |
@@ -99,9 +95,9 @@ Any networked device needs just **4 minimal steps** to become a first-class open
    - Reject any request carrying an `Origin` header (`403 Forbidden` against DNS Rebinding).
    - Enforce TLS 1.2+, `SNI == H`, `Host == H[:port]`, and constant-time `Authorization: Bearer <token>`.
    - Implement `initialize`, `notifications/initialized`, `ping`, `tools/list` (≤ 64 tools), and `tools/call`.
-4. **Return `device.meta` & Closed JSON Schemas → Instant Native UI**:
+4. **Return `device.meta` & Closed JSON Schemas → Dedicated 1:1 Device Bot**:
    - `device.meta` supplies the display `title`, `chip`, `fw_version`, `caps`, and optional 24×24 vector `logo`.
-   - `tools/list` schemas automatically render native controls ([`device-panel.md`](spec/device/v1/device-panel.md)): `boolean` → **Toggle**, `integer`/`number` with bounds → **Slider**, `string` with `enum` → **Picker**.
+   - `tools/list` closed JSON Schemas are injected straight into the bound 1:1 Device Bot for safe model invocation ([`device-bot.md`](spec/device/v1/device-bot.md)).
 
 ---
 
@@ -146,7 +142,7 @@ All extensions mount on the same SPKI-pinned HTTPS server (or standard Omi BLE a
 
 - **Multi-Bot Collaboration & Durable Workspaces**: ships with **XiaoZhi Bot** and **My Devices** (`device-hub`), plus unlimited user Bots with isolated files, memory, scheduled routines, and inter-Bot task delegation.
 - **Conversational Discovery & 1:1 Isolated Device Bots**: ask *"find nearby devices"* in chat to scan BLE, LAN open devices, and Android TVs simultaneously; every bound unit gets its own isolated Device Bot.
-- **On-Device WASI LLVM Builds & Native Control Panels**: generate native UI controls from JSON Schema and compile/install hardware apps offline on the phone.
+- **On-Device WASI LLVM Builds & Device Skills**: load versioned hardware skills (`device.skills`) and compile/install hardware apps offline on the phone with approval confirmation.
 - **Voice, Meeting Captions & Office Connectors**: streaming voice I/O, multi-source meeting recording & live transcription, native IMAPS/SMTPS mail, OAuth 2.1 remote MCP, controlled built-in Agent Browser, and SHA-256-bound once-only approval cards for sensitive writes.
 
 ---

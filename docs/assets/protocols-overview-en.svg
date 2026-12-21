@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="636" viewBox="0 0 1120 636" xml:lang="en" role="img" aria-labelledby="title desc">
   <title id="title">Phone DSH Open Integration Protocols Overview</title>
-  <desc id="desc">Six open hardware and connector protocols converge through the native host into 1:1 isolated Device Bots, auto-generated native panels, and approval-gated execution</desc>
+  <desc id="desc">Six open hardware and connector protocols converge through the native host into 1:1 isolated Device Bots and approval-gated workflows</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#FFFFFF"/>
@@ -22,7 +22,7 @@
     <circle cx="48" cy="37" r="4" fill="#2563EB"/>
     <text x="60" y="42" font-size="11.5" font-weight="700" fill="#1D4ED8" letter-spacing="0.8">OPEN PROTOCOLS · CORE LAYER</text>
     <text x="32" y="84" font-size="26" font-weight="700" fill="#0F172A">Open Hardware &amp; Integration Protocol Matrix</text>
-    <text x="32" y="109" font-size="13.5" fill="#475569">Advertise any open signature below for instant discovery, secure pairing, native controls, and a 1:1 AI Bot — no custom app or cloud relay</text>
+    <text x="32" y="109" font-size="13.5" fill="#475569">Advertise any open signature below for instant discovery, secure pairing, and a 1:1 AI Bot — no custom app or cloud relay</text>
 
     <!-- Column headers -->
     <text x="32" y="142" font-size="12" font-weight="700" fill="#64748B" letter-spacing="0.7">1 · DEVICE &amp; INTEGRATION PROTOCOLS</text>
@@ -117,30 +117,24 @@
     <text x="548" y="590" font-size="11" fill="#475569">Crash-recoverable workspace WAL</text>
 
     <!-- Connectors Center -> Right -->
-    <line x1="774" y1="230" x2="808" y2="230" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-    <line x1="774" y1="386" x2="808" y2="386" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-    <line x1="774" y1="540" x2="808" y2="540" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <line x1="774" y1="266" x2="808" y2="266" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <line x1="774" y1="506" x2="808" y2="506" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
 
-    <!-- Right Outcome Cards -->
-    <rect x="814" y="156" width="274" height="142" rx="14" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
-    <text x="832" y="186" font-size="16" font-weight="700" fill="#4C1D95">1:1 Dedicated Device Bot</text>
-    <text x="832" y="212" font-size="12.5" fill="#5B21B6">• Isolated Bot per paired device</text>
-    <text x="832" y="234" font-size="12.5" fill="#5B21B6">• Scoped tools, context &amp; memory</text>
-    <text x="832" y="256" font-size="12.5" fill="#5B21B6">• Zero cross-talk across units</text>
-    <text x="832" y="278" font-size="12.5" fill="#5B21B6">• Scheduled routines &amp; multi-Bot</text>
+    <!-- Right Outcome Cards (2 balanced cards) -->
+    <rect x="814" y="156" width="274" height="220" rx="14" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+    <text x="832" y="190" font-size="17" font-weight="700" fill="#4C1D95">1:1 Dedicated Device Bot</text>
+    <text x="832" y="222" font-size="13" fill="#5B21B6">• Isolated Bot per paired device</text>
+    <text x="832" y="250" font-size="13" fill="#5B21B6">• Title &amp; vector logo via device.meta</text>
+    <text x="832" y="278" font-size="13" fill="#5B21B6">• Scoped tools, context &amp; memory</text>
+    <text x="832" y="306" font-size="13" fill="#5B21B6">• Zero cross-talk across units</text>
+    <text x="832" y="334" font-size="13" fill="#5B21B6">• Scheduled routines &amp; multi-Bot</text>
 
-    <rect x="814" y="314" width="274" height="142" rx="14" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
-    <text x="832" y="344" font-size="16" font-weight="700" fill="#065F46">Zero-UI Native Control Panel</text>
-    <text x="832" y="370" font-size="12.5" fill="#047857">• Title &amp; vector logo via device.meta</text>
-    <text x="832" y="392" font-size="12.5" fill="#047857">• boolean → Native Toggle</text>
-    <text x="832" y="414" font-size="12.5" fill="#047857">• integer/number → Native Slider</text>
-    <text x="832" y="436" font-size="12.5" fill="#047857">• string enum → Native Picker</text>
-
-    <rect x="814" y="472" width="274" height="144" rx="14" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
-    <text x="832" y="502" font-size="16" font-weight="700" fill="#92400E">On-Phone Build &amp; Workflows</text>
-    <text x="832" y="528" font-size="12.5" fill="#B45309">• Offline WASI LLVM RISC-V ELF builds</text>
-    <text x="832" y="550" font-size="12.5" fill="#B45309">• Versioned device.skills injection</text>
-    <text x="832" y="572" font-size="12.5" fill="#B45309">• Live meeting audio &amp; transcripts</text>
-    <text x="832" y="594" font-size="12.5" fill="#B45309">• Calendar, photos &amp; browser tools</text>
+    <rect x="814" y="396" width="274" height="220" rx="14" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+    <text x="832" y="430" font-size="17" font-weight="700" fill="#92400E">On-Phone Build &amp; Workflows</text>
+    <text x="832" y="462" font-size="13" fill="#B45309">• Offline WASI LLVM RISC-V builds</text>
+    <text x="832" y="490" font-size="13" fill="#B45309">• Versioned device.skills injection</text>
+    <text x="832" y="518" font-size="13" fill="#B45309">• Live meeting audio &amp; transcripts</text>
+    <text x="832" y="546" font-size="13" fill="#B45309">• Once-only approval card for writes</text>
+    <text x="832" y="574" font-size="13" fill="#B45309">• Calendar, photos &amp; browser tools</text>
   </g>
 </svg>

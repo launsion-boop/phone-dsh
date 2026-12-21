@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="636" viewBox="0 0 1120 636" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
   <title id="title">Phone DSH 开放接入协议全景图</title>
-  <desc id="desc">六大开放硬件与扩展接入协议通过原生宿主汇聚为 1:1 专属设备 Bot、自动原生面板与安全审批闭环</desc>
+  <desc id="desc">六大开放硬件与扩展接入协议通过原生宿主汇聚为 1:1 专属设备 Bot 与安全审批闭环</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#FFFFFF"/>
@@ -118,30 +118,24 @@
     <text x="548" y="590" font-size="11" fill="#475569">掉电可恢复持久工作区</text>
 
     <!-- Connectors Center -> Right -->
-    <line x1="774" y1="230" x2="808" y2="230" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-    <line x1="774" y1="386" x2="808" y2="386" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-    <line x1="774" y1="540" x2="808" y2="540" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <line x1="774" y1="266" x2="808" y2="266" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <line x1="774" y1="506" x2="808" y2="506" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
 
-    <!-- Right Outcome Cards (x=814, w=274) -->
-    <rect x="814" y="156" width="274" height="142" rx="14" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
-    <text x="832" y="186" font-size="16" font-weight="700" fill="#4C1D95">1:1 专属设备 Bot</text>
-    <text x="832" y="212" font-size="12.5" fill="#5B21B6">• 绑定一台硬件自动生成独立 Bot</text>
-    <text x="832" y="234" font-size="12.5" fill="#5B21B6">• 工具集、上下文、记忆完全隔离</text>
-    <text x="832" y="256" font-size="12.5" fill="#5B21B6">• 多台同类设备互不串台</text>
-    <text x="832" y="278" font-size="12.5" fill="#5B21B6">• 支持定时例行任务与多 Bot 协作</text>
+    <!-- Right Outcome Cards (2 balanced cards, x=814, w=274) -->
+    <rect x="814" y="156" width="274" height="220" rx="14" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+    <text x="832" y="190" font-size="17" font-weight="700" fill="#4C1D95">1:1 专属设备 Bot</text>
+    <text x="832" y="222" font-size="13" fill="#5B21B6">• 绑定一台硬件自动生成独立 Bot</text>
+    <text x="832" y="250" font-size="13" fill="#5B21B6">• device.meta 展示标题与矢量 Logo</text>
+    <text x="832" y="278" font-size="13" fill="#5B21B6">• 工具集、上下文与记忆完全隔离</text>
+    <text x="832" y="306" font-size="13" fill="#5B21B6">• 多台同类设备互不串台</text>
+    <text x="832" y="334" font-size="13" fill="#5B21B6">• 支持自然语言对话与定时例行任务</text>
 
-    <rect x="814" y="314" width="274" height="142" rx="14" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
-    <text x="832" y="344" font-size="16" font-weight="700" fill="#065F46">零前端代码原生面板</text>
-    <text x="832" y="370" font-size="12.5" fill="#047857">• device.meta 渲染标题与矢量 Logo</text>
-    <text x="832" y="392" font-size="12.5" fill="#047857">• boolean → Toggle 原生开关</text>
-    <text x="832" y="414" font-size="12.5" fill="#047857">• integer/number → Slider 滑块</text>
-    <text x="832" y="436" font-size="12.5" fill="#047857">• string enum → Picker 选择器</text>
-
-    <rect x="814" y="472" width="274" height="144" rx="14" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
-    <text x="832" y="502" font-size="16" font-weight="700" fill="#92400E">端侧编排与实时协同</text>
-    <text x="832" y="528" font-size="12.5" fill="#B45309">• 一句话写 C/Python 离线编译装机</text>
-    <text x="832" y="550" font-size="12.5" fill="#B45309">• 硬件加载版本化 device.skills</text>
-    <text x="832" y="572" font-size="12.5" fill="#B45309">• 硬件麦直连会议录音与实时字幕</text>
-    <text x="832" y="594" font-size="12.5" fill="#B45309">• 结合手机日程、相册、浏览器联动</text>
+    <rect x="814" y="396" width="274" height="220" rx="14" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+    <text x="832" y="430" font-size="17" font-weight="700" fill="#92400E">端侧编排与安全协同</text>
+    <text x="832" y="462" font-size="13" fill="#B45309">• 一句话写 C/Python 离线编译装机</text>
+    <text x="832" y="490" font-size="13" fill="#B45309">• 硬件加载版本化 device.skills</text>
+    <text x="832" y="518" font-size="13" fill="#B45309">• 硬件麦直连会议录音与实时字幕</text>
+    <text x="832" y="546" font-size="13" fill="#B45309">• 写操作与刷机强制一次性审批卡</text>
+    <text x="832" y="574" font-size="13" fill="#B45309">• 结合手机日程、相册与浏览器联动</text>
   </g>
 </svg>

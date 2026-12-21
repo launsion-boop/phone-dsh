@@ -32,7 +32,7 @@
     <text x="318" y="128" font-size="15.5" font-weight="700" fill="#1E3A8A">原生发现与安全连接</text>
     <text x="318" y="158" font-size="12.5" fill="#1E40AF">mDNS / Improv / 本机点按配对</text>
     <text x="318" y="186" font-size="12.5" fill="#1E40AF">SPKI 公钥固定 + Keychain 凭据</text>
-    <text x="318" y="214" font-size="12.5" fill="#1E40AF">Schema 自动渲染原生面板</text>
+    <text x="318" y="214" font-size="12.5" fill="#1E40AF">device.meta 标题与矢量图标</text>
     <text x="318" y="246" font-size="12" font-weight="600" fill="#1D4ED8">只读直行 · 写操作前台确认</text>
 
     <line x1="530" y1="188" x2="578" y2="188" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>

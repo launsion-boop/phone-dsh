@@ -28,21 +28,17 @@
 
 <table>
   <tr>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshot-bot-chat.png" width="205" alt="小智 Bot 主对话界面"><br>
+    <td align="center" width="33%">
+      <img src="docs/assets/screenshot-bot-chat.png" width="225" alt="小智 Bot 主对话界面"><br>
       <sub><b>小智 Bot 主对话</b><br>本地 DSH 运行时与引导</sub>
     </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshot-discover-devices.png" width="205" alt="开放硬件统一发现界面"><br>
+    <td align="center" width="33%">
+      <img src="docs/assets/screenshot-discover-devices.png" width="225" alt="开放硬件统一发现界面"><br>
       <sub><b>开放硬件统一发现</b><br>小智 Link / 墨水屏 / BLE / 电视 / PC</sub>
     </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshot-discover-connectors.png" width="205" alt="办公与 MCP 连接器界面"><br>
+    <td align="center" width="33%">
+      <img src="docs/assets/screenshot-discover-connectors.png" width="225" alt="办公与 MCP 连接器界面"><br>
       <sub><b>办公与 MCP 连接器</b><br>邮箱 / GitHub / 腾讯文档 / 自定义 MCP</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshot-pc-pairing.png" width="205" alt="PCLink 电脑扫码配对界面"><br>
-      <sub><b>PCLink 电脑协同</b><br>一行命令 + 扫码端到端加密直连</sub>
     </td>
   </tr>
 </table>
@@ -56,7 +52,7 @@
 做一款带 AI 能力的硬件（ESP32、蓝牙传感器、电子墨水屏、桌面机器人），或者想让手机上的 AI 直接控制客厅电视与电脑，通常绕不开两座大山：**要么每做一款硬件都得重头写 iOS / Android 双端配网 App 并维护云端中转后台；要么只能做一层薄薄的聊天套壳，既管不了手机本地文件，也连不上身边的蓝牙与局域网设备。**
 
 Phone DSH 把这两件事合成一套开放体系：
-1. **手机即开放硬件的通用 MCP Client 与控制中枢**：参考 [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) 的 MCP 硬件控制思路，任何硬件只需按下方公开协议广播并暴露工具，即可自动获得**手机发现卡片、安全绑定、矢量图标、零前端代码原生控制面板与 1:1 专属 AI Bot**，**无需自研 App、无需云端中转**；
+1. **手机即开放硬件的通用 MCP Client 与控制中枢**：参考 [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) 的 MCP 硬件控制思路，任何硬件只需按下方公开协议广播并暴露工具，即可自动获得**手机发现卡片、安全绑定、矢量图标与 1:1 专属 AI Bot**，**无需自研 App、无需云端中转**；
 2. **手机即完整的本地 Agent 运行时**：在 iPhone / Android / HarmonyOS 沙箱内原样运行官方 DeepSeek Harness 内核，叠加 WAL 掉电恢复工作区、Rust 只读加速器（`xz-shell`）、端侧 WASI LLVM 编译链、多角色 Bot 协作与高危操作一次性审批门禁。
 
 ---
@@ -73,8 +69,8 @@ Phone DSH 把这两件事合成一套开放体系：
 
 | 接入对象 | 协议标识 | **精确发现签名 / 入口** | 安全与信任边界 | 接入后自动获得的能力 | 规范与参考实现 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Wi-Fi 硬件 / 局域网服务**<br>（ESP32-C3/S3/S31、墨水屏、树莓派、Linux/Python/Go 服务） | **`open-device-v1`**<br>`lan-mcp-v1`<br>（`implemented`） | mDNS **`_pdsh-mcp._tcp.local.`**<br>SRV 指向规范主机名 `H:<port>`<br>TXT 含 **`profile=pdsh-mcp-1`** | 自签 ECDSA P-256 TLS 1.2+ **SPKI 公钥指纹固定** + `Bearer` Token；支持 **Improv BLE (`0x4677`) / 二维码 / 本机两步点按配对 (`pdsh-lan-pair-v1`)** | 发现卡片 + 自定义矢量 Logo + Schema 原生控制面板 + 1:1 专属设备 Bot + 可选扩展（应用安装/技能/OTA/音频） | 规范：[`open-device.md`](spec/device/v1/open-device.md) · [`lan-mcp.md`](spec/device/v1/lan-mcp.md)<br>参考：[`pdsh_open_device`](firmware/components/pdsh_open_device/) · [`lan-mcp-device`](examples/lan-mcp-device/) |
-| **纯蓝牙自定义工具硬件**<br>（无 Wi-Fi 的 ESP32、nRF52、电池节点、随身配件） | **`ble-link-v1`**<br>（`implemented`） | BLE 广播 **PDSH Link Service**：<br>`6e400100-7f1b-4c5a-9a1e-786c696e6b00`<br>（不广播 `0x4677`） | BLE 加密绑定 + `HELLO` 扩展协商（`bit10`/`bit20`）+ 4096 B 三阶段分片 RPC + NVS 16 槽写操作幂等回执 | **零配网步骤即连** + 原生面板 + 1:1 专属设备 Bot + 掉线重连不重放动作 | 规范：[`ble-link.md`](spec/device/v1/ble-link.md) · [`tonolink-board.md`](spec/device/v1/tonolink-board.md)<br>参考：[`pdsh_link_wire`](firmware/components/pdsh_link_wire/) · [`esp32-reference`](firmware/esp32-reference/) |
+| **Wi-Fi 硬件 / 局域网服务**<br>（ESP32-C3/S3/S31、墨水屏、树莓派、Linux/Python/Go 服务） | **`open-device-v1`**<br>`lan-mcp-v1`<br>（`implemented`） | mDNS **`_pdsh-mcp._tcp.local.`**<br>SRV 指向规范主机名 `H:<port>`<br>TXT 含 **`profile=pdsh-mcp-1`** | 自签 ECDSA P-256 TLS 1.2+ **SPKI 公钥指纹固定** + `Bearer` Token；支持 **Improv BLE (`0x4677`) / 二维码 / 本机两步点按配对 (`pdsh-lan-pair-v1`)** | 发现卡片 + 自定义矢量 Logo + 1:1 专属设备 Bot + 可选扩展（应用安装/技能/OTA/音频） | 规范：[`open-device.md`](spec/device/v1/open-device.md) · [`lan-mcp.md`](spec/device/v1/lan-mcp.md)<br>参考：[`pdsh_open_device`](firmware/components/pdsh_open_device/) · [`lan-mcp-device`](examples/lan-mcp-device/) |
+| **纯蓝牙自定义工具硬件**<br>（无 Wi-Fi 的 ESP32、nRF52、电池节点、随身配件） | **`ble-link-v1`**<br>（`implemented`） | BLE 广播 **PDSH Link Service**：<br>`6e400100-7f1b-4c5a-9a1e-786c696e6b00`<br>（不广播 `0x4677`） | BLE 加密绑定 + `HELLO` 扩展协商（`bit10`/`bit20`）+ 4096 B 三阶段分片 RPC + NVS 16 槽写操作幂等回执 | **零配网步骤即连** + 1:1 专属设备 Bot + 掉线重连不重放动作 | 规范：[`ble-link.md`](spec/device/v1/ble-link.md) · [`tonolink-board.md`](spec/device/v1/tonolink-board.md)<br>参考：[`pdsh_link_wire`](firmware/components/pdsh_link_wire/) · [`esp32-reference`](firmware/esp32-reference/) |
 | **标准蓝牙传感器 / 寻物器**<br>（现成外设或极简单片机） | **标准 BLE GATT**<br>（`implemented`） | GATT Service：<br>`0x180F` 电量 · `0x181A` 温湿度<br>`0x180A` 设备信息 · `0x1802` 提醒 | 系统蓝牙连接 + App 内逐设备开启「允许读取 / 允许提醒」 | **免写任何 JSON / MCP 解析**，直接通过 `ble_devices` / `ble_read` / `ble_alert` 读写 | 说明：[`docs/ble-devices.md`](docs/ble-devices.md)<br>样例：[`ble-standard-device`](examples/ble-standard-device/) |
 | **Android 电视 / 机顶盒 / 投影仪** | **无线 TCP/IP ADB**<br>（`implemented`） | 局域网 **`TCP 5555`**；同步融合 Bonjour（`_androidtvremote2._tcp` / `_googlecast._tcp`）与子网有界探测 | 手机本机生成 RSA 密钥对握手 + 电视遥控器一次确认 | **零改固件、免装受控 App**；`android_*` 工具 + 多模态看屏操控 + 60Hz 体感飞鼠 | 说明：[`docs/android-adb.md`](docs/android-adb.md) |
 | **Mac / PC 工作区协同** | **`pclink-v1`**<br>（`P28`，冻结契约） | 电脑终端运行一行命令启动插件，手机扫码或输入配对码 | `pair.auth` 屏幕单次秘钥认证 + 端到端加密（E2E）防中继窃听与篡改 | 手机远程操控电脑 DSH 会话、Shell、工作区文件与前台审批 | 规范：[`spec/pclink/v1/README.md`](spec/pclink/v1/README.md) |
@@ -98,7 +94,7 @@ sequenceDiagram
     Note over Dev,Host: 首次信任建立（三选一）：<br/>① Improv BLE (0x4677) + 伴随加密特征读取注册包<br/>② 扫码读取 pdsh-enroll-v1 二维码<br/>③ 两步本机点按配对 POST /pair/request → /pair/poll
     Host->>Dev: POST /mcp（SPKI Pin 强校验 + Bearer Token）→ initialize / tools/list / device.meta
     Dev-->>Host: 返回设备标题、芯片、24×24 矢量 Logo、工具 Schema 与可选 device.skills
-    Host-->>Bot: 自动生成 1:1 专属设备 Bot 与原生触控面板
+    Host-->>Bot: 自动生成 1:1 专属设备 Bot 并注入工具集
     Bot->>Host: 用户自然语言指令触发工具调用（写操作弹出一次性前台审批）
     Host->>Dev: POST /mcp tools/call
     Dev-->>Bot: 返回执行结果 JSON
@@ -118,12 +114,9 @@ sequenceDiagram
    - 带 `Origin` 头一律返回 `403 Forbidden`（阻断浏览器 DNS Rebinding）；
    - 校验 `SNI == H`、`Host == H[:port]` 与常时间比较 `Authorization: Bearer <token>`（失败回 `401`）；
    - 实现 5 个标准方法：`initialize`、`notifications/initialized`、`ping`、`tools/list`（≤ 64 个工具）与 `tools/call`。
-4. **实现 `device.meta` 与工具 Schema → 自动获得图标与零代码原生面板**：
+4. **实现 `device.meta` 与工具 Schema → 自动生成 1:1 专属设备 Bot**：
    - `device.meta` 返回设备 `title`、`chip`、`fw_version`、`caps` 与可选 24×24 矢量 `logo`（[`open-device.md` §4](spec/device/v1/open-device.md)）；
-   - `tools/list` 中每个参数按闭合 JSON Schema 自动映射为原生控件（[`device-panel.md`](spec/device/v1/device-panel.md)）：
-     - `{"type": "boolean"}` → **原生开关（Toggle）**
-     - `{"type": "integer" | "number", "minimum": ..., "maximum": ...}` → **原生滑块（Slider）**
-     - `{"type": "string", "enum": [...]}` → **原生选择器（Picker）**
+   - `tools/list` 为每个工具提供闭合 JSON Schema（`"type": "object", "additionalProperties": false`），自动注入该设备的 1:1 专属 Bot 供大模型安全调用（[`device-bot.md`](spec/device/v1/device-bot.md)）。
 
 ---
 
@@ -312,7 +305,7 @@ Phone DSH 采用 **「一套跨语言权威协议契约（[`spec/`](spec/README.
 | :--- | :--- | :--- |
 | **P01 / P02** | [`spec/v1/channel.md`](spec/v1/channel.md) · [`spec/v1/wal.md`](spec/v1/wal.md) | 宿主 ↔ Worker 有序二进制帧、VFS 变更与 WAL 恢复（Swift / TS / Rust / Kotlin 共享黄金向量） |
 | **P05** | [`gateway-security.md`](spec/v1/gateway-security.md) · [`native-mcp.md`](spec/v1/native-mcp.md) | 回环出网白名单、凭据范围注入、原生与远程 MCP 路由、云端语音与账号凭据 |
-| **P07** | [`spec/device/v1/`](spec/device/v1/) | `open-device-v1`、`lan-mcp`、`ble-link`、`device-panel`、`device-bot`、`device-skills`、`metalio-elf-app`、`tonolink-board` |
+| **P07** | [`spec/device/v1/`](spec/device/v1/) | `open-device-v1`、`lan-mcp`、`ble-link`、`device-bot`、`device-skills`、`metalio-elf-app`、`tonolink-board` |
 | **P25 – P27** | [`spec/bot/v1/README.md`](spec/bot/v1/README.md) · [`spec/bot/v2/README.md`](spec/bot/v2/README.md) | Bot 事件日志与副作用账本、工具面与审批策略、记忆/唤醒/例行任务、行投影与交互卡片 |
 | **P28** | [`spec/pclink/v1/README.md`](spec/pclink/v1/README.md) | 手机 ↔ Mac/PC 中继认证、扫码配对与端到端加密通道 |
 
