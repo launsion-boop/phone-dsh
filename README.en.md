@@ -9,6 +9,11 @@
 <h1 align="center">XiaoZhi Bot</h1>
 
 <p align="center">
+  <strong>Local AI Bot &amp; Open Hardware Hub on Your Phone</strong><br>
+  <sub>Open-sourced by Xiaozhi &amp; Tono AI Team · Open hardware integration protocols · Multi-Bot workspaces</sub>
+</p>
+
+<p align="center">
   <a href="https://apps.apple.com/app/phone-dsh/id6828310755"><img src="https://img.shields.io/badge/App%20Store-iOS-000000?style=for-the-badge&amp;logo=apple&amp;logoColor=white&amp;labelColor=1F2937" alt="App Store iOS"></a>
   <a href="https://github.com/launsion-boop/phone-dsh/releases/latest"><img src="https://img.shields.io/badge/Android-APK-16A34A?style=for-the-badge&amp;logo=android&amp;logoColor=white&amp;labelColor=1F2937" alt="Android APK"></a>
   <a href="https://github.com/launsion-boop/phone-dsh/releases/latest"><img src="https://img.shields.io/badge/HarmonyOS-HAP-0A59F7?style=for-the-badge&amp;logo=harmonyos&amp;logoColor=white&amp;labelColor=1F2937" alt="HarmonyOS HAP"></a>
