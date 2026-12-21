@@ -49,7 +49,7 @@
 
 ## 开放硬件接入
 
-参考 [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) 的 MCP 硬件控制思路，任何设备实现下方公开协议之一，都可以被小智 Bot 自动发现、配对，并生成 1:1 专属设备 Bot，无需单独开发手机 App。
+任意支持的设备采用下方协议，小智 Bot 均可自动发现配对，并生成对应专属 Bot，无需单独开发手机 App，即可实现智能对话控制。
 
 ![小智 Bot 开放硬件接入流程](docs/assets/protocols-overview-zh.svg)
 

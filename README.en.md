@@ -49,7 +49,7 @@
 
 ## Open Hardware Integration
 
-Inspired by [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) MCP hardware control, any device implementing one of the public protocols below is automatically discovered, paired, and bound to its own 1:1 Device Bot with no custom mobile companion app.
+Any supported device implementing a protocol below is automatically discovered and paired by XiaoZhi Bot to create a dedicated Bot, enabling conversational AI control without building a separate mobile app.
 
 ![XiaoZhi Bot Open Hardware Integration](docs/assets/protocols-overview-en.svg)
 
