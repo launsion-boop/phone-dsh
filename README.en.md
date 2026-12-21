@@ -21,14 +21,11 @@
 </p>
 
 <p align="center">
-  <strong><a href="#open-hardware-protocols">Open Hardware Protocols</a></strong> ·
-  <a href="#open-device-v1-pairing-and-server-contract">open-device-v1</a> ·
-  <a href="#ble-link-v1-and-standard-ble-gatt">ble-link-v1</a> ·
-  <a href="#optional-hardware-extensions">Extensions</a> ·
-  <a href="#hardware-examples">Examples</a> ·
+  <strong><a href="#open-hardware-integration">Open Hardware</a></strong> ·
   <a href="#bot-capabilities">Bot Capabilities</a> ·
   <a href="#architecture-and-protocol-baseline">Architecture</a> ·
-  <a href="#build-from-source">Build</a>
+  <a href="#build-from-source">Build</a> ·
+  <a href="#repository-and-community">Repository</a>
 </p>
 
 <table>
@@ -52,94 +49,48 @@
 
 ---
 
-## Open Hardware Protocols
+## Open Hardware Integration
 
-Inspired by [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) MCP hardware control, any device implementing one of the public protocols below is discovered, verified, and bound into a dedicated 1:1 Device Bot. Normative specs, JSON Schemas, and shared golden vectors live in [`spec/`](spec/README.md).
+Inspired by [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) MCP hardware control, any device implementing one of the public protocols below is automatically discovered, paired, and bound to its own 1:1 Device Bot with no custom mobile companion app.
 
-![XiaoZhi Bot Open Hardware Protocols](docs/assets/protocols-overview-en.svg)
+![XiaoZhi Bot Open Hardware Integration](docs/assets/protocols-overview-en.svg)
 
-### Hardware Protocol Matrix
+### Choose a Protocol
 
-Discovery surfaces only devices matching a supported signature and filters out unrelated BLE and LAN traffic:
+| Your Hardware | Protocol | Connection & Capabilities | Spec & Reference |
+| :--- | :--- | :--- | :--- |
+| Wi-Fi / LAN hardware: ESP32, E-Ink boards, Raspberry Pi, Linux services | **`open-device-v1`** | mDNS discovery, BLE setup / QR / on-device tap pairing, self-signed HTTPS MCP tool calls | [Spec](spec/device/v1/open-device.md) · [ESP32 Component](firmware/components/pdsh_open_device/) · [Python Example](examples/lan-mcp-device/) |
+| Pure BLE custom hardware: no-Wi-Fi ESP32, nRF52, wearables | **`ble-link-v1`** | Direct BLE without Wi-Fi setup, large-payload tool RPC and disconnect-safe idempotency | [Spec](spec/device/v1/ble-link.md) · [C Codec](firmware/components/pdsh_link_wire/) · [ESP32 Firmware](firmware/esp32-reference/) |
+| Standard BLE sensors & tags | **Standard BLE GATT** | Zero JSON code; direct battery, temperature/humidity, device info, and alert access | [Guide](docs/ble-devices.md) · [Sample](examples/ble-standard-device/) |
+| Android TV, set-top boxes & projectors | **Wireless ADB** | Enable network ADB on LAN and confirm once on TV for vision, remote keys, and air mouse | [Guide](docs/android-adb.md) |
 
-| Target Hardware | Protocol & Status | Discovery Signature / Entry | Security & Trust Model | Spec & Reference |
-| :--- | :--- | :--- | :--- | :--- |
-| Wi-Fi hardware & LAN services: ESP32-C3/S3/S31, E-Ink boards, Raspberry Pi, Linux services | **`open-device-v1`**<br>`lan-mcp-v1`<br>`implemented` | mDNS **`_pdsh-mcp._tcp.local.`**<br>SRV → canonical `H:<port>`<br>TXT: **`profile=pdsh-mcp-1`** | Self-signed ECDSA P-256 TLS 1.2+ **fail-closed SPKI pinning** + `Bearer` token; Improv BLE `0x4677`, QR, or `pdsh-lan-pair-v1` tap-to-pair | [`open-device.md`](spec/device/v1/open-device.md) · [`lan-mcp.md`](spec/device/v1/lan-mcp.md)<br>[`pdsh_open_device`](firmware/components/pdsh_open_device/) · [`lan-mcp-device`](examples/lan-mcp-device/) |
-| Pure BLE custom-tool hardware: no-Wi-Fi ESP32, nRF52, battery nodes, wearables | **`ble-link-v1`**<br>`implemented` | BLE **PDSH Link Service**:<br>`6e400100-7f1b-4c5a-9a1e-786c696e6b00`<br>without `0x4677` | Bonded encrypted BLE + `HELLO` caps negotiation + 4096 B 3-phase RPC + 16-slot NVS idempotent receipts | [`ble-link.md`](spec/device/v1/ble-link.md) · [`tonolink-board.md`](spec/device/v1/tonolink-board.md)<br>[`pdsh_link_wire`](firmware/components/pdsh_link_wire/) · [`esp32-reference`](firmware/esp32-reference/) |
-| Standard BLE sensors & tags | **Standard BLE GATT**<br>`implemented` | GATT Services: `0x180F` Battery, `0x181A` Env, `0x180A` Device Info, `0x1802` Alert | System BLE + per-device Read and Alert switches inside the app | [`docs/ble-devices.md`](docs/ble-devices.md)<br>[`ble-standard-device`](examples/ble-standard-device/) |
-| Android TV, set-top boxes & projectors | **Wireless TCP/IP ADB**<br>`implemented` | LAN **`TCP 5555`** combined with Bonjour `_androidtvremote2._tcp` / `_googlecast._tcp` and bounded subnet probe | On-phone RSA keypair handshake + one-time TV remote confirmation | [`docs/android-adb.md`](docs/android-adb.md) |
+### How `open-device-v1` Works
 
----
+1. **Persistent Identity**: generate a fixed device ID, self-signed leaf certificate, and `Bearer` token once on first boot, keeping them across Wi-Fi router changes.
+2. **Initial Pairing**: hand the certificate fingerprint and token to the phone via BLE Improv setup, a QR code, or tapping **Allow** on the device screen.
+3. **Standard MCP Endpoint**: advertise `_pdsh-mcp._tcp` over mDNS and serve MCP plus `device.meta` at `POST /mcp` to return the display title, vector icon, and tool list. The phone pins the certificate and creates an isolated 1:1 Device Bot.
+4. **Optional Extensions**: mount on the same HTTPS endpoint with no extra ports:
+   - [`metalio-elf-app-v1`](spec/device/v1/metalio-elf-app.md): compile RISC-V `.elf` apps offline on the phone and install wirelessly after approval
+   - [`device.skills`](spec/device/v1/device-skills.md): deliver versioned hardware authoring guides to the bound Device Bot
+   - [`open-device-ota-v1`](spec/device/v1/open-device-ota.md) draft: dual-slot wireless firmware updates
+   - [`open-device-audio-v1`](spec/device/v1/open-device-audio.md) draft: stream external hardware mics into meeting recording and live captions
 
-### `open-device-v1` Pairing and Server Contract
+The LAN Wi-Fi OTA relay spec for upstream Xiaozhi firmware boards is in [`xiaozhi-firmware.md`](spec/device/v1/xiaozhi-firmware.md). Full wire formats, error codes, and shared test vectors live in [`spec/device/v1/`](spec/device/v1/).
 
-1. **Persistent Identity & Self-Signed Leaf Certificate**:
-   - Store a fixed lowercase UUID v4 `device_id`, canonical hostname `H` such as `pdsh-a1b2c3.local`, a 32–128 byte printable ASCII `token`, and an **ECDSA P-256 X.509 v3 self-signed leaf certificate** with `SAN dNSName == H`, `BasicConstraints = CA:FALSE`, and validity `2025-01-01` through `2049-12-31` for RTC-less MCUs.
-   - Keep the certificate and `token` across Wi-Fi router changes so paired phones reconnect directly; regenerate only on factory reset.
-2. **Three Initial Trust Flows**: all three deliver a closed JSON enrollment bundle `pdsh-enroll-v1` within 512 bytes:
-   ```json
-   {"v":1,"url":"https://pdsh-a1b2c3.local:8443/mcp","pins":["sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="],"token":"<32-to-128-printable-ascii>"}
-   ```
-   - **BLE + Wi-Fi**: advertise Improv Wi-Fi `0x4677`, confirm with a physical button press, then serve the bundle once over encrypted companion characteristic `5DBD7001-9E78-42D4-854F-DE5EBBFFA363` with a 60-second expiry.
-   - **Wi-Fi with Display or Label**: encode the JSON bundle as a QR code for phone scanning.
-   - **On-Device Tap `pdsh-lan-pair-v1`**: phone calls `POST /pair/request` over TLS with an ephemeral 128-bit `pairSecret`; user taps **Allow** on the device screen; phone polls `POST /pair/poll` once and verifies the live TLS leaf SPKI matches `candidatePin`.
-3. **`POST /mcp` JSON-RPC 2.0 Gates**:
-   - Reject any request containing an `Origin` header with `403 Forbidden` to block browser DNS Rebinding.
-   - Enforce TLS 1.2+, `SNI == H`, `Host == H[:port]`, and constant-time `Authorization: Bearer <token>`, returning `401` on failure.
-   - Implement `initialize`, `notifications/initialized`, `ping`, `tools/list` up to 64 tools, and `tools/call`.
-4. **`device.meta` & 1:1 Device Bot**:
-   - `device.meta` returns `title`, `chip`, `fw_version`, `caps`, and an optional 24×24 vector `logo`; see [`open-device.md` §4](spec/device/v1/open-device.md).
-   - Closed JSON Schemas from `tools/list` are mounted into the bound 1:1 Device Bot; see [`device-bot.md`](spec/device/v1/device-bot.md).
+### Try It Quickly
 
----
+Run the Python mock open device with no hardware required:
 
-### `ble-link-v1` and Standard BLE GATT
+```bash
+python3 examples/lan-mcp-device/test_discovery.py
+python3 examples/lan-mcp-device/test_server.py
+```
 
-Standard BLE GATT peripherals need no JSON or MCP code and connect directly via `ble_devices`, `ble_read`, and `ble_alert`:
+See [`examples/metalio-open-device/`](examples/metalio-open-device/) for on-device tap pairing and `device.skills`, or flash the pure BLE ESP32 reference firmware:
 
-| Capability | Service UUID | Characteristic UUID | Encoding |
-| :--- | :---: | :---: | :--- |
-| Battery Level | `0x180F` | `0x2A19` | `uint8` from `0..100%` |
-| Temperature & Humidity | `0x181A` | `0x2A6E` / `0x2A6F` | Little-endian `sint16` in `0.01 °C` / `uint16` in `0.01%` |
-| Manufacturer & Model | `0x180A` | `0x2A29` / `0x2A24` | UTF-8 strings |
-| Immediate Alert | `0x1802` | `0x2A06` | Single byte: `0` off, `1` mild, `2` high |
-
-Custom BLE tool peripherals implement `ble-link-v1` with the reusable C codec in [`firmware/components/pdsh_link_wire`](firmware/components/pdsh_link_wire/):
-
-- **GATT Service**: Primary Service `6e400100-7f1b-4c5a-9a1e-786c696e6b00` with `ctl_rx` `...0101`, `ctl_tx` `...0102`, and reserved `audio_up` `...0103`.
-- **Framing & Negotiation**: `op:u8 | req_id:u16 LE | len:u16 LE | payload ≤ 505 B | crc16_ccitt_false:u16 LE`, fragmented to `ATT_MTU`; `HELLO` `bit10` and `HELLO_ACK` `bit20` plus `"PDSH"` trailer negotiate up to 4096 B JSON RPCs.
-- **Disconnect-Safe Idempotency**: writes run `0x54 UPLOAD` → `0x55 COMMIT` carrying `request_id` and 64-bit `idem_key` → `0x56 RESULT`; receipts persist in 16 NVS slots before actuator writes so reconnects never replay side effects.
-
----
-
-### Optional Hardware Extensions
-
-All extensions reuse the same SPKI-pinned HTTPS server and Bearer authentication on `open-device-v1` without plaintext ports:
-
-| Extension | Status | Declaration & Route | Purpose | Spec |
-| :--- | :---: | :--- | :--- | :--- |
-| **`metalio-elf-app-v1`** | `implemented` | `caps: ["metalio_elf_app"]`<br>`POST /metalio/apps/upload` + `metalio.*` | Compile RISC-V `.elf` apps offline on phone via WASI LLVM and install wirelessly to SD card after approval | [`metalio-elf-app.md`](spec/device/v1/metalio-elf-app.md) |
-| **`pdsh-device-skill/1`** | `implemented` | `device.skills` in `tools/list` | Deliver versioned hardware authoring skills to the bound Device Bot without elevating approval boundaries | [`device-skills.md`](spec/device/v1/device-skills.md) |
-| **`open-device-ota-v1`** | `draft` | `caps: ["ota"]`<br>`POST /ota/upload` | Stream `X-PDSH-Chip` and `X-PDSH-SHA256` verified firmware into the inactive OTA slot with automatic rollback | [`open-device-ota.md`](spec/device/v1/open-device-ota.md) |
-| **`open-device-audio-v1`** | `draft` | `caps: ["audio_in"]`<br>`GET /audio/stream` or Omi BLE `19B10000-...` | Pipe RFC 7845 Ogg Opus / L16 or BLE audio streams from external mics into on-phone meeting recording and live captions | [`open-device-audio.md`](spec/device/v1/open-device-audio.md) |
-
-The iOS DEBUG LAN Wi-Fi OTA relay spec for upstream Xiaozhi firmware boards is documented in [`xiaozhi-firmware.md`](spec/device/v1/xiaozhi-firmware.md).
-
----
-
-### Hardware Examples
-
-- **ESP32 Wi-Fi component**: [`firmware/components/pdsh_open_device`](firmware/components/pdsh_open_device/) handles NVS identity, mDNS, TLS `/mcp`, and `device.meta` on ESP-IDF v5.5 / v6.x for ESP32-C3 / S3 / S31.
-- **Pure BLE ESP32 reference**:
-  ```bash
-  cd firmware/esp32-reference && idf.py set-target esp32s3 && idf.py build flash monitor
-  ```
-- **Python mock open devices**:
-  ```bash
-  python3 examples/lan-mcp-device/test_discovery.py
-  python3 examples/lan-mcp-device/test_server.py
-  ```
-  See [`examples/metalio-open-device/`](examples/metalio-open-device/) for the `pdsh-lan-pair-v1` and `device.skills` mock server.
+```bash
+cd firmware/esp32-reference && idf.py set-target esp32s3 && idf.py build flash monitor
+```
 
 ---
 
@@ -178,10 +129,8 @@ XiaoZhi Bot maintains one cross-language contract tree under [`spec/`](spec/READ
 
 ![XiaoZhi Bot architecture](docs/assets/architecture-en.svg)
 
-![Hardware and 1:1 device session plane](docs/assets/device-plane-en.svg)
-
-- **Credential Isolation**: the Web Worker cannot open raw external sockets and never receives real keys. API keys, mail secrets, OAuth tokens, and hardware `Bearer` tokens remain in Keychain or Keystore and are injected by the `127.0.0.1` loopback gateway only on exact `scheme + host + port + path` matches.
-- **In-Memory VFS + WAL Recovery**: file mutations run in memory and stream with monotonic `mseq` over an ordered binary channel to the host WAL with atomic durability so OS kills or power loss recover cleanly.
+- **Credential Isolation**: the Web Worker cannot open raw external sockets and never receives real keys. API keys, mail secrets, OAuth tokens, and hardware `Bearer` tokens remain in Keychain or Keystore and are injected by the `127.0.0.1` loopback gateway only on exact target matches.
+- **In-Memory VFS + WAL Recovery**: file mutations run in memory and stream over an ordered binary channel to the host WAL with atomic durability so OS kills or power loss recover cleanly.
 - **Rust Read-Only Accelerator `xz-shell`**: [`shell/`](shell/README.md) provides path-sandboxed `rg`, `jaq`/`jq`, and `tree-sitter` over C ABI on Apple and JNI on Android with bounded output and cancellation.
 - **Protocol Registry**: [`spec/README.md`](spec/README.md) tracks `P01` Channel, `P02` WAL, `P05` Gateway & Native MCP, `P07` Open Hardware & Device Protocols, `P25–P27` Bot EventLog / Tools / Rows, and `P28` PCLink.
 
@@ -218,7 +167,7 @@ bash scripts/ci/check.sh --only phone-spec,phone-plugins,phone-sdk,phone-no-dsh-
 
 ---
 
-## Repository Map, Security & Community
+## Repository and Community
 
 | Zone | Path | Contents |
 | :--- | :--- | :--- |

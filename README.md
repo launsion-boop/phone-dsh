@@ -21,14 +21,11 @@
 </p>
 
 <p align="center">
-  <strong><a href="#开放硬件接入协议">开放硬件接入协议</a></strong> ·
-  <a href="#open-device-v1-配对与服务端契约">open-device-v1</a> ·
-  <a href="#ble-link-v1-与标准-ble-gatt">ble-link-v1</a> ·
-  <a href="#硬件扩展协议">扩展协议</a> ·
-  <a href="#硬件接入示例">接入示例</a> ·
+  <strong><a href="#开放硬件接入">开放硬件接入</a></strong> ·
   <a href="#bot-能力">Bot 能力</a> ·
   <a href="#多端架构与协议规范">架构与规范</a> ·
-  <a href="#从源码构建">源码构建</a>
+  <a href="#从源码构建">源码构建</a> ·
+  <a href="#仓库与社区">仓库与社区</a>
 </p>
 
 <table>
@@ -52,104 +49,53 @@
 
 ---
 
-## 开放硬件接入协议
+## 开放硬件接入
 
-参考 [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) 的 MCP 硬件控制思路，任何硬件只要实现下方任一公开协议，即可被小智 Bot 发现、校验凭据并绑定为 1:1 专属设备 Bot。完整协议文本、JSON Schema 与共享测试向量见 [`spec/`](spec/README.md)。
+参考 [`xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32) 的 MCP 硬件控制思路，任何设备实现下方公开协议之一，都可以被小智 Bot 自动发现、配对，并生成 1:1 专属设备 Bot，无需单独开发手机 App。
 
-![小智 Bot 开放硬件接入协议](docs/assets/protocols-overview-zh.svg)
+![小智 Bot 开放硬件接入流程](docs/assets/protocols-overview-zh.svg)
 
-### 硬件协议一览
+### 按硬件选择协议
 
-发现引擎只展示匹配以下受支持签名的设备，自动忽略周边无关蓝牙广播与网段主机：
+| 你的硬件 | 协议 | 连接与能力 | 规范与参考代码 |
+| :--- | :--- | :--- | :--- |
+| Wi-Fi / 局域网设备：ESP32、墨水屏、树莓派、Linux 服务 | **`open-device-v1`** | 局域网 mDNS 自动发现，支持蓝牙配网、扫码或设备屏幕点按配对；自签 HTTPS 通道直接调用 MCP 工具 | [协议规范](spec/device/v1/open-device.md) · [ESP32 组件](firmware/components/pdsh_open_device/) · [Python 示例](examples/lan-mcp-device/) |
+| 纯蓝牙自定义硬件：无 Wi-Fi 的 ESP32、nRF52、随身配件 | **`ble-link-v1`** | 蓝牙直连免配 Wi-Fi，支持大载荷工具调用与断线防重放 | [协议规范](spec/device/v1/ble-link.md) · [纯 C 编解码核](firmware/components/pdsh_link_wire/) · [ESP32 固件](firmware/esp32-reference/) |
+| 标准蓝牙传感器与寻物器 | **标准 BLE GATT** | 零 JSON 代码，直接读取电量、温湿度、设备信息与触发提醒 | [接入说明](docs/ble-devices.md) · [样例](examples/ble-standard-device/) |
+| Android 电视、机顶盒与投影仪 | **无线 ADB** | 同局域网开启网络 ADB，遥控器确认一次即可截屏识图、按键与飞鼠操控 | [接入说明](docs/android-adb.md) |
 
-| 适用硬件 | 协议标识与状态 | 发现签名与入口 | 安全与信任边界 | 规范与参考代码 |
-| :--- | :--- | :--- | :--- | :--- |
-| Wi-Fi 硬件与局域网服务：ESP32-C3/S3/S31、墨水屏、树莓派、Linux 服务 | **`open-device-v1`**<br>`lan-mcp-v1`<br>`implemented` | mDNS **`_pdsh-mcp._tcp.local.`**<br>SRV 指向规范主机名 `H:<port>`<br>TXT 含 **`profile=pdsh-mcp-1`** | 自签 ECDSA P-256 TLS 1.2+ **SPKI 公钥指纹固定** + `Bearer` Token；支持 Improv BLE `0x4677`、二维码或 `pdsh-lan-pair-v1` 本机点按配对 | [`open-device.md`](spec/device/v1/open-device.md) · [`lan-mcp.md`](spec/device/v1/lan-mcp.md)<br>[`pdsh_open_device`](firmware/components/pdsh_open_device/) · [`lan-mcp-device`](examples/lan-mcp-device/) |
-| 纯蓝牙自定义工具硬件：无 Wi-Fi 的 ESP32、nRF52、电池节点、随身外设 | **`ble-link-v1`**<br>`implemented` | BLE 广播 **PDSH Link Service**：<br>`6e400100-7f1b-4c5a-9a1e-786c696e6b00`<br>不广播 `0x4677` | BLE 加密绑定 + `HELLO` 扩展协商 + 4096 B 三阶段分片 RPC + NVS 16 槽写操作幂等回执 | [`ble-link.md`](spec/device/v1/ble-link.md) · [`tonolink-board.md`](spec/device/v1/tonolink-board.md)<br>[`pdsh_link_wire`](firmware/components/pdsh_link_wire/) · [`esp32-reference`](firmware/esp32-reference/) |
-| 标准蓝牙传感器与寻物器 | **标准 BLE GATT**<br>`implemented` | GATT Service：`0x180F` 电量、`0x181A` 温湿度、`0x180A` 设备信息、`0x1802` 提醒 | 系统蓝牙连接 + App 内按设备开关「允许读取 / 允许提醒」 | [`docs/ble-devices.md`](docs/ble-devices.md)<br>[`ble-standard-device`](examples/ble-standard-device/) |
-| Android 电视、机顶盒与投影仪 | **无线 TCP/IP ADB**<br>`implemented` | 局域网 **`TCP 5555`**，结合 Bonjour `_androidtvremote2._tcp` / `_googlecast._tcp` 与有界子网探测 | 手机本机生成 RSA 密钥对握手 + 电视遥控器一次确认 | [`docs/android-adb.md`](docs/android-adb.md) |
+### 主协议 `open-device-v1` 怎么工作
 
----
+1. **持久化身份**：设备首次启动生成固定身份、自签叶证书与 `Bearer` Token，切换路由器 Wi-Fi 时保留配对不重绑。
+2. **首次配对**：通过蓝牙 Improv 配网、二维码扫码，或设备屏幕点按「允许」三种方式任选其一，把证书指纹与 Token 交给手机。
+3. **标准 MCP 服务**：设备在局域网广播 `_pdsh-mcp._tcp`，在 `POST /mcp` 实现标准 MCP 接口与 `device.meta`，返回名称、矢量图标和工具清单；手机校验指纹固定与 Token 后自动生成 1:1 专属设备 Bot。
+4. **按需开启扩展**：复用同一条 HTTPS 通道，不另开端口：
+   - [`metalio-elf-app-v1`](spec/device/v1/metalio-elf-app.md)：手机离线编译 RISC-V `.elf` 应用并经确认无线装机
+   - [`device.skills`](spec/device/v1/device-skills.md)：硬件向专属 Bot 下发版本化编写指南与设备规范
+   - [`open-device-ota-v1`](spec/device/v1/open-device-ota.md) 草案：双槽无线固件升级
+   - [`open-device-audio-v1`](spec/device/v1/open-device-audio.md) 草案：硬件麦克风接入手机会议录音与实时转写
 
-### `open-device-v1` 配对与服务端契约
+小智开源固件板子的局域网 Wi-Fi OTA 中继规范见 [`xiaozhi-firmware.md`](spec/device/v1/xiaozhi-firmware.md)。完整字段、错误码与共享测试向量均在 [`spec/device/v1/`](spec/device/v1/)。
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Dev as 局域网硬件 / 服务
-    participant Host as 小智 Bot 原生宿主
-    participant Bot as 1:1 专属设备 Bot
+### 快速跑通示例
 
-    Dev->>Host: mDNS 广播 _pdsh-mcp._tcp.local. · TXT profile=pdsh-mcp-1
-    Note over Dev,Host: 首次信任交付三选一：<br/>1. Improv BLE 0x4677 + 加密特征读取注册包<br/>2. 扫码读取 pdsh-enroll-v1 二维码<br/>3. 本机点按配对 POST /pair/request -> /pair/poll
-    Host->>Dev: POST /mcp · SPKI Pin 校验 + Bearer Token -> initialize / tools/list / device.meta
-    Dev-->>Host: 返回设备标题、芯片、24x24 矢量 Logo、工具 Schema 与可选 device.skills
-    Host-->>Bot: 创建 1:1 专属设备 Bot 并注入设备工具集
-    Bot->>Host: 对话触发工具调用 · 写操作需前台一次确认
-    Host->>Dev: POST /mcp tools/call
-    Dev-->>Bot: 返回执行结果 JSON
+**无硬件先用 Python 模拟**：
+
+```bash
+python3 examples/lan-mcp-device/test_discovery.py
+python3 examples/lan-mcp-device/test_server.py
 ```
 
-1. **持久化身份与自签叶证书**：
-   - 首次启动在非易失存储生成固定小写 UUID v4 `device_id`、规范主机名 `H` 如 `pdsh-a1b2c3.local`、32–128 字节随机可见 ASCII `token`，以及 **ECDSA P-256 X.509 v3 自签叶证书**，要求 `SAN dNSName == H`、`BasicConstraints = CA:FALSE`、有效期覆盖 `2025-01-01` 至 `2049-12-31` 以适配无 RTC 芯片。
-   - 切换 Wi-Fi 路由器时保留证书与 `token`，已绑手机可在新局域网直接重连；仅恢复出厂时重新生成。
-2. **三种首次信任交付方式**：三者统一输出不超过 512 字节的封闭 JSON 注册包 `pdsh-enroll-v1`：
-   ```json
-   {"v":1,"url":"https://pdsh-a1b2c3.local:8443/mcp","pins":["sha256/47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="],"token":"<32-to-128-printable-ascii>"}
-   ```
-   - **BLE + Wi-Fi 设备**：广播 Improv Wi-Fi `0x4677`，短按实体键完成配网后，由手机加密读取伴随特征 `5DBD7001-9E78-42D4-854F-DE5EBBFFA363`，读取一次或满 60 秒即清零锁定。
-   - **纯 Wi-Fi 带屏或机身贴码设备**：将上述 JSON 编码为二维码供手机扫码。
-   - **带屏按键免扫码配对 `pdsh-lan-pair-v1`**：手机向同一 HTTPS 端口发送 `POST /pair/request` 并携带 128-bit 临时随机数 `pairSecret`，设备屏幕弹出客户端名称与来源 IP 的确认提示，用户点按「允许」后手机轮询 `POST /pair/poll` 一次性获取注册包，并校验当前 TLS 叶证书 `candidatePin` 一致。
-3. **`POST /mcp` JSON-RPC 2.0 服务端与安全门禁**：
-   - 携带 `Origin` 请求头一律返回 `403 Forbidden`，防止浏览器 DNS Rebinding。
-   - 校验 TLS 1.2+、`SNI == H`、`Host == H[:port]` 与常时间比对 `Authorization: Bearer <token>`，鉴权失败返回 `401`。
-   - 实现 5 个标准方法：`initialize`、`notifications/initialized`、`ping`、`tools/list` 最多 64 个工具、`tools/call`。
-4. **`device.meta` 与 1:1 专属设备 Bot**：
-   - `device.meta` 返回设备 `title`、`chip`、`fw_version`、`caps` 及可选 24×24 矢量 `logo`，详见 [`open-device.md` §4](spec/device/v1/open-device.md)。
-   - `tools/list` 每个工具声明闭合 JSON Schema，绑定后自动注入对应 1:1 设备 Bot，详见 [`device-bot.md`](spec/device/v1/device-bot.md)。
+带屏幕点按配对与 `device.skills` 的模拟服务见 [`examples/metalio-open-device/`](examples/metalio-open-device/)；纯蓝牙参考固件位于 [`firmware/esp32-reference`](firmware/esp32-reference/)：
 
----
+```bash
+cd firmware/esp32-reference && idf.py set-target esp32s3 && idf.py build flash monitor
+```
 
-### `ble-link-v1` 与标准 BLE GATT
+<details>
+<summary><b>查看 ESP32 Wi-Fi 最小接入代码</b></summary>
 
-标准 BLE GATT 面向无需 JSON 或 MCP 解析的简单传感器与外设，固件暴露下表 SIG 特征后，手机直接通过 `ble_devices`、`ble_read` 与 `ble_alert` 访问：
-
-| 能力 | Service UUID | Characteristic UUID | 数据编码 |
-| :--- | :---: | :---: | :--- |
-| 电池电量 | `0x180F` | `0x2A19` | `uint8`，范围 `0..100%` |
-| 环境温湿度 | `0x181A` | `0x2A6E` / `0x2A6F` | 小端 `sint16` 单位 `0.01 °C` / `uint16` 单位 `0.01%` |
-| 厂商与型号 | `0x180A` | `0x2A29` / `0x2A24` | UTF-8 字符串 |
-| 即时提醒 | `0x1802` | `0x2A06` | 单字节写入：`0` 停、`1` 轻度、`2` 强提醒 |
-
-纯蓝牙自定义工具硬件实现 `ble-link-v1`，可复用 [`firmware/components/pdsh_link_wire`](firmware/components/pdsh_link_wire/) 纯 C 编解码核：
-
-- **GATT 服务**：Primary Service `6e400100-7f1b-4c5a-9a1e-786c696e6b00`，包含 `ctl_rx` `...0101`、`ctl_tx` `...0102` 及保留特征 `audio_up` `...0103`。
-- **分片与能力协商**：帧格式为 `op:u8 | req_id:u16 LE | len:u16 LE | payload ≤ 505 B | crc16_ccitt_false:u16 LE`，按 `ATT_MTU` 自动分片；`HELLO` `bit10` 与 `HELLO_ACK` `bit20` 加 `"PDSH"` 尾标签协商最大 4096 B JSON RPC。
-- **断线防重放**：写操作走 `0x54 UPLOAD` → `0x55 COMMIT` 携带 `request_id` 与 64 位 `idem_key` → `0x56 RESULT`；固件操作外设前写入 NVS 回执槽，重连后只查回执不重复执行。
-
----
-
-### 硬件扩展协议
-
-扩展能力全部复用 `open-device-v1` 的同一个 SPKI-pinned HTTPS 服务与 Bearer 鉴权，不新增明文端口：
-
-| 扩展协议 | 状态 | 能力声明与路由 | 用途 | 规范 |
-| :--- | :---: | :--- | :--- | :--- |
-| **`metalio-elf-app-v1`** | `implemented` | `caps: ["metalio_elf_app"]`<br>`POST /metalio/apps/upload` + `metalio.*` | Bot 编写 C 源码，手机离线 WASI LLVM 编译 RISC-V `.elf`，经审批确认无线写入设备 SD 卡 | [`metalio-elf-app.md`](spec/device/v1/metalio-elf-app.md) |
-| **`pdsh-device-skill/1`** | `implemented` | `tools/list` 暴露 `device.skills` | 设备向专属 Bot 下发版本化编写指南与硬件规范，同 ID 高版本覆盖且不越权放宽审批边界 | [`device-skills.md`](spec/device/v1/device-skills.md) |
-| **`open-device-ota-v1`** | `draft` | `caps: ["ota"]`<br>`POST /ota/upload` | 携带 `X-PDSH-Chip` 与 `X-PDSH-SHA256` 流式写入非活动分区，配合双槽自动回滚 | [`open-device-ota.md`](spec/device/v1/open-device-ota.md) |
-| **`open-device-audio-v1`** | `draft` | `caps: ["audio_in"]`<br>`GET /audio/stream` 或 Omi BLE `19B10000-...` | 以 RFC 7845 Ogg Opus / L16 或 BLE 音频流将硬件麦克风接入手机会议录音与实时转写 | [`open-device-audio.md`](spec/device/v1/open-device-audio.md) |
-
-针对小智开源固件板子的局域网 Wi-Fi OTA 中继协议处于 iOS DEBUG 阶段，规范见 [`xiaozhi-firmware.md`](spec/device/v1/xiaozhi-firmware.md)。
-
----
-
-### 硬件接入示例
-
-<details open>
-<summary><b>ESP32 Wi-Fi 最小工具服务端与纯蓝牙参考固件</b></summary>
-
-引入 [`firmware/components/pdsh_open_device`](firmware/components/pdsh_open_device/) 组件，支持 ESP-IDF v5.5 / v6.x 与 ESP32-C3 / S3 / S31，自动完成 NVS 证书生成、mDNS 广播、TLS `/mcp` 鉴权与 `device.meta` 应答：
+引入 [`firmware/components/pdsh_open_device`](firmware/components/pdsh_open_device/) 组件，支持 ESP-IDF v5.5 / v6.x 与 ESP32-C3 / S3 / S31，自动处理证书、mDNS、HTTPS `/mcp` 与 `device.meta`：
 
 ```c
 #include "pdsh_open_device.h"
@@ -167,14 +113,11 @@ static esp_err_t handle_lamp_set(const cJSON *args, void *user_ctx, cJSON **out_
     bool on = cJSON_IsTrue(on_item);
     int brightness = cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(args, "brightness"))
         ? cJSON_GetObjectItemCaseSensitive(args, "brightness")->valueint : 80;
-    const cJSON *mode_item = cJSON_GetObjectItemCaseSensitive(args, "mode");
-    const char *mode = cJSON_IsString(mode_item) ? mode_item->valuestring : "neutral";
 
     // 在此调用 ledc_set_duty / gpio_set_level 等外设驱动
     cJSON *res = cJSON_CreateObject();
     cJSON_AddBoolToObject(res, "on", on);
     cJSON_AddNumberToObject(res, "brightness", on ? brightness : 0);
-    cJSON_AddStringToObject(res, "mode", mode);
     *out_result = res;
     return ESP_OK;
 }
@@ -190,12 +133,11 @@ void start_esp32_lamp_server(void) {
 
     static const pdsh_open_device_tool_t lamp_tool = {
         .name = "lamp.set",
-        .description = "控制台灯开关、亮度 1-100 与色温 warm/neutral/cool",
+        .description = "控制台灯开关与亮度 1-100",
         .input_schema_json =
             "{\"type\":\"object\",\"properties\":{"
-            "\"on\":{\"type\":\"boolean\",\"title\":\"电源开关\"},"
-            "\"brightness\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100,\"title\":\"亮度\"},"
-            "\"mode\":{\"type\":\"string\",\"enum\":[\"warm\",\"neutral\",\"cool\"],\"title\":\"色温\"}"
+            "\"on\":{\"type\":\"boolean\",\"title\":\"开关\"},"
+            "\"brightness\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100,\"title\":\"亮度\"}"
             "},\"required\":[\"on\"],\"additionalProperties\":false}",
         .handler = handle_lamp_set,
     };
@@ -203,40 +145,6 @@ void start_esp32_lamp_server(void) {
     ESP_ERROR_CHECK(pdsh_open_device_start(dev));
 }
 ```
-
-纯蓝牙参考固件位于 [`firmware/esp32-reference`](firmware/esp32-reference/)：
-
-```bash
-cd firmware/esp32-reference && idf.py set-target esp32s3 && idf.py build flash monitor
-```
-
-</details>
-
-<details>
-<summary><b>Python 局域网模拟硬件</b></summary>
-
-无实体硬件时，可用仓库自带的 Python 模拟服务验证 `_pdsh-mcp._tcp` 发现、TLS SPKI Pin、Bearer 鉴权与工具调用：
-
-```bash
-python3 examples/lan-mcp-device/test_discovery.py
-python3 examples/lan-mcp-device/test_server.py
-```
-
-Metalio `open-device-v1`、`pdsh-lan-pair-v1` 与 `device.skills` 模拟器见 [`examples/metalio-open-device/`](examples/metalio-open-device/)。
-
-</details>
-
-<details>
-<summary><b>Android 电视无线 ADB 工具集</b></summary>
-
-电视开启网络 ADB 调试 `TCP 5555` 后，手机通过原生 Socket 完成 RSA 握手、遥控器一次确认即生成专属电视 Bot：
-
-| 场景 | 调用工具 | 行为 |
-| :--- | :--- | :--- |
-| 查看当前画面 | `android_screenshot` | 抓取电视 PNG 截屏供多模态模型识别画面或弹窗 |
-| 打开应用与遥控按键 | `android_launch_app` / `android_key` | 拉起应用或下发 `HOME`、`BACK`、`MEDIA_PLAY_PAUSE`、`VOLUME_*` |
-| 弹窗关闭与文本搜索 | `android_ui_dump` → `android_tap` → `android_input_text` | 解析无障碍控件树精准点击并输入文字 |
-| 非标页面指针操控 | 顶栏 60Hz 体感飞鼠与触控板 | 手机陀螺仪控光标加方向键映射 |
 
 </details>
 
@@ -263,7 +171,7 @@ Metalio `open-device-v1`、`pdsh-lan-pair-v1` 与 `device.skills` 模拟器见 [
 
 - **多角色 Bot 与独立工作区**：内置主助手「小智 Bot」与硬件中枢「我的设备」，支持新建自定义 Bot。每个 Bot 独立持有文件目录、对话记录、长期记忆与定时例行任务，支持 Bot 间异步派发任务。
 - **对话式硬件发现与 1:1 设备 Bot**：在对话中要求扫描附近设备即可并行触发 BLE、局域网开放硬件与 Android 电视发现；每台绑定硬件对应一个独立设备 Bot，多台同类设备互不串台。
-- **离线编译装机与设备技能**：内置离线 WebAssembly LLVM RISC-V 工具链，结合 `device.skills` 版本化指南，在手机端直接生成并编译硬件 `.elf` 应用，经确认后无线安装。
+- **离线编译装机与设备技能**：内置离线 WebAssembly LLVM RISC-V 工具链，结合 `device.skills` 指南，在手机端直接生成并编译硬件 `.elf` 应用，经确认后无线安装。
 - **流式语音对话与会议转写**：支持语音唤醒对话，以及手机麦克风、蓝牙麦克风与外部硬件音频源的会议录音、实时悬浮字幕与纪要整理。
 - **办公连接器与远程服务**：按 `P05` 协议内置 IMAPS/SMTPS 邮箱、GitHub、腾讯文档、OAuth 2.1 / Bearer 自定义远程 MCP 及原生 SSH/SCP，详见 [`native-mcp.md`](spec/v1/native-mcp.md) 与 [`docs/native-ssh.md`](docs/native-ssh.md)。
 - **电脑远程配对 `pclink-v1`**：通过独立 `P28` 协议在 Mac / PC 终端启动配对并由手机扫码连接，以端到端加密远程操作电脑会话、Shell 与工作区文件，详见 [`spec/pclink/v1/README.md`](spec/pclink/v1/README.md)。
@@ -277,10 +185,8 @@ Metalio `open-device-v1`、`pdsh-lan-pair-v1` 与 `device.skills` 模拟器见 [
 
 ![小智 Bot 系统架构](docs/assets/architecture-zh.svg)
 
-![硬件接入与 1:1 设备会话平面](docs/assets/device-plane-zh.svg)
-
-- **凭据与内核隔离**：Web Worker 无法直连外部网络 Socket，也不接触真实密钥。模型 API Key、邮箱授权码、OAuth Token 与硬件 `Bearer` Token 仅保存在 iOS Keychain 或 Android Keystore，由 `127.0.0.1` 宿主网关精确校验 `scheme + host + port + path` 后在出站时注入。
-- **内存 VFS 与 WAL 持久化**：文件读写在内存 VFS 完成，每次变更带单调递增 `mseq` 通过有序二进制通道写入宿主 WAL 并原子落盘，进程被杀或掉电后按最后确认点恢复。
+- **凭据与内核隔离**：Web Worker 无法直连外部网络 Socket，也不接触真实密钥。模型 API Key、邮箱授权码、OAuth Token 与硬件 `Bearer` Token 仅保存在 iOS Keychain 或 Android Keystore，由 `127.0.0.1` 宿主网关精确校验目标地址后在出站时注入。
+- **内存 VFS 与 WAL 持久化**：文件读写在内存 VFS 完成，每次变更通过有序二进制通道写入宿主 WAL 并原子落盘，进程被杀或掉电后按最后确认点恢复。
 - **Rust 原生只读加速器 `xz-shell`**：共享 [`shell/`](shell/README.md) 工作区，在路径沙箱内提供 `rg`、`jaq`/`jq` 与 `tree-sitter` 查询，输出有界并支持中途取消。
 
 ### 多端实现
@@ -296,7 +202,7 @@ Metalio `open-device-v1`、`pdsh-lan-pair-v1` 与 `device.skills` 模拟器见 [
 
 | 协议域 | 权威规范 | 覆盖边界 |
 | :--- | :--- | :--- |
-| **P01 / P02** | [`spec/v1/channel.md`](spec/v1/channel.md) · [`spec/v1/wal.md`](spec/v1/wal.md) | 宿主与 Worker 有序二进制帧、VFS 变更与 WAL 恢复，Swift / TS / Rust / Kotlin 共享黄金向量 |
+| **P01 / P02** | [`spec/v1/channel.md`](spec/v1/channel.md) · [`spec/v1/wal.md`](spec/v1/wal.md) | 宿主与 Worker 有序二进制帧、VFS 变更与 WAL 恢复，四端共享黄金向量 |
 | **P05** | [`gateway-security.md`](spec/v1/gateway-security.md) · [`native-mcp.md`](spec/v1/native-mcp.md) | 回环出网白名单、凭据范围注入、原生与远程 MCP、云端语音与账号凭据 |
 | **P07** | [`spec/device/v1/`](spec/device/v1/) | `open-device-v1`、`lan-mcp`、`ble-link`、`device-bot`、`device-skills`、`metalio-elf-app`、`tonolink-board` |
 | **P25 – P27** | [`spec/bot/v1/README.md`](spec/bot/v1/README.md) · [`spec/bot/v2/README.md`](spec/bot/v2/README.md) | Bot 事件日志与副作用账本、工具面与审批策略、记忆、唤醒、例行任务、行投影与交互卡片 |
@@ -346,7 +252,7 @@ bash scripts/ci/check.sh --only phone-spec,phone-plugins,phone-sdk,phone-no-dsh-
 
 ---
 
-## 仓库目录、安全与社区
+## 仓库与社区
 
 ```text
 phone-dsh/
