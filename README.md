@@ -23,7 +23,7 @@
 <p align="center">
   <strong><a href="#开放硬件接入">开放硬件接入</a></strong> ·
   <a href="#bot-能力">Bot 能力</a> ·
-  <a href="#多端架构与协议规范">架构与规范</a> ·
+  <a href="#系统架构">系统架构</a> ·
   <a href="#从源码构建">源码构建</a> ·
   <a href="#仓库与社区">仓库与社区</a>
 </p>
@@ -61,18 +61,7 @@
 | 标准蓝牙传感器与寻物器 | **标准 BLE GATT** | 零 JSON 代码，直接读取电量、温湿度、设备信息与触发提醒 | [接入说明](docs/ble-devices.md) · [样例](examples/ble-standard-device/) |
 | Android 电视、机顶盒与投影仪 | **无线 ADB** | 同局域网开启网络 ADB，遥控器确认一次即可截屏识图、按键与飞鼠操控 | [接入说明](docs/android-adb.md) |
 
-### 主协议 `open-device-v1` 怎么工作
-
-1. **持久化身份**：设备首次启动生成固定身份、自签叶证书与 `Bearer` Token，切换路由器 Wi-Fi 时保留配对不重绑。
-2. **首次配对**：通过蓝牙 Improv 配网、二维码扫码，或设备屏幕点按「允许」三种方式任选其一，把证书指纹与 Token 交给手机。
-3. **标准 MCP 服务**：设备在局域网广播 `_pdsh-mcp._tcp`，在 `POST /mcp` 实现标准 MCP 接口与 `device.meta`，返回名称、矢量图标和工具清单；手机校验指纹固定与 Token 后自动生成 1:1 专属设备 Bot。
-4. **按需开启扩展**：复用同一条 HTTPS 通道，不另开端口：
-   - [`metalio-elf-app-v1`](spec/device/v1/metalio-elf-app.md)：手机离线编译 RISC-V `.elf` 应用并经确认无线装机
-   - [`device.skills`](spec/device/v1/device-skills.md)：硬件向专属 Bot 下发版本化编写指南与设备规范
-   - [`open-device-ota-v1`](spec/device/v1/open-device-ota.md) 草案：双槽无线固件升级
-   - [`open-device-audio-v1`](spec/device/v1/open-device-audio.md) 草案：硬件麦克风接入手机会议录音与实时转写
-
-小智开源固件板子的局域网 Wi-Fi OTA 中继规范见 [`xiaozhi-firmware.md`](spec/device/v1/xiaozhi-firmware.md)。完整字段、错误码与共享测试向量均在 [`spec/device/v1/`](spec/device/v1/)。
+`open-device-v1` 是小智 Bot 的局域网硬件接入主协议。设备在局域网广播后，通过蓝牙配网、二维码扫码或设备屏幕点按即可完成首次配对，并在本地自签 HTTPS 通道上暴露标准 MCP 工具与设备元信息，换路由器不丢配对。详细字段、安全校验与装机、技能等可选扩展见 [`spec/device/v1/open-device.md`](spec/device/v1/open-device.md) 及 [`spec/device/v1/`](spec/device/v1/)。
 
 <details>
 <summary><b>查看 ESP32 Wi-Fi 最小接入代码</b></summary>
@@ -161,34 +150,15 @@ void start_esp32_lamp_server(void) {
 
 ---
 
-## 多端架构与协议规范
+## 系统架构
 
-小智 Bot 以 [`spec/`](spec/README.md) 作为跨语言协议真源，在 iOS、Android 与 HarmonyOS 原生宿主上对等实现，共用同一份 Worker 镜像、TypeScript 插件树与 Rust 只读加速器 `xz-shell`。
+iOS、Android 与 HarmonyOS 共用同一套跨端协议和本地执行核，系统权限、本地存储与硬件通信由原生层直接托管。
 
 ![小智 Bot 系统架构](docs/assets/architecture-zh.svg)
 
-- **凭据与内核隔离**：Web Worker 无法直连外部网络 Socket，也不接触真实密钥。模型 API Key、邮箱授权码、OAuth Token 与硬件 `Bearer` Token 仅保存在 iOS Keychain 或 Android Keystore，由 `127.0.0.1` 宿主网关精确校验目标地址后在出站时注入。
-- **内存 VFS 与 WAL 持久化**：文件读写在内存 VFS 完成，每次变更通过有序二进制通道写入宿主 WAL 并原子落盘，进程被杀或掉电后按最后确认点恢复。
-- **Rust 原生只读加速器 `xz-shell`**：共享 [`shell/`](shell/README.md) 工作区，在路径沙箱内提供 `rg`、`jaq`/`jq` 与 `tree-sitter` 查询，输出有界并支持中途取消。
-
-### 多端实现
-
-| 维度 | iOS · Swift 6 | Android · Kotlin + Compose | HarmonyOS · 实验适配 |
-| :--- | :--- | :--- | :--- |
-| 系统与工程 | iOS 17.0+，SwiftPM 模块 `Sources/PhoneDSH*` 与 [`examples/probe-app`](examples/probe-app/) | API 26+，Gradle 多模块 `android/`，含 `:app` 示例与可嵌入 `com.phonedsh:lib` AAR | `harmony/` ArkTS 与 Rust host 适配 |
-| Worker 承载 | `WKWebView` 独立 `WebContent` 进程，支持 Jetsam 后恢复 | 独立 `Android WebView`，严格 CSP 锁定 `127.0.0.1` | `harmony/web` 引擎适配 |
-| 本地工具链 | Rust `XCFramework` + 端侧 WASI CPython / jq / LLVM RISC-V | Rust JNI + WASI + 按次授权 proot Ubuntu 24.04，见 [`android/README.md`](android/README.md) | Rust `pdsh_host` ABI 适配 |
-| 硬件与网络栈 | `CoreBluetooth`、`Network.framework` Bonjour + SPKI Pin、原生 ADB/SSH | Android BLE GATT、`NsdManager` + `X509TrustManager` SPKI Pin、Kotlin NIO ADB/SSH | 基础宿主桥接与权限适配 |
-
-### 跨端协议注册表
-
-| 协议域 | 权威规范 | 覆盖边界 |
-| :--- | :--- | :--- |
-| **P01 / P02** | [`spec/v1/channel.md`](spec/v1/channel.md) · [`spec/v1/wal.md`](spec/v1/wal.md) | 宿主与 Worker 有序二进制帧、VFS 变更与 WAL 恢复，四端共享黄金向量 |
-| **P05** | [`gateway-security.md`](spec/v1/gateway-security.md) · [`native-mcp.md`](spec/v1/native-mcp.md) | 回环出网白名单、凭据范围注入、原生与远程 MCP、云端语音与账号凭据 |
-| **P07** | [`spec/device/v1/`](spec/device/v1/) | `open-device-v1`、`lan-mcp`、`ble-link`、`device-bot`、`device-skills`、`metalio-elf-app`、`tonolink-board` |
-| **P25 – P27** | [`spec/bot/v1/README.md`](spec/bot/v1/README.md) · [`spec/bot/v2/README.md`](spec/bot/v2/README.md) | Bot 事件日志与副作用账本、工具面与审批策略、记忆、唤醒、例行任务、行投影与交互卡片 |
-| **P28** | [`spec/pclink/v1/README.md`](spec/pclink/v1/README.md) | 手机与 Mac / PC 配对认证及端到端加密通道 |
+- **密钥本地隔离**：模型 API Key、邮箱凭据和硬件 Token 仅存系统钥匙串，由原生层校验目标地址后注入，对话沙箱拿不到真实密钥。
+- **本地持久化**：工作区文件与对话状态实时写入本地日志，应用重启或杀进程后可继续恢复。
+- **跨端实现与规范**：iOS 使用 Swift 6，Android 使用 Kotlin 与 Jetpack Compose 并提供可嵌入的 `com.phonedsh:lib` AAR，HarmonyOS 为实验适配；完整跨端规范见 [`spec/README.md`](spec/README.md)，详细架构见 [`docs/architecture.md`](docs/architecture.md)。
 
 ---
 

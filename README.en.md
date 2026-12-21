@@ -23,7 +23,7 @@
 <p align="center">
   <strong><a href="#open-hardware-integration">Open Hardware</a></strong> ·
   <a href="#bot-capabilities">Bot Capabilities</a> ·
-  <a href="#architecture-and-protocol-baseline">Architecture</a> ·
+  <a href="#architecture">Architecture</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="#repository-and-community">Repository</a>
 </p>
@@ -61,18 +61,7 @@ Any supported device implementing a protocol below is automatically discovered a
 | Standard BLE sensors & tags | **Standard BLE GATT** | Zero JSON code; direct battery, temperature/humidity, device info, and alert access | [Guide](docs/ble-devices.md) · [Sample](examples/ble-standard-device/) |
 | Android TV, set-top boxes & projectors | **Wireless ADB** | Enable network ADB on LAN and confirm once on TV for vision, remote keys, and air mouse | [Guide](docs/android-adb.md) |
 
-### How `open-device-v1` Works
-
-1. **Persistent Identity**: generate a fixed device ID, self-signed leaf certificate, and `Bearer` token once on first boot, keeping them across Wi-Fi router changes.
-2. **Initial Pairing**: hand the certificate fingerprint and token to the phone via BLE Improv setup, a QR code, or tapping **Allow** on the device screen.
-3. **Standard MCP Endpoint**: advertise `_pdsh-mcp._tcp` over mDNS and serve MCP plus `device.meta` at `POST /mcp` to return the display title, vector icon, and tool list. The phone pins the certificate and creates an isolated 1:1 Device Bot.
-4. **Optional Extensions**: mount on the same HTTPS endpoint with no extra ports:
-   - [`metalio-elf-app-v1`](spec/device/v1/metalio-elf-app.md): compile RISC-V `.elf` apps offline on the phone and install wirelessly after approval
-   - [`device.skills`](spec/device/v1/device-skills.md): deliver versioned hardware authoring guides to the bound Device Bot
-   - [`open-device-ota-v1`](spec/device/v1/open-device-ota.md) draft: dual-slot wireless firmware updates
-   - [`open-device-audio-v1`](spec/device/v1/open-device-audio.md) draft: stream external hardware mics into meeting recording and live captions
-
-The LAN Wi-Fi OTA relay spec for upstream Xiaozhi firmware boards is in [`xiaozhi-firmware.md`](spec/device/v1/xiaozhi-firmware.md). Full wire formats, error codes, and shared test vectors live in [`spec/device/v1/`](spec/device/v1/).
+`open-device-v1` is the primary LAN hardware protocol for XiaoZhi Bot. Devices advertise on the local network, pair once via BLE setup, QR code, or an on-device tap, and expose standard MCP tools and metadata over self-signed local HTTPS without losing pairing across Wi-Fi router changes. Full wire fields, security rules, and optional extensions live in [`spec/device/v1/open-device.md`](spec/device/v1/open-device.md) and [`spec/device/v1/`](spec/device/v1/).
 
 ---
 
@@ -105,16 +94,15 @@ The LAN Wi-Fi OTA relay spec for upstream Xiaozhi firmware boards is in [`xiaozh
 
 ---
 
-## Architecture and Protocol Baseline
+## Architecture
 
-XiaoZhi Bot maintains one cross-language contract tree under [`spec/`](spec/README.md) implemented across iOS, Android, and experimental HarmonyOS hosts, sharing the same Worker bundle, TypeScript plugins, and Rust read-only accelerator `xz-shell`.
+iOS, Android, and HarmonyOS share one protocol suite and local execution core, while the native host owns permissions, storage, and hardware links.
 
 ![XiaoZhi Bot architecture](docs/assets/architecture-en.svg)
 
-- **Credential Isolation**: the Web Worker cannot open raw external sockets and never receives real keys. API keys, mail secrets, OAuth tokens, and hardware `Bearer` tokens remain in Keychain or Keystore and are injected by the `127.0.0.1` loopback gateway only on exact target matches.
-- **In-Memory VFS + WAL Recovery**: file mutations run in memory and stream over an ordered binary channel to the host WAL with atomic durability so OS kills or power loss recover cleanly.
-- **Rust Read-Only Accelerator `xz-shell`**: [`shell/`](shell/README.md) provides path-sandboxed `rg`, `jaq`/`jq`, and `tree-sitter` over C ABI on Apple and JNI on Android with bounded output and cancellation.
-- **Protocol Registry**: [`spec/README.md`](spec/README.md) tracks `P01` Channel, `P02` WAL, `P05` Gateway & Native MCP, `P07` Open Hardware & Device Protocols, `P25–P27` Bot EventLog / Tools / Rows, and `P28` PCLink.
+- **Local Credential Isolation**: model API keys, mail secrets, and device tokens stay in Keychain or Keystore and are injected natively only for matched targets; the chat sandbox never sees raw secrets.
+- **Crash-Safe Local Storage**: workspace files and session state write to local durable logs so app kills or restarts recover cleanly.
+- **Platforms & Specs**: native hosts target iOS in Swift 6, Android in Kotlin and Jetpack Compose with an embeddable `com.phonedsh:lib` AAR, and experimental HarmonyOS. See [`spec/README.md`](spec/README.md) for protocol specs and [`docs/architecture.md`](docs/architecture.md) for architecture details.
 
 ---
 
