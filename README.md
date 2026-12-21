@@ -186,6 +186,9 @@ iOS、Android 与 HarmonyOS 共用同一套跨端协议和本地执行核，系�
 
 ## 从源码构建
 
+<details>
+<summary><b>查看环境依赖与构建命令</b></summary>
+
 ### 环境依赖
 
 | 平台 | 要求 |
@@ -223,6 +226,8 @@ examples/probe-app/scripts/copy-bundle-assets.sh --checkout "$PDSH_DSH_CHECKOUT"
 bash scripts/ci/check.sh --list
 bash scripts/ci/check.sh --only phone-spec,phone-plugins,phone-sdk,phone-no-dsh-patch
 ```
+
+</details>
 
 ---
 

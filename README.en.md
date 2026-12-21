@@ -130,6 +130,9 @@ Full registry and shared test vectors live in [`spec/README.md`](spec/README.md)
 
 ## Build from Source
 
+<details>
+<summary><b>Requirements &amp; Build Commands</b></summary>
+
 Requirements: Node.js ≥ 24.9, pnpm, pinned upstream DSH checkout [`plugins/dsh-pin.json`](plugins/dsh-pin.json); Xcode 26+ & XcodeGen for iOS 17+; JDK 17+ & Android SDK API 26–35 for Android.
 
 ```bash
@@ -156,6 +159,8 @@ examples/probe-app/scripts/copy-bundle-assets.sh --checkout "$PDSH_DSH_CHECKOUT"
 bash scripts/ci/check.sh --list
 bash scripts/ci/check.sh --only phone-spec,phone-plugins,phone-sdk,phone-no-dsh-patch
 ```
+
+</details>
 
 ---
 
