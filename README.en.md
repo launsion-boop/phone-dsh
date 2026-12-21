@@ -45,8 +45,6 @@
   </tr>
 </table>
 
-> Independent open-source project not affiliated with or endorsed by DeepSeek. Bot turns run unmodified DeepSeek Harness `0.2.2-rc.1` pinned in [`plugins/dsh-pin.json`](plugins/dsh-pin.json). Selected mascot and artwork assets are excluded from the MIT license; see [NOTICE](NOTICE).
-
 ---
 
 ## Open Hardware Integration

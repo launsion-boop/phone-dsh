@@ -45,8 +45,6 @@
   </tr>
 </table>
 
-> 社区开源项目，与 DeepSeek 官方无隶属或背书关系。Bot 对话引擎原样装载 DeepSeek Harness `0.2.2-rc.1`，锁定信息见 [`plugins/dsh-pin.json`](plugins/dsh-pin.json)，不修改上游源码。部分吉祥物与美术资源不适用 MIT 许可，详见 [NOTICE](NOTICE)。
-
 ---
 
 ## 开放硬件接入
