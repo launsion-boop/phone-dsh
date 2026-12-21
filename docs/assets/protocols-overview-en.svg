@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="636" viewBox="0 0 1120 636" xml:lang="en" role="img" aria-labelledby="title desc">
+  <title id="title">Phone DSH Open Integration Protocols Overview</title>
+  <desc id="desc">Six open hardware and connector protocols converge through the native host into 1:1 isolated Device Bots, auto-generated native panels, and approval-gated execution</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F6F9FF"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
+      <path d="M0 0.8 L7.2 4 L0 7.2 Z" fill="#475569"/>
+    </marker>
+    <marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
+      <path d="M0 0.8 L7.2 4 L0 7.2 Z" fill="#2563EB"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="1119" height="635" rx="20" fill="url(#bg)" stroke="#CBD8EB"/>
+
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif">
+    <!-- Header -->
+    <rect x="32" y="24" width="236" height="26" rx="13" fill="#E8F0FF"/>
+    <circle cx="48" cy="37" r="4" fill="#2563EB"/>
+    <text x="60" y="42" font-size="11.5" font-weight="700" fill="#1D4ED8" letter-spacing="0.8">OPEN PROTOCOLS · CORE LAYER</text>
+    <text x="32" y="84" font-size="26" font-weight="700" fill="#0F172A">Open Hardware &amp; Integration Protocol Matrix</text>
+    <text x="32" y="109" font-size="13.5" fill="#475569">Advertise any open signature below for instant discovery, secure pairing, native controls, and a 1:1 AI Bot — no custom app or cloud relay</text>
+
+    <!-- Column headers -->
+    <text x="32" y="142" font-size="12" font-weight="700" fill="#64748B" letter-spacing="0.7">1 · DEVICE &amp; INTEGRATION PROTOCOLS</text>
+    <text x="518" y="142" font-size="12" font-weight="700" fill="#1D4ED8" letter-spacing="0.7">2 · NATIVE HOST BOUNDARY</text>
+    <text x="814" y="142" font-size="12" font-weight="700" fill="#6D28D9" letter-spacing="0.7">3 · AUTOMATIC ON-PHONE CAPABILITIES</text>
+
+    <!-- Card 1 -->
+    <rect x="32" y="156" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
+    <rect x="32" y="156" width="6" height="70" rx="3" fill="#2563EB"/>
+    <text x="50" y="180" font-size="14" font-weight="700" fill="#0F172A">open-device-v1 · LAN HTTPS MCP</text>
+    <rect x="342" y="164" width="110" height="20" rx="10" fill="#EFF6FF"/>
+    <text x="397" y="178" font-size="11" font-weight="600" fill="#1D4ED8" text-anchor="middle">ESP32 / E-Ink / SBC</text>
+    <text x="50" y="200" font-size="12" fill="#334155">mDNS _pdsh-mcp._tcp (profile=pdsh-mcp-1) · POST /mcp</text>
+    <text x="50" y="217" font-size="11.5" fill="#64748B">SPKI Pin + Bearer · Improv BLE / QR / 2-step on-device tap pairing</text>
+
+    <!-- Card 2 -->
+    <rect x="32" y="236" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.4"/>
+    <rect x="32" y="236" width="6" height="70" rx="3" fill="#EA580C"/>
+    <text x="50" y="260" font-size="14" font-weight="700" fill="#0F172A">ble-link-v1 · Pure BLE Tool RPC</text>
+    <rect x="352" y="244" width="100" height="20" rx="10" fill="#FFF7ED"/>
+    <text x="402" y="258" font-size="11" font-weight="600" fill="#C2410C" text-anchor="middle">Zero-Wi-Fi BLE</text>
+    <text x="50" y="280" font-size="12" fill="#334155">Service 6e400100-7f1b-4c5a-9a1e-786c696e6b00</text>
+    <text x="50" y="297" font-size="11.5" fill="#64748B">Bonded BLE · HELLO caps · 4096B 3-phase RPC + NVS idempotent receipts</text>
+
+    <!-- Card 3 -->
+    <rect x="32" y="316" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.4"/>
+    <rect x="32" y="316" width="6" height="70" rx="3" fill="#059669"/>
+    <text x="50" y="340" font-size="14" font-weight="700" fill="#0F172A">Standard BLE GATT (Zero JSON)</text>
+    <rect x="352" y="324" width="100" height="20" rx="10" fill="#ECFDF5"/>
+    <text x="402" y="338" font-size="11" font-weight="600" fill="#047857" text-anchor="middle">Sensors / Tags</text>
+    <text x="50" y="360" font-size="12" fill="#334155">0x180F Battery · 0x181A Env · 0x180A Info · 0x1802 Alert</text>
+    <text x="50" y="377" font-size="11.5" fill="#64748B">Exposed directly via ble_devices / ble_read / ble_alert MCP tools</text>
+
+    <!-- Card 4 -->
+    <rect x="32" y="396" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.4"/>
+    <rect x="32" y="396" width="6" height="70" rx="3" fill="#7C3AED"/>
+    <text x="50" y="420" font-size="14" font-weight="700" fill="#0F172A">Optional Open-Device Extensions</text>
+    <rect x="356" y="404" width="96" height="20" rx="10" fill="#F5F3FF"/>
+    <text x="404" y="418" font-size="11" font-weight="600" fill="#6D28D9" text-anchor="middle">Same HTTPS Port</text>
+    <text x="50" y="440" font-size="12" fill="#334155">metalio-elf-app (/metalio/apps/upload) · device.skills</text>
+    <text x="50" y="457" font-size="11.5" fill="#64748B">open-device-ota (/ota/upload, draft) · open-device-audio (/audio/stream, draft)</text>
+
+    <!-- Card 5 -->
+    <rect x="32" y="476" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="1.4"/>
+    <rect x="32" y="476" width="6" height="70" rx="3" fill="#0284C7"/>
+    <text x="50" y="500" font-size="14" font-weight="700" fill="#0F172A">Android TV / Box Wireless ADB</text>
+    <rect x="352" y="484" width="100" height="20" rx="10" fill="#F0F9FF"/>
+    <text x="402" y="498" font-size="11" font-weight="600" fill="#0369A1" text-anchor="middle">Stock Firmware</text>
+    <text x="50" y="520" font-size="12" fill="#334155">TCP/IP ADB 5555 + Bonjour (_androidtvremote2/_googlecast)</text>
+    <text x="50" y="537" font-size="11.5" fill="#64748B">On-phone RSA auth · screenshot vision loop + 60 Hz gyro air mouse</text>
+
+    <!-- Card 6 -->
+    <rect x="32" y="556" width="432" height="60" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4"/>
+    <rect x="32" y="556" width="6" height="60" rx="3" fill="#334155"/>
+    <text x="50" y="580" font-size="14" font-weight="700" fill="#0F172A">PCLink v1 (Mac / PC) · Remote MCP · Mail / SSH</text>
+    <text x="50" y="601" font-size="12" fill="#475569">QR E2E PC relay · OAuth 2.1 (PKCE) MCP · IMAPS/SMTPS · SSH/SCP</text>
+
+    <!-- Connectors Left -> Center -->
+    <line x1="468" y1="191" x2="514" y2="270" stroke="#2563EB" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
+    <line x1="468" y1="271" x2="514" y2="310" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="468" y1="351" x2="514" y2="365" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="468" y1="431" x2="514" y2="415" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="468" y1="511" x2="514" y2="465" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="468" y1="586" x2="514" y2="515" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+    <!-- Center Native Host Column -->
+    <rect x="518" y="156" width="254" height="460" rx="16" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.6"/>
+    <text x="536" y="188" font-size="17" font-weight="700" fill="#1E3A8A">Phone DSH Native Host</text>
+    <text x="536" y="210" font-size="12.5" fill="#3B82F6">iOS Swift · Android Kotlin · Harmony</text>
+
+    <rect x="534" y="228" width="222" height="78" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
+    <text x="548" y="252" font-size="13.5" font-weight="700" fill="#0F172A">Discovery &amp; Pairing Engine</text>
+    <text x="548" y="272" font-size="11.5" fill="#475569">Exact protocol signature filtering</text>
+    <text x="548" y="290" font-size="11.5" fill="#475569">Improv / QR / Tap-to-pair / TV remote</text>
+
+    <rect x="534" y="318" width="222" height="84" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
+    <text x="548" y="342" font-size="13.5" font-weight="700" fill="#0F172A">Credential &amp; TLS Isolation</text>
+    <text x="548" y="362" font-size="11.5" fill="#475569">Keychain / Keystore secret storage</text>
+    <text x="548" y="380" font-size="11.5" fill="#475569">Fail-closed SPKI pins · Origin block</text>
+    <text x="548" y="395" font-size="11" fill="#1D4ED8">Tokens never enter Worker or LLM</text>
+
+    <rect x="534" y="414" width="222" height="86" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
+    <text x="548" y="438" font-size="13.5" font-weight="700" fill="#0F172A">Loopback + Approval Gate</text>
+    <text x="548" y="458" font-size="11.5" fill="#475569">127.0.0.1 native MCP routing</text>
+    <text x="548" y="476" font-size="11.5" fill="#475569">Read-only auto · writes gated</text>
+    <text x="548" y="492" font-size="11" fill="#475569">SHA-256 argument digest binding</text>
+
+    <rect x="534" y="512" width="222" height="88" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
+    <text x="548" y="536" font-size="13.5" font-weight="700" fill="#0F172A">Local DSH Worker + WAL</text>
+    <text x="548" y="556" font-size="11.5" fill="#475569">Unmodified DSH 0.2.2-rc.1 runtime</text>
+    <text x="548" y="574" font-size="11.5" fill="#475569">Rust xz-shell + WASI LLVM toolchain</text>
+    <text x="548" y="590" font-size="11" fill="#475569">Crash-recoverable workspace WAL</text>
+
+    <!-- Connectors Center -> Right -->
+    <line x1="774" y1="230" x2="808" y2="230" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <line x1="774" y1="386" x2="808" y2="386" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <line x1="774" y1="540" x2="808" y2="540" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+
+    <!-- Right Outcome Cards -->
+    <rect x="814" y="156" width="274" height="142" rx="14" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+    <text x="832" y="186" font-size="16" font-weight="700" fill="#4C1D95">1:1 Dedicated Device Bot</text>
+    <text x="832" y="212" font-size="12.5" fill="#5B21B6">• Isolated Bot per paired device</text>
+    <text x="832" y="234" font-size="12.5" fill="#5B21B6">• Scoped tools, context &amp; memory</text>
+    <text x="832" y="256" font-size="12.5" fill="#5B21B6">• Zero cross-talk across units</text>
+    <text x="832" y="278" font-size="12.5" fill="#5B21B6">• Scheduled routines &amp; multi-Bot</text>
+
+    <rect x="814" y="314" width="274" height="142" rx="14" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.5"/>
+    <text x="832" y="344" font-size="16" font-weight="700" fill="#065F46">Zero-UI Native Control Panel</text>
+    <text x="832" y="370" font-size="12.5" fill="#047857">• Title &amp; vector logo via device.meta</text>
+    <text x="832" y="392" font-size="12.5" fill="#047857">• boolean → Native Toggle</text>
+    <text x="832" y="414" font-size="12.5" fill="#047857">• integer/number → Native Slider</text>
+    <text x="832" y="436" font-size="12.5" fill="#047857">• string enum → Native Picker</text>
+
+    <rect x="814" y="472" width="274" height="144" rx="14" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+    <text x="832" y="502" font-size="16" font-weight="700" fill="#92400E">On-Phone Build &amp; Workflows</text>
+    <text x="832" y="528" font-size="12.5" fill="#B45309">• Offline WASI LLVM RISC-V ELF builds</text>
+    <text x="832" y="550" font-size="12.5" fill="#B45309">• Versioned device.skills injection</text>
+    <text x="832" y="572" font-size="12.5" fill="#B45309">• Live meeting audio &amp; transcripts</text>
+    <text x="832" y="594" font-size="12.5" fill="#B45309">• Calendar, photos &amp; browser tools</text>
+  </g>
+</svg>
