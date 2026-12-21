@@ -1,3 +1,7 @@
+<p align="right">
+  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+</p>
+
 <p align="center">
   <img src="docs/assets/logo.png" alt="小智 Bot" width="144">
 </p>
@@ -10,9 +14,10 @@
 </p>
 
 <p align="center">
-  <a href="https://apps.apple.com/app/phone-dsh/id6828310755">iPhone App Store</a> ·
-  <a href="https://github.com/launsion-boop/phone-dsh/releases/latest">Android APK / HarmonyOS HAP</a> ·
-  <a href="README.en.md">English</a>
+  <a href="https://apps.apple.com/app/phone-dsh/id6828310755"><img src="https://img.shields.io/badge/App%20Store-iOS-000000?style=for-the-badge&amp;logo=apple&amp;logoColor=white&amp;labelColor=1F2937" alt="App Store iOS"></a>
+  <a href="https://github.com/launsion-boop/phone-dsh/releases/latest"><img src="https://img.shields.io/badge/Android-APK-16A34A?style=for-the-badge&amp;logo=android&amp;logoColor=white&amp;labelColor=1F2937" alt="Android APK"></a>
+  <a href="https://github.com/launsion-boop/phone-dsh/releases/latest"><img src="https://img.shields.io/badge/HarmonyOS-HAP-0A59F7?style=for-the-badge&amp;logo=harmonyos&amp;logoColor=white&amp;labelColor=1F2937" alt="HarmonyOS HAP"></a>
+  <img src="https://img.shields.io/badge/Google%20Play-%E5%8D%B3%E5%B0%86%E4%B8%8A%E7%BA%BF-94A3B8?style=for-the-badge&amp;logo=googleplay&amp;logoColor=white&amp;labelColor=64748B" alt="Google Play 即将上线">
 </p>
 
 <p align="center">
