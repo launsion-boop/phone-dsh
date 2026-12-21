@@ -74,17 +74,6 @@
 
 小智开源固件板子的局域网 Wi-Fi OTA 中继规范见 [`xiaozhi-firmware.md`](spec/device/v1/xiaozhi-firmware.md)。完整字段、错误码与共享测试向量均在 [`spec/device/v1/`](spec/device/v1/)。
 
-### 快速跑通示例
-
-**无硬件先用 Python 模拟**：
-
-```bash
-python3 examples/lan-mcp-device/test_discovery.py
-python3 examples/lan-mcp-device/test_server.py
-```
-
-带屏幕点按配对与 `device.skills` 的模拟服务见 [`examples/metalio-open-device/`](examples/metalio-open-device/)。
-
 <details>
 <summary><b>查看 ESP32 Wi-Fi 最小接入代码</b></summary>
 

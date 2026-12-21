@@ -74,17 +74,6 @@ Any supported device implementing a protocol below is automatically discovered a
 
 The LAN Wi-Fi OTA relay spec for upstream Xiaozhi firmware boards is in [`xiaozhi-firmware.md`](spec/device/v1/xiaozhi-firmware.md). Full wire formats, error codes, and shared test vectors live in [`spec/device/v1/`](spec/device/v1/).
 
-### Try It Quickly
-
-Run the Python mock open device with no hardware required:
-
-```bash
-python3 examples/lan-mcp-device/test_discovery.py
-python3 examples/lan-mcp-device/test_server.py
-```
-
-See [`examples/metalio-open-device/`](examples/metalio-open-device/) for on-device tap pairing and `device.skills`.
-
 ---
 
 ## Bot Capabilities
