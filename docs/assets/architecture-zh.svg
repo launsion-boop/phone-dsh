@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="492" viewBox="0 0 1040 492" xml:lang="zh-CN" role="img" aria-labelledby="title">
-  <title id="title">DSH Bot 系统架构</title>
+  <title id="title">小智 Bot 系统架构</title>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
       <path d="M0 0.5 L7.5 4 L0 7.5 Z" fill="#475569"/>
@@ -9,7 +9,7 @@
   <rect width="1040" height="492" fill="#FFFFFF"/>
 
   <g font-family="Inter, -apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
-    <text x="32" y="48" font-size="26" font-weight="700" fill="#0F172A">DSH Bot 系统架构</text>
+    <text x="32" y="48" font-size="26" font-weight="700" fill="#0F172A">小智 Bot 系统架构</text>
 
     <!-- Row 1: Native UI -->
     <rect x="32" y="76" width="976" height="62" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
@@ -51,7 +51,7 @@
 
     <!-- Row 3 Center: Web Worker + Rust Accelerator -->
     <rect x="298" y="300" width="396" height="64" rx="10" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
-    <text x="318" y="328" font-size="16" font-weight="700" fill="#4C1D95">Web Worker（官方 DSH 0.2.2-rc.1）</text>
+    <text x="318" y="328" font-size="16" font-weight="700" fill="#4C1D95">Web Worker · DSH 0.2.2-rc.1</text>
     <text x="318" y="351" font-size="13" fill="#5B21B6">WKWebView / Android WebView · 内存 VFS · bash / git</text>
 
     <line x1="496" y1="368" x2="496" y2="394" stroke="#475569" stroke-width="1.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
@@ -62,13 +62,13 @@
 
     <!-- Row 3 Right: Hardware & Connectors -->
     <rect x="716" y="300" width="292" height="64" rx="10" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.5"/>
-    <text x="736" y="328" font-size="16" font-weight="700" fill="#9A3412">蓝牙与局域网开放硬件</text>
-    <text x="736" y="351" font-size="13" fill="#C2410C">BLE GATT / ble-link · mDNS HTTPS MCP</text>
+    <text x="736" y="328" font-size="16" font-weight="700" fill="#9A3412">开放硬件直连</text>
+    <text x="736" y="351" font-size="13" fill="#C2410C">open-device-v1 · ble-link · GATT · 无线 ADB</text>
 
     <line x1="862" y1="368" x2="862" y2="394" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="4 3"/>
 
     <rect x="716" y="398" width="292" height="62" rx="10" fill="#F0F9FF" stroke="#7DD3FC" stroke-width="1.5"/>
-    <text x="736" y="425" font-size="16" font-weight="700" fill="#075985">电视直连与办公连接器</text>
-    <text x="736" y="447" font-size="13" fill="#0369A1">无线 ADB · 邮箱 · SSH · 浏览器 · PCLink</text>
+    <text x="736" y="425" font-size="16" font-weight="700" fill="#075985">办公与电脑连接器</text>
+    <text x="736" y="447" font-size="13" fill="#0369A1">邮箱 · GitHub · 腾讯文档 · SSH · PCLink</text>
   </g>
 </svg>

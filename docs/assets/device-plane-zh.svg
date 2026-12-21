@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="312" viewBox="0 0 1080 312" xml:lang="zh-CN" role="img" aria-labelledby="title">
-  <title id="title">Phone DSH 硬件接入与设备会话平面</title>
+  <title id="title">小智 Bot 硬件接入与设备会话平面</title>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#F6F9FF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
     </linearGradient>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
       <path d="M0 0.8 L7.2 4 L0 7.2 Z" fill="#475569"/>
@@ -14,20 +14,18 @@
 
   <g font-family="Inter, -apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
     <text x="32" y="48" font-size="24" font-weight="700" fill="#0F172A">硬件接入与 1:1 设备会话平面</text>
-    <text x="32" y="72" font-size="13.5" fill="#475569">物理硬件经原生安全连接层隔离映射为固定设备会话与专属 Bot，免云端中转直连执行</text>
+    <text x="32" y="72" font-size="13.5" fill="#475569">物理硬件经原生宿主层绑定为固定设备会话与专属 Bot</text>
 
-    <!-- Col 1 -->
     <rect x="32" y="96" width="212" height="184" rx="12" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.5"/>
     <text x="48" y="128" font-size="15.5" font-weight="700" fill="#9A3412">开放硬件与外设</text>
     <text x="48" y="158" font-size="12.5" fill="#7C2D12">ESP32 / Metalio 墨水屏 / SBC</text>
     <text x="48" y="186" font-size="12.5" fill="#7C2D12">BLE Link 与标准 GATT 传感器</text>
-    <text x="48" y="214" font-size="12.5" fill="#7C2D12">Android 电视 / Mac &amp; PC</text>
+    <text x="48" y="214" font-size="12.5" fill="#7C2D12">Android 电视与机顶盒</text>
     <text x="48" y="246" font-size="12" font-weight="600" fill="#C2410C">open-device-v1 · ble-link · ADB</text>
 
     <line x1="248" y1="188" x2="296" y2="188" stroke="#475569" stroke-width="1.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
     <text x="272" y="174" font-size="11" font-weight="600" fill="#475569" text-anchor="middle">BLE / LAN</text>
 
-    <!-- Col 2 -->
     <rect x="302" y="96" width="224" height="184" rx="12" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
     <text x="318" y="128" font-size="15.5" font-weight="700" fill="#1E3A8A">原生发现与安全连接</text>
     <text x="318" y="158" font-size="12.5" fill="#1E40AF">mDNS / Improv / 本机点按配对</text>
@@ -38,7 +36,6 @@
     <line x1="530" y1="188" x2="578" y2="188" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
     <text x="554" y="174" font-size="11" font-weight="600" fill="#475569" text-anchor="middle">1:1 绑定</text>
 
-    <!-- Col 3 -->
     <rect x="584" y="96" width="214" height="184" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5"/>
     <text x="600" y="128" font-size="15.5" font-weight="700" fill="#0F172A">隔离设备会话映射</text>
     <text x="600" y="158" font-size="12.5" fill="#334155">单台硬件绑定固定 Session</text>
@@ -49,7 +46,6 @@
     <line x1="802" y1="188" x2="850" y2="188" stroke="#475569" stroke-width="1.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
     <text x="826" y="174" font-size="11" font-weight="600" fill="#475569" text-anchor="middle">MCP RPC</text>
 
-    <!-- Col 4 -->
     <rect x="856" y="96" width="192" height="184" rx="12" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
     <text x="872" y="128" font-size="15.5" font-weight="700" fill="#4C1D95">专属设备 Bot</text>
     <text x="872" y="158" font-size="12.5" fill="#5B21B6">自然语言对话控制</text>

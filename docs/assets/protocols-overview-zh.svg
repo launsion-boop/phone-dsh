@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="636" viewBox="0 0 1120 636" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
-  <title id="title">Phone DSH 开放接入协议全景图</title>
-  <desc id="desc">六大开放硬件与扩展接入协议通过原生宿主汇聚为 1:1 专属设备 Bot 与安全审批闭环</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="464" viewBox="0 0 1080 464" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
+  <title id="title">小智 Bot 开放硬件接入协议</title>
+  <desc id="desc">四类开放硬件协议经小智 Bot 原生宿主接入，映射为 1:1 专属设备 Bot</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#F6F9FF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
     </linearGradient>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
       <path d="M0 0.8 L7.2 4 L0 7.2 Z" fill="#475569"/>
@@ -14,128 +14,86 @@
     </marker>
   </defs>
 
-  <rect x="0.5" y="0.5" width="1119" height="635" rx="20" fill="url(#bg)" stroke="#CBD8EB"/>
+  <rect x="0.5" y="0.5" width="1079" height="463" rx="18" fill="url(#bg)" stroke="#CBD8EB"/>
 
   <g font-family="Inter, -apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
-    <!-- Header -->
-    <rect x="32" y="24" width="198" height="26" rx="13" fill="#E8F0FF"/>
-    <circle cx="48" cy="37" r="4" fill="#2563EB"/>
-    <text x="60" y="42" font-size="12" font-weight="700" fill="#1D4ED8" letter-spacing="0.8">OPEN PROTOCOLS · 核心接入层</text>
-    <text x="32" y="84" font-size="26" font-weight="700" fill="#0F172A">开放硬件与跨端接入协议全景</text>
-    <text x="32" y="109" font-size="14" fill="#475569">按以下公开协议广播并暴露能力，无需自研手机 App 与云端中转，即可被小智 Bot 自动发现、安全绑定与自然语言操控</text>
+    <text x="32" y="48" font-size="24" font-weight="700" fill="#0F172A">小智 Bot · 开放硬件接入协议</text>
+    <text x="32" y="72" font-size="13.5" fill="#475569">硬件按公开签名广播并暴露工具，小智 Bot 自动发现、校验凭据并生成 1:1 专属设备 Bot</text>
 
-    <!-- Column headers -->
-    <text x="32" y="142" font-size="12" font-weight="700" fill="#64748B" letter-spacing="0.8">1 · 设备与外部协议端（精确发现签名）</text>
-    <text x="518" y="142" font-size="12" font-weight="700" fill="#1D4ED8" letter-spacing="0.8">2 · 原生安全宿主</text>
-    <text x="814" y="142" font-size="12" font-weight="700" fill="#6D28D9" letter-spacing="0.8">3 · 手机端自动获得的能力</text>
+    <text x="32" y="106" font-size="12" font-weight="700" fill="#64748B">1 · 硬件协议与发现签名</text>
+    <text x="498" y="106" font-size="12" font-weight="700" fill="#1D4ED8">2 · 原生宿主边界</text>
+    <text x="790" y="106" font-size="12" font-weight="700" fill="#6D28D9">3 · 设备 Bot 能力</text>
 
-    <!-- Left Protocol Cards (6 items, x=32, w=432, h=70, gap=10) -->
     <!-- Card 1: open-device-v1 -->
-    <rect x="32" y="156" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
-    <rect x="32" y="156" width="6" height="70" rx="3" fill="#2563EB"/>
-    <text x="50" y="180" font-size="14" font-weight="700" fill="#0F172A">open-device-v1 · 局域网 HTTPS MCP</text>
-    <rect x="336" y="164" width="116" height="20" rx="10" fill="#EFF6FF"/>
-    <text x="394" y="178" font-size="11" font-weight="600" fill="#1D4ED8" text-anchor="middle">ESP32 / 墨水屏 / SBC</text>
-    <text x="50" y="200" font-size="12" fill="#334155">mDNS _pdsh-mcp._tcp (profile=pdsh-mcp-1) · POST /mcp</text>
-    <text x="50" y="217" font-size="11.5" fill="#64748B">SPKI 公钥固定 + Bearer · Improv BLE / 二维码 / 本机两步点按配对</text>
+    <rect x="32" y="120" width="416" height="72" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
+    <rect x="32" y="120" width="6" height="72" rx="3" fill="#2563EB"/>
+    <text x="50" y="144" font-size="14" font-weight="700" fill="#0F172A">open-device-v1 · 局域网 HTTPS MCP</text>
+    <text x="50" y="164" font-size="12" fill="#334155">mDNS _pdsh-mcp._tcp · TXT profile=pdsh-mcp-1 · POST /mcp</text>
+    <text x="50" y="182" font-size="11.5" fill="#64748B">SPKI 公钥固定 + Bearer · Improv BLE / 二维码 / 本机点按配对</text>
 
-    <!-- Card 2: ble-link-v1 -->
-    <rect x="32" y="236" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.4"/>
-    <rect x="32" y="236" width="6" height="70" rx="3" fill="#EA580C"/>
-    <text x="50" y="260" font-size="14" font-weight="700" fill="#0F172A">ble-link-v1 · 纯蓝牙分片工具协议</text>
-    <rect x="350" y="244" width="102" height="20" rx="10" fill="#FFF7ED"/>
-    <text x="401" y="258" font-size="11" font-weight="600" fill="#C2410C" text-anchor="middle">零配网纯蓝牙</text>
-    <text x="50" y="280" font-size="12" fill="#334155">Service 6e400100-7f1b-4c5a-9a1e-786c696e6b00</text>
-    <text x="50" y="297" font-size="11.5" fill="#64748B">加密绑定 · HELLO 协商 · 4096B 三阶段 RPC + NVS 写操作幂等回执</text>
+    <!-- Card 2: Extensions -->
+    <rect x="32" y="204" width="416" height="72" rx="12" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.4"/>
+    <rect x="32" y="204" width="6" height="72" rx="3" fill="#7C3AED"/>
+    <text x="50" y="228" font-size="14" font-weight="700" fill="#0F172A">open-device 可选扩展路由</text>
+    <text x="50" y="248" font-size="12" fill="#334155">/metalio/apps/upload 装机 · device.skills 技能注入</text>
+    <text x="50" y="266" font-size="11.5" fill="#64748B">/ota/upload 双槽升级草案 · /audio/stream 与 Omi BLE 音频草案</text>
 
-    <!-- Card 3: Standard BLE GATT -->
-    <rect x="32" y="316" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="1.4"/>
-    <rect x="32" y="316" width="6" height="70" rx="3" fill="#059669"/>
-    <text x="50" y="340" font-size="14" font-weight="700" fill="#0F172A">标准 BLE GATT 外设（免 JSON 解析）</text>
-    <rect x="356" y="324" width="96" height="20" rx="10" fill="#ECFDF5"/>
-    <text x="404" y="338" font-size="11" font-weight="600" fill="#047857" text-anchor="middle">传感器 / 提醒器</text>
-    <text x="50" y="360" font-size="12" fill="#334155">0x180F 电量 · 0x181A 温湿度 · 0x180A 设备信息 · 0x1802 提醒</text>
-    <text x="50" y="377" font-size="11.5" fill="#64748B">几十行固件即被 ble_devices / ble_read / ble_alert 工具接管</text>
+    <!-- Card 3: ble-link-v1 & GATT -->
+    <rect x="32" y="288" width="416" height="72" rx="12" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.4"/>
+    <rect x="32" y="288" width="6" height="72" rx="3" fill="#EA580C"/>
+    <text x="50" y="312" font-size="14" font-weight="700" fill="#0F172A">ble-link-v1 与标准 BLE GATT</text>
+    <text x="50" y="332" font-size="12" fill="#334155">Link Service 6e400100-... · 4096 B 分片 RPC + NVS 幂等回执</text>
+    <text x="50" y="350" font-size="11.5" fill="#64748B">标准 GATT：0x180F 电量 · 0x181A 温湿度 · 0x180A 信息 · 0x1802 提醒</text>
 
-    <!-- Card 4: Open-Device Extensions -->
-    <rect x="32" y="396" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.4"/>
-    <rect x="32" y="396" width="6" height="70" rx="3" fill="#7C3AED"/>
-    <text x="50" y="420" font-size="14" font-weight="700" fill="#0F172A">开放硬件扩展协议（复用同端口 HTTPS / BLE）</text>
-    <rect x="366" y="404" width="86" height="20" rx="10" fill="#F5F3FF"/>
-    <text x="409" y="418" font-size="11" font-weight="600" fill="#6D28D9" text-anchor="middle">按需声明挂载</text>
-    <text x="50" y="440" font-size="12" fill="#334155">metalio-elf-app (/metalio/apps/upload) · device.skills 技能注入</text>
-    <text x="50" y="457" font-size="11.5" fill="#64748B">open-device-ota (/ota/upload, draft) · open-device-audio (/audio/stream, draft)</text>
-
-    <!-- Card 5: Android TV ADB -->
-    <rect x="32" y="476" width="432" height="70" rx="12" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="1.4"/>
-    <rect x="32" y="476" width="6" height="70" rx="3" fill="#0284C7"/>
-    <text x="50" y="500" font-size="14" font-weight="700" fill="#0F172A">Android 电视 / 机顶盒无线 ADB</text>
-    <rect x="358" y="484" width="94" height="20" rx="10" fill="#F0F9FF"/>
-    <text x="405" y="498" font-size="11" font-weight="600" fill="#0369A1" text-anchor="middle">零改现有电视</text>
-    <text x="50" y="520" font-size="12" fill="#334155">TCP/IP ADB 5555 + Bonjour (_androidtvremote2/_googlecast)</text>
-    <text x="50" y="537" font-size="11.5" fill="#64748B">原生 RSA 握手 + 遥控器授权 · 截屏视觉闭环 + 60Hz 体感飞鼠</text>
-
-    <!-- Card 6: PCLink & Office MCP -->
-    <rect x="32" y="556" width="432" height="60" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4"/>
-    <rect x="32" y="556" width="6" height="60" rx="3" fill="#334155"/>
-    <text x="50" y="580" font-size="14" font-weight="700" fill="#0F172A">PCLink v1（Mac / PC）· 远程 MCP · 邮箱 / SSH</text>
-    <text x="50" y="601" font-size="12" fill="#475569">扫码 E2E 加密连电脑 DSH · OAuth 2.1 (PKCE) 远程 MCP · IMAPS/SMTPS · SSH</text>
+    <!-- Card 4: Android TV ADB -->
+    <rect x="32" y="372" width="416" height="64" rx="12" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="1.4"/>
+    <rect x="32" y="372" width="6" height="64" rx="3" fill="#0284C7"/>
+    <text x="50" y="396" font-size="14" font-weight="700" fill="#0F172A">Android 电视无线 ADB</text>
+    <text x="50" y="418" font-size="12" fill="#334155">局域网 TCP 5555 + Bonjour 探测 · 本机 RSA 握手 + 遥控器确认</text>
 
     <!-- Connectors Left -> Center -->
-    <line x1="468" y1="191" x2="514" y2="270" stroke="#2563EB" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
-    <line x1="468" y1="271" x2="514" y2="310" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
-    <line x1="468" y1="351" x2="514" y2="365" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
-    <line x1="468" y1="431" x2="514" y2="415" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
-    <line x1="468" y1="511" x2="514" y2="465" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
-    <line x1="468" y1="586" x2="514" y2="515" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="452" y1="156" x2="494" y2="210" stroke="#2563EB" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
+    <line x1="452" y1="240" x2="494" y2="255" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="452" y1="324" x2="494" y2="305" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <line x1="452" y1="404" x2="494" y2="360" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-    <!-- Center Native Host Column (x=518, y=156, w=254, h=460) -->
-    <rect x="518" y="156" width="254" height="460" rx="16" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.6"/>
-    <text x="538" y="188" font-size="17" font-weight="700" fill="#1E3A8A">Phone DSH 原生宿主</text>
-    <text x="538" y="210" font-size="12.5" fill="#3B82F6">iOS Swift · Android Kotlin · Harmony</text>
+    <!-- Center Native Host -->
+    <rect x="498" y="120" width="248" height="316" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
+    <text x="516" y="150" font-size="16" font-weight="700" fill="#1E3A8A">小智 Bot 原生宿主</text>
+    <text x="516" y="170" font-size="12" fill="#3B82F6">iOS Swift · Android Kotlin</text>
 
-    <rect x="534" y="228" width="222" height="78" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
-    <text x="548" y="252" font-size="13.5" font-weight="700" fill="#0F172A">统一发现与配对引擎</text>
-    <text x="548" y="272" font-size="11.5" fill="#475569">按协议精确过滤杂乱设备</text>
-    <text x="548" y="290" font-size="11.5" fill="#475569">Improv / QR / 本机点按 / 遥控器</text>
+    <rect x="514" y="186" width="216" height="70" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
+    <text x="528" y="209" font-size="13.5" font-weight="700" fill="#0F172A">发现与信任建立</text>
+    <text x="528" y="228" font-size="11.5" fill="#475569">按协议签名过滤附近硬件</text>
+    <text x="528" y="245" font-size="11.5" fill="#475569">Improv / 二维码 / 本机点按 / RSA</text>
 
-    <rect x="534" y="318" width="222" height="84" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
-    <text x="548" y="342" font-size="13.5" font-weight="700" fill="#0F172A">凭据与安全隔离边界</text>
-    <text x="548" y="362" font-size="11.5" fill="#475569">Keychain / Keystore 独立存储</text>
-    <text x="548" y="380" font-size="11.5" fill="#475569">SPKI 指纹固定 · 拒绝浏览器跨域</text>
-    <text x="548" y="395" font-size="11" fill="#1D4ED8">Token 永不进入 Worker 与 LLM 上下文</text>
+    <rect x="514" y="268" width="216" height="72" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
+    <text x="528" y="291" font-size="13.5" font-weight="700" fill="#0F172A">密钥隔离与 TLS 校验</text>
+    <text x="528" y="310" font-size="11.5" fill="#475569">Keychain / Keystore 独立存储</text>
+    <text x="528" y="327" font-size="11.5" fill="#1D4ED8">Token 不进入模型上下文</text>
 
-    <rect x="534" y="414" width="222" height="86" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
-    <text x="548" y="438" font-size="13.5" font-weight="700" fill="#0F172A">本地回环 + 审批门禁</text>
-    <text x="548" y="458" font-size="11.5" fill="#475569">127.0.0.1 原生 MCP 路由</text>
-    <text x="548" y="476" font-size="11.5" fill="#475569">只读直行 · 写操作与刷机强制审批</text>
-    <text x="548" y="492" font-size="11" fill="#475569">参数 SHA-256 绑定防篡改重放</text>
-
-    <rect x="534" y="512" width="222" height="88" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
-    <text x="548" y="536" font-size="13.5" font-weight="700" fill="#0F172A">本地 DSH Worker + WAL</text>
-    <text x="548" y="556" font-size="11.5" fill="#475569">官方 DSH 0.2.2-rc.1 零补丁运行</text>
-    <text x="548" y="574" font-size="11.5" fill="#475569">Rust xz-shell + WASI LLVM 编译</text>
-    <text x="548" y="590" font-size="11" fill="#475569">掉电可恢复持久工作区</text>
+    <rect x="514" y="352" width="216" height="70" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
+    <text x="528" y="375" font-size="13.5" font-weight="700" fill="#0F172A">工具路由与写审批</text>
+    <text x="528" y="394" font-size="11.5" fill="#475569">只读查询直接执行</text>
+    <text x="528" y="411" font-size="11.5" fill="#475569">写操作与刷机需前台一次确认</text>
 
     <!-- Connectors Center -> Right -->
-    <line x1="774" y1="266" x2="808" y2="266" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
-    <line x1="774" y1="506" x2="808" y2="506" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <line x1="748" y1="196" x2="784" y2="196" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <line x1="748" y1="360" x2="784" y2="360" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
 
-    <!-- Right Outcome Cards (2 balanced cards, x=814, w=274) -->
-    <rect x="814" y="156" width="274" height="220" rx="14" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
-    <text x="832" y="190" font-size="17" font-weight="700" fill="#4C1D95">1:1 专属设备 Bot</text>
-    <text x="832" y="222" font-size="13" fill="#5B21B6">• 绑定一台硬件自动生成独立 Bot</text>
-    <text x="832" y="250" font-size="13" fill="#5B21B6">• device.meta 展示标题与矢量 Logo</text>
-    <text x="832" y="278" font-size="13" fill="#5B21B6">• 工具集、上下文与记忆完全隔离</text>
-    <text x="832" y="306" font-size="13" fill="#5B21B6">• 多台同类设备互不串台</text>
-    <text x="832" y="334" font-size="13" fill="#5B21B6">• 支持自然语言对话与定时例行任务</text>
+    <!-- Right Cards -->
+    <rect x="790" y="120" width="258" height="150" rx="14" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
+    <text x="808" y="150" font-size="16" font-weight="700" fill="#4C1D95">1:1 专属设备 Bot</text>
+    <text x="808" y="178" font-size="12.5" fill="#5B21B6">• 一台硬件对应一个独立 Bot</text>
+    <text x="808" y="202" font-size="12.5" fill="#5B21B6">• device.meta 展示标题与矢量图标</text>
+    <text x="808" y="226" font-size="12.5" fill="#5B21B6">• 工具、记忆与上下文完全隔离</text>
+    <text x="808" y="250" font-size="12.5" fill="#5B21B6">• 多台同类设备互不干扰</text>
 
-    <rect x="814" y="396" width="274" height="220" rx="14" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
-    <text x="832" y="430" font-size="17" font-weight="700" fill="#92400E">端侧编排与安全协同</text>
-    <text x="832" y="462" font-size="13" fill="#B45309">• 一句话写 C/Python 离线编译装机</text>
-    <text x="832" y="490" font-size="13" fill="#B45309">• 硬件加载版本化 device.skills</text>
-    <text x="832" y="518" font-size="13" fill="#B45309">• 硬件麦直连会议录音与实时字幕</text>
-    <text x="832" y="546" font-size="13" fill="#B45309">• 写操作与刷机强制一次性审批卡</text>
-    <text x="832" y="574" font-size="13" fill="#B45309">• 结合手机日程、相册与浏览器联动</text>
+    <rect x="790" y="286" width="258" height="150" rx="14" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.5"/>
+    <text x="808" y="316" font-size="16" font-weight="700" fill="#92400E">端侧硬件协同</text>
+    <text x="808" y="344" font-size="12.5" fill="#B45309">• 对话写代码、离线编译装机</text>
+    <text x="808" y="368" font-size="12.5" fill="#B45309">• 加载版本化 device.skills 技能</text>
+    <text x="808" y="392" font-size="12.5" fill="#B45309">• 硬件麦接入会议录音与字幕</text>
+    <text x="808" y="416" font-size="12.5" fill="#B45309">• 支持定时例行任务与视觉控屏</text>
   </g>
 </svg>

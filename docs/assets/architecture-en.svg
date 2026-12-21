@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="644" viewBox="0 0 1000 644" xml:lang="en" role="img" aria-labelledby="title description">
-<title id="title">Phone DSH architecture</title>
-<desc id="description">The native host handles durability and network access. The Web Worker runs DeepSeek Harness.</desc>
+<title id="title">XiaoZhi Bot architecture</title>
+<desc id="description">The native host handles durability, credentials, and hardware bridges. The Web Worker runs the Bot runtime.</desc>
 <defs>
   <linearGradient id="bg" x2="1" y2="1" gradientUnits="objectBoundingBox">
     <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#F4F8FF"/>
@@ -17,9 +17,9 @@
 <rect x="34" y="30" width="166" height="28" rx="14" fill="#E8F0FF"/>
 <circle cx="50" cy="44" r="4" fill="#2D63C8"/>
 <g font-family="Inter, -apple-system, BlinkMacSystemFont, Noto Sans CJK SC, PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
-<text x="62" y="49" font-size="13" font-weight="700" fill="#2355AA" letter-spacing="1.15">PHONE DSH  /  01</text>
-<text x="34" y="105" font-size="37" font-weight="700" fill="#142747" letter-spacing="0">Phone DSH architecture</text>
-<text x="35" y="140" font-size="17" font-weight="400" fill="#4C6280" letter-spacing="0">The native host handles durability and network access. The Web Worker runs DeepSeek Harness.</text>
+<text x="62" y="49" font-size="13" font-weight="700" fill="#2355AA" letter-spacing="1.15">XIAOZHI BOT  /  01</text>
+<text x="34" y="105" font-size="37" font-weight="700" fill="#142747" letter-spacing="0">XiaoZhi Bot architecture</text>
+<text x="35" y="140" font-size="17" font-weight="400" fill="#4C6280" letter-spacing="0">The native host owns durability, credentials, and hardware links. The Worker executes Bot turns.</text>
 <rect x="34" y="166" width="744" height="441" rx="20" fill="#F3F7FD" stroke="#A9BEDD"/>
 <text x="53" y="191" font-size="15" font-weight="700" fill="#395679" letter-spacing="1">PHONE  /  iOS + Android</text>
 <rect x="53" y="210" width="705" height="151" rx="15" fill="#EAF3FF" stroke="#A4BEE6"/>
