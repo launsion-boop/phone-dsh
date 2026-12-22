@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>运行在手机上的本地 AI Bot 与开放硬件控制中枢</strong><br>
-  <sub>由 Xiaozhi &amp; Tono AI Team 联合开源 · 开放硬件接入协议 · 多角色本地 Bot</sub>
+  <sub>由 Xiaozhi &amp; Tono AI Team 联合开源</sub>
 </p>
 
 <p align="center">
@@ -24,7 +24,6 @@
   <strong><a href="#开放硬件接入">开放硬件接入</a></strong> ·
   <a href="#bot-能力">Bot 能力</a> ·
   <a href="#系统架构">系统架构</a> ·
-  <a href="#从源码构建">源码构建</a> ·
   <a href="#仓库与社区">仓库与社区</a>
 </p>
 
@@ -55,69 +54,13 @@
 
 ### 按硬件选择协议
 
-| 你的硬件 | 协议 | 连接与能力 | 规范与参考代码 |
+| 你的设备 | 协议与硬件侧改动 | 能力与边界 | 开始接入 |
 | :--- | :--- | :--- | :--- |
-| Wi-Fi / 局域网设备：ESP32、墨水屏、树莓派、Linux 服务 | **`open-device-v1`** | 局域网 mDNS 自动发现，支持蓝牙配网、扫码或设备屏幕点按配对；自签 HTTPS 通道直接调用 MCP 工具 | [协议规范](spec/device/v1/open-device.md) · [ESP32 组件](firmware/components/pdsh_open_device/) · [Python 示例](examples/lan-mcp-device/) |
-| 标准蓝牙传感器与寻物器 | **标准 BLE GATT** | 零 JSON 代码，直接读取电量、温湿度、设备信息与触发提醒 | [接入说明](docs/ble-devices.md) · [样例](examples/ble-standard-device/) |
-| Android 电视、机顶盒与投影仪 | **无线 ADB** | 同局域网开启网络 ADB，遥控器确认一次即可截屏识图、按键与飞鼠操控 | [接入说明](docs/android-adb.md) |
+| **ESP32、墨水屏、树莓派、Linux** | **`open-device-v1`**<br>接组件或实现 `/mcp` 接口 | 自定义任意 MCP 工具，可选 [设备技能](spec/device/v1/device-skills.md) 与 [离线编装 `.elf`](spec/device/v1/metalio-elf-app.md)；需支持局域网与自签 HTTPS | [协议规范](spec/device/v1/open-device.md) · [ESP32 组件](firmware/components/pdsh_open_device/) · [Python 示例](examples/lan-mcp-device/) · [墨水屏模拟](examples/metalio-open-device/) |
+| **蓝牙传感器** | **标准 BLE GATT**<br>零固件改动 | 读电量、温湿度、设备信息与发提醒；仅标准 GATT，不支持自定义工具 | [接入说明](docs/ble-devices.md) · [虚拟外设](examples/ble-standard-device/) |
+| **Android 电视、盒子、投影仪** | **无线 ADB**<br>零开发，开网络调试 | 截屏识图、遥控按键与飞鼠操控；需同局域网开 TCP 5555 | [接入说明](docs/android-adb.md) |
 
-`open-device-v1` 是小智 Bot 的局域网硬件接入主协议。设备在局域网广播后，通过蓝牙配网、二维码扫码或设备屏幕点按即可完成首次配对，并在本地自签 HTTPS 通道上暴露标准 MCP 工具与设备元信息，换路由器不丢配对。详细字段、安全校验与装机、技能等可选扩展见 [`spec/device/v1/open-device.md`](spec/device/v1/open-device.md) 及 [`spec/device/v1/`](spec/device/v1/)。
-
-<details>
-<summary><b>查看 ESP32 Wi-Fi 最小接入代码</b></summary>
-
-引入 [`firmware/components/pdsh_open_device`](firmware/components/pdsh_open_device/) 组件，支持 ESP-IDF v5.5 / v6.x 与 ESP32-C3 / S3 / S31，自动处理证书、mDNS、HTTPS `/mcp` 与 `device.meta`：
-
-```c
-#include "pdsh_open_device.h"
-
-static esp_err_t handle_lamp_set(const cJSON *args, void *user_ctx, cJSON **out_result,
-                                 char *err_code, size_t err_code_cap,
-                                 char *err_msg, size_t err_msg_cap) {
-    (void)user_ctx;
-    const cJSON *on_item = cJSON_GetObjectItemCaseSensitive(args, "on");
-    if (!cJSON_IsBool(on_item)) {
-        snprintf(err_code, err_code_cap, "bad_request");
-        snprintf(err_msg, err_msg_cap, "missing boolean 'on'");
-        return ESP_ERR_INVALID_ARG;
-    }
-    bool on = cJSON_IsTrue(on_item);
-    int brightness = cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(args, "brightness"))
-        ? cJSON_GetObjectItemCaseSensitive(args, "brightness")->valueint : 80;
-
-    // 在此调用 ledc_set_duty / gpio_set_level 等外设驱动
-    cJSON *res = cJSON_CreateObject();
-    cJSON_AddBoolToObject(res, "on", on);
-    cJSON_AddNumberToObject(res, "brightness", on ? brightness : 0);
-    *out_result = res;
-    return ESP_OK;
-}
-
-void start_esp32_lamp_server(void) {
-    pdsh_open_device_config_t cfg = PDSH_OPEN_DEVICE_CONFIG_DEFAULT();
-    cfg.chip = "esp32c3";
-    cfg.display_title = "书桌智能台灯";
-    cfg.fw_version = "1.0.0";
-
-    pdsh_open_device_handle_t dev = NULL;
-    ESP_ERROR_CHECK(pdsh_open_device_create(&cfg, &dev));
-
-    static const pdsh_open_device_tool_t lamp_tool = {
-        .name = "lamp.set",
-        .description = "控制台灯开关与亮度 1-100",
-        .input_schema_json =
-            "{\"type\":\"object\",\"properties\":{"
-            "\"on\":{\"type\":\"boolean\",\"title\":\"开关\"},"
-            "\"brightness\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100,\"title\":\"亮度\"}"
-            "},\"required\":[\"on\"],\"additionalProperties\":false}",
-        .handler = handle_lamp_set,
-    };
-    ESP_ERROR_CHECK(pdsh_open_device_register_tool(dev, &lamp_tool));
-    ESP_ERROR_CHECK(pdsh_open_device_start(dev));
-}
-```
-
-</details>
+完整协议字段、JSON Schema 与共享测试向量见 [`spec/device/v1/`](spec/device/v1/)。
 
 ---
 
@@ -156,100 +99,9 @@ iOS、Android 与 HarmonyOS 共用同一套跨端协议和本地执行核，系�
 
 ![小智 Bot 系统架构](docs/assets/architecture-zh.svg)
 
-<details>
-<summary><b>查看多端实现与跨端协议明细</b></summary>
-
-### 多端实现
-
-| 维度 | iOS · Swift 6 | Android · Kotlin + Compose | HarmonyOS · 实验适配 |
-| :--- | :--- | :--- | :--- |
-| 系统与工程 | iOS 17.0+，SwiftPM 模块 `Sources/PhoneDSH*` 与 [`examples/probe-app`](examples/probe-app/) | API 26+，Gradle 多模块 `android/`，含 `:app` 示例与可嵌入 `com.phonedsh:lib` AAR | `harmony/` ArkTS 与 Rust host 适配 |
-| Worker 承载 | `WKWebView` 独立 `WebContent` 进程，支持内存回收后恢复 | 独立 `Android WebView`，严格 CSP 锁定 `127.0.0.1` | `harmony/web` 引擎适配 |
-| 本地工具链 | Rust `XCFramework` + 端侧 WASI CPython / jq / LLVM RISC-V | Rust JNI + WASI + 按次授权 proot Ubuntu 24.04，见 [`android/README.md`](android/README.md) | Rust `pdsh_host` ABI 适配 |
-| 硬件与网络栈 | `CoreBluetooth`、`Network.framework` Bonjour + SPKI Pin、原生 ADB/SSH | Android BLE GATT、`NsdManager` + `X509TrustManager` SPKI Pin、Kotlin NIO ADB/SSH | 基础宿主桥接与权限适配 |
-
-### 跨端协议注册表
-
-完整注册表与共享测试向量见 [`spec/README.md`](spec/README.md)：
-
-| 协议域 | 规范入口 | 覆盖范围 |
-| :--- | :--- | :--- |
-| **P01 / P02** | [`spec/v1/channel.md`](spec/v1/channel.md) · [`spec/v1/wal.md`](spec/v1/wal.md) | 宿主与沙箱通信帧、VFS 变更与 WAL 持久化恢复 |
-| **P05** | [`gateway-security.md`](spec/v1/gateway-security.md) · [`native-mcp.md`](spec/v1/native-mcp.md) | 出网白名单、钥匙串凭据注入、原生与远程 MCP |
-| **P07** | [`spec/device/v1/`](spec/device/v1/) | `open-device-v1`、`lan-mcp`、`device-bot`、`device-skills`、`metalio-elf-app` |
-| **P25 – P27** | [`spec/bot/v1/README.md`](spec/bot/v1/README.md) · [`spec/bot/v2/README.md`](spec/bot/v2/README.md) | Bot 事件日志、工具与审批策略、记忆、例行任务与交互卡片 |
-| **P28** | [`spec/pclink/v1/README.md`](spec/pclink/v1/README.md) | 手机与 Mac / PC 配对认证及端到端加密通道 |
-
-</details>
-
----
-
-## 从源码构建
-
-<details>
-<summary><b>查看环境依赖与构建命令</b></summary>
-
-### 环境依赖
-
-| 平台 | 要求 |
-| :--- | :--- |
-| 公共依赖 | Node.js ≥ 24.9、npm、pnpm；锁定的上游 DSH 检出 [`plugins/dsh-pin.json`](plugins/dsh-pin.json) `0.2.2-rc.1`；改动 [`shell/`](shell/README.md) 时需 Rust stable |
-| iOS | macOS、Xcode 26+、Swift 6.3+、XcodeGen，目标 iOS 17.0+ |
-| Android | JDK 17+、Android SDK API 26–35；重编 Rust JNI 时需 Android NDK |
-
-### 检出上游依赖并构建
-
-```bash
-# 1. 检出并构建锁定的上游 DeepSeek Harness
-export PDSH_DSH_CHECKOUT="$PWD/../deepseek-harness"
-git clone https://github.com/deepseek-ai/deepseek-harness "$PDSH_DSH_CHECKOUT"
-git -C "$PDSH_DSH_CHECKOUT" checkout 66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db
-(cd "$PDSH_DSH_CHECKOUT" && export CI=true LEFTHOOK=0 && pnpm install --frozen-lockfile && pnpm build)
-
-mkdir -p "$HOME/.config/phone-dsh"
-echo "$PDSH_DSH_CHECKOUT" > "$HOME/.config/phone-dsh/dsh-checkout"
-(cd plugins && npm ci)
-node plugins/scripts/dsh-checkout.mjs --verify
-
-# 2. 打包双端共用的 Worker 运行时镜像
-bash scripts/ci/build-web-dist.sh --source "$PDSH_DSH_CHECKOUT" --store /tmp/phone-dsh-pnpm-store
-examples/probe-app/scripts/copy-bundle-assets.sh --checkout "$PDSH_DSH_CHECKOUT" --force
-
-# 3. 构建 iOS 模拟器
-(cd examples/probe-app && xcodegen generate && \
-  xcodebuild -scheme PhoneDSHProbe -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO)
-
-# 4. 构建 Android Debug APK
-(cd android && ./gradlew :app:assembleDebug)
-
-# 5. 运行跨端协议与门禁检查
-bash scripts/ci/check.sh --list
-bash scripts/ci/check.sh --only phone-spec,phone-plugins,phone-sdk,phone-no-dsh-patch
-```
-
-</details>
-
 ---
 
 ## 仓库与社区
 
-```text
-phone-dsh/
-├── spec/                  # 跨语言协议规范、JSON Schema 与共享黄金测试向量
-├── firmware/              # 嵌入式组件 pdsh_open_device、pdsh_link_wire 纯 C 核与 ESP32 参考工程
-├── Sources/PhoneDSH*      # iOS/macOS Swift 6 宿主模块群
-├── android/               # Android Kotlin + Compose 工程，含 :app 与 :lib AAR
-├── plugins/               # Worker 侧 TypeScript 插件树、Bot 运行时与打包脚本
-├── shell/                 # Rust 原生只读加速器 xz-shell
-├── examples/              # iOS Probe App、Python 局域网 MCP / Metalio 模拟硬件、BLE 标准外设样例
-├── Tests/                 # Swift 单元测试与跨端黄金向量回归套件
-└── docs/                  # 架构文档、硬件与连接器说明、协议变更记录
-```
-
-- **本地数据与零遥测**：仓库不含行为统计或遥测上报代码；工作区与 WAL 仅存放在手机本地沙箱；网络请求只发往用户自行配置的模型服务商或显式授权绑定的硬件与 MCP 服务。安全漏洞请通过 GitHub **Security → Report a vulnerability** 提交。
 - **贡献与许可**：协作流程见 [`CONTRIBUTING.md`](CONTRIBUTING.md)；代码以 [MIT License](LICENSE) 开源，第三方许可与排除资源见 [NOTICE](NOTICE)、[plugins/THIRD_PARTY.md](plugins/THIRD_PARTY.md) 与 [shell/THIRD_PARTY.md](shell/THIRD_PARTY.md)。
 - **交流社区**：QQ 群 `714985308`
-
-<p align="center">
-  <img src="docs/assets/qq-group-714985308.png" alt="小智 Bot 交流 QQ 群 714985308" width="260">
-</p>

@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>Local AI Bot &amp; Open Hardware Hub on Your Phone</strong><br>
-  <sub>Open-sourced by Xiaozhi &amp; Tono AI Team · Open hardware integration protocols · Multi-Bot workspaces</sub>
+  <sub>Open-sourced by Xiaozhi &amp; Tono AI Team</sub>
 </p>
 
 <p align="center">
@@ -24,7 +24,6 @@
   <strong><a href="#open-hardware-integration">Open Hardware</a></strong> ·
   <a href="#bot-capabilities">Bot Capabilities</a> ·
   <a href="#architecture">Architecture</a> ·
-  <a href="#build-from-source">Build</a> ·
   <a href="#repository-and-community">Repository</a>
 </p>
 
@@ -55,13 +54,13 @@ Any supported device implementing a protocol below is automatically discovered a
 
 ### Choose a Protocol
 
-| Your Hardware | Protocol | Connection & Capabilities | Spec & Reference |
+| Your Device | Protocol &amp; Device Effort | Capabilities &amp; Limits | Start Here |
 | :--- | :--- | :--- | :--- |
-| Wi-Fi / LAN hardware: ESP32, E-Ink boards, Raspberry Pi, Linux services | **`open-device-v1`** | mDNS discovery, BLE setup / QR / on-device tap pairing, self-signed HTTPS MCP tool calls | [Spec](spec/device/v1/open-device.md) · [ESP32 Component](firmware/components/pdsh_open_device/) · [Python Example](examples/lan-mcp-device/) |
-| Standard BLE sensors & tags | **Standard BLE GATT** | Zero JSON code; direct battery, temperature/humidity, device info, and alert access | [Guide](docs/ble-devices.md) · [Sample](examples/ble-standard-device/) |
-| Android TV, set-top boxes & projectors | **Wireless ADB** | Enable network ADB on LAN and confirm once on TV for vision, remote keys, and air mouse | [Guide](docs/android-adb.md) |
+| **ESP32, E-Ink, Raspberry Pi, Linux** | **`open-device-v1`**<br>Add component or expose `/mcp` | Custom MCP tools plus optional [device skills](spec/device/v1/device-skills.md) and [offline `.elf` install](spec/device/v1/metalio-elf-app.md); requires LAN and self-signed HTTPS | [Spec](spec/device/v1/open-device.md) · [ESP32 Component](firmware/components/pdsh_open_device/) · [Python Example](examples/lan-mcp-device/) · [E-Ink Simulator](examples/metalio-open-device/) |
+| **BLE Sensors** | **Standard BLE GATT**<br>Zero firmware changes | Read battery, temperature, humidity, device info, and trigger alerts; standard GATT only, no custom tools | [Guide](docs/ble-devices.md) · [Virtual Fixture](examples/ble-standard-device/) |
+| **Android TV, Boxes &amp; Projectors** | **Wireless ADB**<br>Zero code, enable network ADB | Screen vision, remote keys, and air mouse control; requires LAN TCP 5555 | [Guide](docs/android-adb.md) |
 
-`open-device-v1` is the primary LAN hardware protocol for XiaoZhi Bot. Devices advertise on the local network, pair once via BLE setup, QR code, or an on-device tap, and expose standard MCP tools and metadata over self-signed local HTTPS without losing pairing across Wi-Fi router changes. Full wire fields, security rules, and optional extensions live in [`spec/device/v1/open-device.md`](spec/device/v1/open-device.md) and [`spec/device/v1/`](spec/device/v1/).
+Full wire fields, JSON Schemas, and shared test vectors live in [`spec/device/v1/`](spec/device/v1/).
 
 ---
 
@@ -100,85 +99,9 @@ iOS, Android, and HarmonyOS share one protocol suite and local execution core, w
 
 ![XiaoZhi Bot architecture](docs/assets/architecture-en.svg)
 
-<details>
-<summary><b>Platform Matrix &amp; Protocol Registry</b></summary>
-
-### Platform Matrix
-
-| Dimension | iOS · Swift 6 | Android · Kotlin + Compose | HarmonyOS · Experimental |
-| :--- | :--- | :--- | :--- |
-| Targets | iOS 17.0+, SwiftPM `Sources/PhoneDSH*` &amp; [`examples/probe-app`](examples/probe-app/) | API 26+, Gradle `android/` with `:app` &amp; embeddable `com.phonedsh:lib` AAR | `harmony/` ArkTS &amp; Rust host bridge |
-| Sandbox Host | Isolated `WKWebView` `WebContent` process with crash recovery | Isolated `Android WebView` locked to `127.0.0.1` CSP | `harmony/web` engine adapter |
-| Local Toolchain | Rust `XCFramework` + WASI CPython / jq / LLVM RISC-V | Rust JNI + WASI + on-demand proot Ubuntu 24.04 in [`android/README.md`](android/README.md) | Rust `pdsh_host` ABI adapter |
-| Hardware &amp; Net | `CoreBluetooth`, `Network.framework` Bonjour + SPKI Pin, native ADB/SSH | Android BLE GATT, `NsdManager` + SPKI Pin, Kotlin NIO ADB/SSH | Basic host bridge &amp; permissions |
-
-### Protocol Registry
-
-Full registry and shared test vectors live in [`spec/README.md`](spec/README.md):
-
-| Domain | Normative Spec | Scope |
-| :--- | :--- | :--- |
-| **P01 / P02** | [`spec/v1/channel.md`](spec/v1/channel.md) · [`spec/v1/wal.md`](spec/v1/wal.md) | Host-sandbox binary channel, VFS mutations &amp; WAL recovery |
-| **P05** | [`gateway-security.md`](spec/v1/gateway-security.md) · [`native-mcp.md`](spec/v1/native-mcp.md) | Egress allow-list, Keychain secret injection, native &amp; remote MCP |
-| **P07** | [`spec/device/v1/`](spec/device/v1/) | `open-device-v1`, `lan-mcp`, `device-bot`, `device-skills`, `metalio-elf-app` |
-| **P25 – P27** | [`spec/bot/v1/README.md`](spec/bot/v1/README.md) · [`spec/bot/v2/README.md`](spec/bot/v2/README.md) | Bot event log, tool &amp; approval policies, memory, routines &amp; cards |
-| **P28** | [`spec/pclink/v1/README.md`](spec/pclink/v1/README.md) | Phone ↔ Mac / PC pairing &amp; end-to-end encrypted relay |
-
-</details>
-
----
-
-## Build from Source
-
-<details>
-<summary><b>Requirements &amp; Build Commands</b></summary>
-
-Requirements: Node.js ≥ 24.9, pnpm, pinned upstream DSH checkout [`plugins/dsh-pin.json`](plugins/dsh-pin.json); Xcode 26+ & XcodeGen for iOS 17+; JDK 17+ & Android SDK API 26–35 for Android.
-
-```bash
-# 1. Fetch & build pinned upstream DeepSeek Harness
-export PDSH_DSH_CHECKOUT="$PWD/../deepseek-harness"
-git clone https://github.com/deepseek-ai/deepseek-harness "$PDSH_DSH_CHECKOUT"
-git -C "$PDSH_DSH_CHECKOUT" checkout 66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db
-(cd "$PDSH_DSH_CHECKOUT" && export CI=true LEFTHOOK=0 && pnpm install --frozen-lockfile && pnpm build)
-mkdir -p "$HOME/.config/phone-dsh" && echo "$PDSH_DSH_CHECKOUT" > "$HOME/.config/phone-dsh/dsh-checkout"
-(cd plugins && npm ci) && node plugins/scripts/dsh-checkout.mjs --verify
-
-# 2. Pack the shared Worker bundle
-bash scripts/ci/build-web-dist.sh --source "$PDSH_DSH_CHECKOUT" --store /tmp/phone-dsh-pnpm-store
-examples/probe-app/scripts/copy-bundle-assets.sh --checkout "$PDSH_DSH_CHECKOUT" --force
-
-# 3. Build iOS Simulator app
-(cd examples/probe-app && xcodegen generate && \
-  xcodebuild -scheme PhoneDSHProbe -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO)
-
-# 4. Build Android Debug APK
-(cd android && ./gradlew :app:assembleDebug)
-
-# 5. Run cross-platform protocol gates
-bash scripts/ci/check.sh --list
-bash scripts/ci/check.sh --only phone-spec,phone-plugins,phone-sdk,phone-no-dsh-patch
-```
-
-</details>
-
 ---
 
 ## Repository and Community
 
-| Zone | Path | Contents |
-| :--- | :--- | :--- |
-| Contracts | [`spec/`](spec/README.md) | Cross-language specs, JSON Schemas & shared golden vectors |
-| Firmware | [`firmware/`](firmware/) | ESP-IDF `pdsh_open_device` component, `pdsh_link_wire` C codec & ESP32 reference |
-| iOS Host | [`Sources/`](Sources/), [`examples/probe-app/`](examples/probe-app/) | Swift 6 SDK modules, SwiftUI app & XCTest suites in `Tests/` |
-| Android Host | [`android/`](android/README.md) | Kotlin + Jetpack Compose host, `:app` APK, embeddable `com.phonedsh:lib` AAR & JNI |
-| Worker & Rust | [`plugins/`](plugins/), [`shell/`](shell/README.md) | TypeScript plugin tree, packer & Rust `xz-shell` |
-| Examples & Docs | [`examples/`](examples/), [`docs/`](docs/architecture.md) | Python LAN MCP / Metalio mock servers, BLE samples & architecture docs |
-
-- **Local Data & Zero Telemetry**: workspaces, WAL logs, and credentials stay on-device; requests go only to configured model providers or explicitly bound hardware and MCP endpoints. Report vulnerabilities privately via GitHub **Security → Report a vulnerability**.
-- **License**: [MIT](LICENSE); third-party notices and excluded assets in [NOTICE](NOTICE), [plugins/THIRD_PARTY.md](plugins/THIRD_PARTY.md), and [shell/THIRD_PARTY.md](shell/THIRD_PARTY.md). Contributions follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Contributing & License**: see [`CONTRIBUTING.md`](CONTRIBUTING.md); source is under [MIT](LICENSE), with third-party notices and excluded assets in [NOTICE](NOTICE), [plugins/THIRD_PARTY.md](plugins/THIRD_PARTY.md), and [shell/THIRD_PARTY.md](shell/THIRD_PARTY.md).
 - **Community**: QQ Group `714985308`
-
-<p align="center">
-  <img src="docs/assets/qq-group-714985308.png" alt="XiaoZhi Bot QQ group 714985308" width="260">
-</p>
