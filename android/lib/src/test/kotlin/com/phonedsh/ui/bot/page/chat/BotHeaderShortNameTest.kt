@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 package com.phonedsh.ui.bot.page.chat
 
 import org.junit.Assert.assertEquals

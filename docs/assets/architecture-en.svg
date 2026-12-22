@@ -1,71 +1,192 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="644" viewBox="0 0 1000 644" xml:lang="en" role="img" aria-labelledby="title description">
-<title id="title">Phone DSH architecture</title>
-<desc id="description">The native host handles durability and network access. The Web Worker runs DeepSeek Harness.</desc>
-<defs>
-  <linearGradient id="bg" x2="1" y2="1" gradientUnits="objectBoundingBox">
-    <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#F4F8FF"/>
-  </linearGradient>
-  <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse">
-    <circle cx="2" cy="2" r="1" fill="#7891B3" opacity=".16"/>
-  </pattern>
-  <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse">
-    <path d="M0 0L7 3.5L0 7Z" fill="#386BB7"/>
-  </marker>
-</defs>
-<rect x=".5" y=".5" width="999" height="643" rx="24" fill="url(#bg)" stroke="#CBD8EB"/>
-<rect x="789" y="23" width="172" height="115" fill="url(#grid)"/>
-<rect x="34" y="30" width="166" height="28" rx="14" fill="#E8F0FF"/>
-<circle cx="50" cy="44" r="4" fill="#2D63C8"/>
-<g font-family="Inter, -apple-system, BlinkMacSystemFont, Noto Sans CJK SC, PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif">
-<text x="62" y="49" font-size="13" font-weight="700" fill="#2355AA" letter-spacing="1.15">PHONE DSH  /  01</text>
-<text x="34" y="105" font-size="37" font-weight="700" fill="#142747" letter-spacing="0">Phone DSH architecture</text>
-<text x="35" y="140" font-size="17" font-weight="400" fill="#4C6280" letter-spacing="0">The native host handles durability and network access. The Web Worker runs DeepSeek Harness.</text>
-<rect x="34" y="166" width="744" height="441" rx="20" fill="#F3F7FD" stroke="#A9BEDD"/>
-<text x="53" y="191" font-size="15" font-weight="700" fill="#395679" letter-spacing="1">PHONE  /  iOS + Android</text>
-<rect x="53" y="210" width="705" height="151" rx="15" fill="#EAF3FF" stroke="#A4BEE6"/>
-<rect x="67" y="219" width="30" height="30" rx="8" fill="#2862BC" fill-opacity=".10"/>
-<path d="M3 5h18v14H3zM3 10h18M7 7.5h.01m3 0h.01" transform="translate(70 222)" fill="none" stroke="#2862BC" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="112" y="242" font-size="23" font-weight="700" fill="#142747" letter-spacing="0">Native host  /  App process</text>
-<text x="112" y="266" font-size="15" font-weight="400" fill="#465E7E" letter-spacing="0">Swift on iOS, Kotlin on Android</text>
-<text x="72" y="295" font-size="17" font-weight="700" fill="#17365C" letter-spacing="0">LoopbackServer</text>
-<text x="72" y="318" font-size="14" font-weight="600" fill="#225BAD" letter-spacing="0">127.0.0.1</text>
-<text x="72" y="340" font-size="13" font-weight="400" fill="#425C7D" letter-spacing="0">One loopback origin</text>
-<text x="242" y="295" font-size="17" font-weight="700" fill="#17365C" letter-spacing="0">WorkspaceLog</text>
-<text x="242" y="318" font-size="14" font-weight="600" fill="#225BAD" letter-spacing="0">WAL</text>
-<text x="242" y="340" font-size="13" font-weight="400" fill="#425C7D" letter-spacing="0">Recovery log and copy</text>
-<text x="410" y="295" font-size="17" font-weight="700" fill="#17365C" letter-spacing="0">ModelGateway</text>
-<text x="410" y="318" font-size="14" font-weight="600" fill="#225BAD" letter-spacing="0">/v1/http</text>
-<text x="410" y="340" font-size="13" font-weight="400" fill="#425C7D" letter-spacing="0">Credentials, SSE, retry</text>
-<text x="584" y="295" font-size="17" font-weight="700" fill="#17365C" letter-spacing="0">Controller</text>
-<text x="584" y="318" font-size="12" font-weight="600" fill="#225BAD" letter-spacing="0">WebEngine · ExecProvider</text>
-<text x="584" y="340" font-size="13" font-weight="400" fill="#425C7D" letter-spacing="0">Lifecycle, read-only exec</text>
-<path d="M224 281v63" stroke="#C4D7F1"/>
-<path d="M392 281v63" stroke="#C4D7F1"/>
-<path d="M567 281v63" stroke="#C4D7F1"/>
-<path d="M86 370V423" fill="none" stroke="#386BB7" stroke-width="2" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
-<text x="114" y="393" font-size="18" font-weight="650" fill="#204C91" letter-spacing="0">Same-origin HTTP + ordered binary WebSocket</text>
-<text x="114" y="416" font-size="15" font-weight="400" fill="#4A6283" letter-spacing="0">Page, assets, and proxy requests / VFS, exec, and journal frames</text>
-<rect x="53" y="432" width="705" height="155" rx="15" fill="#F2EEFF" stroke="#BFB1E5"/>
-<rect x="67" y="446" width="30" height="30" rx="8" fill="#6C45B3" fill-opacity=".10"/>
-<path d="M8 3v3m8-3v3M8 18v3m8-3v3M3 8h3m-3 8h3m12-8h3m-3 8h3M6 6h12v12H6zM10 10h4v4h-4z" transform="translate(70 449)" fill="none" stroke="#6C45B3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="112" y="470" font-size="23" font-weight="700" fill="#142747" letter-spacing="0">Web Worker  /  WebView process</text>
-<text x="112" y="495" font-size="15" font-weight="400" fill="#564584" letter-spacing="0">DSH webworker-runtime in WKWebView or Android WebView</text>
-<text x="72" y="536" font-size="17" font-weight="700" fill="#392566" letter-spacing="0">In-memory VFS</text>
-<text x="72" y="561" font-size="14" font-weight="400" fill="#574779" letter-spacing="0">Authoritative workspace</text>
-<text x="298" y="536" font-size="17" font-weight="700" fill="#392566" letter-spacing="0">Tool execution</text>
-<text x="298" y="561" font-size="14" font-weight="400" fill="#574779" letter-spacing="0">bash, git, python3, file tools</text>
-<text x="545" y="536" font-size="17" font-weight="700" fill="#392566" letter-spacing="0">Capability manifest</text>
-<text x="545" y="561" font-size="14" font-weight="400" fill="#574779" letter-spacing="0">Advertised host capabilities</text>
-<text x="814" y="191" font-size="15" font-weight="700" fill="#395679" letter-spacing="1">OFF DEVICE</text>
-<path d="M759 290H808" fill="none" stroke="#386BB7" stroke-width="2" marker-end="url(#arrow)"/>
-<rect x="814" y="219" width="151" height="133" rx="15" fill="#E6F7F1" stroke="#94CCBD"/>
-<rect x="826" y="230" width="30" height="30" rx="8" fill="#28775F" fill-opacity=".10"/>
-<path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18ZM3 12h18M12 3c5 5 5 13 0 18m0-18c-5 5-5 13 0 18" transform="translate(829 233)" fill="none" stroke="#28775F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="830" y="292" font-size="16" font-weight="700" fill="#145440" letter-spacing="0">Model providers</text>
-<text x="830" y="322" font-size="16" font-weight="700" fill="#145440" letter-spacing="0">Remote MCP</text>
-<text x="815" y="383" font-size="14" font-weight="700" fill="#145440" letter-spacing="0">Model access</text>
-<text x="815" y="409" font-size="13" font-weight="400" fill="#3D665C" letter-spacing="0">Allow-list, scoped keys</text>
-<text x="815" y="452" font-size="14" font-weight="700" fill="#145440" letter-spacing="0">Remote MCP access</text>
-<text x="815" y="478" font-size="13" font-weight="400" fill="#3D665C" letter-spacing="0">Exact URL grant</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="512" viewBox="0 0 1260 512" xml:lang="en" role="img" aria-labelledby="title desc">
+  <title id="title">XiaoZhi Bot System Architecture</title>
+  <desc id="desc">C4 container diagram: the isolated WebView sandbox has no direct internet or secrets and talks only over 127.0.0.1 loopback to the native host, which owns UI, write approvals, egress secret injection, WAL persistence, and external links</desc>
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0.5 1 L7.5 4 L0.5 7 Z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-slate-rev" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M7.5 1 L0.5 4 L7.5 7 Z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0.5 1 L7.5 4 L0.5 7 Z" fill="#7C3AED"/>
+    </marker>
+    <marker id="arrow-violet-rev" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M7.5 1 L0.5 4 L7.5 7 Z" fill="#7C3AED"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0.5 1 L7.5 4 L0.5 7 Z" fill="#D97706"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0.5 1 L7.5 4 L0.5 7 Z" fill="#0D9488"/>
+    </marker>
+  </defs>
+
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <!-- Canvas -->
+    <rect width="1260" height="512" rx="16" fill="#FFFFFF"/>
+
+    <!-- ==================== BOUNDARIES ==================== -->
+
+    <!-- On-Device System Boundary -->
+    <rect x="20.5" y="102.5" width="905" height="389" rx="20" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.25"/>
+    <text x="38" y="126" font-size="12" font-weight="600" fill="#64748B" letter-spacing="0.5">ON DEVICE · iOS · Android · HarmonyOS</text>
+
+    <!-- Process Boundary 1: Isolated WebView Sandbox -->
+    <rect x="36.75" y="142.75" width="260.5" height="330.5" rx="14" fill="#FAF7FF" stroke="#8B5CF6" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <rect x="49" y="162" width="8" height="8" rx="2" fill="#7C3AED"/>
+    <text x="62" y="170.5" font-size="12.5" font-weight="700" fill="#0F172A">WebView Sandbox</text>
+    <rect x="178" y="155" width="110" height="22" rx="11" fill="#EDE9FE"/>
+    <g transform="translate(184 159.5) scale(0.5)" fill="none" stroke="#6D28D9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="11" width="16" height="10" rx="2.5"/>
+      <path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>
+    </g>
+    <text x="200" y="170" font-size="10.5" font-weight="600" fill="#5B21B6">No net · No keys</text>
+
+    <!-- Loopback Corridor (127.0.0.1) -->
+    <rect x="313.5" y="142.5" width="131" height="331" rx="12" fill="#F5F3FF" fill-opacity="0.6" stroke="#DDD6FE" stroke-dasharray="4 4"/>
+    <rect x="320" y="155" width="118" height="24" rx="12" fill="#FFFFFF" stroke="#DDD6FE"/>
+    <text x="379" y="170.5" font-size="10.5" font-weight="700" fill="#5B21B6" text-anchor="middle"><tspan font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">127.0.0.1</tspan> Loopback</text>
+
+    <!-- Process Boundary 2: Native Host Process -->
+    <rect x="460.625" y="142.625" width="448.75" height="330.75" rx="14" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+    <rect x="668" y="162" width="8" height="8" rx="2" fill="#2563EB"/>
+    <text x="682" y="170.5" font-size="13" font-weight="700" fill="#0F172A">Native Host</text>
+    <rect x="776" y="155" width="114" height="22" rx="11" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <text x="833" y="170" font-size="11" font-weight="600" fill="#1D4ED8" text-anchor="middle">Trusted · Secrets</text>
+
+    <!-- ==================== ACTOR & EXTERNAL PEERS ==================== -->
+
+    <!-- Actor: User -->
+    <rect x="487.5" y="16.5" width="142" height="42" rx="21" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.25"/>
+    <g transform="translate(523 28.5) scale(0.75)" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="8" r="4"/>
+      <path d="M5 20a7 7 0 0 1 14 0"/>
+    </g>
+    <text x="569" y="42.5" font-size="14" font-weight="700" fill="#0F172A" text-anchor="middle">User</text>
+
+    <!-- External Peer 1: Nearby Hardware & PC -->
+    <rect x="1076.5" y="191.5" width="164" height="58" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+    <rect x="1088" y="205.5" width="30" height="30" rx="8" fill="#F1F5F9"/>
+    <g transform="translate(1094 211.5) scale(0.75)" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="7" y="7" width="10" height="10" rx="2"/>
+      <path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>
+    </g>
+    <text x="1128" y="225" font-size="13" font-weight="700" fill="#0F172A">Hardware &amp; PC</text>
+
+    <!-- External Peer 2: Cloud Models & MCP -->
+    <rect x="1076.5" y="401.5" width="164" height="58" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.25"/>
+    <rect x="1088" y="415.5" width="30" height="30" rx="8" fill="#F1F5F9"/>
+    <g transform="translate(1094 421.5) scale(0.75)" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/>
+    </g>
+    <text x="1128" y="435" font-size="13" font-weight="700" fill="#0F172A">Cloud &amp; MCP</text>
+
+    <!-- ==================== CONTAINERS ==================== -->
+
+    <!-- Sandbox Container 1: Agent Runtime -->
+    <rect x="54.5" y="220.5" width="225" height="146" rx="12" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.25"/>
+    <rect x="152" y="258" width="30" height="30" rx="8" fill="#F3E8FF"/>
+    <g transform="translate(158 264) scale(0.75)" fill="none" stroke="#7C3AED" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="8" width="16" height="12" rx="3"/>
+      <path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/>
+    </g>
+    <text x="167" y="314" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="middle">Agent Runtime</text>
+
+    <!-- Sandbox Container 2: In-Memory VFS -->
+    <rect x="54.5" y="404.5" width="225" height="52" rx="10" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.25"/>
+    <rect x="76" y="415.5" width="30" height="30" rx="8" fill="#F3E8FF"/>
+    <g transform="translate(82 421.5) scale(0.75)" fill="none" stroke="#7C3AED" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+    </g>
+    <text x="118" y="435" font-size="13" font-weight="700" fill="#0F172A">In-Memory VFS</text>
+
+    <!-- Host Container 1: Native Client -->
+    <rect x="478.5" y="193.5" width="160" height="54" rx="10" fill="#F5F9FF" stroke="#BFDBFE" stroke-width="1.25"/>
+    <rect x="489" y="205.5" width="30" height="30" rx="8" fill="#DBEAFE"/>
+    <g transform="translate(495 211.5) scale(0.75)" fill="none" stroke="#1D4ED8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="6" y="3" width="12" height="18" rx="2.5"/>
+      <path d="M11 17h2"/>
+    </g>
+    <text x="529" y="225" font-size="13" font-weight="700" fill="#0F172A">Native Client</text>
+
+    <!-- Host Container 2: Approval & Device Bridge -->
+    <rect x="730.5" y="193.5" width="160" height="54" rx="10" fill="#F5F9FF" stroke="#BFDBFE" stroke-width="1.25"/>
+    <rect x="739" y="205.5" width="30" height="30" rx="8" fill="#FEF3C7"/>
+    <g transform="translate(745 211.5) scale(0.75)" fill="none" stroke="#B45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7 3v5c0 4.5-3 8.2-7 9.8-4-1.6-7-5.3-7-9.8V6l7-3z"/>
+      <path d="M9.5 12l1.8 1.8 3.5-3.8"/>
+    </g>
+    <text x="776" y="225" font-size="12.5" font-weight="700" fill="#0F172A">Approval &amp; Bridge</text>
+
+    <!-- Host Container 3: Local WAL Store -->
+    <rect x="478.5" y="404.5" width="160" height="52" rx="10" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.25"/>
+    <rect x="488" y="415.5" width="30" height="30" rx="8" fill="#CCFBF1"/>
+    <g transform="translate(494 421.5) scale(0.75)" fill="none" stroke="#0F766E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="12" cy="6" rx="7" ry="3"/>
+      <path d="M5 6v6c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/>
+      <path d="M5 12v6c0 1.66 3.13 3 7 3s7-1.34 7-3v-6"/>
+    </g>
+    <text x="526" y="435" font-size="12.5" font-weight="700" fill="#0F172A">Local WAL Store</text>
+
+    <!-- Host Container 4: Secure Egress Gateway -->
+    <rect x="730.5" y="404.5" width="160" height="52" rx="10" fill="#F5F9FF" stroke="#BFDBFE" stroke-width="1.25"/>
+    <rect x="739" y="415.5" width="30" height="30" rx="8" fill="#DBEAFE"/>
+    <g transform="translate(745 421.5) scale(0.75)" fill="none" stroke="#1D4ED8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="8" cy="15" r="3.5"/>
+      <path d="M10.8 12.2L19 4M16 7l2.5 2.5M14 9l2 2"/>
+    </g>
+    <text x="776" y="435" font-size="12.5" font-weight="700" fill="#0F172A">Egress Gateway</text>
+
+    <!-- ==================== ARROWS & FLOW LABELS ==================== -->
+
+    <!-- 1. User <-> Native Client -->
+    <line x1="546" y1="59" x2="546" y2="191" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+    <text x="536" y="85" font-size="11.5" font-weight="600" fill="#334155" text-anchor="end">Chat · Voice</text>
+    <line x1="570" y1="193" x2="570" y2="61" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+    <text x="580" y="85" font-size="11.5" font-weight="600" fill="#334155" text-anchor="start">Replies · Approvals</text>
+
+    <!-- 2. Native Client <-> Approval & Device Bridge -->
+    <line x1="730" y1="212" x2="641" y2="212" stroke="#D97706" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+    <text x="684" y="204" font-size="11" font-weight="600" fill="#B45309" text-anchor="middle">Write confirm</text>
+    <line x1="639" y1="230" x2="728" y2="230" stroke="#D97706" stroke-width="1.6" marker-end="url(#arrow-amber)"/>
+    <text x="684" y="246" font-size="11" font-weight="600" fill="#B45309" text-anchor="middle">Allow / Deny</text>
+
+    <!-- 3. Agent Runtime <-> Native Client (via 127.0.0.1) -->
+    <path d="M282 278 H550 Q558 278 558 270 V250" fill="none" stroke="#7C3AED" stroke-width="1.6" marker-start="url(#arrow-violet-rev)" marker-end="url(#arrow-violet)"/>
+    <rect x="327" y="266" width="104" height="22" rx="6" fill="#FFFFFF"/>
+    <text x="379" y="281" font-size="11" font-weight="600" fill="#5B21B6" text-anchor="middle">Chat · Stream</text>
+
+    <!-- 4. Agent Runtime -> Approval & Device Bridge (via 127.0.0.1) -->
+    <path d="M280 314 H802 Q810 314 810 306 V250" fill="none" stroke="#7C3AED" stroke-width="1.6" marker-end="url(#arrow-violet)"/>
+    <rect x="337" y="302" width="84" height="22" rx="6" fill="#FFFFFF"/>
+    <text x="379" y="317" font-size="11" font-weight="600" fill="#5B21B6" text-anchor="middle">Tool calls</text>
+
+    <!-- 5. Agent Runtime -> Secure Egress Gateway (via 127.0.0.1) -->
+    <path d="M280 350 H802 Q810 350 810 358 V402" fill="none" stroke="#7C3AED" stroke-width="1.6" marker-end="url(#arrow-violet)"/>
+    <rect x="323" y="338" width="112" height="22" rx="6" fill="#FFFFFF"/>
+    <text x="379" y="353" font-size="11" font-weight="600" fill="#5B21B6" text-anchor="middle">LLM · Remote MCP</text>
+
+    <!-- 6. Agent Runtime <-> In-Memory VFS -->
+    <line x1="167" y1="369" x2="167" y2="402" stroke="#7C3AED" stroke-width="1.6" marker-start="url(#arrow-violet-rev)" marker-end="url(#arrow-violet)"/>
+    <text x="179" y="390" font-size="11" font-weight="600" fill="#5B21B6">Workspace R/W</text>
+
+    <!-- 7. In-Memory VFS <-> Local WAL Store (Ordered Binary WS) -->
+    <line x1="280" y1="421" x2="476" y2="421" stroke="#0D9488" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+    <rect x="323" y="400" width="112" height="17" rx="4" fill="#F5F3FF"/>
+    <text x="379" y="413" font-size="11" font-weight="600" fill="#0F766E" text-anchor="middle">Ordered WS · Flush</text>
+    <line x1="478" y1="439" x2="282" y2="439" stroke="#0D9488" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+    <rect x="327" y="443" width="104" height="17" rx="4" fill="#F5F3FF"/>
+    <text x="379" y="456" font-size="11" font-weight="600" fill="#0F766E" text-anchor="middle">Crash recovery</text>
+
+    <!-- 8. Approval & Device Bridge <-> Nearby Hardware & PC -->
+    <line x1="893" y1="220" x2="1074" y2="220" stroke="#475569" stroke-width="1.6" marker-start="url(#arrow-slate-rev)" marker-end="url(#arrow-slate)"/>
+    <text x="1000" y="209" font-size="11" font-weight="600" fill="#334155" text-anchor="middle"><tspan font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">open-device-v1</tspan> · BLE</text>
+    <text x="1000" y="238" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">Wireless ADB · <tspan font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">pclink</tspan></text>
+
+    <!-- 9. Secure Egress Gateway <-> Cloud Models & Services -->
+    <line x1="893" y1="430" x2="1074" y2="430" stroke="#475569" stroke-width="1.6" marker-start="url(#arrow-slate-rev)" marker-end="url(#arrow-slate)"/>
+    <text x="1000" y="419" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">Allow-list · Secrets</text>
+    <text x="1000" y="448" font-size="11" font-weight="600" fill="#334155" text-anchor="middle">HTTPS · SSE</text>
+  </g>
 </svg>
