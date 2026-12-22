@@ -1,79 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="592" viewBox="0 0 1120 592" xml:lang="en" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="560" viewBox="0 0 1120 560" xml:lang="en" role="img" aria-labelledby="title desc">
   <title id="title">XiaoZhi Bot Architecture</title>
-  <desc id="desc">The native host owns egress, secrets, persistence and hardware links; the isolated WebView sandbox reaches the host only over 127.0.0.1 loopback</desc>
+  <desc id="desc">All external access goes through the native host; the isolated WebView sandbox talks only over 127.0.0.1 loopback</desc>
   <defs>
     <marker id="ah" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0.5 L8 4 L0 7.5 Z" fill="#64748B"/></marker>
     <marker id="ahv" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0.5 L8 4 L0 7.5 Z" fill="#7C3AED"/></marker>
   </defs>
-  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif">
-    <rect width="1120" height="592" rx="16" fill="#FFFFFF"/>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <rect width="1120" height="560" rx="16" fill="#FFFFFF"/>
     <!-- On-device boundary -->
-    <rect x="264.5" y="32.5" width="591" height="527" rx="20" fill="#F8FAFC" stroke="#CBD5E1"/>
-    <text x="284" y="56" font-size="12.5" font-weight="600" fill="#64748B" letter-spacing="0.6">ON DEVICE · iOS · Android · HarmonyOS</text>
+    <rect x="264.5" y="24.5" width="591" height="511" rx="20" fill="#F8FAFC" stroke="#CBD5E1"/>
+    <text x="284" y="48" font-size="12.5" font-weight="600" fill="#64748B" letter-spacing="0.6">ON DEVICE · iOS · Android · HarmonyOS</text>
     <!-- User & Bot layer -->
-    <rect x="280.5" y="72.5" width="559" height="95" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
-    <rect x="300" y="90" width="8" height="8" rx="2" fill="#64748B"/>
-    <text x="316" y="98" font-size="14.5" font-weight="700" fill="#0F172A">User &amp; Bot Layer</text>
-    <rect x="296" y="112" width="126" height="40" rx="8" fill="#F1F5F9"/>
-    <text x="359" y="137" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">Multi-role Bots</text>
-    <rect x="430" y="112" width="126" height="40" rx="8" fill="#F1F5F9"/>
-    <text x="493" y="137" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">1:1 Device Bots</text>
-    <rect x="564" y="112" width="126" height="40" rx="8" fill="#F1F5F9"/>
-    <text x="627" y="137" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">Voice &amp; Meetings</text>
-    <rect x="698" y="112" width="126" height="40" rx="8" fill="#F1F5F9"/>
-    <text x="761" y="137" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">Write Approvals</text>
+    <rect x="280.5" y="64.5" width="559" height="95" rx="12" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <rect x="300" y="82" width="8" height="8" rx="2" fill="#64748B"/>
+    <text x="316" y="90" font-size="14.5" font-weight="700" fill="#0F172A">User &amp; Bot Layer</text>
+    <rect x="296" y="104" width="126" height="40" rx="8" fill="#F1F5F9"/>
+    <text x="359" y="129" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">Multi-role Bots</text>
+    <rect x="430" y="104" width="126" height="40" rx="8" fill="#F1F5F9"/>
+    <text x="493" y="129" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">1:1 Device Bots</text>
+    <rect x="564" y="104" width="126" height="40" rx="8" fill="#F1F5F9"/>
+    <text x="627" y="129" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">Voice &amp; Meetings</text>
+    <rect x="698" y="104" width="126" height="40" rx="8" fill="#F1F5F9"/>
+    <text x="761" y="129" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">Write Approvals</text>
     <!-- Native host layer -->
-    <rect x="280.625" y="184.625" width="558.75" height="174.75" rx="12" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.25"/>
-    <rect x="300" y="202" width="8" height="8" rx="2" fill="#2563EB"/>
-    <text x="316" y="210" font-size="14.5" font-weight="700" fill="#0F172A">Native Host Layer<tspan dx="12" font-size="12.5" font-weight="400" fill="#64748B">Swift · Kotlin · ArkTS</tspan></text>
-    <rect x="296.5" y="224.5" width="255" height="55" rx="8" fill="#F5F9FF" stroke="#DBEAFE"/>
-    <text x="312" y="248" font-size="14" font-weight="600" fill="#0F172A">Secure Egress Gateway</text>
-    <text x="312" y="267" font-size="12.5" fill="#64748B">Keychain · Keystore</text>
-    <rect x="568.5" y="224.5" width="255" height="55" rx="8" fill="#F5F9FF" stroke="#DBEAFE"/>
-    <text x="584" y="248" font-size="14" font-weight="600" fill="#0F172A">Hardware &amp; Connector Bridge</text>
-    <text x="584" y="267" font-size="12.5" fill="#64748B">BLE · mDNS · ADB · SSH</text>
-    <rect x="296.5" y="288.5" width="255" height="55" rx="8" fill="#F5F9FF" stroke="#DBEAFE"/>
-    <text x="312" y="312" font-size="14" font-weight="600" fill="#0F172A">WAL Persistence</text>
-    <text x="312" y="331" font-size="12.5" fill="#64748B">VFS changes · recovery</text>
-    <rect x="568.5" y="288.5" width="255" height="55" rx="8" fill="#F5F9FF" stroke="#DBEAFE"/>
-    <text x="584" y="312" font-size="14" font-weight="600" fill="#0F172A">Rust Toolchain</text>
-    <text x="584" y="331" font-size="12.5" fill="#64748B">xz-shell · WASI</text>
+    <rect x="280.625" y="176.625" width="558.75" height="154.75" rx="12" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.25"/>
+    <rect x="300" y="194" width="8" height="8" rx="2" fill="#2563EB"/>
+    <text x="316" y="202" font-size="14.5" font-weight="700" fill="#0F172A">Native Host Layer</text>
+    <rect x="296.5" y="216.5" width="255" height="44" rx="8" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="424" y="243.5" font-size="13.5" font-weight="600" fill="#0F172A" text-anchor="middle">Secure Egress Gateway</text>
+    <rect x="568.5" y="216.5" width="255" height="44" rx="8" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="696" y="243.5" font-size="13.5" font-weight="600" fill="#0F172A" text-anchor="middle">Hardware &amp; Connector Bridge</text>
+    <rect x="296.5" y="270.5" width="255" height="44" rx="8" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="424" y="297.5" font-size="13.5" font-weight="600" fill="#0F172A" text-anchor="middle">WAL Persistence</text>
+    <rect x="568.5" y="270.5" width="255" height="44" rx="8" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="696" y="297.5" font-size="13.5" font-weight="600" fill="#0F172A" text-anchor="middle">Rust Toolchain</text>
     <!-- External links: host only -->
-    <line x1="296" y1="252" x2="184" y2="252" stroke="#64748B" stroke-width="1.5" marker-end="url(#ah)"/>
-    <text x="224" y="244" font-size="12.5" font-weight="600" fill="#334155" text-anchor="middle">HTTPS</text>
-    <line x1="824" y1="252" x2="936" y2="252" stroke="#64748B" stroke-width="1.5" marker-end="url(#ah)"/>
-    <text x="896" y="244" font-size="12.5" font-weight="600" fill="#334155" text-anchor="middle">BLE · LAN</text>
-    <rect x="24.5" y="184.5" width="159" height="175" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
-    <path transform="translate(40 200) scale(0.75)" d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z" fill="none" stroke="#334155" stroke-width="2" stroke-linejoin="round"/>
-    <text x="66" y="215" font-size="14" font-weight="700" fill="#0F172A">Cloud Services</text>
-    <line x1="40" y1="232.5" x2="168" y2="232.5" stroke="#E2E8F0"/>
-    <text x="40" y="260" font-size="12.5" font-weight="500" fill="#334155">Model Providers</text>
-    <text x="40" y="284" font-size="12.5" font-weight="500" fill="#334155">Remote MCP</text>
-    <text x="40" y="308" font-size="12.5" font-weight="500" fill="#334155">Mail · GitHub</text>
-    <text x="40" y="332" font-size="12.5" font-weight="500" fill="#334155">Tencent Docs</text>
-    <rect x="936.5" y="184.5" width="159" height="175" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
-    <g transform="translate(952 200) scale(0.75)" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M8 4v3M12 4v3M16 4v3M8 17v3M12 17v3M16 17v3M4 8h3M4 12h3M4 16h3M17 8h3M17 12h3M17 16h3"/></g>
-    <text x="978" y="215" font-size="14" font-weight="700" fill="#0F172A">Nearby Devices</text>
-    <line x1="952" y1="232.5" x2="1080" y2="232.5" stroke="#E2E8F0"/>
-    <text x="952" y="260" font-size="12.5" font-weight="500" fill="#334155" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">open-device-v1</text>
-    <text x="952" y="284" font-size="12.5" font-weight="500" fill="#334155">BLE GATT</text>
-    <text x="952" y="308" font-size="12.5" font-weight="500" fill="#334155">Wireless ADB</text>
-    <text x="952" y="332" font-size="12.5" font-weight="500" fill="#334155" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">pclink-v1</text>
+    <line x1="296" y1="238.5" x2="184" y2="238.5" stroke="#64748B" stroke-width="1.5" marker-end="url(#ah)"/>
+    <text x="224" y="230" font-size="12.5" font-weight="600" fill="#334155" text-anchor="middle">HTTPS</text>
+    <line x1="824" y1="238.5" x2="936" y2="238.5" stroke="#64748B" stroke-width="1.5" marker-end="url(#ah)"/>
+    <text x="896" y="230" font-size="12.5" font-weight="600" fill="#334155" text-anchor="middle">BLE · LAN</text>
+    <rect x="24.5" y="176.5" width="159" height="155" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <path transform="translate(40 190) scale(0.75)" d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z" fill="none" stroke="#334155" stroke-width="2" stroke-linejoin="round"/>
+    <text x="66" y="205" font-size="14" font-weight="700" fill="#0F172A">Cloud Services</text>
+    <line x1="40" y1="220.5" x2="168" y2="220.5" stroke="#E2E8F0"/>
+    <text x="40" y="244" font-size="12.5" font-weight="500" fill="#334155">Model Providers</text>
+    <text x="40" y="266" font-size="12.5" font-weight="500" fill="#334155">Remote MCP</text>
+    <text x="40" y="288" font-size="12.5" font-weight="500" fill="#334155">Mail · GitHub</text>
+    <text x="40" y="310" font-size="12.5" font-weight="500" fill="#334155">Tencent Docs</text>
+    <rect x="936.5" y="176.5" width="159" height="155" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <g transform="translate(952 190) scale(0.75)" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M8 4v3M12 4v3M16 4v3M8 17v3M12 17v3M16 17v3M4 8h3M4 12h3M4 16h3M17 8h3M17 12h3M17 16h3"/></g>
+    <text x="978" y="205" font-size="14" font-weight="700" fill="#0F172A">Nearby Devices</text>
+    <line x1="952" y1="220.5" x2="1080" y2="220.5" stroke="#E2E8F0"/>
+    <text x="952" y="244" font-size="12.5" font-weight="500" fill="#334155" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">open-device-v1</text>
+    <text x="952" y="266" font-size="12.5" font-weight="500" fill="#334155">BLE GATT</text>
+    <text x="952" y="288" font-size="12.5" font-weight="500" fill="#334155">Wireless ADB</text>
+    <text x="952" y="310" font-size="12.5" font-weight="500" fill="#334155" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">pclink-v1</text>
     <!-- Loopback: the sandbox's only door -->
-    <line x1="560" y1="432" x2="560" y2="360" stroke="#7C3AED" stroke-width="1.5" marker-end="url(#ahv)"/>
-    <rect x="420" y="384" width="280" height="24" rx="12" fill="#FFFFFF" stroke="#DDD6FE"/>
-    <text x="560" y="400" font-size="12.5" font-weight="600" fill="#5B21B6" text-anchor="middle">127.0.0.1 · HTTP + ordered binary WS</text>
+    <line x1="560" y1="404" x2="560" y2="332" stroke="#7C3AED" stroke-width="1.5" marker-end="url(#ahv)"/>
+    <rect x="420" y="356" width="280" height="24" rx="12" fill="#FFFFFF" stroke="#DDD6FE"/>
+    <text x="560" y="372" font-size="12.5" font-weight="600" fill="#5B21B6" text-anchor="middle">127.0.0.1 · HTTP + ordered binary WS</text>
     <!-- Isolated sandbox -->
-    <rect x="280.75" y="432.75" width="558.5" height="102.5" rx="12" fill="#FAF7FF" stroke="#8B5CF6" stroke-width="1.5" stroke-dasharray="6 4"/>
-    <rect x="300" y="450" width="8" height="8" rx="2" fill="#7C3AED"/>
-    <text x="316" y="458" font-size="14.5" font-weight="700" fill="#0F172A">Isolated WebView Sandbox<tspan dx="12" font-size="12.5" font-weight="400" fill="#64748B">Web Worker</tspan></text>
-    <text x="824" y="458" font-size="12.5" font-weight="600" fill="#6D28D9" text-anchor="end">No internet · No secrets</text>
-    <g transform="translate(673.0 447) scale(0.5)" fill="none" stroke="#6D28D9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></g>
-    <rect x="296.5" y="472.5" width="167" height="47" rx="8" fill="#FFFFFF" stroke="#E9D5FF"/>
-    <text x="380" y="501" font-size="12.5" font-weight="600" fill="#1E293B" text-anchor="middle" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">DSH 0.2.2-rc.1</text>
-    <rect x="476.5" y="472.5" width="167" height="47" rx="8" fill="#FFFFFF" stroke="#E9D5FF"/>
-    <text x="560" y="501" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">In-memory VFS</text>
-    <rect x="656.5" y="472.5" width="167" height="47" rx="8" fill="#FFFFFF" stroke="#E9D5FF"/>
-    <text x="740" y="501" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">bash · git · python</text>
+    <rect x="280.75" y="404.75" width="558.5" height="102.5" rx="12" fill="#FAF7FF" stroke="#8B5CF6" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <rect x="300" y="422" width="8" height="8" rx="2" fill="#7C3AED"/>
+    <text x="316" y="430" font-size="14.5" font-weight="700" fill="#0F172A">Isolated WebView Sandbox</text>
+    <text x="824" y="430" font-size="12.5" font-weight="600" fill="#6D28D9" text-anchor="end">No internet · No secrets</text>
+    <g transform="translate(662.0 419) scale(0.5)" fill="none" stroke="#6D28D9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></g>
+    <rect x="296.5" y="444.5" width="167" height="47" rx="8" fill="#FFFFFF" stroke="#E9D5FF"/>
+    <text x="380" y="473" font-size="12.5" font-weight="600" fill="#1E293B" text-anchor="middle" font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace">DSH 0.2.2-rc.1</text>
+    <rect x="476.5" y="444.5" width="167" height="47" rx="8" fill="#FFFFFF" stroke="#E9D5FF"/>
+    <text x="560" y="473" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">In-memory VFS</text>
+    <rect x="656.5" y="444.5" width="167" height="47" rx="8" fill="#FFFFFF" stroke="#E9D5FF"/>
+    <text x="740" y="473" font-size="13" font-weight="600" fill="#1E293B" text-anchor="middle">bash · git · python</text>
   </g>
 </svg>
