@@ -1,85 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="420" viewBox="0 0 1080 420" xml:lang="en" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="288" viewBox="0 0 1120 288" xml:lang="en" role="img" aria-labelledby="title desc">
   <title id="title">XiaoZhi Bot Open Hardware Integration</title>
-  <desc id="desc">Three open hardware protocols connect through the XiaoZhi Bot native host into 1:1 dedicated Device Bots</desc>
+  <desc id="desc">Three hardware protocols connect through the XiaoZhi Bot native host into isolated 1:1 Device Bots</desc>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#F8FAFC"/>
-    </linearGradient>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
-      <path d="M0 0.8 L7.2 4 L0 7.2 Z" fill="#475569"/>
-    </marker>
-    <marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
-      <path d="M0 0.8 L7.2 4 L0 7.2 Z" fill="#2563EB"/>
-    </marker>
+    <marker id="ah" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0.5 L8 4 L0 7.5 Z" fill="#64748B"/></marker>
+    <marker id="ahv" viewBox="0 0 8 8" markerWidth="8" markerHeight="8" refX="7.5" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0.5 L8 4 L0 7.5 Z" fill="#7C3AED"/></marker>
   </defs>
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <rect width="1120" height="288" rx="16" fill="#FFFFFF"/>
 
-  <rect x="0.5" y="0.5" width="1079" height="419" rx="18" fill="url(#bg)" stroke="#CBD8EB"/>
+    <!-- Column 1: Hardware Protocols -->
+    <rect x="24.5" y="24.5" width="311" height="239" rx="16" fill="#F8FAFC" stroke="#CBD5E1"/>
+    <rect x="44" y="45" width="8" height="8" rx="2" fill="#64748B"/>
+    <text x="60" y="54" font-size="14.5" font-weight="700" fill="#0F172A">Hardware Protocols</text>
 
-  <g font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif">
-    <text x="32" y="46" font-size="24" font-weight="700" fill="#0F172A">Open Hardware Integration Flow</text>
-    <text x="32" y="70" font-size="13.5" fill="#475569">Pick a protocol below to get automatic discovery, secure pairing, and a dedicated 1:1 Device Bot</text>
+    <rect x="40.5" y="74.5" width="279" height="47" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="180" y="103" font-size="13.5" font-weight="600" fill="#1E293B" text-anchor="middle">Wi-Fi / LAN · <tspan font-family="'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace" font-size="12.5">open-device-v1</tspan></text>
 
-    <text x="32" y="104" font-size="12" font-weight="700" fill="#64748B">1 · HARDWARE PROTOCOLS</text>
-    <text x="456" y="104" font-size="12" font-weight="700" fill="#1D4ED8">2 · XIAOZHI BOT HOST</text>
-    <text x="774" y="104" font-size="12" font-weight="700" fill="#6D28D9">3 · DEVICE BOT</text>
+    <rect x="40.5" y="136.5" width="279" height="47" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="180" y="165" font-size="13.5" font-weight="600" fill="#1E293B" text-anchor="middle">Standard BLE · GATT</text>
 
-    <!-- Card 1 -->
-    <rect x="32" y="118" width="376" height="80" rx="12" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
-    <rect x="32" y="118" width="6" height="80" rx="3" fill="#2563EB"/>
-    <text x="52" y="148" font-size="15" font-weight="700" fill="#0F172A">Wi-Fi / LAN · open-device-v1</text>
-    <text x="52" y="174" font-size="12.5" fill="#475569">ESP32, E-Ink, Raspberry Pi · Local HTTPS MCP</text>
+    <rect x="40.5" y="198.5" width="279" height="47" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="180" y="227" font-size="13.5" font-weight="600" fill="#1E293B" text-anchor="middle">Android TV · Wireless ADB</text>
 
-    <!-- Card 2 -->
-    <rect x="32" y="216" width="376" height="80" rx="12" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.4"/>
-    <rect x="32" y="216" width="6" height="80" rx="3" fill="#16A34A"/>
-    <text x="52" y="246" font-size="15" font-weight="700" fill="#0F172A">Standard BLE · GATT Sensors</text>
-    <text x="52" y="272" font-size="12.5" fill="#475569">Battery, temp/humidity, alerts · Zero JSON code</text>
+    <!-- Arrow 1 -->
+    <line x1="336" y1="144" x2="416" y2="144" stroke="#64748B" stroke-width="1.5" marker-end="url(#ah)"/>
+    <text x="376" y="135" font-size="12.5" font-weight="600" fill="#334155" text-anchor="middle">Pair</text>
 
-    <!-- Card 3 -->
-    <rect x="32" y="314" width="376" height="80" rx="12" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="1.4"/>
-    <rect x="32" y="314" width="6" height="80" rx="3" fill="#0284C7"/>
-    <text x="52" y="344" font-size="15" font-weight="700" fill="#0F172A">Android TV &amp; Boxes · Wireless ADB</text>
-    <text x="52" y="370" font-size="12.5" fill="#475569">Screen vision, remote keys, apps &amp; air mouse</text>
+    <!-- Column 2: XiaoZhi Bot Native Host -->
+    <rect x="416.625" y="24.625" width="286.75" height="238.75" rx="16" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.25"/>
+    <rect x="436" y="45" width="8" height="8" rx="2" fill="#2563EB"/>
+    <text x="452" y="54" font-size="14.5" font-weight="700" fill="#0F172A">XiaoZhi Bot Host</text>
 
-    <!-- Connectors Left -> Center -->
-    <line x1="412" y1="158" x2="450" y2="206" stroke="#2563EB" stroke-width="1.6" marker-end="url(#arrowBlue)"/>
-    <line x1="412" y1="256" x2="450" y2="256" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
-    <line x1="412" y1="354" x2="450" y2="310" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <rect x="432.5" y="74.5" width="255" height="47" rx="10" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="560" y="103" font-size="13.5" font-weight="600" fill="#0F172A" text-anchor="middle">Auto Discovery &amp; Pairing</text>
 
-    <!-- Center Native Host -->
-    <rect x="456" y="118" width="268" height="276" rx="14" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.5"/>
-    <text x="476" y="148" font-size="16" font-weight="700" fill="#1E3A8A">Discovery &amp; Security</text>
-    <text x="476" y="168" font-size="12" fill="#3B82F6">iOS Swift · Android Kotlin</text>
+    <rect x="432.5" y="136.5" width="255" height="47" rx="10" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="560" y="165" font-size="13.5" font-weight="600" fill="#0F172A" text-anchor="middle">Local Key &amp; TLS Isolation</text>
 
-    <rect x="474" y="184" width="232" height="58" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
-    <text x="488" y="208" font-size="13.5" font-weight="700" fill="#0F172A">Auto Discovery &amp; Pairing</text>
-    <text x="488" y="228" font-size="11.5" fill="#475569">BLE setup / QR / device tap / TV prompt</text>
+    <rect x="432.5" y="198.5" width="255" height="47" rx="10" fill="#F5F9FF" stroke="#DBEAFE"/>
+    <text x="560" y="227" font-size="13.5" font-weight="600" fill="#0F172A" text-anchor="middle">Tool Routing &amp; Approvals</text>
 
-    <rect x="474" y="254" width="232" height="58" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
-    <text x="488" y="278" font-size="13.5" font-weight="700" fill="#0F172A">Local Key &amp; TLS Isolation</text>
-    <text x="488" y="298" font-size="11.5" fill="#1D4ED8">Secrets stay in Keychain, never in prompts</text>
+    <!-- Arrow 2 -->
+    <line x1="704" y1="144" x2="784" y2="144" stroke="#7C3AED" stroke-width="1.5" marker-end="url(#ahv)"/>
+    <text x="744" y="135" font-size="12.5" font-weight="600" fill="#5B21B6" text-anchor="middle">1:1 Bind</text>
 
-    <rect x="474" y="324" width="232" height="58" rx="10" fill="#FFFFFF" stroke="#BFDBFE"/>
-    <text x="488" y="348" font-size="13.5" font-weight="700" fill="#0F172A">Tool Routing &amp; Approvals</text>
-    <text x="488" y="368" font-size="11.5" fill="#475569">Reads auto-run, writes require confirmation</text>
+    <!-- Column 3: 1:1 Dedicated Device Bot -->
+    <rect x="784.625" y="24.625" width="310.75" height="238.75" rx="16" fill="#FAF7FF" stroke="#C4B5FD" stroke-width="1.25"/>
+    <rect x="804" y="45" width="8" height="8" rx="2" fill="#7C3AED"/>
+    <text x="820" y="54" font-size="14.5" font-weight="700" fill="#0F172A">1:1 Dedicated Device Bot</text>
 
-    <!-- Connectors Center -> Right -->
-    <line x1="728" y1="256" x2="768" y2="256" stroke="#2563EB" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <rect x="800.5" y="74.5" width="279" height="47" rx="10" fill="#FFFFFF" stroke="#E9D5FF"/>
+    <text x="940" y="103" font-size="13.5" font-weight="600" fill="#1E293B" text-anchor="middle">Isolated Chat, Tools &amp; Memory</text>
 
-    <!-- Right Card -->
-    <rect x="774" y="118" width="274" height="276" rx="14" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.5"/>
-    <text x="794" y="148" font-size="16" font-weight="700" fill="#4C1D95">1:1 Dedicated Device Bot</text>
-    <text x="794" y="170" font-size="12" fill="#6D28D9">No custom companion app required</text>
+    <rect x="800.5" y="136.5" width="279" height="47" rx="10" fill="#FFFFFF" stroke="#E9D5FF"/>
+    <text x="940" y="165" font-size="13.5" font-weight="600" fill="#1E293B" text-anchor="middle">Offline Build &amp; App Install</text>
 
-    <rect x="792" y="188" width="238" height="90" rx="10" fill="#FFFFFF" stroke="#DDD6FE"/>
-    <text x="806" y="213" font-size="13.5" font-weight="700" fill="#3B0764">Isolated Per-Device Chat</text>
-    <text x="806" y="236" font-size="12" fill="#5B21B6">• Custom title &amp; vector icon</text>
-    <text x="806" y="259" font-size="12" fill="#5B21B6">• Separate tools &amp; memory per unit</text>
-
-    <rect x="792" y="290" width="238" height="90" rx="10" fill="#FFFBEB" stroke="#FCD34D"/>
-    <text x="806" y="315" font-size="13.5" font-weight="700" fill="#92400E">Optional Extensions</text>
-    <text x="806" y="338" font-size="12" fill="#B45309">• Offline WASI LLVM app installs</text>
-    <text x="806" y="361" font-size="12" fill="#B45309">• Device skills, routines &amp; mic audio</text>
+    <rect x="800.5" y="198.5" width="279" height="47" rx="10" fill="#FFFFFF" stroke="#E9D5FF"/>
+    <text x="940" y="227" font-size="13.5" font-weight="600" fill="#1E293B" text-anchor="middle">Device Skills &amp; Routines</text>
   </g>
 </svg>
